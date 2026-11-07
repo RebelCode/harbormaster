@@ -145,8 +145,8 @@ final class Inventory {
 	 * @return array<string,mixed>
 	 */
 	public static function site_health( $input = null ): array {
+		Support::load_admin();
 		require_once ABSPATH . 'wp-admin/includes/class-wp-site-health.php';
-		require_once ABSPATH . 'wp-admin/includes/update.php';
 		$health = \WP_Site_Health::get_instance();
 		$counts = array(
 			'good'        => 0,

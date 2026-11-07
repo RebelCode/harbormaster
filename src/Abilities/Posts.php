@@ -215,7 +215,7 @@ final class Posts {
 					$row['status'] = $post->post_status;
 					break;
 				case 'date':
-					$row['date'] = $post->post_date_gmt;
+					$row['date'] = '0000-00-00 00:00:00' === $post->post_date_gmt ? get_gmt_from_date( $post->post_date ) : $post->post_date_gmt;
 					break;
 				case 'link':
 					$row['link'] = (string) get_permalink( $post );
