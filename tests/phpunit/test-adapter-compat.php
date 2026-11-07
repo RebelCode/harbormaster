@@ -358,7 +358,7 @@ class Test_Adapter_Compat extends TestCase {
 				return array( 'ok' => true );
 			}
 		);
-		Settings::update( array( 'destructive_requires_approval' => false ) );
+		$this->trust_all();
 		list( $server, $session ) = $this->connect();
 		$response                 = $this->raw_post( $server, $session, $this->write_call() );
 
