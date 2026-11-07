@@ -15,7 +15,7 @@ final class GetSiteInfo {
 			self::NAME,
 			array(
 				'label'               => __( 'Get site info', 'mcp-ai-agent' ),
-				'description'         => __( 'Basic facts about this WordPress site: name, address, language, timezone, WordPress and PHP versions, active theme and permalink structure. Call this first to orient yourself.', 'mcp-ai-agent' ),
+				'description'         => __( 'Basic facts about this WordPress site: name, address, language, timezone, WordPress and PHP versions (for administrators), active theme and permalink structure. Call this first to orient yourself.', 'mcp-ai-agent' ),
 				'category'            => Registry::CATEGORY_SITE,
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -67,7 +67,7 @@ final class GetSiteInfo {
 	public static function execute( $input = null ): array {
 		$theme = wp_get_theme();
 
-		return array(
+		$info = array(
 			'name'                => (string) get_bloginfo( 'name' ),
 			'description'         => (string) get_bloginfo( 'description' ),
 			'url'                 => home_url( '/' ),
@@ -81,5 +81,9 @@ final class GetSiteInfo {
 			'multisite'           => is_multisite(),
 			'plugin_version'      => MCPAA_VERSION,
 		);
+		if ( ! current_user_can( 'manage_options' ) ) {
+			unset( $info['wordpress_version'], $info['php_version'] );
+		}
+		return $info;
 	}
 }

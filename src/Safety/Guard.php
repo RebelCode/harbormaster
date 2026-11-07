@@ -72,10 +72,13 @@ final class Guard {
 		if ( $per_session > 0 && '' !== $session_id && self::session_writes( $session_id ) >= $per_session ) {
 			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'This session has reached its limit of changes. Start a new session to continue.', 'mcp-ai-agent' ) );
 		}
+		if ( $per_session > 0 && null !== $context && self::client_writes_last_hour( $user_id, $client_id ) >= $per_session ) {
+			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'This connection has reached its limit of changes for the last hour. Try again later.', 'mcp-ai-agent' ) );
+		}
 
 		if ( $destructive && Settings::get( 'destructive_requires_approval' ) ) {
 			$encoded = self::encode_input( $input );
-			if ( self::consume_approval( $user_id, $ability, $encoded ) ) {
+			if ( self::consume_approval( $user_id, $client_id, $ability, $encoded ) ) {
 				return;
 			}
 			$approval_id = self::request_approval( $session_id, $client_id, $user_id, $ability, $encoded );
@@ -192,6 +195,13 @@ final class Guard {
 		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE session_id = %s', $table, $session_id ) );
 	}
 
+	private static function client_writes_last_hour( int $user_id, string $client_id ): int {
+		global $wpdb;
+		$table = Schema::table( 'changes' );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE user_id = %d AND client_id = %s AND created_at >= %s', $table, $user_id, $client_id, gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ) ) );
+	}
+
 	/**
 	 * Canonical JSON, so an identical repeat of the call matches its approval.
 	 *
@@ -216,12 +226,12 @@ final class Guard {
 		return array_map( array( __CLASS__, 'canonical' ), $value );
 	}
 
-	private static function consume_approval( int $user_id, string $ability, string $encoded ): bool {
+	private static function consume_approval( int $user_id, string $client_id, string $ability, string $encoded ): bool {
 		global $wpdb;
 		self::expire_stale();
 		$table = Schema::table( 'approvals' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE user_id = %d AND ability = %s AND status = %s AND input = %s ORDER BY id ASC LIMIT 1', $table, $user_id, $ability, self::STATUS_APPROVED, $encoded ) );
+		$id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE user_id = %d AND client_id = %s AND ability = %s AND status = %s AND input = %s ORDER BY id ASC LIMIT 1', $table, $user_id, $client_id, $ability, self::STATUS_APPROVED, $encoded ) );
 		if ( ! $id ) {
 			return false;
 		}
@@ -252,7 +262,7 @@ final class Guard {
 		global $wpdb;
 		$table = Schema::table( 'approvals' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$existing = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE user_id = %d AND ability = %s AND status = %s AND input = %s ORDER BY id DESC LIMIT 1', $table, $user_id, $ability, self::STATUS_PENDING, $encoded ) );
+		$existing = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE user_id = %d AND client_id = %s AND ability = %s AND status = %s AND input = %s ORDER BY id DESC LIMIT 1', $table, $user_id, $client_id, $ability, self::STATUS_PENDING, $encoded ) );
 		if ( $existing ) {
 			return $existing;
 		}
