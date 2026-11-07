@@ -6,8 +6,11 @@ namespace RebelCode\McpAiAgent\Migration;
 
 use RebelCode\McpAiAgent\Migration\Sources\AgentAbilitiesForMcp;
 use RebelCode\McpAiAgent\Migration\Sources\AiEngine;
+use RebelCode\McpAiAgent\Migration\Sources\CowboyMcp;
 use RebelCode\McpAiAgent\Migration\Sources\EasyMcpAi;
+use RebelCode\McpAiAgent\Migration\Sources\EnableAbilitiesForMcp;
 use RebelCode\McpAiAgent\Migration\Sources\MiniorangeSecureMcpServer;
+use RebelCode\McpAiAgent\Migration\Sources\RoyalMcp;
 use RebelCode\McpAiAgent\Migration\Sources\StifliFlexMcp;
 use RebelCode\McpAiAgent\Migration\Sources\WpVibe;
 use RebelCode\McpAiAgent\Migration\Sources\WspMcpAiAgentsConnector;
@@ -49,6 +52,9 @@ final class Registry {
 			new WspMcpAiAgentsConnector(),
 			new AgentAbilitiesForMcp(),
 			new StifliFlexMcp(),
+			new RoyalMcp(),
+			new EnableAbilitiesForMcp(),
+			new CowboyMcp(),
 		);
 	}
 

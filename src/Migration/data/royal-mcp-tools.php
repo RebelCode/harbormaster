@@ -1,0 +1,90 @@
+<?php
+
+defined( 'ABSPATH' ) || exit;
+
+// Royal MCP tool name => array( ability, plugin group, provisional ).
+// Several tools can share one ability; it is switched off only when every tool behind it is off.
+// Provisional abilities are still being built, so their names may change.
+
+return array(
+	'wp_get_posts'               => array( 'list-posts' ),
+	'wp_get_pages'               => array( 'list-posts' ),
+	'wp_search'                  => array( 'list-posts' ),
+	'wp_get_post'                => array( 'get-post' ),
+	'wp_get_page'                => array( 'get-post' ),
+	'wp_create_post'             => array( 'create-post' ),
+	'wp_create_page'             => array( 'create-post' ),
+	'wp_clone_post_as_draft'     => array( 'create-post' ),
+	'create_post'                => array( 'create-post' ),
+	'wp_update_post'             => array( 'update-post' ),
+	'wp_update_page'             => array( 'update-post' ),
+	'wp_publish_and_promote'     => array( 'update-post' ),
+	'wp_delete_post'             => array( 'trash-post' ),
+	'wp_delete_page'             => array( 'trash-post' ),
+
+	'wp_replace_in_post'         => array( 'replace-in-post', null, true ),
+	'wp_replace_in_page'         => array( 'replace-in-post', null, true ),
+	'wp_replace_text_in_blocks'  => array( 'replace-in-post', null, true ),
+	'wp_get_post_meta'           => array( 'get-post-meta', null, true ),
+	'wp_update_post_meta'        => array( 'update-post-meta', null, true ),
+	'wp_get_block_outline'       => array( 'get-post-blocks', null, true ),
+	'wp_validate_blocks'         => array( 'get-post-blocks', null, true ),
+	'wp_insert_blocks'           => array( 'update-post-blocks', null, true ),
+	'wp_replace_block'           => array( 'update-post-blocks', null, true ),
+	'wp_move_block'              => array( 'update-post-blocks', null, true ),
+	'wp_delete_block'            => array( 'update-post-blocks', null, true ),
+	'wp_update_block_attributes' => array( 'update-post-blocks', null, true ),
+	'acf_get_field_groups'       => array( 'list-acf-field-groups', null, true ),
+	'acf_get_fields'             => array( 'get-acf-fields', null, true ),
+	'acf_get_field'              => array( 'get-acf-fields', null, true ),
+	'acf_update_field'           => array( 'update-acf-fields', null, true ),
+	'wp_get_seo_meta'            => array( 'get-post-seo', null, true ),
+	'yoast_get_meta'             => array( 'get-post-seo', null, true ),
+	'wp_update_seo_meta'         => array( 'update-post-seo', null, true ),
+	'write_seo_meta'             => array( 'update-post-seo', null, true ),
+	'yoast_update_meta'          => array( 'update-post-seo', null, true ),
+
+	'wp_get_media'               => array( 'list-media' ),
+	'wp_find_media'              => array( 'list-media' ),
+	'wp_count_media'             => array( 'list-media' ),
+	'wp_get_media_item'          => array( 'get-media' ),
+	'wp_update_media'            => array( 'update-media' ),
+	'wp_upload_media'            => array( 'upload-media' ),
+	'wp_upload_media_from_url'   => array( 'upload-media-from-url' ),
+
+	'wp_get_terms'               => array( 'list-terms' ),
+	'wp_get_term'                => array( 'list-terms' ),
+	'wp_get_categories'          => array( 'list-terms' ),
+	'wp_get_tags'                => array( 'list-terms' ),
+	'wp_get_taxonomies'          => array( 'list-terms' ),
+	'wp_create_term'             => array( 'create-term' ),
+	'wp_update_term'             => array( 'update-term' ),
+
+	'wp_get_menus'               => array( 'list-menus' ),
+	'wp_get_menu_items'          => array( 'list-menus' ),
+	'wp_get_menu_item'           => array( 'list-menus' ),
+	'wp_create_menu_item'        => array( 'add-menu-item' ),
+	'wp_update_menu_item'        => array( 'update-menu-item' ),
+	'wp_reorder_menu_items'      => array( 'update-menu-item' ),
+	'wp_delete_menu_item'        => array( 'delete-menu-item' ),
+
+	'wp_get_comments'            => array( 'list-comments' ),
+	'wp_get_pending_comments'    => array( 'list-comments' ),
+	'wp_approve_comment'         => array( 'moderate-comment' ),
+	'wp_spam_comment'            => array( 'moderate-comment' ),
+	'wp_trash_comment'           => array( 'moderate-comment' ),
+
+	'wp_get_users'               => array( 'list-users' ),
+	'wp_get_user'                => array( 'get-user' ),
+
+	'wp_get_option'              => array( 'get-settings' ),
+	'wp_update_option'           => array( 'update-settings' ),
+	'wp_get_site_info'           => array( 'get-site-info' ),
+	'wp_get_plugins'             => array( 'list-plugins' ),
+	'wp_get_themes'              => array( 'list-themes' ),
+	'wp_get_active_theme'        => array( 'list-themes' ),
+	'wp_get_site_status'         => array( 'get-site-health' ),
+	'wp_get_php_errors'          => array( 'get-site-health' ),
+	'wp_get_error_log_tail'      => array( 'get-site-health' ),
+	'royal_mcp_connection_health' => array( 'get-site-health' ),
+);
