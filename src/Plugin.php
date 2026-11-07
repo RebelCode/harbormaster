@@ -14,6 +14,7 @@ use RebelCode\McpAiAgent\Safety\Audit;
 use RebelCode\McpAiAgent\Safety\CallGuard;
 use RebelCode\McpAiAgent\Safety\Context;
 use RebelCode\McpAiAgent\Safety\Retention;
+use RebelCode\McpAiAgent\ToolGate\Gate;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -36,6 +37,7 @@ final class Plugin {
 		Retention::boot();
 		OAuth::boot();
 		Doctor::boot();
+		Gate::boot();
 
 		add_action( 'wp_before_execute_ability', array( __CLASS__, 'audit_tool_call' ), 10, 1 );
 

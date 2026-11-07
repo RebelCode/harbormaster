@@ -4,6 +4,8 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
+use RebelCode\McpAiAgent\ToolGate\Gate;
+
 defined( 'ABSPATH' ) || exit;
 
 final class GetSiteInfo {
@@ -37,6 +39,7 @@ final class GetSiteInfo {
 						'permalink_structure' => array( 'type' => 'string' ),
 						'multisite'           => array( 'type' => 'boolean' ),
 						'plugin_version'      => array( 'type' => 'string' ),
+						'tool_list_notice'    => array( 'type' => 'string' ),
 					),
 				),
 				'execute_callback'    => array( __CLASS__, 'execute' ),
@@ -83,6 +86,9 @@ final class GetSiteInfo {
 		);
 		if ( ! current_user_can( 'manage_options' ) ) {
 			unset( $info['wordpress_version'], $info['php_version'] );
+		}
+		if ( Gate::session_is_stale() ) {
+			$info['tool_list_notice'] = __( 'The tools on this site have changed since your client last loaded its tool list. Your client needs to refresh its tool list (reconnect the server or start a new conversation) to see the current tools.', 'mcp-ai-agent' );
 		}
 		return $info;
 	}

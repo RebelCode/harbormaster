@@ -7,18 +7,43 @@ namespace RebelCode\McpAiAgent\Admin\Screens;
 use RebelCode\McpAiAgent\Abilities\Catalog;
 use RebelCode\McpAiAgent\Server;
 use RebelCode\McpAiAgent\Settings;
+use RebelCode\McpAiAgent\ToolGate\Gate;
+use RebelCode\McpAiAgent\ToolGate\Notice;
 
 defined( 'ABSPATH' ) || exit;
 
 final class ToolsScreen {
 
 	public static function render(): void {
-		$rows      = Catalog::describe( Server::candidate_tools() );
+		$candidates = Server::candidate_tools();
+		$set_aside  = Gate::evaluate( $candidates )['quarantined'];
+		$held       = Gate::held();
+		$budget     = Gate::budget( Server::tools() );
+		$rows       = Catalog::describe( array_values( array_diff( $candidates, array_keys( $set_aside ) ) ) );
 		$disabled  = (array) Settings::get( 'disabled_abilities' );
 		$read_only = (bool) Settings::get( 'read_only_mode' );
 
 		Screens::header( __( 'Tools', 'mcp-ai-agent' ) );
 		echo '<p class="description">' . esc_html__( 'The tools AI agents can use on this site, including those from other plugins. Turn off any you do not want offered.', 'mcp-ai-agent' ) . '</p>';
+
+		Notice::render_stale();
+
+		if ( $budget['over'] ) {
+			$heavy = implode( ', ', array_map( static fn( $row ) => $row['name'], $budget['heaviest'] ) );
+			echo '<div class="notice notice-warning inline"><p>' . esc_html(
+				sprintf(
+					/* translators: 1: estimated tokens, 2: budget, 3: tool names */
+					__( 'The tool list is about %1$s tokens, over the %2$s budget, which leaves less room for the conversation. Turn off tools you do not need. Largest: %3$s.', 'mcp-ai-agent' ),
+					number_format_i18n( $budget['tokens'] ),
+					number_format_i18n( $budget['budget'] ),
+					$heavy
+				)
+			) . '</p></div>';
+		}
+
+		if ( $set_aside ) {
+			self::render_set_aside( $set_aside );
+		}
 
 		echo '<div class="mcpaa-panel"><div>';
 		echo '<strong>' . esc_html__( 'Read-only mode', 'mcp-ai-agent' ) . '</strong>';
@@ -27,8 +52,13 @@ final class ToolsScreen {
 		echo '<input type="hidden" name="read_only" value="' . ( $read_only ? '0' : '1' ) . '">';
 		echo '<button type="submit" class="button ' . ( $read_only ? '' : 'button-primary' ) . '">' . esc_html( $read_only ? __( 'Turn off read-only mode', 'mcp-ai-agent' ) : __( 'Turn on read-only mode', 'mcp-ai-agent' ) ) . '</button></form></div>';
 
-		if ( ! $rows ) {
+		if ( ! $rows && ! $set_aside ) {
 			echo '<div class="mcpaa-empty"><p>' . esc_html__( 'No tools are registered.', 'mcp-ai-agent' ) . '</p></div>';
+			Screens::footer();
+			return;
+		}
+
+		if ( ! $rows ) {
 			Screens::footer();
 			return;
 		}
@@ -44,8 +74,9 @@ final class ToolsScreen {
 			echo '<h2 class="mcpaa-group">' . esc_html( (string) $label ) . '</h2>';
 			echo '<ul class="mcpaa-tools">';
 			foreach ( $tools as $tool ) {
+				$is_held = in_array( $tool['name'], $held, true );
 				$locked  = $read_only && ! $tool['readonly'];
-				$enabled = ! $locked && ! in_array( $tool['name'], $disabled, true );
+				$enabled = ! $is_held && ! $locked && ! in_array( $tool['name'], $disabled, true );
 				$id      = 'mcpaa-tool-' . sanitize_html_class( str_replace( '/', '-', $tool['name'] ) );
 				echo '<li class="mcpaa-tool' . ( $tool['destructive'] ? ' is-destructive' : '' ) . '">';
 				echo '<input type="checkbox" id="' . esc_attr( $id ) . '" name="enabled[]" value="' . esc_attr( $tool['name'] ) . '"' . checked( $enabled, true, false ) . disabled( $locked, true, false ) . '>';
@@ -62,6 +93,9 @@ final class ToolsScreen {
 				} else {
 					echo '<span class="mcpaa-badge mcpaa-badge-write">' . esc_html__( 'Changes content', 'mcp-ai-agent' ) . '</span>';
 				}
+				if ( $is_held ) {
+					echo '<span class="mcpaa-badge mcpaa-badge-held">' . esc_html__( 'New: tick to enable', 'mcp-ai-agent' ) . '</span>';
+				}
 				if ( ! $tool['ours'] ) {
 					/* translators: %s: plugin namespace */
 					echo '<span class="mcpaa-badge mcpaa-badge-muted">' . esc_html( sprintf( __( 'From %s', 'mcp-ai-agent' ), $tool['source'] ) ) . '</span>';
@@ -72,5 +106,20 @@ final class ToolsScreen {
 		}
 		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Save tools', 'mcp-ai-agent' ) . '</button></p></form>';
 		Screens::footer();
+	}
+
+	/**
+	 * @param array<string,string> $set_aside
+	 */
+	private static function render_set_aside( array $set_aside ): void {
+		echo '<div class="mcpaa-set-aside"><h2 class="mcpaa-group">' . esc_html__( 'Set aside', 'mcp-ai-agent' ) . '</h2>';
+		echo '<p class="description">' . esc_html__( 'These tools have an invalid schema and are not offered to AI agents. Every other tool is unaffected. The plugin that registers each one needs to fix it.', 'mcp-ai-agent' ) . '</p>';
+		echo '<ul class="mcpaa-tools">';
+		foreach ( $set_aside as $name => $reason ) {
+			echo '<li class="mcpaa-tool is-set-aside"><span class="mcpaa-tool-text"><code>' . esc_html( $name ) . '</code>';
+			echo '<span class="mcpaa-muted mcpaa-tool-desc">' . esc_html( $reason ) . '</span></span>';
+			echo '<span class="mcpaa-tool-tags"><span class="mcpaa-badge mcpaa-badge-destructive">' . esc_html__( 'Set aside', 'mcp-ai-agent' ) . '</span></span></li>';
+		}
+		echo '</ul></div>';
 	}
 }

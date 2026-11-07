@@ -9,6 +9,9 @@
 .mcpaa-badge-muted { background: #f0f0f1; color: #50575e; }
 .mcpaa-badge-destructive { background: #fcf0f1; color: #b32d2e; font-weight: 600; }
 .mcpaa-badge-write { background: #fcf9e8; color: #6e5700; }
+.mcpaa-badge-held { background: #e5f1fb; color: #0a4b78; font-weight: 600; }
+.mcpaa-tool.is-set-aside { border-left: 3px solid #d63638; }
+.mcpaa-set-aside { margin-bottom: 20px; }
 .mcpaa-badge-read { background: #edfaef; color: #1a6b2f; }
 .mcpaa-badge-approved { background: #fcf9e8; color: #6e5700; }
 .mcpaa-badge-executed { background: #edfaef; color: #1a6b2f; }

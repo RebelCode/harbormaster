@@ -10,6 +10,7 @@ use RebelCode\McpAiAgent\Doctor\AppPassword;
 use RebelCode\McpAiAgent\Doctor\Doctor;
 use RebelCode\McpAiAgent\Doctor\Fixes;
 use RebelCode\McpAiAgent\Server;
+use RebelCode\McpAiAgent\ToolGate\Notice;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -89,6 +90,7 @@ final class Page {
 		echo '<h1>' . esc_html__( 'Connect an AI client', 'mcp-ai-agent' ) . '</h1>';
 
 		self::render_notice();
+		Notice::render_stale();
 
 		echo '<section class="mcpaa-card mcpaa-endpoint">';
 		echo '<h2>' . esc_html__( 'Endpoint URL', 'mcp-ai-agent' ) . '</h2>';
