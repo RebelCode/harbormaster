@@ -5,7 +5,9 @@ declare( strict_types=1 );
 namespace RebelCode\McpAiAgent;
 
 use RebelCode\McpAiAgent\Abilities\Registry;
+use RebelCode\McpAiAgent\Admin\Connect\Page;
 use RebelCode\McpAiAgent\Admin\Menu;
+use RebelCode\McpAiAgent\Doctor\Doctor;
 use RebelCode\McpAiAgent\Safety\Audit;
 use RebelCode\McpAiAgent\Safety\Context;
 
@@ -26,11 +28,13 @@ final class Plugin {
 
 		Context::boot();
 		Registry::boot();
+		Doctor::boot();
 
 		add_action( 'wp_before_execute_ability', array( __CLASS__, 'audit_tool_call' ), 10, 1 );
 
 		if ( is_admin() ) {
 			Menu::boot();
+			Page::boot();
 		}
 	}
 
