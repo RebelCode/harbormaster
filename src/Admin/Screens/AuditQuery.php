@@ -74,9 +74,8 @@ final class AuditQuery {
 		global $wpdb;
 		$table                = Schema::table( 'audit' );
 		list( $where, $args ) = self::where( $filters );
-		$sql                  = "SELECT COUNT(*) FROM `{$table}` WHERE {$where}";
-		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		return (int) $wpdb->get_var( $args ? $wpdb->prepare( $sql, $args ) : $sql );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- $where holds only fixed column clauses with placeholders, built in where().
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE {$where}", $table, ...$args ) );
 	}
 
 	/**
@@ -89,8 +88,8 @@ final class AuditQuery {
 		list( $where, $args ) = self::where( $filters );
 		$args[]               = $limit;
 		$args[]               = $offset;
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM `{$table}` WHERE {$where} ORDER BY id DESC LIMIT %d OFFSET %d", $args ), ARRAY_A );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- $where holds only fixed column clauses with placeholders, built in where().
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE {$where} ORDER BY id DESC LIMIT %d OFFSET %d", $table, ...$args ), ARRAY_A );
 		return is_array( $rows ) ? $rows : array();
 	}
 
@@ -101,15 +100,15 @@ final class AuditQuery {
 		global $wpdb;
 		$table  = Schema::table( 'audit' );
 		$column = 'event' === $column ? 'event' : ( 'user_id' === $column ? 'user_id' : 'client_id' );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		return array_map( 'strval', (array) $wpdb->get_col( "SELECT DISTINCT {$column} FROM `{$table}` ORDER BY {$column} ASC LIMIT 200" ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return array_map( 'strval', (array) $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT %i FROM %i ORDER BY %i ASC LIMIT 200', $column, $table, $column ) ) );
 	}
 
 	/**
 	 * @param array{event:string,client:string,user:int,from:string,to:string} $filters
 	 */
 	public static function csv( array $filters ): string {
-		$out = fopen( 'php://temp', 'r+' );
+		$out = fopen( 'php://temp', 'r+' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- in-memory stream for CSV building, no file on disk.
 		fputcsv( $out, array( 'id', 'created_at_utc', 'event', 'client', 'user_id', 'user', 'session', 'data' ), ',', '"', '\\' );
 		foreach ( self::rows( $filters, self::EXPORT_LIMIT ) as $row ) {
 			fputcsv(
@@ -134,7 +133,7 @@ final class AuditQuery {
 		}
 		rewind( $out );
 		$csv = (string) stream_get_contents( $out );
-		fclose( $out );
+		fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- closes the in-memory stream.
 		return $csv;
 	}
 

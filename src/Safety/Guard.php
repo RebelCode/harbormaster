@@ -86,6 +86,7 @@ final class Guard {
 					'approval_id' => $approval_id,
 				)
 			);
+			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the message is returned to the MCP client as a JSON error, never printed as HTML; escaping would encode apostrophes in it.
 			throw new GuardException(
 				GuardException::APPROVAL_REQUIRED,
 				sprintf(
@@ -95,6 +96,7 @@ final class Guard {
 				),
 				$approval_id
 			);
+			// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 		}
 	}
 
@@ -106,8 +108,8 @@ final class Guard {
 	public static function get_approval( int $approval_id ): ?array {
 		global $wpdb;
 		$table = Schema::table( 'approvals' );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `{$table}` WHERE id = %d", $approval_id ), ARRAY_A );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $table, $approval_id ), ARRAY_A );
 		return is_array( $row ) ? $row : null;
 	}
 
@@ -157,8 +159,8 @@ final class Guard {
 		}
 		$table  = Schema::table( 'approvals' );
 		$cutoff = gmdate( 'Y-m-d H:i:s', time() - $ttl );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		return (int) $wpdb->query( $wpdb->prepare( "UPDATE `{$table}` SET status = %s WHERE status IN (%s, %s) AND created_at < %s", self::STATUS_EXPIRED, self::STATUS_PENDING, self::STATUS_APPROVED, $cutoff ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return (int) $wpdb->query( $wpdb->prepare( 'UPDATE %i SET status = %s WHERE status IN (%s, %s) AND created_at < %s', $table, self::STATUS_EXPIRED, self::STATUS_PENDING, self::STATUS_APPROVED, $cutoff ) );
 	}
 
 	/**
@@ -173,7 +175,7 @@ final class Guard {
 				'reason'  => $reason,
 			)
 		);
-		throw new GuardException( $reason, $message );
+		throw new GuardException( $reason, $message ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- returned to the MCP client as a JSON error, never printed as HTML.
 	}
 
 	private static function hit_minute_counter( int $user_id, string $client_id ): int {
@@ -186,8 +188,8 @@ final class Guard {
 	private static function session_writes( string $session_id ): int {
 		global $wpdb;
 		$table = Schema::table( 'changes' );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `{$table}` WHERE session_id = %s", $session_id ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE session_id = %s', $table, $session_id ) );
 	}
 
 	/**
@@ -218,8 +220,8 @@ final class Guard {
 		global $wpdb;
 		self::expire_stale();
 		$table = Schema::table( 'approvals' );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM `{$table}` WHERE user_id = %d AND ability = %s AND status = %s AND input = %s ORDER BY id ASC LIMIT 1", $user_id, $ability, self::STATUS_APPROVED, $encoded ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE user_id = %d AND ability = %s AND status = %s AND input = %s ORDER BY id ASC LIMIT 1', $table, $user_id, $ability, self::STATUS_APPROVED, $encoded ) );
 		if ( ! $id ) {
 			return false;
 		}
@@ -249,8 +251,8 @@ final class Guard {
 	private static function request_approval( string $session_id, string $client_id, int $user_id, string $ability, string $encoded ): int {
 		global $wpdb;
 		$table = Schema::table( 'approvals' );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$existing = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM `{$table}` WHERE user_id = %d AND ability = %s AND status = %s AND input = %s ORDER BY id DESC LIMIT 1", $user_id, $ability, self::STATUS_PENDING, $encoded ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$existing = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE user_id = %d AND ability = %s AND status = %s AND input = %s ORDER BY id DESC LIMIT 1', $table, $user_id, $ability, self::STATUS_PENDING, $encoded ) );
 		if ( $existing ) {
 			return $existing;
 		}
