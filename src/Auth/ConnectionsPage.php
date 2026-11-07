@@ -176,7 +176,7 @@ final class ConnectionsPage {
 	private static function profile_label( array $grant, array $profiles ): string {
 		$profile = $profiles[ (int) ( $grant['profile_id'] ?? 0 ) ] ?? null;
 		$role    = self::role_label( (string) $grant['ceiling_role'] );
-		return null === $profile ? $role : $profile['name'] . ' (' . self::role_label( (string) $profile['ceiling_role'] ) . ')';
+		return null === $profile ? $role : (string) $profile['name'];
 	}
 
 	private static function role_label( string $role ): string {
