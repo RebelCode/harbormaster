@@ -122,7 +122,16 @@ final class EasyMcpAi implements Source {
 		$history = $this->plan_history( (int) $plan->data['retention'] );
 		$plan->add_section( Plan::SECTION_HISTORY, __( 'History', 'mcp-ai-agent' ), $history['counts'], array(), $history['notes'] );
 
-		$plan->unmapped  = $this->unmapped_tools( $tools['unmapped_off'] );
+		$plan->unmapped  = $this->unmapped_tools( $tools['unmapped_off'], $carried );
+		if ( $carried ) {
+			$plan->data['carried'] = $carried;
+			$plan->sections[ Plan::SECTION_TOOLS ]['counts']['carried_over'] = count( $carried );
+			$plan->sections[ Plan::SECTION_TOOLS ]['notes'][]               = sprintf(
+				/* translators: %s: comma-separated ability names */
+				__( 'Carried over as bridged abilities from other plugins: %s.', 'mcp-ai-agent' ),
+				implode( ', ', array_values( array_unique( $carried ) ) )
+			);
+		}
 		$plan->reconnect = array(
 			'clients' => $this->reconnect_clients(),
 			'keys'    => $this->reconnect_keys(),
@@ -560,11 +569,13 @@ final class EasyMcpAi implements Source {
 	 * Tools seen in the history or switched off in settings that have no
 	 * ability here, with how often the history called each.
 	 *
-	 * @param array<int,string> $extra Tool names to list even with no calls.
+	 * @param array<int,string>    $extra   Tool names to list even with no calls.
+	 * @param array<string,string> $carried Filled with Easy tool name => ability for tools that are a bridged ability here.
 	 * @return array<string,int>
 	 */
-	private function unmapped_tools( array $extra ): array {
+	private function unmapped_tools( array $extra, ?array &$carried = null ): array {
 		global $wpdb;
+		$carried = array();
 		$map  = self::tool_map();
 		$seen = array();
 		if ( $this->table_exists( 'audit_log' ) ) {
@@ -572,9 +583,15 @@ final class EasyMcpAi implements Source {
 			$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT tool_name, COUNT(*) AS calls FROM %i GROUP BY tool_name ORDER BY calls DESC LIMIT 300', $this->table( 'audit_log' ) ), ARRAY_A );
 			foreach ( (array) $rows as $row ) {
 				$tool = self::normalize_tool( (string) $row['tool_name'] );
-				if ( '' !== $tool && ! isset( $map[ $tool ] ) ) {
-					$seen[ $tool ] = ( $seen[ $tool ] ?? 0 ) + (int) $row['calls'];
+				if ( '' === $tool || isset( $map[ $tool ] ) ) {
+					continue;
 				}
+				$bridged = $this->bridged_ability( $tool );
+				if ( null !== $bridged ) {
+					$carried[ $tool ] = $bridged;
+					continue;
+				}
+				$seen[ $tool ] = ( $seen[ $tool ] ?? 0 ) + (int) $row['calls'];
 			}
 		}
 		foreach ( $extra as $tool ) {
@@ -582,6 +599,25 @@ final class EasyMcpAi implements Source {
 		}
 		arsort( $seen );
 		return $seen;
+	}
+
+	/**
+	 * Easy MCP AI names a tool for another plugin's ability `ability_<namespace>_<name>`,
+	 * with dashes and the slash turned into underscores. Matches it to a registered
+	 * ability from another plugin that this plugin bridges.
+	 */
+	private function bridged_ability( string $tool ): ?string {
+		if ( 0 !== strpos( $tool, 'ability_' ) || ! function_exists( 'wp_get_abilities' ) ) {
+			return null;
+		}
+		$wanted = substr( $tool, 8 );
+		foreach ( wp_get_abilities() as $ability ) {
+			$name = $ability->get_name();
+			if ( 0 !== strpos( $name, Abilities::PREFIX ) && str_replace( array( '/', '-' ), '_', strtolower( $name ) ) === $wanted && Server::is_bridgeable( $ability ) ) {
+				return $name;
+			}
+		}
+		return null;
 	}
 
 	/**

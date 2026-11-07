@@ -231,6 +231,7 @@ final class MigrateScreen {
 			'to_switch_off'      => __( 'tools to switch off', 'mcp-ai-agent' ),
 			'already_off'        => __( 'already off', 'mcp-ai-agent' ),
 			'no_equivalent'      => __( 'with no equivalent here', 'mcp-ai-agent' ),
+			'carried_over'       => __( 'carried over as bridged abilities', 'mcp-ai-agent' ),
 			'activity_to_import' => __( 'audit entries to import', 'mcp-ai-agent' ),
 			'activity_too_old'   => __( 'audit entries older than your retention setting, skipped', 'mcp-ai-agent' ),
 			'changes_to_import'  => __( 'changes to import as history', 'mcp-ai-agent' ),

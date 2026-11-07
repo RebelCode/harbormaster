@@ -49,8 +49,10 @@ class Fake_Migration_Source implements Source {
 class Test_Migration_Registry extends TestCase {
 
 	public function test_nothing_is_detected_on_a_clean_site(): void {
-		$this->assertFalse( ( new EasyMcpAi() )->detect() );
-		$this->assertSame( array(), Registry::detected() );
+		// A test site that has Easy MCP AI installed to test coexistence is detected, and nothing else is.
+		$easy_installed = is_dir( WP_PLUGIN_DIR . '/easy-mcp-ai' );
+		$this->assertSame( $easy_installed, ( new EasyMcpAi() )->detect() );
+		$this->assertSame( $easy_installed ? array( EasyMcpAi::ID ) : array(), array_values( array_map( static fn( $source ) => $source->id(), Registry::detected() ) ) );
 	}
 
 	public function test_a_stray_option_is_enough_to_detect_the_source(): void {
