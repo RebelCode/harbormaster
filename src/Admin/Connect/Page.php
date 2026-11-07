@@ -47,8 +47,10 @@ final class Page {
 	}
 
 	public static function handle_fix(): void {
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Fixes::process() verifies the nonce passed in and the capability before acting.
 		$action = isset( $_POST['mcpaa_action'] ) ? sanitize_key( wp_unslash( $_POST['mcpaa_action'] ) ) : '';
 		$nonce  = isset( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : '';
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
 
 		$result = Fixes::process( $action, $nonce );
 		if ( is_wp_error( $result ) ) {
@@ -67,7 +69,7 @@ final class Page {
 	}
 
 	public static function handle_app_password(): void {
-		$nonce  = isset( $_POST['nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['nonce'] ) ) : '';
+		$nonce  = isset( $_POST['nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['nonce'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- AppPassword::create() verifies this nonce.
 		$result = AppPassword::create( $nonce );
 		if ( is_wp_error( $result ) ) {
 			wp_send_json_error( array( 'message' => $result->get_error_message() ), (int) ( $result->get_error_data()['status'] ?? 400 ) );

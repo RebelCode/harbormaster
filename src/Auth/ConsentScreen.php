@@ -192,7 +192,7 @@ final class ConsentScreen {
 	private static function read_params( bool $is_post ): array {
 		$params = array();
 		foreach ( self::PARAMS as $key ) {
-			// phpcs:disable WordPress.Security.NonceVerification -- the nonce is checked before a POST acts; GET only renders.
+			// phpcs:disable WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- the nonce is checked before a POST acts and GET only renders; each value is sanitized per key just below (redirect_uri keeps its scheme and %-escapes, so sanitize_text_field does not fit).
 			if ( $is_post ) {
 				$raw = isset( $_POST[ $key ] ) && is_string( $_POST[ $key ] ) ? wp_unslash( $_POST[ $key ] ) : '';
 			} else {

@@ -101,10 +101,17 @@ final class ConnectionsPage {
 			echo '<tr><td colspan="5">' . esc_html__( 'No apps have registered.', 'mcp-ai-agent' ) . '</td></tr>';
 		}
 		foreach ( $clients as $client ) {
-			$uris = json_decode( (string) $client['redirect_uris'], true );
+			$uris     = json_decode( (string) $client['redirect_uris'], true );
+			$uri_list = array_map( static fn( $uri ) => '<code>' . esc_html( (string) $uri ) . '</code>', is_array( $uris ) ? $uris : array() );
 			echo '<tr>';
 			echo '<td><strong>' . esc_html( (string) $client['client_name'] ) . '</strong><br><code>' . esc_html( (string) $client['client_id'] ) . '</code></td>';
-			echo '<td data-label="' . esc_attr__( 'Redirect URIs', 'mcp-ai-agent' ) . '">' . implode( '<br>', array_map( static fn( $uri ) => '<code>' . esc_html( (string) $uri ) . '</code>', is_array( $uris ) ? $uris : array() ) ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Redirect URIs', 'mcp-ai-agent' ) . '">' . wp_kses(
+				implode( '<br>', $uri_list ),
+				array(
+					'code' => array(),
+					'br'   => array(),
+				)
+			) . '</td>';
 			echo '<td data-label="' . esc_attr__( 'Registered', 'mcp-ai-agent' ) . '">' . esc_html( self::date( (int) $client['created_at'] ) ) . '</td>';
 			echo '<td data-label="' . esc_attr__( 'Active connections', 'mcp-ai-agent' ) . '">' . esc_html( number_format_i18n( (int) $client['active'] ) ) . '</td>';
 			echo '<td>';

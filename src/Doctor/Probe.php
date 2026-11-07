@@ -87,9 +87,9 @@ final class Probe {
 	public static function mark_uncacheable( $result, $server, $request ) {
 		if ( $request instanceof \WP_REST_Request && self::is_our_route( $request->get_route() ) ) {
 			if ( ! defined( 'DONOTCACHEPAGE' ) ) {
-				define( 'DONOTCACHEPAGE', true );
+				define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- the cache-bypass constant that page-cache plugins read; a prefixed name would do nothing.
 			}
-			do_action( 'litespeed_control_set_nocache', 'mcp-ai-agent' );
+			do_action( 'litespeed_control_set_nocache', 'mcp-ai-agent' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- LiteSpeed Cache's own hook; only that name makes it skip caching.
 		}
 		return $result;
 	}

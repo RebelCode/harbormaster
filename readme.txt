@@ -1,4 +1,4 @@
-=== MCP AI Agent – MCP Server for Claude, ChatGPT & Cursor ===
+=== MCP AI Agent ===
 Contributors: rebelcode
 Tags: mcp, ai agent, claude, chatgpt, abilities api
 Requires at least: 6.9

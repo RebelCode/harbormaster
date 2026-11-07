@@ -125,10 +125,12 @@ final class Vendors {
 						__( 'Add a Cache Rule with the same expression and set Cache eligibility to Bypass cache.', 'mcp-ai-agent' ),
 					),
 					'snippet' => '(starts_with(http.request.uri.path, "/wp-json/' . $ns . '/")) or (starts_with(http.request.uri.path, "/.well-known/oauth-"))',
+					// phpcs:disable PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- hyperlinks to Cloudflare's documentation that the user opens by clicking; nothing is loaded from them.
 					'docs'    => array(
 						array( 'Cloudflare: AI Crawler and Agent access policies', 'https://developers.cloudflare.com/bots/additional-configurations/block-ai-bots/' ),
 						array( 'Cloudflare: WAF skip action', 'https://developers.cloudflare.com/waf/custom-rules/skip/' ),
 					),
+					// phpcs:enable PluginCheck.CodeAnalysis.Offloading.OffloadedContent
 				);
 			case 'siteground':
 				return array(

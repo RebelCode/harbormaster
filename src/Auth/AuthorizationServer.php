@@ -139,18 +139,18 @@ final class AuthorizationServer {
 		);
 
 		if ( 'code' !== self::param( $params, 'response_type' ) ) {
-			throw new RedirectableError( 'unsupported_response_type', 'Only response_type=code is supported.', $validated );
+			throw new RedirectableError( 'unsupported_response_type', 'Only response_type=code is supported.', $validated ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the message goes to the client as an OAuth error parameter, never into HTML; $validated is request state.
 		}
 		if ( '' === $validated['code_challenge'] ) {
-			throw new RedirectableError( 'invalid_request', 'PKCE is required: send code_challenge with code_challenge_method=S256.', $validated );
+			throw new RedirectableError( 'invalid_request', 'PKCE is required: send code_challenge with code_challenge_method=S256.', $validated ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the message goes to the client as an OAuth error parameter, never into HTML; $validated is request state.
 		}
 		if ( Pkce::METHOD !== self::param( $params, 'code_challenge_method' ) || ! Pkce::is_valid_challenge( $validated['code_challenge'] ) ) {
-			throw new RedirectableError( 'invalid_request', 'Only the S256 code challenge method is supported.', $validated );
+			throw new RedirectableError( 'invalid_request', 'Only the S256 code challenge method is supported.', $validated ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the message goes to the client as an OAuth error parameter, never into HTML; $validated is request state.
 		}
 
 		$resource = self::param( $params, 'resource' );
 		if ( '' !== $resource && ! self::is_our_resource( $resource ) ) {
-			throw new RedirectableError( 'invalid_target', 'The requested resource is not this site\'s MCP endpoint.', $validated );
+			throw new RedirectableError( 'invalid_target', 'The requested resource is not this site\'s MCP endpoint.', $validated ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the message goes to the client as an OAuth error parameter, never into HTML; $validated is request state.
 		}
 		$validated['resource'] = Endpoints::resource();
 
