@@ -15,8 +15,10 @@ final class Context {
 	private string $session_id;
 	private string $client_id;
 	private int $user_id;
+	private string $binding;
 
-	public function __construct( string $session_id, string $client_id, int $user_id ) {
+	public function __construct( string $session_id, string $client_id, int $user_id, string $binding = '' ) {
+		$this->binding    = $binding;
 		$this->session_id = $session_id;
 		$this->client_id  = $client_id;
 		$this->user_id    = $user_id;
@@ -56,7 +58,7 @@ final class Context {
 			$session_id = self::token_session_id( $request, $user_id, $client_id );
 		}
 
-		return new Context( substr( $session_id, 0, 191 ), substr( sanitize_text_field( $client_id ), 0, 191 ), $user_id );
+		return new Context( substr( $session_id, 0, 191 ), substr( sanitize_text_field( $client_id ), 0, 191 ), $user_id, self::credential_binding( $request, $user_id, $client_id ) );
 	}
 
 	/**
@@ -93,8 +95,31 @@ final class Context {
 		return $this->client_id;
 	}
 
+	/**
+	 * The session id the client sent is only a label. Grants key on it
+	 * together with a server-side hash of the credential, so another
+	 * connection that knows the session id cannot reuse the grant.
+	 */
+	public function grant_key(): string {
+		if ( '' === $this->session_id || '' === $this->binding ) {
+			return '';
+		}
+		return hash_hmac( 'sha256', $this->session_id . '|' . $this->binding, wp_salt( 'auth' ) );
+	}
+
 	public function user_id(): int {
 		return $this->user_id;
+	}
+
+	private static function credential_binding( \WP_REST_Request $request, int $user_id, string $client_id ): string {
+		$credential = '';
+		if ( function_exists( 'rest_get_authenticated_app_password' ) ) {
+			$credential = (string) rest_get_authenticated_app_password();
+		}
+		if ( '' === $credential ) {
+			$credential = (string) $request->get_header( 'Authorization' );
+		}
+		return '' === $credential ? '' : hash_hmac( 'sha256', $user_id . '|' . $client_id . '|' . $credential, wp_salt( 'auth' ) );
 	}
 
 	/**

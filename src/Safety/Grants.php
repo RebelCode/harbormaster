@@ -30,9 +30,9 @@ final class Grants {
 		return max( MINUTE_IN_SECONDS, (int) apply_filters( 'mcpaa_session_grant_ttl', 2 * HOUR_IN_SECONDS ) );
 	}
 
-	public static function create_session_grant( int $profile_id, string $session_id, string $ability, int $approval_id, int $by ): int {
+	public static function create_session_grant( int $profile_id, string $grant_key, int $user_id, string $client_id, string $ability, int $approval_id, int $by ): int {
 		global $wpdb;
-		if ( '' === $session_id || '' === $ability || ! user_can( $by, 'manage_options' ) ) {
+		if ( $profile_id <= 0 || '' === $grant_key || $user_id <= 0 || '' === $client_id || '' === $ability || ! user_can( $by, 'manage_options' ) ) {
 			return 0;
 		}
 		$now = time();
@@ -41,14 +41,16 @@ final class Grants {
 			array(
 				'kind'        => self::SESSION,
 				'profile_id'  => $profile_id,
-				'session_id'  => $session_id,
+				'session_id'  => $grant_key,
+				'user_id'     => $user_id,
+				'client_id'   => $client_id,
 				'ability'     => $ability,
 				'approval_id' => $approval_id,
 				'created_by'  => $by,
 				'created_at'  => gmdate( 'Y-m-d H:i:s', $now ),
 				'expires_at'  => gmdate( 'Y-m-d H:i:s', $now + self::session_ttl() ),
 			),
-			array( '%s', '%d', '%s', '%s', '%d', '%d', '%s', '%s' )
+			array( '%s', '%d', '%s', '%d', '%s', '%s', '%d', '%d', '%s', '%s' )
 		);
 		$id = (int) $wpdb->insert_id;
 		Audit::log(
@@ -63,18 +65,20 @@ final class Grants {
 		return $id;
 	}
 
-	public static function session_grant_id( int $profile_id, string $session_id, string $ability ): int {
+	public static function session_grant_id( int $profile_id, string $grant_key, int $user_id, string $client_id, string $ability ): int {
 		global $wpdb;
-		if ( '' === $session_id ) {
+		if ( $profile_id <= 0 || '' === $grant_key ) {
 			return 0;
 		}
 		return (int) $wpdb->get_var(
 			$wpdb->prepare(
-				'SELECT id FROM %i WHERE kind = %s AND profile_id = %d AND session_id = %s AND ability = %s AND ended_at IS NULL AND expires_at > %s ORDER BY id DESC LIMIT 1',
+				'SELECT id FROM %i WHERE kind = %s AND profile_id = %d AND session_id = %s AND user_id = %d AND client_id = %s AND ability = %s AND ended_at IS NULL AND expires_at > %s ORDER BY id DESC LIMIT 1',
 				Schema::table( 'grants' ),
 				self::SESSION,
 				$profile_id,
-				$session_id,
+				$grant_key,
+				$user_id,
+				$client_id,
 				$ability,
 				gmdate( 'Y-m-d H:i:s' )
 			)
@@ -87,6 +91,9 @@ final class Grants {
 	 */
 	public static function start_run( int $profile_id, int $seconds, array $abilities, int $by, bool $confirmed_production = false ) {
 		global $wpdb;
+		if ( $profile_id <= 0 ) {
+			return new \WP_Error( 'mcpaa_run_profile', __( 'Unattended runs need a stored connection profile.', 'mcp-ai-agent' ) );
+		}
 		if ( ! user_can( $by, 'manage_options' ) ) {
 			return new \WP_Error( 'mcpaa_run_forbidden', __( 'Only an administrator can start an unattended run.', 'mcp-ai-agent' ) );
 		}

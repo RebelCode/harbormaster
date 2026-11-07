@@ -27,9 +27,9 @@ class Test_Approval_Modes extends TestCase {
 		return Repository::get( $id );
 	}
 
-	private function use_profile( array $profile, string $session = 'agent-session' ): void {
+	private function use_profile( array $profile, string $session = 'agent-session', string $binding = 'cred-a', string $client = 'app-password', ?int $user = null ): void {
 		Profiles::activate( $profile );
-		Context::set( new Context( $session, 'app-password', $this->admin_id ) );
+		Context::set( new Context( $session, $client, $user ?? $this->admin_id, $binding ) );
 	}
 
 	private function asks( string $ability, bool $destructive, bool $forced = false ): ?GuardException {
@@ -100,6 +100,34 @@ class Test_Approval_Modes extends TestCase {
 
 		$this->use_profile( $this->profile( 'ask', array( 'name' => 'Other' ) ), 'sess-a' );
 		$this->assertNotNull( $this->asks( 'mcp-ai-agent/delete-post', true ), 'another profile still asks' );
+	}
+
+	public function test_a_forged_session_id_from_another_client_is_refused(): void {
+		$profile = $this->profile( 'ask' );
+		$this->use_profile( $profile, 'sess-a', 'cred-a', 'client-a' );
+		$e = $this->asks( 'mcp-ai-agent/delete-post', true );
+		Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id, Guard::SCOPE_SESSION );
+		$this->assertNull( $this->asks( 'mcp-ai-agent/delete-post', true ) );
+
+		$this->use_profile( $profile, 'sess-a', 'cred-b', 'client-a' );
+		$this->assertNotNull( $this->asks( 'mcp-ai-agent/delete-post', true ), 'same id, other credential' );
+		$this->use_profile( $profile, 'sess-a', 'cred-a', 'client-b' );
+		$this->assertNotNull( $this->asks( 'mcp-ai-agent/delete-post', true ), 'same id, other client' );
+		$other = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$this->use_profile( $profile, 'sess-a', 'cred-a', 'client-a', $other );
+		$this->assertNotNull( $this->asks( 'mcp-ai-agent/delete-post', true ), 'same id, other user' );
+	}
+
+	public function test_no_session_grants_without_a_stored_profile_or_a_bound_credential(): void {
+		$this->use_profile( Profiles::legacy( 'administrator' ) );
+		$e = $this->asks( 'mcp-ai-agent/delete-post', true );
+		$this->assertFalse( Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id, Guard::SCOPE_SESSION ), 'profile 0' );
+		$this->assertWPError( Grants::start_run( 0, HOUR_IN_SECONDS, array(), $this->admin_id ) );
+
+		$this->use_profile( $this->profile( 'ask' ), 'sess-x', '' );
+		$e = $this->asks( 'mcp-ai-agent/delete-post', true );
+		$this->assertFalse( Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id, Guard::SCOPE_SESSION ), 'no credential binding' );
+		$this->assertSame( 0, $this->count_rows( 'grants' ) );
 	}
 
 	public function test_session_grant_expires(): void {

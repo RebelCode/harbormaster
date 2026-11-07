@@ -114,7 +114,7 @@ final class ApprovalsScreen {
 			esc_attr__( 'Approve this change once? The agent can then repeat the call and it will run one time.', 'mcp-ai-agent' ),
 			esc_html__( 'Approve this once', 'mcp-ai-agent' )
 		);
-		if ( empty( $row['forced'] ) ) {
+		if ( empty( $row['forced'] ) && (int) $row['profile_id'] > 0 && '' !== (string) $row['grant_key'] ) {
 			printf(
 				'<button type="submit" name="decision" value="approve_session" class="button" data-mcpaa-confirm="%s">%s</button> ',
 				esc_attr__( 'Approve this tool for the rest of this agent session? Calls to it in the same session, with any arguments, will run without asking. Everything is still recorded and can be undone.', 'mcp-ai-agent' ),

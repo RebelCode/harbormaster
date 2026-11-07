@@ -54,6 +54,7 @@ final class Guard {
 		$user_id    = $context ? $context->user_id() : get_current_user_id();
 		$client_id  = $context ? $context->client_id() : 'local';
 		$session_id = $context ? $context->session_id() : '';
+		$grant_key  = $context ? $context->grant_key() : '';
 
 		if ( Settings::get( 'kill_switch' ) ) {
 			self::refuse( $ability, GuardException::KILL_SWITCH, __( 'The site owner has paused all AI agent changes.', 'mcp-ai-agent' ) );
@@ -92,7 +93,7 @@ final class Guard {
 
 		if ( ! $always_approve ) {
 			$profile_id = Profiles::active_id();
-			$grant_id   = Grants::session_grant_id( $profile_id, $session_id, $ability );
+			$grant_id   = Grants::session_grant_id( $profile_id, $grant_key, $user_id, $client_id, $ability );
 			$via        = 'session_grant';
 			if ( ! $grant_id ) {
 				$grant_id = Grants::run_covering( $profile_id, $ability );
@@ -116,7 +117,7 @@ final class Guard {
 		if ( self::consume_approval( $user_id, $client_id, $ability, $encoded ) ) {
 			return;
 		}
-		$approval_id = self::request_approval( $session_id, $client_id, $user_id, $ability, $encoded, $mode, $always_approve );
+		$approval_id = self::request_approval( $session_id, $client_id, $user_id, $ability, $encoded, $mode, $always_approve, $grant_key );
 		Audit::log(
 			'approval_requested',
 			array(
@@ -167,7 +168,7 @@ final class Guard {
 		}
 		$session = self::STATUS_APPROVED === $status && self::SCOPE_SESSION === $scope;
 		$row     = $session ? self::get_approval( $approval_id ) : null;
-		if ( $session && ( null === $row || ! empty( $row['forced'] ) || ! user_can( $decided_by, 'manage_options' ) ) ) {
+		if ( $session && ( null === $row || ! empty( $row['forced'] ) || (int) $row['profile_id'] <= 0 || '' === (string) $row['grant_key'] || ! user_can( $decided_by, 'manage_options' ) ) ) {
 			return false;
 		}
 		self::expire_stale();
@@ -188,7 +189,7 @@ final class Guard {
 			array( '%d', '%s' )
 		);
 		if ( $updated && $session && null !== $row ) {
-			Grants::create_session_grant( (int) $row['profile_id'], (string) $row['session_id'], (string) $row['ability'], $approval_id, $decided_by );
+			Grants::create_session_grant( (int) $row['profile_id'], (string) $row['grant_key'], (int) $row['user_id'], (string) $row['client_id'], (string) $row['ability'], $approval_id, $decided_by );
 		}
 		if ( $updated ) {
 			Audit::log(
@@ -306,7 +307,7 @@ final class Guard {
 		return (bool) $claimed;
 	}
 
-	private static function request_approval( string $session_id, string $client_id, int $user_id, string $ability, string $encoded, string $mode, bool $forced ): int {
+	private static function request_approval( string $session_id, string $client_id, int $user_id, string $ability, string $encoded, string $mode, bool $forced, string $grant_key ): int {
 		global $wpdb;
 		$table = Schema::table( 'approvals' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -322,6 +323,7 @@ final class Guard {
 				'client_id'  => $client_id,
 				'user_id'    => $user_id,
 				'profile_id' => Profiles::active_id(),
+				'grant_key'  => $grant_key,
 				'mode'       => $mode,
 				'forced'     => $forced ? 1 : 0,
 				'ability'    => $ability,
@@ -329,7 +331,7 @@ final class Guard {
 				'status'     => self::STATUS_PENDING,
 				'created_at' => current_time( 'mysql', true ),
 			),
-			array( '%s', '%s', '%d', '%d', '%s', '%d', '%s', '%s', '%s', '%s' )
+			array( '%s', '%s', '%d', '%d', '%s', '%s', '%d', '%s', '%s', '%s', '%s' )
 		);
 		return (int) $wpdb->insert_id;
 	}
