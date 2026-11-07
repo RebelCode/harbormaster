@@ -61,6 +61,7 @@ Pack ids use lowercase letters, numbers and hyphens. Ability names do the same a
 | `output` | Optional output schema. |
 | `permission` | Callable receiving the input. Required. Runs before the tool and decides who may use it. |
 | `risk` | `read`, `write` or `destructive`. `write` is the default. |
+| `always_approve` | Optional, `true` or a callable receiving the input. Asks for approval in every approval mode. See below. |
 | `execute` or `write` | Exactly one. See below. |
 | `tags`, `pii` | Added to the pack's. Reads are tagged `read-only` automatically. |
 | `object_type`, `versioned`, `idempotent` | See below. |
@@ -96,6 +97,7 @@ The plugin then runs the change in a fixed order: Guard, the `expected` version 
 - `snapshot`: returns everything needed to put the object back. Required.
 - `mutate`: makes the change and returns result fields, or a `WP_Error`. Required.
 - `version`: returns a string that changes when the object does. With `versioned => true` the tool accepts `expected` and refuses with a `conflict` error, carrying the current version, when it no longer matches. Optional `current` returns the object's current state for that error.
+- `always_approve`: on the returned description, true makes this call ask for approval in every approval mode, including trusted sessions and unattended runs, and the approver cannot grant it for a session. Use it for changes that reach outside the site, such as an email to a customer. The ability-level `always_approve` does the same for every call, or per call when it is a callable. Self-managed writes use only the ability-level key.
 - `destructive`: true makes Guard ask for approval (when approvals are on) for this call. It overrides the default from `risk`.
 
 A write that has no restore handler for its `object_type` (the types `post` and `option` are built in) is accepted but marked "No undo" on the Tools screen and treated as destructive by Guard.
