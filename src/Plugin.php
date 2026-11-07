@@ -6,6 +6,7 @@ namespace RebelCode\McpAiAgent;
 
 use RebelCode\McpAiAgent\Abilities\Registry;
 use RebelCode\McpAiAgent\Admin\Menu;
+use RebelCode\McpAiAgent\Auth\OAuth;
 use RebelCode\McpAiAgent\Safety\Audit;
 use RebelCode\McpAiAgent\Safety\Context;
 
@@ -26,6 +27,7 @@ final class Plugin {
 
 		Context::boot();
 		Registry::boot();
+		OAuth::boot();
 
 		add_action( 'wp_before_execute_ability', array( __CLASS__, 'audit_tool_call' ), 10, 1 );
 
