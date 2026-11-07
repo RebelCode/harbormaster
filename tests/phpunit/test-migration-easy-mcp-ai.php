@@ -287,6 +287,42 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 		$this->assertSame( 'administrator', Settings::get( 'role_ceiling_default' ) );
 	}
 
+	private function migrated_profile(): ?array {
+		foreach ( \RebelCode\McpAiAgent\Profiles\Repository::all() as $profile ) {
+			if ( 'migrated-easy-mcp-ai' === $profile['origin'] ) {
+				return $profile;
+			}
+		}
+		return null;
+	}
+
+	public function test_the_migrated_profile_carries_the_sources_lack_of_edit_holds(): void {
+		update_option( 'easy_mcp_ai_rate_limit_per_minute', 120 );
+		$plan  = $this->source->plan();
+		$items = wp_list_pluck( $plan->sections['settings']['items'], 'to', 'label' );
+		$this->assertSame( 'off', $items['Edits to published content need approval'] ?? null );
+
+		$this->source->run( $plan );
+		$profile = $this->migrated_profile();
+		$this->assertNotNull( $profile );
+		$this->assertFalse( $profile['approve_published_edits'] );
+		$this->assertSame( 120, $profile['calls_per_minute'] );
+	}
+
+	public function test_a_source_that_held_edits_leaves_the_migrated_profile_asking(): void {
+		update_option( 'easy_mcp_ai_approval_required', true );
+		update_option( 'easy_mcp_ai_rate_limit_per_minute', 120 );
+		$plan = $this->source->plan();
+		$this->assertArrayNotHasKey( 'Edits to published content need approval', wp_list_pluck( $plan->sections['settings']['items'], 'to', 'label' ) );
+		$this->source->run( $plan );
+		$this->assertTrue( $this->migrated_profile()['approve_published_edits'] );
+	}
+
+	public function test_a_dry_run_creates_no_profile(): void {
+		$this->source->run( $this->source->plan(), array( 'dry_run' => true ) );
+		$this->assertNull( $this->migrated_profile() );
+	}
+
 	public function test_settings_that_are_not_stored_or_are_off_change_nothing(): void {
 		update_option( 'easy_mcp_ai_paused', '0' );
 		Settings::update( array( 'kill_switch' => true ) );

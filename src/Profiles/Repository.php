@@ -36,6 +36,7 @@ final class Repository {
 				calls_per_minute int(10) unsigned NOT NULL DEFAULT 0,
 				writes_per_session int(10) unsigned NOT NULL DEFAULT 0,
 				approval_mode varchar(32) NOT NULL DEFAULT 'default',
+				approve_published_edits tinyint(1) unsigned NOT NULL DEFAULT 1,
 				environment varchar(32) NOT NULL DEFAULT '',
 				deny longtext NULL,
 				origin varchar(32) NOT NULL DEFAULT 'manual',
@@ -69,6 +70,7 @@ final class Repository {
 		}
 		$approval = sanitize_key( (string) ( $input['approval_mode'] ?? 'default' ) );
 		$env      = sanitize_key( (string) ( $input['environment'] ?? '' ) );
+		$edits    = ! array_key_exists( 'approve_published_edits', $input ) || filter_var( $input['approve_published_edits'], FILTER_VALIDATE_BOOLEAN );
 		$deny     = array_values( array_unique( array_filter( array_map( 'sanitize_text_field', array_filter( (array) ( $input['deny'] ?? array() ), 'is_string' ) ), static fn( $name ) => '' !== $name ) ) );
 
 		return array(
@@ -79,6 +81,7 @@ final class Repository {
 			'calls_per_minute'   => min( 100000, max( 0, (int) ( $input['calls_per_minute'] ?? 0 ) ) ),
 			'writes_per_session' => min( 100000, max( 0, (int) ( $input['writes_per_session'] ?? 0 ) ) ),
 			'approval_mode'      => in_array( $approval, self::APPROVAL_MODES, true ) ? $approval : 'default',
+			'approve_published_edits' => $edits,
 			'environment'        => in_array( $env, self::ENVIRONMENTS, true ) ? $env : '',
 			'deny'               => $deny,
 		);
@@ -104,6 +107,7 @@ final class Repository {
 				'calls_per_minute'   => $clean['calls_per_minute'],
 				'writes_per_session' => $clean['writes_per_session'],
 				'approval_mode'      => $clean['approval_mode'],
+				'approve_published_edits' => (int) $clean['approve_published_edits'],
 				'environment'        => $clean['environment'],
 				'deny'               => wp_json_encode( $clean['deny'] ),
 				'origin'             => substr( sanitize_key( (string) ( $input['origin'] ?? 'manual' ) ), 0, 32 ),
@@ -112,7 +116,7 @@ final class Repository {
 				'created_at'         => $now,
 				'updated_at'         => $now,
 			),
-			array( '%s', '%s', '%d', '%s', '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%d' )
+			array( '%s', '%s', '%d', '%s', '%d', '%d', '%s', '%d', '%s', '%s', '%s', '%s', '%d', '%d', '%d' )
 		);
 		return (int) $wpdb->insert_id;
 	}
@@ -142,12 +146,13 @@ final class Repository {
 				'calls_per_minute'   => $clean['calls_per_minute'],
 				'writes_per_session' => $clean['writes_per_session'],
 				'approval_mode'      => $clean['approval_mode'],
+				'approve_published_edits' => (int) $clean['approve_published_edits'],
 				'environment'        => $clean['environment'],
 				'deny'               => wp_json_encode( $clean['deny'] ),
 				'updated_at'         => time(),
 			),
 			array( 'id' => $id ),
-			array( '%s', '%s', '%s', '%d', '%d', '%s', '%s', '%s', '%d' ),
+			array( '%s', '%s', '%s', '%d', '%d', '%s', '%d', '%s', '%s', '%d' ),
 			array( '%d' )
 		);
 		return true;
@@ -243,6 +248,7 @@ final class Repository {
 			'calls_per_minute'   => (int) $row['calls_per_minute'],
 			'writes_per_session' => (int) $row['writes_per_session'],
 			'approval_mode'      => (string) $row['approval_mode'],
+			'approve_published_edits' => ! isset( $row['approve_published_edits'] ) || (bool) (int) $row['approve_published_edits'],
 			'environment'        => (string) $row['environment'],
 			'deny'               => is_array( $deny ) ? array_values( array_filter( $deny, 'is_string' ) ) : array(),
 			'origin'             => (string) $row['origin'],

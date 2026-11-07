@@ -37,6 +37,9 @@ final class Admin {
 			'approval_mode'      => isset( $_POST['approval_mode'] ) ? sanitize_key( wp_unslash( $_POST['approval_mode'] ) ) : 'default',
 			'environment'        => isset( $_POST['environment'] ) ? sanitize_key( wp_unslash( $_POST['environment'] ) ) : '',
 		);
+		if ( isset( $_POST['approve_published_edits'] ) ) {
+			$input['approve_published_edits'] = '1' === sanitize_key( wp_unslash( $_POST['approve_published_edits'] ) );
+		}
 		$user_id  = isset( $_POST['user_id'] ) ? absint( wp_unslash( $_POST['user_id'] ) ) : 0;
 		$issue_pw = ! empty( $_POST['issue_password'] );
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
@@ -228,6 +231,8 @@ final class Admin {
 			$options .= '<option value="' . esc_attr( $mode ) . '"' . selected( $mode, $values['approval_mode'], false ) . '>' . esc_html( self::approval_label( $mode ) ) . '</option>';
 		}
 		self::field( 'mcpaa-approval', __( 'Approvals', 'mcp-ai-agent' ), '<select id="mcpaa-approval" name="approval_mode">' . $options . '</select><p class="description">' . esc_html__( 'The site-wide approval setting is the floor: a profile can ask for more, never less. Trusted session lets an administrator start a time-boxed unattended run for this profile from the Approvals screen.', 'mcp-ai-agent' ) . '</p>' );
+
+		self::field( 'mcpaa-published-edits', __( 'Edits to published content', 'mcp-ai-agent' ), '<input type="hidden" name="approve_published_edits" value="0"><label><input type="checkbox" id="mcpaa-published-edits" name="approve_published_edits" value="1"' . checked( ! empty( $values['approve_published_edits'] ), true, false ) . '> ' . esc_html__( 'Edits to published content need approval', 'mcp-ai-agent' ) . '</label><p class="description">' . esc_html__( 'Turn this off for a connection you trust to change live posts. Publishing a draft, trashing, deleting and the tools that always ask still wait for approval.', 'mcp-ai-agent' ) . '</p>' );
 
 		$options = '';
 		foreach ( Repository::ENVIRONMENTS as $environment ) {

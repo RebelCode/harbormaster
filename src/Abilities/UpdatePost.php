@@ -4,6 +4,8 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
+use RebelCode\McpAiAgent\Safety\ApprovalMode;
+
 defined( 'ABSPATH' ) || exit;
 
 final class UpdatePost {
@@ -104,7 +106,8 @@ final class UpdatePost {
 	 * @param array<string,mixed> $input
 	 */
 	public static function is_destructive( \WP_Post $post, array $input ): bool {
-		return in_array( $post->post_status, Posts::PUBLISHING, true ) || in_array( $input['status'] ?? '', Posts::PUBLISHING, true );
+		$going_live = in_array( $input['status'] ?? '', Posts::PUBLISHING, true ) && ! in_array( $post->post_status, Posts::PUBLISHING, true );
+		return $going_live || ( ApprovalMode::published_edits_need_approval() && ( in_array( $post->post_status, Posts::PUBLISHING, true ) || in_array( $input['status'] ?? '', Posts::PUBLISHING, true ) ) );
 	}
 
 	/**

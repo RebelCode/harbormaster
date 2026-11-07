@@ -66,11 +66,11 @@ final class Upgrade {
 	 *
 	 * @param string              $source_id Migration source id.
 	 * @param string              $label     Name of the plugin the settings came from.
-	 * @param array<string,mixed> $fields    calls_per_minute, writes_per_session, ceiling_role, deny.
+	 * @param array<string,mixed> $fields    calls_per_minute, writes_per_session, ceiling_role, deny, approve_published_edits.
 	 * @return int Profile id, or 0 when there was nothing to carry over.
 	 */
 	public static function migrated( string $source_id, string $label, array $fields ): int {
-		$fields = array_intersect_key( $fields, array_flip( array( 'calls_per_minute', 'writes_per_session', 'ceiling_role', 'deny' ) ) );
+		$fields = array_intersect_key( $fields, array_flip( array( 'calls_per_minute', 'writes_per_session', 'ceiling_role', 'deny', 'approve_published_edits' ) ) );
 		if ( ! $fields ) {
 			return 0;
 		}

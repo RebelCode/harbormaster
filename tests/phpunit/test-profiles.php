@@ -334,6 +334,46 @@ class Test_Profiles extends AbilitiesTestCase {
 		$this->assertSame( 0, Profiles::profile_for_choice( 'preset:content-editor', $editor_admin, 'administrator', 'App' ) );
 	}
 
+	public function test_the_form_saves_the_published_edit_approval(): void {
+		$id = $this->profile()['id'];
+		wp_set_current_user( $this->admin_id );
+		$redirected = static function () {
+			throw new \RuntimeException( 'redirected' );
+		};
+		add_filter( 'wp_redirect', $redirected );
+
+		foreach ( array(
+			'0' => false,
+			'1' => true,
+		) as $posted => $expected ) {
+			$_POST = array(
+				'profile_id'              => (string) $id,
+				'_wpnonce'                => wp_create_nonce( 'mcpaa_profile_save_' . $id ),
+				'name'                    => 'Form',
+				'preset'                  => Presets::DEFAULT_PRESET,
+				'approve_published_edits' => (string) $posted,
+			);
+			$_REQUEST['_wpnonce'] = $_POST['_wpnonce'];
+			try {
+				Admin::handle_save();
+			} catch ( \RuntimeException $e ) {
+				$this->assertSame( 'redirected', $e->getMessage() );
+			}
+			$this->assertSame( $expected, Repository::get( $id )['approve_published_edits'], 'posted ' . $posted );
+		}
+		remove_filter( 'wp_redirect', $redirected );
+		$_POST    = array();
+		$_REQUEST = array();
+
+		ob_start();
+		$render = new \ReflectionMethod( Admin::class, 'render_form' );
+		$render->setAccessible( true );
+		$render->invoke( null, null );
+		$html = (string) ob_get_clean();
+		$this->assertMatchesRegularExpression( '/name="approve_published_edits" value="1" checked/', $html, 'a new profile starts with it on' );
+		$this->assertStringContainsString( 'Edits to published content need approval', $html );
+	}
+
 	public function test_admin_actions_need_a_capability_and_a_nonce(): void {
 		$_POST = array(
 			'action'     => 'mcpaa_profile_save',
