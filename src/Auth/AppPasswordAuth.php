@@ -71,10 +71,11 @@ final class AppPasswordAuth {
 		$found = array();
 		foreach ( get_users(
 			array(
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- one lookup on revoke or upgrade.
 				'meta_key' => self::META_PROFILES,
 				'fields'   => 'ID',
 			)
-		) as $user_id ) { // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+		) as $user_id ) {
 			foreach ( self::profile_map( (int) $user_id ) as $uuid => $mapped ) {
 				if ( $mapped === $profile_id ) {
 					$found[ (int) $user_id ][] = (string) $uuid;

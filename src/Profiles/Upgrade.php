@@ -44,10 +44,11 @@ final class Upgrade {
 		$default = get_role( $default ) ? $default : 'editor';
 		foreach ( get_users(
 			array(
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- one lookup on revoke or upgrade.
 				'meta_key' => AppPasswordAuth::META,
 				'fields'   => 'ID',
 			)
-		) as $user_id ) { // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+		) as $user_id ) {
 			$map = AppPasswordAuth::profile_map( (int) $user_id );
 			foreach ( AppPasswordAuth::recorded( (int) $user_id ) as $uuid ) {
 				if ( ! isset( $map[ $uuid ] ) ) {
