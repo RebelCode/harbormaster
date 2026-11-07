@@ -246,7 +246,9 @@ class Test_Profiles extends AbilitiesTestCase {
 
 		$all_tools = Server::tools();
 		$this->assertSame( $this->admin_id, $this->bearer( $token ) );
-		$this->assertSame( $all_tools, Server::tools(), 'an existing grant keeps every tool' );
+		$listable = array_values( array_filter( $all_tools, static fn( $name ) => ! \RebelCode\McpAiAgent\Abilities\Catalog::is_ours( $name ) || \RebelCode\McpAiAgent\Abilities\Support::listable( $name ) ) );
+		$this->assertSame( $listable, Server::tools(), 'an existing grant keeps every tool its role ceiling can run' );
+		$this->assertContains( 'mcp-ai-agent/update-post', Server::tools() );
 		$this->assertFalse( current_user_can( 'manage_options' ), 'and its role ceiling' );
 		$this->assertSame( $this->admin_id, $this->bearer( $admin ) );
 		$this->assertTrue( current_user_can( 'manage_options' ) );
@@ -254,7 +256,7 @@ class Test_Profiles extends AbilitiesTestCase {
 		BearerAuth::reset();
 		$this->assertSame( $this->admin_id, $this->sign_in_with_password( $this->admin_id, $password ) );
 		$this->assertTrue( AppPasswordAuth::ceiling_active() );
-		$this->assertSame( $all_tools, Server::tools() );
+		$this->assertSame( $listable, Server::tools() );
 
 		$count = count( Repository::all() );
 		delete_option( Upgrade::VERSION_OPTION );
