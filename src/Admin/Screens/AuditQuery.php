@@ -33,33 +33,26 @@ final class AuditQuery {
 	}
 
 	/**
+	 * Values for the five optional filter clauses in count() and rows(), each bound twice: once to test for "unset", once to compare.
+	 *
 	 * @param array{event:string,client:string,user:int,from:string,to:string} $filters
-	 * @return array{0:string,1:array<int,mixed>}
+	 * @return array<int,mixed>
 	 */
-	private static function where( array $filters ): array {
-		$sql  = array( '1=1' );
-		$args = array();
-		if ( '' !== $filters['event'] ) {
-			$sql[]  = 'event = %s';
-			$args[] = $filters['event'];
-		}
-		if ( '' !== $filters['client'] ) {
-			$sql[]  = 'client_id = %s';
-			$args[] = $filters['client'];
-		}
-		if ( $filters['user'] > 0 ) {
-			$sql[]  = 'user_id = %d';
-			$args[] = $filters['user'];
-		}
-		if ( '' !== $filters['from'] ) {
-			$sql[]  = 'created_at >= %s';
-			$args[] = self::to_gmt( $filters['from'] . ' 00:00:00' );
-		}
-		if ( '' !== $filters['to'] ) {
-			$sql[]  = 'created_at <= %s';
-			$args[] = self::to_gmt( $filters['to'] . ' 23:59:59' );
-		}
-		return array( implode( ' AND ', $sql ), $args );
+	private static function bound( array $filters ): array {
+		$from = '' !== $filters['from'] ? self::to_gmt( $filters['from'] . ' 00:00:00' ) : '';
+		$to   = '' !== $filters['to'] ? self::to_gmt( $filters['to'] . ' 23:59:59' ) : '';
+		return array(
+			$filters['event'],
+			$filters['event'],
+			$filters['client'],
+			$filters['client'],
+			$filters['user'],
+			$filters['user'],
+			$from,
+			$from,
+			$to,
+			$to,
+		);
 	}
 
 	private static function to_gmt( string $local ): string {
@@ -72,10 +65,9 @@ final class AuditQuery {
 	 */
 	public static function count( array $filters ): int {
 		global $wpdb;
-		$table                = Schema::table( 'audit' );
-		list( $where, $args ) = self::where( $filters );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- $where holds only fixed column clauses with placeholders, built in where().
-		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE {$where}", $table, ...$args ) );
+		$table = Schema::table( 'audit' );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE ( %s = '' OR event = %s ) AND ( %s = '' OR client_id = %s ) AND ( %d = 0 OR user_id = %d ) AND ( %s = '' OR created_at >= %s ) AND ( %s = '' OR created_at <= %s )", $table, ...self::bound( $filters ) ) );
 	}
 
 	/**
@@ -84,12 +76,9 @@ final class AuditQuery {
 	 */
 	public static function rows( array $filters, int $limit, int $offset = 0 ): array {
 		global $wpdb;
-		$table                = Schema::table( 'audit' );
-		list( $where, $args ) = self::where( $filters );
-		$args[]               = $limit;
-		$args[]               = $offset;
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- $where holds only fixed column clauses with placeholders, built in where().
-		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE {$where} ORDER BY id DESC LIMIT %d OFFSET %d", $table, ...$args ), ARRAY_A );
+		$table = Schema::table( 'audit' );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE ( %s = '' OR event = %s ) AND ( %s = '' OR client_id = %s ) AND ( %d = 0 OR user_id = %d ) AND ( %s = '' OR created_at >= %s ) AND ( %s = '' OR created_at <= %s ) ORDER BY id DESC LIMIT %d OFFSET %d", $table, ...self::bound( $filters ), ...array( $limit, $offset ) ), ARRAY_A );
 		return is_array( $rows ) ? $rows : array();
 	}
 
