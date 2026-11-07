@@ -1,0 +1,15 @@
+.git
+.github
+.gitattributes
+.distignore
+.wp-env.json
+.wp-env.override.json
+.phpunit.result.cache
+tests
+docs
+bin
+node_modules
+phpcs.xml.dist
+phpstan.neon.dist
+phpunit.xml.dist
+README.md
