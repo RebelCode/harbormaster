@@ -67,12 +67,19 @@ final class Htaccess {
 	}
 
 	public static function remove(): bool {
-		if ( ! function_exists( 'insert_with_markers' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/misc.php';
-		}
 		if ( ! self::is_applied() ) {
 			return true;
 		}
-		return self::can_write() && insert_with_markers( self::path(), self::MARKER, array() ) && ! self::is_applied();
+		$file = self::path();
+		if ( ! self::can_write() ) {
+			return false;
+		}
+		$content = (string) file_get_contents( $file );
+		$pattern = '/\R?# BEGIN ' . preg_quote( self::MARKER, '/' ) . '\R.*?# END ' . preg_quote( self::MARKER, '/' ) . '\R?/s';
+		$updated = preg_replace( $pattern, "\n", $content, 1 );
+		if ( null === $updated ) {
+			return false;
+		}
+		return false !== file_put_contents( $file, rtrim( $updated ) . "\n" ) && ! self::is_applied(); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 	}
 }

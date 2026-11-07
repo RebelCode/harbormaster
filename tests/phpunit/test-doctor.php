@@ -386,6 +386,7 @@ class Test_Doctor extends TestCase {
 		$this->assertTrue( Htaccess::remove() );
 		$content = (string) file_get_contents( $this->htaccess );
 		$this->assertStringNotContainsString( 'SetEnvIf', $content );
+		$this->assertStringNotContainsString( 'MCP AI Agent', $content );
 		$this->assertStringContainsString( "# BEGIN WordPress\nRewriteEngine On\n# END WordPress", $content );
 		$this->assertFalse( Htaccess::is_applied() );
 	}
