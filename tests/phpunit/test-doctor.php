@@ -94,6 +94,7 @@ class Test_Doctor extends TestCase {
 	 */
 	private function healthy_handler(): callable {
 		return function ( string $url, array $args ): array {
+			$url = rawurldecode( $url );
 			if ( false !== strpos( $url, 'mcp-ai-agent/probe' ) ) {
 				$received = isset( $args['headers']['Authorization'] );
 				return array( 200, array( 'cache-control' => 'no-store' ), wp_json_encode( array( 'authorization' => $received ? 'received' : 'missing', 'via' => $received ? 'direct' : '' ) ) );
@@ -197,7 +198,10 @@ class Test_Doctor extends TestCase {
 		$this->assertSame( 'fail', $missing['status'] );
 		$this->assertContains( Fixes::FLUSH, $missing['fixes'] );
 
-		$this->assertSame( 'warn', Checks::mcp_initialize( $this->resp( 401, array( 'code' => 'rest_forbidden' ) ) )['status'] );
+		$challenge = array( 'www-authenticate' => 'Bearer resource_metadata="https://a.test/.well-known/oauth-protected-resource"' );
+		$this->assertSame( 'pass', Checks::mcp_initialize( $this->resp( 401, array( 'code' => 'rest_forbidden' ), $challenge ) )['status'] );
+		$no_header = Checks::mcp_initialize( $this->resp( 401, array( 'code' => 'rest_forbidden' ) ) )['status'];
+		$this->assertSame( class_exists( '\RebelCode\McpAiAgent\Auth\Endpoints' ) ? 'warn' : 'pass', $no_header );
 		$this->assertSame( 'fail', Checks::mcp_initialize( $this->html( 403 ) )['status'] );
 		$this->assertSame( 'fail', Checks::mcp_initialize( $this->resp( 0, null, array(), '', 'refused' ) )['status'] );
 		$this->assertSame( 'fail', Checks::mcp_initialize( $this->resp( 500, array( 'error' => 'x' ) ) )['status'] );
@@ -236,16 +240,20 @@ class Test_Doctor extends TestCase {
 	}
 
 	public function test_probe_inspect_and_route(): void {
-		$this->assertSame( 'missing', Probe::inspect( array() )['state'] );
-		$this->assertSame( array( 'state' => 'received', 'via' => 'direct' ), Probe::inspect( array( 'HTTP_AUTHORIZATION' => Probe::TEST_VALUE ) ) );
-		$this->assertSame( 'redirect', Probe::inspect( array( 'REDIRECT_HTTP_AUTHORIZATION' => Probe::TEST_VALUE ) )['via'] );
-		$this->assertSame( 'altered', Probe::inspect( array( 'HTTP_AUTHORIZATION' => 'Basic xyz' ) )['state'] );
+		$value = Probe::test_value( 'abc123' );
+		$hash  = hash( 'sha256', $value );
+		$this->assertSame( 'missing', Probe::inspect( array(), $hash )['state'] );
+		$this->assertSame( array( 'state' => 'received', 'via' => 'direct' ), Probe::inspect( array( 'HTTP_AUTHORIZATION' => $value ), $hash ) );
+		$this->assertSame( 'redirect', Probe::inspect( array( 'REDIRECT_HTTP_AUTHORIZATION' => $value ), $hash )['via'] );
+		$this->assertSame( 'altered', Probe::inspect( array( 'HTTP_AUTHORIZATION' => 'Basic xyz' ), $hash )['state'] );
 
 		wp_set_current_user( 0 );
-		$_SERVER['HTTP_AUTHORIZATION'] = Probe::TEST_VALUE;
-		$ok = rest_do_request( new \WP_REST_Request( 'GET', '/mcp-ai-agent/probe' ) );
+		$_SERVER['HTTP_AUTHORIZATION'] = $value;
+		$request = new \WP_REST_Request( 'GET', '/mcp-ai-agent/probe' );
+		$request->set_param( 'h', $hash );
+		$ok = rest_do_request( $request );
 		unset( $_SERVER['HTTP_AUTHORIZATION'] );
-		$missing = rest_do_request( new \WP_REST_Request( 'GET', '/mcp-ai-agent/probe' ) );
+		$missing = rest_do_request( $request );
 
 		$this->assertSame( 'received', $ok->get_data()['authorization'] );
 		$this->assertSame( 'missing', $missing->get_data()['authorization'] );
@@ -502,7 +510,7 @@ class Test_Doctor extends TestCase {
 		$healthy = $this->healthy_handler();
 		$this->mock_http(
 			function ( string $url, array $args ) use ( $healthy ) {
-				if ( false !== strpos( $url, 'mcp-ai-agent/probe' ) && isset( $args['headers']['Authorization'] ) ) {
+				if ( false !== strpos( rawurldecode( $url ), 'mcp-ai-agent/probe' ) && isset( $args['headers']['Authorization'] ) ) {
 					return array( 200, array(), wp_json_encode( array( 'authorization' => 'missing', 'via' => '' ) ) );
 				}
 				if ( false !== strpos( $url, '.well-known' ) ) {
@@ -550,6 +558,42 @@ class Test_Doctor extends TestCase {
 		$this->assertSame( 0, $calls );
 		$this->assertStringContainsString( 'data-check="auth"', $html );
 		$this->assertStringContainsString( 'Last run', $html );
+	}
+
+	public function test_doctor_never_sends_session_cookies_or_real_credentials(): void {
+		$_COOKIE['wordpress_logged_in_abc'] = 'secret-session-value';
+		$_COOKIE['wordpress_sec_abc']       = 'secret-session-value';
+		$_SERVER['HTTP_AUTHORIZATION']      = 'Basic cmVhbDpjcmVkcw==';
+
+		$captured = array();
+		$handler  = $this->healthy_handler();
+		$this->mock_http(
+			static function ( string $url, array $args ) use ( &$captured, $handler ) {
+				$captured[] = array( 'url' => $url, 'args' => $args );
+				return $handler( $url, $args );
+			}
+		);
+
+		Checks::run_all();
+		unset( $_COOKIE['wordpress_logged_in_abc'], $_COOKIE['wordpress_sec_abc'], $_SERVER['HTTP_AUTHORIZATION'] );
+
+		$this->assertGreaterThanOrEqual( 7, count( $captured ) );
+		$sent_auth = 0;
+		foreach ( $captured as $call ) {
+			$this->assertEmpty( $call['args']['cookies'] ?? array(), $call['url'] );
+			$this->assertStringNotContainsString( 'secret-session-value', wp_json_encode( $call['args'] ) );
+			$this->assertStringNotContainsString( 'wordpress_', wp_json_encode( $call['args']['headers'] ?? array() ) );
+			$this->assertArrayNotHasKey( 'X-WP-Nonce', $call['args']['headers'] ?? array() );
+			$this->assertNotFalse( $call['args']['sslverify'] ?? true, 'TLS verification must stay on: ' . $call['url'] );
+			if ( isset( $call['args']['headers']['Authorization'] ) ) {
+				++$sent_auth;
+				$value = $call['args']['headers']['Authorization'];
+				$this->assertMatchesRegularExpression( '/^Bearer mcpaa-[A-Za-z0-9]{24}$/', $value );
+				$this->assertStringContainsString( hash( 'sha256', $value ), $call['url'] );
+				$this->assertStringContainsString( '/mcp-ai-agent/probe', rawurldecode( $call['url'] ) );
+			}
+		}
+		$this->assertSame( 1, $sent_auth );
 	}
 
 	public function test_page_before_any_run_and_counts(): void {

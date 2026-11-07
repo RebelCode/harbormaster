@@ -21,7 +21,6 @@ final class Http {
 				'method'              => 'GET',
 				'timeout'             => 10,
 				'redirection'         => 0,
-				'sslverify'           => (bool) apply_filters( 'https_local_ssl_verify', false ),
 				'headers'             => array(),
 				'user-agent'          => 'MCP-AI-Agent-Doctor/' . MCPAA_VERSION,
 				'limit_response_size' => 262144,
@@ -56,27 +55,5 @@ final class Http {
 			'json'    => JSON_ERROR_NONE === json_last_error() ? $json : null,
 			'is_html' => (bool) preg_match( '/<\s*(!doctype|html|head|body)\b/i', substr( $body, 0, 2048 ) ),
 		);
-	}
-
-	/**
-	 * The signed-in admin's cookies, so a loopback call can act as them.
-	 *
-	 * @return array<int,\WP_Http_Cookie>
-	 */
-	public static function admin_cookies(): array {
-		$cookies = array();
-		foreach ( $_COOKIE as $name => $value ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-			$name = sanitize_text_field( (string) $name );
-			if ( ! is_string( $value ) || ! preg_match( '/^(wordpress_|wp-settings)/', $name ) ) {
-				continue;
-			}
-			$cookies[] = new \WP_Http_Cookie(
-				array(
-					'name'  => $name,
-					'value' => sanitize_text_field( wp_unslash( $value ) ),
-				)
-			);
-		}
-		return $cookies;
 	}
 }

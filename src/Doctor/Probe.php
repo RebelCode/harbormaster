@@ -15,7 +15,6 @@ defined( 'ABSPATH' ) || exit;
 final class Probe {
 
 	public const ROUTE      = 'probe';
-	public const TEST_VALUE = 'Bearer mcpaa-doctor-probe';
 
 	public static function boot(): void {
 		add_action( 'rest_api_init', array( __CLASS__, 'register' ) );
@@ -40,15 +39,20 @@ final class Probe {
 		return rest_url( Server::NAMESPACE . '/' . self::ROUTE );
 	}
 
+	public static function test_value( string $seed ): string {
+		return 'Bearer mcpaa-' . $seed;
+	}
+
 	/**
 	 * @param array<string,mixed> $server
+	 * @param string              $hash   sha256 of the header value the doctor sent.
 	 * @return array{state:string,via:string}
 	 */
-	public static function inspect( array $server ): array {
+	public static function inspect( array $server, string $hash ): array {
 		foreach ( array( 'HTTP_AUTHORIZATION' => 'direct', 'REDIRECT_HTTP_AUTHORIZATION' => 'redirect' ) as $key => $via ) {
 			if ( isset( $server[ $key ] ) && is_string( $server[ $key ] ) && '' !== $server[ $key ] ) {
 				return array(
-					'state' => hash_equals( self::TEST_VALUE, $server[ $key ] ) ? 'received' : 'altered',
+					'state' => hash_equals( $hash, hash( 'sha256', $server[ $key ] ) ) ? 'received' : 'altered',
 					'via'   => $via,
 				);
 			}
@@ -59,8 +63,8 @@ final class Probe {
 		);
 	}
 
-	public static function respond(): \WP_REST_Response {
-		$found = self::inspect( $_SERVER ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+	public static function respond( \WP_REST_Request $request ): \WP_REST_Response {
+		$found = self::inspect( $_SERVER, sanitize_key( (string) $request->get_param( 'h' ) ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 		return new \WP_REST_Response(
 			array(
 				'plugin'        => 'mcp-ai-agent',

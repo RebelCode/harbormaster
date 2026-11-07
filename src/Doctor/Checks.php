@@ -69,7 +69,7 @@ final class Checks {
 		} else {
 			$results[] = self::rest_reachable( Http::request( rest_url() ), (string) get_option( 'permalink_structure' ) );
 			$results[] = self::mcp_initialize( self::initialize_request() );
-			$results[] = self::auth_header( Http::request( Probe::url(), array( 'headers' => array( 'Authorization' => Probe::TEST_VALUE ) ) ), Htaccess::is_applied(), Htaccess::can_write(), Htaccess::is_apache_family() );
+			$results[] = self::auth_header( self::auth_probe_request(), Htaccess::is_applied(), Htaccess::can_write(), Htaccess::is_apache_family() );
 			$results[] = self::wellknown( self::wellknown_responses(), (bool) Settings::get( 'use_wellknown_fallback' ), (string) get_option( 'permalink_structure' ) );
 			$results[] = self::cache( self::cache_responses() );
 		}
@@ -241,6 +241,21 @@ final class Checks {
 	}
 
 	/**
+	 * A random dummy header value; the probe route reports whether it arrived. No real credential is sent.
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function auth_probe_request(): array {
+		$value = Probe::test_value( wp_generate_password( 24, false ) );
+		return Http::request(
+			add_query_arg( 'h', hash( 'sha256', $value ), Probe::url() ),
+			array( 'headers' => array( 'Authorization' => $value ) )
+		);
+	}
+
+	/**
+	 * Anonymous on purpose: a working route refuses it with 401, which proves reachability without sending credentials.
+	 *
 	 * @return array<string,mixed>
 	 */
 	public static function initialize_request(): array {
@@ -248,11 +263,9 @@ final class Checks {
 			Server::endpoint_url(),
 			array(
 				'method'  => 'POST',
-				'cookies' => Http::admin_cookies(),
 				'headers' => array(
 					'Content-Type' => 'application/json',
 					'Accept'       => 'application/json, text/event-stream',
-					'X-WP-Nonce'   => wp_create_nonce( 'wp_rest' ),
 				),
 				'body'    => wp_json_encode(
 					array(
@@ -307,7 +320,20 @@ final class Checks {
 			);
 		}
 		if ( in_array( $response['code'], array( 401, 403 ), true ) && is_array( $json ) ) {
-			return self::result( 'initialize', $label, self::WARN, __( 'The route exists and demands sign-in, but the signed-in test call was refused, so initialize itself was not run. Clients with valid credentials should still work.', 'mcp-ai-agent' ) );
+			$challenge = $response['headers']['www-authenticate'] ?? '';
+			if ( 401 === $response['code'] && false !== stripos( $challenge, 'resource_metadata' ) ) {
+				return self::result( 'initialize', $label, self::PASS, __( 'The MCP route answers and asks for sign-in (401), and the challenge points clients to the OAuth metadata.', 'mcp-ai-agent' ) );
+			}
+			if ( class_exists( '\RebelCode\McpAiAgent\Auth\Endpoints' ) ) {
+				return self::result(
+					'initialize',
+					$label,
+					self::WARN,
+					__( 'The MCP route answers and asks for sign-in, but the 401 carries no WWW-Authenticate header with a resource_metadata address. OAuth clients cannot discover where to sign in; a proxy or security plugin may be removing the header.', 'mcp-ai-agent' ),
+					array( 'fixes' => array( Fixes::FALLBACK_ON ) )
+				);
+			}
+			return self::result( 'initialize', $label, self::PASS, __( 'The MCP route answers and asks for sign-in. The doctor tests anonymously, so initialize itself is not run.', 'mcp-ai-agent' ) );
 		}
 		if ( $response['is_html'] || null === $json ) {
 			return self::result(
