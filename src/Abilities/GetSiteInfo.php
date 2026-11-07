@@ -1,0 +1,85 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent\Abilities;
+
+defined( 'ABSPATH' ) || exit;
+
+final class GetSiteInfo {
+
+	public const NAME = 'mcp-ai-agent/get-site-info';
+
+	public static function register(): void {
+		wp_register_ability(
+			self::NAME,
+			array(
+				'label'               => __( 'Get site info', 'mcp-ai-agent' ),
+				'description'         => __( 'Basic facts about this WordPress site: name, address, language, timezone, WordPress and PHP versions, active theme and permalink structure. Call this first to orient yourself.', 'mcp-ai-agent' ),
+				'category'            => Registry::CATEGORY_SITE,
+				'input_schema'        => array(
+					'type'                 => 'object',
+					'properties'           => array(),
+					'additionalProperties' => false,
+				),
+				'output_schema'       => array(
+					'type'       => 'object',
+					'properties' => array(
+						'name'                => array( 'type' => 'string' ),
+						'description'         => array( 'type' => 'string' ),
+						'url'                 => array( 'type' => 'string' ),
+						'admin_url'           => array( 'type' => 'string' ),
+						'language'            => array( 'type' => 'string' ),
+						'timezone'            => array( 'type' => 'string' ),
+						'wordpress_version'   => array( 'type' => 'string' ),
+						'php_version'         => array( 'type' => 'string' ),
+						'theme'               => array( 'type' => 'string' ),
+						'permalink_structure' => array( 'type' => 'string' ),
+						'multisite'           => array( 'type' => 'boolean' ),
+						'plugin_version'      => array( 'type' => 'string' ),
+					),
+				),
+				'execute_callback'    => array( __CLASS__, 'execute' ),
+				'permission_callback' => array( __CLASS__, 'permission' ),
+				'meta'                => array(
+					'annotations'  => Registry::annotations( true, false, true ),
+					'show_in_rest' => true,
+					'mcp'          => array(
+						'public' => false,
+						'type'   => 'tool',
+					),
+				),
+			)
+		);
+	}
+
+	/**
+	 * @param mixed $input
+	 */
+	public static function permission( $input = null ): bool {
+		return current_user_can( 'read' );
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>
+	 */
+	public static function execute( $input = null ): array {
+		$theme = wp_get_theme();
+
+		return array(
+			'name'                => (string) get_bloginfo( 'name' ),
+			'description'         => (string) get_bloginfo( 'description' ),
+			'url'                 => home_url( '/' ),
+			'admin_url'           => admin_url(),
+			'language'            => get_locale(),
+			'timezone'            => wp_timezone_string(),
+			'wordpress_version'   => (string) get_bloginfo( 'version' ),
+			'php_version'         => PHP_VERSION,
+			'theme'               => (string) $theme->get( 'Name' ),
+			'permalink_structure' => (string) get_option( 'permalink_structure' ),
+			'multisite'           => is_multisite(),
+			'plugin_version'      => MCPAA_VERSION,
+		);
+	}
+}
