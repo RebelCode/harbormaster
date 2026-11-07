@@ -221,6 +221,30 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 		$this->assertSame( 0, $this->count_rows( 'changes' ) );
 	}
 
+	public function test_a_widened_swapline_capability_does_not_open_the_abilities(): void {
+		add_filter(
+			'swapline_capability',
+			static function () {
+				return 'edit_posts';
+			}
+		);
+		$this->assertTrue( \Swapline\Plugin::capability() === 'edit_posts' );
+		$this->assertDeniedFor( 'editor', 'search-replace-preview', array( 'search' => 'a', 'replace' => 'b' ) );
+		$this->assertDeniedFor( 'editor', 'search-replace-run', array( 'search' => 'a', 'replace' => 'b' ) );
+		$this->assertDeniedFor( 'author', 'search-replace-preview', array( 'search' => 'a', 'replace' => 'b' ) );
+		wp_set_current_user( $this->admin_id );
+		$this->assertOk( $this->run_ability( 'search-replace-preview', array( 'search' => 'zz-nothing-here', 'replace' => 'b' ) ) );
+
+		remove_all_filters( 'swapline_capability' );
+		add_filter(
+			'swapline_capability',
+			static function () {
+				return 'do_not_allow';
+			}
+		);
+		$this->assertWPError( $this->run_ability( 'search-replace-preview', array( 'search' => 'zz-nothing-here', 'replace' => 'b' ) ), 'a narrower Swapline capability also applies' );
+	}
+
 	public function test_run_is_denied_without_rights(): void {
 		$this->assertDeniedFor( 'editor', 'search-replace-run', array( 'search' => 'a', 'replace' => 'b' ) );
 		$this->assertSame( 0, $this->count_rows( 'approvals' ) );
