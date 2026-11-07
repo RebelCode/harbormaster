@@ -207,6 +207,15 @@ class Test_OAuth extends TestCase {
 		$this->assertNull( BearerAuth::restrict_to_mcp_route( null, rest_get_server(), new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' ) ) );
 	}
 
+	public function test_rest_read_dispatches_internally_under_a_token_but_outside_requests_stay_blocked(): void {
+		$tokens = $this->connect();
+		$this->assertGreaterThan( 0, (int) $this->bearer_request( $tokens['access_token'], '/wp-json/mcp-ai-agent/mcp' ) );
+		$result = \RebelCode\McpAiAgent\Abilities\RestRead::read( array( 'route' => '/wp/v2/types' ) );
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_code() : '' );
+		$this->assertSame( 200, $result['status'] );
+		$this->assertSame( 'mcpaa_wrong_audience', BearerAuth::restrict_to_mcp_route( null, rest_get_server(), new \WP_REST_Request( 'GET', '/wp/v2/users' ) )->get_error_code() );
+	}
+
 	public function test_consent_errors_on_a_followed_link_do_not_redirect(): void {
 		$client                    = $this->register();
 		$_SERVER['REQUEST_METHOD'] = 'GET';

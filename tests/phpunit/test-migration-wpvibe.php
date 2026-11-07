@@ -121,7 +121,8 @@ class Test_Migration_Wpvibe extends TestCase {
 	}
 
 	public function test_approval_log_rows_are_imported_with_original_time_and_mapped_ability(): void {
-		$id = $this->log( array( 'created_at' => gmdate( 'Y-m-d H:i:s', time() - 86400 ) ) );
+		$when = gmdate( 'Y-m-d H:i:s', time() - 86400 );
+		$id   = $this->log( array( 'created_at' => $when ) );
 
 		$plan   = $this->source->plan();
 		$this->assertSame( 1, $plan->sections['history']['counts']['activity_to_import'] );
@@ -134,7 +135,7 @@ class Test_Migration_Wpvibe extends TestCase {
 		$this->assertSame( 'imported:vibe-ai', $row['client_id'] );
 		$this->assertSame( 'imported:vibe-ai:a' . $id, $row['session_id'] );
 		$this->assertSame( (int) $this->admin_id, (int) $row['user_id'] );
-		$this->assertSame( gmdate( 'Y-m-d H:i:s', time() - 86400 ), $row['created_at'] );
+		$this->assertSame( $when, $row['created_at'] );
 		$data = json_decode( $row['data'], true );
 		$this->assertSame( 'post delete', $data['tool'] );
 		$this->assertSame( 'mcp-ai-agent/trash-post', $data['ability'] );

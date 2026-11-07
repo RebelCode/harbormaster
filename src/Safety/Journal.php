@@ -29,11 +29,38 @@ final class Journal {
 		'post_type',
 	);
 
-	private const SKIP_META = array( '_edit_lock', '_edit_last', '_wp_old_slug', '_wp_trash_meta_status', '_wp_trash_meta_time', '_wp_desired_post_slug' );
+	private const SKIP_META = array( '_edit_lock', '_edit_last', '_wp_old_slug', '_wp_old_date', '_encloseme', '_pingme', '_wp_trash_meta_status', '_wp_trash_meta_time', '_wp_desired_post_slug' );
+
+	/**
+	 * Object types whose snapshots have the post shape (fields, meta, terms)
+	 * and are recorded, compared and restored one field at a time.
+	 */
+	private const POST_SHAPED = array( 'post', 'menu_item' );
 
 	public const ERROR_CHANGED_SINCE = 'changed_since';
 
+	public const ERROR_RESTORE_FAILED = 'restore_failed';
+
 	private static string $last_error = '';
+
+	/** @var array<int,array<string,mixed>> */
+	private static array $skipped = array();
+
+	/**
+	 * Meta keys WordPress itself adds, changes and removes in the background,
+	 * such as `_encloseme` after saving content with links. They are never
+	 * recorded, compared or restored.
+	 *
+	 * @return array<int,string>
+	 */
+	public static function ignored_meta(): array {
+		/**
+		 * Post meta keys left out of change snapshots, undo conflict checks and restores.
+		 *
+		 * @param array<int,string> $keys
+		 */
+		return array_values( array_unique( array_map( 'strval', (array) apply_filters( 'mcpaa_journal_ignored_meta', self::SKIP_META ) ) ) );
+	}
 
 	/**
 	 * @param mixed $before Snapshot before the change, null when the object was created.
@@ -42,6 +69,9 @@ final class Journal {
 	public static function record( string $ability, string $object_type, string $object_id, $before, $after ): int {
 		global $wpdb;
 		$context = Context::current();
+		if ( in_array( $object_type, self::POST_SHAPED, true ) ) {
+			list( $before, $after ) = self::touched( $before, $after );
+		}
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
 		$wpdb->insert(
@@ -109,6 +139,10 @@ final class Journal {
 			return false;
 		}
 
+		if ( in_array( $change['object_type'], self::POST_SHAPED, true ) ) {
+			list( $before, $after ) = self::touched( $before, $after );
+		}
+
 		switch ( $change['object_type'] ) {
 			case 'post':
 				$restored = self::restore_post( (int) $change['object_id'], $before );
@@ -131,6 +165,7 @@ final class Journal {
 		}
 
 		if ( ! $restored ) {
+			self::$last_error = self::ERROR_RESTORE_FAILED;
 			Audit::log(
 				'undo_failed',
 				array( 'change_id' => $change_id )
@@ -168,7 +203,11 @@ final class Journal {
 	 * @param mixed               $after
 	 */
 	public static function changed_since( array $change, $after ): bool {
-		$id = (string) $change['object_id'];
+		$id     = (string) $change['object_id'];
+		$shaped = in_array( $change['object_type'], self::POST_SHAPED, true );
+		if ( $shaped ) {
+			list( , $after ) = self::touched( json_decode( (string) $change['before'], true ), $after );
+		}
 		switch ( $change['object_type'] ) {
 			case 'post':
 				$current = self::snapshot_post( (int) $id );
@@ -191,7 +230,84 @@ final class Journal {
 					return false;
 				}
 		}
-		return self::normalize( $after ) !== self::normalize( json_decode( (string) wp_json_encode( $current ), true ) );
+		$current = json_decode( (string) wp_json_encode( $current ), true );
+		if ( $shaped && is_array( $after ) && is_array( $current ) && null !== json_decode( (string) $change['before'], true ) ) {
+			$current = self::project( $current, $after );
+		}
+		return self::normalize( $after ) !== self::normalize( $current );
+	}
+
+	/**
+	 * @param mixed $snapshot
+	 */
+	private static function is_post_shaped( $snapshot ): bool {
+		return is_array( $snapshot ) && isset( $snapshot['fields'] ) && is_array( $snapshot['fields'] );
+	}
+
+	/**
+	 * Only what a change touched: the fields, meta keys and taxonomies whose
+	 * value differs between the two snapshots. A meta key or taxonomy that
+	 * didn't exist on one side is null there. Creations and deletions are
+	 * returned whole. Trimming an already trimmed pair changes nothing.
+	 *
+	 * @param mixed $before
+	 * @param mixed $after
+	 * @return array{0:mixed,1:mixed}
+	 */
+	public static function touched( $before, $after ): array {
+		if ( ! self::is_post_shaped( $before ) || ! self::is_post_shaped( $after ) ) {
+			return array( $before, $after );
+		}
+		$out     = array(
+			array(
+				'fields' => array(),
+				'meta'   => array(),
+				'terms'  => array(),
+			),
+			array(
+				'fields' => array(),
+				'meta'   => array(),
+				'terms'  => array(),
+			),
+		);
+		$ignored = self::ignored_meta();
+		foreach ( array( 'fields', 'meta', 'terms' ) as $part ) {
+			$old  = isset( $before[ $part ] ) && is_array( $before[ $part ] ) ? $before[ $part ] : array();
+			$new  = isset( $after[ $part ] ) && is_array( $after[ $part ] ) ? $after[ $part ] : array();
+			$keys = array_unique( array_merge( array_map( 'strval', array_keys( $old ) ), array_map( 'strval', array_keys( $new ) ) ) );
+			foreach ( $keys as $key ) {
+				if ( 'meta' === $part && in_array( $key, $ignored, true ) ) {
+					continue;
+				}
+				$was = array_key_exists( $key, $old ) ? $old[ $key ] : null;
+				$now = array_key_exists( $key, $new ) ? $new[ $key ] : null;
+				if ( self::normalize( $was ) === self::normalize( $now ) ) {
+					continue;
+				}
+				$out[0][ $part ][ $key ] = $was;
+				$out[1][ $part ][ $key ] = $now;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The parts of a full post snapshot that a trimmed one holds, absent meta
+	 * keys and taxonomies as null.
+	 *
+	 * @param array<string,mixed> $current
+	 * @param array<string,mixed> $like
+	 * @return array<string,mixed>
+	 */
+	private static function project( array $current, array $like ): array {
+		$out = array();
+		foreach ( array( 'fields', 'meta', 'terms' ) as $part ) {
+			$out[ $part ] = array();
+			foreach ( array_keys( (array) ( $like[ $part ] ?? array() ) ) as $key ) {
+				$out[ $part ][ $key ] = $current[ $part ][ $key ] ?? null;
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -220,14 +336,47 @@ final class Journal {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM %i WHERE session_id = %s AND undone_at IS NULL AND object_type <> %s ORDER BY id DESC', $table, $session_id, Importer::READ_ONLY ) );
 
-		$undone = array();
+		$undone        = array();
+		$skipped       = array();
+		$changed_since = false;
 		foreach ( $ids as $id ) {
 			if ( self::undo_change( (int) $id ) ) {
 				$undone[] = (int) $id;
+				continue;
 			}
+			$change        = self::get_change( (int) $id );
+			$reason        = '' !== self::$last_error ? self::$last_error : self::ERROR_RESTORE_FAILED;
+			$changed_since = $changed_since || self::ERROR_CHANGED_SINCE === $reason;
+			$skipped[]     = array(
+				'change_id'   => (int) $id,
+				'ability'     => (string) ( $change['ability'] ?? '' ),
+				'object_type' => (string) ( $change['object_type'] ?? '' ),
+				'object_id'   => (string) ( $change['object_id'] ?? '' ),
+				'reason'      => $reason,
+			);
 		}
-		self::$last_error = count( $undone ) < count( $ids ) ? self::ERROR_CHANGED_SINCE : '';
+		self::$skipped    = $skipped;
+		self::$last_error = $skipped ? ( $changed_since ? self::ERROR_CHANGED_SINCE : self::ERROR_RESTORE_FAILED ) : '';
+		if ( $skipped ) {
+			Audit::log(
+				'undo_session_skipped',
+				array(
+					'session_id' => $session_id,
+					'skipped'    => $skipped,
+				)
+			);
+		}
 		return $undone;
+	}
+
+	/**
+	 * The changes the last undo_session() call left alone, newest first, each
+	 * with its reason: ERROR_CHANGED_SINCE or ERROR_RESTORE_FAILED.
+	 *
+	 * @return array<int,array{change_id:int,ability:string,object_type:string,object_id:string,reason:string}>
+	 */
+	public static function last_skipped(): array {
+		return self::$skipped;
 	}
 
 	/**
@@ -258,8 +407,9 @@ final class Journal {
 		}
 
 		$meta = array();
+		$ignored = self::ignored_meta();
 		foreach ( (array) get_post_meta( $post_id ) as $key => $values ) {
-			if ( in_array( $key, self::SKIP_META, true ) ) {
+			if ( in_array( (string) $key, $ignored, true ) ) {
 				continue;
 			}
 			$meta[ $key ] = array_map( 'maybe_unserialize', (array) $values );
@@ -302,39 +452,55 @@ final class Journal {
 			}
 			return (bool) wp_trash_post( $post_id );
 		}
-		if ( ! is_array( $before ) || ! isset( $before['fields'] ) || ! is_array( $before['fields'] ) ) {
+		if ( ! self::is_post_shaped( $before ) ) {
 			return false;
 		}
+		return self::restore_post_parts( $post_id, $before );
+	}
 
-		$postarr = $before['fields'];
-		if ( get_post( $post_id ) ) {
-			$postarr['ID'] = $post_id;
-			$result        = wp_update_post( wp_slash( $postarr ), true );
-		} else {
-			$postarr['import_id'] = $post_id;
-			$result               = wp_insert_post( wp_slash( $postarr ), true );
-		}
-		if ( is_wp_error( $result ) || (int) $result !== $post_id ) {
-			return false;
-		}
-
-		$meta = isset( $before['meta'] ) && is_array( $before['meta'] ) ? $before['meta'] : array();
-		foreach ( array_keys( (array) get_post_meta( $post_id ) ) as $key ) {
-			if ( ! in_array( $key, self::SKIP_META, true ) && ! array_key_exists( $key, $meta ) ) {
-				delete_post_meta( $post_id, $key );
+	/**
+	 * Puts back exactly the fields, meta keys and taxonomies in a snapshot,
+	 * trimmed or whole, and leaves everything else on the post alone. A null
+	 * meta key or taxonomy didn't exist before, so it is removed.
+	 *
+	 * @param array<string,mixed> $before
+	 */
+	public static function restore_post_parts( int $post_id, array $before ): bool {
+		$fields = (array) $before['fields'];
+		if ( ! get_post( $post_id ) ) {
+			if ( ! isset( $fields['post_type'], $fields['post_title'] ) ) {
+				return false;
+			}
+			$fields['import_id'] = $post_id;
+			$result              = wp_insert_post( wp_slash( $fields ), true );
+			if ( is_wp_error( $result ) || (int) $result !== $post_id ) {
+				return false;
+			}
+		} elseif ( $fields ) {
+			$fields['ID'] = $post_id;
+			$result       = wp_update_post( wp_slash( $fields ), true );
+			if ( is_wp_error( $result ) || (int) $result !== $post_id ) {
+				return false;
 			}
 		}
+
+		$ignored = self::ignored_meta();
+		$meta    = isset( $before['meta'] ) && is_array( $before['meta'] ) ? $before['meta'] : array();
 		foreach ( $meta as $key => $values ) {
-			delete_post_meta( $post_id, $key );
-			foreach ( (array) $values as $value ) {
-				add_post_meta( $post_id, $key, wp_slash( $value ) );
+			$key = (string) $key;
+			if ( in_array( $key, $ignored, true ) ) {
+				continue;
+			}
+			delete_post_meta( $post_id, wp_slash( $key ) );
+			foreach ( null === $values ? array() : (array) $values as $value ) {
+				add_post_meta( $post_id, wp_slash( $key ), wp_slash( $value ) );
 			}
 		}
 
 		$terms = isset( $before['terms'] ) && is_array( $before['terms'] ) ? $before['terms'] : array();
 		foreach ( $terms as $taxonomy => $ids ) {
-			if ( taxonomy_exists( $taxonomy ) ) {
-				wp_set_object_terms( $post_id, array_map( 'intval', (array) $ids ), $taxonomy );
+			if ( taxonomy_exists( (string) $taxonomy ) ) {
+				wp_set_object_terms( $post_id, array_map( 'intval', (array) $ids ), (string) $taxonomy );
 			}
 		}
 

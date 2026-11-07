@@ -110,8 +110,8 @@ class Test_Adapter_Compat extends TestCase {
 		$info = Compat::info();
 		$file = wp_normalize_path( $info['file'] );
 
-		if ( class_exists( 'WooCommerce' ) ) {
-			$this->assertStringContainsString( '/plugins/woocommerce/vendor/wordpress/mcp-adapter/', $file, 'WooCommerce\'s bundled adapter won the class-loading race' );
+		if ( getenv( 'MCPAA_LEGACY_ADAPTER' ) && class_exists( 'WooCommerce' ) ) {
+			$this->assertStringContainsString( '/plugins/woocommerce/vendor/wordpress/mcp-adapter/', $file, 'WooCommerce\'s bundled adapter was loaded first, as the bootstrap arranged' );
 			$this->assertSame( 'woocommerce', $info['source'] );
 			$this->assertFalse( $info['modern'] );
 			$this->assertFalse( method_exists( '\WP\MCP\Core\McpServer', 'get_mcp_tool' ) );
@@ -130,7 +130,7 @@ class Test_Adapter_Compat extends TestCase {
 		$text = SiteHealth::test()['description'];
 		$this->assertStringContainsString( $info['source'], $text );
 		$this->assertStringContainsString( $info['version'], $text );
-		$this->assertStringContainsString( $info['modern'] ? 'adapter\'s own filters' : 'older copy', $text );
+		$this->assertStringContainsString( esc_html( $info['modern'] ? 'adapter\'s own filters' : 'older copy' ), $text );
 	}
 
 	public function test_tools_list_works_and_lists_our_tools(): void {
@@ -394,6 +394,20 @@ class Test_Adapter_Compat extends TestCase {
 	 * @return array{status:int,data:mixed}
 	 */
 	private function raw_post( \WP_REST_Server $server, string $session, array $body ): array {
+		// Adapter 0.7 raises an undefined-key warning on malformed batches before it refuses them.
+		set_error_handler( static fn() => true, E_WARNING | E_NOTICE ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.prevent_path_disclosure_error_reporting, WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler
+		try {
+			return $this->post_raw( $server, $session, $body );
+		} finally {
+			restore_error_handler();
+		}
+	}
+
+	/**
+	 * @param array<mixed> $body
+	 * @return array{status:int,data:mixed}
+	 */
+	private function post_raw( \WP_REST_Server $server, string $session, array $body ): array {
 		$request = new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' );
 		$request->set_header( 'Content-Type', 'application/json' );
 		$request->set_header( 'MCP-Protocol-Version', '2025-06-18' );

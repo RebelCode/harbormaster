@@ -29,6 +29,8 @@ final class Diff {
 				return self::option( (string) $change['object_id'], $before, $after );
 			case Importer::READ_ONLY:
 				return self::imported( $before, $after );
+			case 'search_replace':
+				return self::search_replace( $after );
 			default:
 				return self::field_row( __( 'Data', 'mcp-ai-agent' ), self::pretty( $before ), self::pretty( $after ) );
 		}
@@ -136,6 +138,22 @@ final class Diff {
 			$html .= '<div class="mcpaa-field-value">' . ( '' !== $diff ? $diff : esc_html__( 'No visible difference.', 'mcp-ai-agent' ) ) . '</div>';
 		}
 		return $html . '</div>';
+	}
+
+	/**
+	 * @param mixed $after
+	 */
+	private static function search_replace( $after ): string {
+		if ( ! is_array( $after ) ) {
+			return self::field_row( __( 'Data', 'mcp-ai-agent' ), '', self::pretty( $after ) );
+		}
+		$tables = implode( ', ', array_map( 'strval', (array) ( $after['tables'] ?? array() ) ) );
+		/* translators: 1: number of rows, 2: table names */
+		$html = self::note( sprintf( __( '%1$d rows changed in %2$s.', 'mcp-ai-agent' ), (int) ( $after['rows'] ?? 0 ), $tables ) );
+		if ( isset( $after['cells'] ) ) {
+			return $html . self::note( __( 'Undo puts back exactly the values this run changed.', 'mcp-ai-agent' ) );
+		}
+		return $html . self::note( __( 'Undo restores these tables from the backup taken before the run.', 'mcp-ai-agent' ) );
 	}
 
 	private static function note( string $text ): string {

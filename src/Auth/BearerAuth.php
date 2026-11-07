@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Auth;
 
+use RebelCode\McpAiAgent\Abilities\RestRead;
 use RebelCode\McpAiAgent\Profiles\Profiles;
 use RebelCode\McpAiAgent\Server;
 
@@ -240,7 +241,7 @@ final class BearerAuth {
 	 * @return mixed
 	 */
 	public static function restrict_to_mcp_route( $result, $server, $request ) {
-		if ( null === self::$token || Server::is_server_route( (string) $request->get_route() ) ) {
+		if ( null === self::$token || Server::is_server_route( (string) $request->get_route() ) || RestRead::is_own_dispatch( $request ) ) {
 			return $result;
 		}
 		return new \WP_Error( 'mcpaa_wrong_audience', __( 'This access token only works on the MCP endpoint.', 'mcp-ai-agent' ), array( 'status' => 401 ) );

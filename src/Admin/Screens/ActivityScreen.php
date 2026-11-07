@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace RebelCode\McpAiAgent\Admin\Screens;
 
 use RebelCode\McpAiAgent\Migration\Importer;
+use RebelCode\McpAiAgent\Safety\Journal;
 use RebelCode\McpAiAgent\Schema;
 
 defined( 'ABSPATH' ) || exit;
@@ -12,6 +13,11 @@ defined( 'ABSPATH' ) || exit;
 final class ActivityScreen {
 
 	private const PER_PAGE = 10;
+
+	public const REPORT_TRANSIENT = 'mcpaa_undo_report_';
+
+	/** @var array<int,array<string,mixed>>|null */
+	private static ?array $report = null;
 
 	public static function render(): void {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -21,6 +27,8 @@ final class ActivityScreen {
 
 		Screens::header( __( 'Activity', 'mcp-ai-agent' ) );
 		echo '<p class="description">' . esc_html__( 'Every change an AI agent made, grouped by session. Undo one change or a whole session.', 'mcp-ai-agent' ) . '</p>';
+		self::$report = null;
+		self::skipped_report();
 
 		if ( ! $sessions ) {
 			echo '<div class="mcpaa-empty"><p>' . esc_html__( 'No changes yet. When an AI agent changes something on this site, it shows up here.', 'mcp-ai-agent' ) . '</p></div>';
@@ -126,7 +134,7 @@ final class ActivityScreen {
 		} elseif ( $undone ) {
 			/* translators: %s: how long ago the change was undone */
 			echo '<span class="mcpaa-badge mcpaa-badge-muted">' . esc_html( sprintf( __( 'Undone %s', 'mcp-ai-agent' ), Screens::age( (string) $change['undone_at'] ) ) ) . '</span>';
-		} elseif ( self::conflict_id() === (int) $change['id'] ) {
+		} elseif ( self::is_conflict( (int) $change['id'] ) ) {
 			echo '<p class="mcpaa-conflict">' . esc_html__( 'This was changed again after the agent\'s edit, by a person or a later change. Undoing it puts back the version from before the agent\'s edit and overwrites the newer one.', 'mcp-ai-agent' ) . '</p>';
 			Screens::form_open( Actions::UNDO_CHANGE, 'mcpaa-inline' );
 			echo '<input type="hidden" name="change_id" value="' . (int) $change['id'] . '">';
@@ -140,9 +148,57 @@ final class ActivityScreen {
 		echo '</div></div>';
 	}
 
-	private static function conflict_id(): int {
+	private static function is_conflict( int $change_id ): bool {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only: picks which change shows the Force undo button, which posts its own nonce.
-		return isset( $_GET['mcpaa_conflict'] ) ? absint( wp_unslash( $_GET['mcpaa_conflict'] ) ) : 0;
+		if ( isset( $_GET['mcpaa_conflict'] ) && absint( wp_unslash( $_GET['mcpaa_conflict'] ) ) === $change_id ) {
+			return true;
+		}
+		foreach ( self::report() as $item ) {
+			if ( (int) $item['change_id'] === $change_id && Journal::ERROR_CHANGED_SINCE === $item['reason'] ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * What the last session undo by this user left alone. Read once, then gone.
+	 *
+	 * @return array<int,array<string,mixed>>
+	 */
+	private static function report(): array {
+		if ( null === self::$report ) {
+			$key          = self::REPORT_TRANSIENT . get_current_user_id();
+			$report       = get_transient( $key );
+			self::$report = is_array( $report ) ? $report : array();
+			if ( self::$report ) {
+				delete_transient( $key );
+			}
+		}
+		return self::$report;
+	}
+
+	private static function skipped_report(): void {
+		$report = self::report();
+		if ( ! $report ) {
+			return;
+		}
+		$reasons = array(
+			Journal::ERROR_CHANGED_SINCE  => __( 'changed again after the agent\'s edit, so undoing it would overwrite the newer version. Use Force undo on the change to overwrite it anyway.', 'mcp-ai-agent' ),
+			Journal::ERROR_RESTORE_FAILED => __( 'could not be put back.', 'mcp-ai-agent' ),
+		);
+		echo '<div class="mcpaa-undo-report"><p><strong>' . esc_html__( 'Left alone by the session undo:', 'mcp-ai-agent' ) . '</strong></p><ul>';
+		foreach ( $report as $item ) {
+			$reason = $reasons[ (string) ( $item['reason'] ?? '' ) ] ?? $reasons[ Journal::ERROR_RESTORE_FAILED ];
+			printf(
+				'<li><code>%1$s</code> %2$s (#%3$d): %4$s</li>',
+				esc_html( (string) ( $item['ability'] ?? '' ) ),
+				esc_html( self::object_label( array( 'object_type' => (string) ( $item['object_type'] ?? '' ), 'object_id' => (string) ( $item['object_id'] ?? '' ) ) ) ),
+				(int) ( $item['change_id'] ?? 0 ),
+				esc_html( $reason )
+			);
+		}
+		echo '</ul></div>';
 	}
 
 	/**

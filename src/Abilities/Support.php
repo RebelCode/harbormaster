@@ -8,6 +8,17 @@ defined( 'ABSPATH' ) || exit;
 
 final class Support {
 
+	/** @var array<string,callable> */
+	private static array $permissions = array();
+
+	/**
+	 * Whether the current user passes the ability's permission check when no
+	 * input is given. Used to keep tools the connection can't run out of its list.
+	 */
+	public static function listable( string $ability ): bool {
+		return ! isset( self::$permissions[ $ability ] ) || true === call_user_func( self::$permissions[ $ability ], null );
+	}
+
 	/**
 	 * Registers one ability with the plugin's defaults. Anything that is not
 	 * read-only goes through Write: unknown arguments are refused, and
@@ -16,6 +27,7 @@ final class Support {
 	 * @param array<string,mixed> $def label, description, category, properties, required, exec, perm, ro, destructive, idempotent, versioned, output.
 	 */
 	public static function register( string $name, array $def ): void {
+		self::$permissions[ Registry::PREFIX . $name ] = $def['perm'];
 		$properties = $def['properties'] ?? array();
 		$exec       = $def['exec'];
 		if ( empty( $def['ro'] ) ) {
