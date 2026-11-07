@@ -1,0 +1,245 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent\Safety;
+
+use RebelCode\McpAiAgent\Schema;
+use RebelCode\McpAiAgent\Settings;
+
+defined( 'ABSPATH' ) || exit;
+
+final class Guard {
+
+	public const STATUS_PENDING  = 'pending';
+	public const STATUS_APPROVED = 'approved';
+	public const STATUS_REJECTED = 'rejected';
+	public const STATUS_EXPIRED  = 'expired';
+	public const STATUS_EXECUTED = 'executed';
+
+	/**
+	 * @param array<string,mixed> $input
+	 * @throws GuardException When the call must not run now.
+	 */
+	public static function check( string $ability, array $input, bool $destructive ): void {
+		$context    = Context::current();
+		$user_id    = $context ? $context->user_id() : get_current_user_id();
+		$client_id  = $context ? $context->client_id() : 'local';
+		$session_id = $context ? $context->session_id() : '';
+
+		if ( Settings::get( 'kill_switch' ) ) {
+			self::refuse( $ability, GuardException::KILL_SWITCH, __( 'The site owner has paused all AI agent changes.', 'mcp-ai-agent' ) );
+		}
+
+		if ( in_array( $ability, (array) Settings::get( 'disabled_abilities' ), true ) ) {
+			self::refuse( $ability, GuardException::FORBIDDEN, __( 'This tool is turned off on this site.', 'mcp-ai-agent' ) );
+		}
+
+		$per_minute = (int) Settings::get( 'calls_per_minute' );
+		if ( $per_minute > 0 && self::hit_minute_counter( $user_id, $client_id ) > $per_minute ) {
+			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'Too many changes in the last minute. Wait a minute and try again.', 'mcp-ai-agent' ) );
+		}
+
+		$per_session = (int) Settings::get( 'writes_per_session' );
+		if ( $per_session > 0 && '' !== $session_id && self::session_writes( $session_id ) >= $per_session ) {
+			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'This session has reached its limit of changes. Start a new session to continue.', 'mcp-ai-agent' ) );
+		}
+
+		if ( $destructive && Settings::get( 'destructive_requires_approval' ) ) {
+			$encoded = self::encode_input( $input );
+			if ( self::consume_approval( $user_id, $ability, $encoded ) ) {
+				return;
+			}
+			$approval_id = self::request_approval( $session_id, $client_id, $user_id, $ability, $encoded );
+			Audit::log(
+				'approval_requested',
+				array(
+					'ability'     => $ability,
+					'approval_id' => $approval_id,
+				)
+			);
+			throw new GuardException(
+				GuardException::APPROVAL_REQUIRED,
+				sprintf(
+					/* translators: %d: approval request id */
+					__( 'This change needs the site owner\'s approval (request #%d). Ask them to approve it under MCP AI Agent > Approvals, then repeat the same call.', 'mcp-ai-agent' ),
+					$approval_id
+				),
+				$approval_id
+			);
+		}
+	}
+
+	/**
+	 * Fetch one approval row as an associative array.
+	 *
+	 * @return array<string,mixed>|null
+	 */
+	public static function get_approval( int $approval_id ): ?array {
+		global $wpdb;
+		$table = Schema::table( 'approvals' );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `{$table}` WHERE id = %d", $approval_id ), ARRAY_A );
+		return is_array( $row ) ? $row : null;
+	}
+
+	/**
+	 * Approve or reject a pending request.
+	 *
+	 * @param string $status approved|rejected.
+	 */
+	public static function decide( int $approval_id, string $status, int $decided_by ): bool {
+		global $wpdb;
+		if ( ! in_array( $status, array( self::STATUS_APPROVED, self::STATUS_REJECTED ), true ) ) {
+			return false;
+		}
+		self::expire_stale();
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$updated = $wpdb->update(
+			Schema::table( 'approvals' ),
+			array(
+				'status'     => $status,
+				'decided_by' => $decided_by,
+				'decided_at' => current_time( 'mysql', true ),
+			),
+			array(
+				'id'     => $approval_id,
+				'status' => self::STATUS_PENDING,
+			),
+			array( '%s', '%d', '%s' ),
+			array( '%d', '%s' )
+		);
+		if ( $updated ) {
+			Audit::log(
+				'approval_' . $status,
+				array(
+					'approval_id' => $approval_id,
+					'decided_by'  => $decided_by,
+				)
+			);
+		}
+		return (bool) $updated;
+	}
+
+	public static function expire_stale(): int {
+		global $wpdb;
+		$ttl = (int) Settings::get( 'approval_ttl' );
+		if ( $ttl <= 0 ) {
+			return 0;
+		}
+		$table  = Schema::table( 'approvals' );
+		$cutoff = gmdate( 'Y-m-d H:i:s', time() - $ttl );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return (int) $wpdb->query( $wpdb->prepare( "UPDATE `{$table}` SET status = %s WHERE status IN (%s, %s) AND created_at < %s", self::STATUS_EXPIRED, self::STATUS_PENDING, self::STATUS_APPROVED, $cutoff ) );
+	}
+
+	/**
+	 * @return never
+	 * @throws GuardException Always.
+	 */
+	private static function refuse( string $ability, string $reason, string $message ): void {
+		Audit::log(
+			'guard_refused',
+			array(
+				'ability' => $ability,
+				'reason'  => $reason,
+			)
+		);
+		throw new GuardException( $reason, $message );
+	}
+
+	private static function hit_minute_counter( int $user_id, string $client_id ): int {
+		$key   = 'mcpaa_rl_' . md5( $user_id . '|' . $client_id ) . '_' . (int) floor( time() / 60 );
+		$count = (int) get_transient( $key ) + 1;
+		set_transient( $key, $count, 2 * MINUTE_IN_SECONDS );
+		return $count;
+	}
+
+	private static function session_writes( string $session_id ): int {
+		global $wpdb;
+		$table = Schema::table( 'changes' );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `{$table}` WHERE session_id = %s", $session_id ) );
+	}
+
+	/**
+	 * Canonical JSON, so an identical repeat of the call matches its approval.
+	 *
+	 * @param array<string,mixed> $input
+	 */
+	private static function encode_input( array $input ): string {
+		return (string) wp_json_encode( self::canonical( $input ) );
+	}
+
+	/**
+	 * @param mixed $value
+	 * @return mixed
+	 */
+	private static function canonical( $value ) {
+		if ( ! is_array( $value ) ) {
+			return $value;
+		}
+		$is_list = array() === $value || array_keys( $value ) === range( 0, count( $value ) - 1 );
+		if ( ! $is_list ) {
+			ksort( $value );
+		}
+		return array_map( array( __CLASS__, 'canonical' ), $value );
+	}
+
+	private static function consume_approval( int $user_id, string $ability, string $encoded ): bool {
+		global $wpdb;
+		self::expire_stale();
+		$table = Schema::table( 'approvals' );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM `{$table}` WHERE user_id = %d AND ability = %s AND status = %s AND input = %s ORDER BY id ASC LIMIT 1", $user_id, $ability, self::STATUS_APPROVED, $encoded ) );
+		if ( ! $id ) {
+			return false;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$claimed = $wpdb->update(
+			$table,
+			array( 'status' => self::STATUS_EXECUTED ),
+			array(
+				'id'     => $id,
+				'status' => self::STATUS_APPROVED,
+			),
+			array( '%s' ),
+			array( '%d', '%s' )
+		);
+		if ( $claimed ) {
+			Audit::log(
+				'approval_executed',
+				array(
+					'ability'     => $ability,
+					'approval_id' => $id,
+				)
+			);
+		}
+		return (bool) $claimed;
+	}
+
+	private static function request_approval( string $session_id, string $client_id, int $user_id, string $ability, string $encoded ): int {
+		global $wpdb;
+		$table = Schema::table( 'approvals' );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$existing = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM `{$table}` WHERE user_id = %d AND ability = %s AND status = %s AND input = %s ORDER BY id DESC LIMIT 1", $user_id, $ability, self::STATUS_PENDING, $encoded ) );
+		if ( $existing ) {
+			return $existing;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
+		$wpdb->insert(
+			$table,
+			array(
+				'session_id' => $session_id,
+				'client_id'  => $client_id,
+				'user_id'    => $user_id,
+				'ability'    => $ability,
+				'input'      => $encoded,
+				'status'     => self::STATUS_PENDING,
+				'created_at' => current_time( 'mysql', true ),
+			),
+			array( '%s', '%s', '%d', '%s', '%s', '%s', '%s' )
+		);
+		return (int) $wpdb->insert_id;
+	}
+}
