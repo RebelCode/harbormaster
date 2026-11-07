@@ -17,7 +17,7 @@ class Test_Guard_Limits extends AbilitiesTestCase {
 	}
 
 	public function test_an_approval_is_only_consumed_by_the_client_it_was_requested_for(): void {
-		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$this->require_approval();
 		Context::set( new Context( 's1', 'client-a', $this->admin_id ) );
 		try {
 			Guard::check( 'other/delete-thing', array( 'id' => 5 ), true );

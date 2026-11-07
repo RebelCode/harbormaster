@@ -216,12 +216,10 @@ class Test_Migration_Ai_Engine extends TestCase {
 				'mcp_oauth_editors' => false,
 			)
 		);
-		Settings::update( array( 'destructive_requires_approval' => false ) );
-
 		$plan = $this->source->plan();
-		$this->assertSame( 4, $plan->sections['settings']['counts']['to_change'] );
+		$this->assertSame( 3, $plan->sections['settings']['counts']['to_change'], 'approvals are always on here, so only three settings change' );
 		$report = $this->source->run( $plan );
-		$this->assertSame( 4, $report->sections['settings']['imported'] );
+		$this->assertSame( 3, $report->sections['settings']['imported'] );
 
 		$this->assertFalse( Settings::get( 'bridge_public_abilities' ) );
 		$this->assertTrue( Settings::get( 'read_only_mode' ) );

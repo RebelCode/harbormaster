@@ -189,7 +189,6 @@ final class Actions {
 		};
 		$values = array(
 			'role_ceiling_default'          => in_array( $role, $roles, true ) ? $role : 'editor',
-			'destructive_requires_approval' => ! empty( $_POST['destructive_requires_approval'] ),
 			'bridge_public_abilities'       => ! empty( $_POST['bridge_public_abilities'] ),
 			'calls_per_minute'              => $int( 'calls_per_minute', 60, 100000 ),
 			'writes_per_session'            => $int( 'writes_per_session', 200, 100000 ),

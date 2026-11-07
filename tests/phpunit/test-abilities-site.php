@@ -128,7 +128,7 @@ class Test_Abilities_Site extends AbilitiesTestCase {
 
 	public function test_settings_need_approval_and_manage_options(): void {
 		update_option( 'blogname', 'Same' );
-		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$this->require_approval();
 		$blocked = $this->run_ability( 'update-settings', array( 'blogname' => 'Changed' ) );
 		$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
 		$this->assertSame( 'Same', get_option( 'blogname' ) );

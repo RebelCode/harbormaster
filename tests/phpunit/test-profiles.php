@@ -455,7 +455,8 @@ class Test_Profiles extends AbilitiesTestCase {
 	}
 
 	public function test_audit_and_journal_rows_carry_the_profile(): void {
-		$profile = $this->profile();
+		$profile = $this->profile( array( 'approval_mode' => 'trusted-session' ) );
+		\RebelCode\McpAiAgent\Safety\Grants::start_run( $profile['id'], HOUR_IN_SECONDS, array(), $this->admin_id );
 		Profiles::activate( $profile );
 		Context::set( new Context( 's', 'c', $this->admin_id ) );
 		$post_id = self::factory()->post->create( array( 'post_title' => 'Old' ) );

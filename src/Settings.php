@@ -77,6 +77,7 @@ final class Settings {
 				$clean[ $key ] = array_values( array_unique( array_map( 'sanitize_text_field', array_filter( (array) $value, 'is_string' ) ) ) );
 			}
 		}
+		$clean['destructive_requires_approval'] = true;
 		return $clean;
 	}
 }

@@ -69,7 +69,7 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		$this->assertDeniedFor( 'subscriber', 'replace-in-post', array( 'post_id' => $id, 'find' => 'old', 'replace' => 'x' ) );
 		$this->assertDeniedFor( 'contributor', 'replace-in-post', array( 'post_id' => $id, 'find' => 'old', 'replace' => 'x' ) );
 		wp_set_current_user( $this->admin_id );
-		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$this->require_approval();
 		$blocked = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'old', 'replace' => 'x' ) );
 		$this->assertWPError( $blocked );
 		$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
@@ -136,7 +136,7 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 	public function test_meta_delete_needs_approval(): void {
 		$id = self::factory()->post->create( array( 'post_status' => 'draft' ) );
 		update_post_meta( $id, 'color', 'red' );
-		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$this->require_approval();
 		$this->assertOk( $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'color' => 'green' ) ) ) );
 		$blocked = $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'color' => null ) ) );
 		$this->assertWPError( $blocked );
@@ -213,12 +213,12 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 
 		$this->assertDeniedFor( 'subscriber', 'update-post-blocks', array( 'post_id' => $id, 'blocks' => array() ) );
 		wp_set_current_user( $this->admin_id );
-		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$this->require_approval();
 		$blocked = $this->run_ability( 'update-post-blocks', array( 'post_id' => $id, 'blocks' => array( array( 'blockName' => 'core/paragraph', 'innerHTML' => '<p>Only</p>' ) ) ) );
 		$this->assertWPError( $blocked );
 		$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
 
-		Settings::update( array( 'destructive_requires_approval' => false ) );
+		$this->trust_all();
 		$result = $this->assertOk(
 			$this->run_ability(
 				'update-post-blocks',

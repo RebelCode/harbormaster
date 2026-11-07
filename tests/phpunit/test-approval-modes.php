@@ -18,6 +18,8 @@ use RebelCode\McpAiAgent\Settings;
 
 class Test_Approval_Modes extends TestCase {
 
+	private const OFF_PATTERN = "/destructive_requires_approval'\\s*(=>|,)\\s*false/";
+
 	/**
 	 * @param array<string,mixed> $fields
 	 * @return array<string,mixed>
@@ -269,6 +271,32 @@ class Test_Approval_Modes extends TestCase {
 		$this->assertNotNull( $this->asks( 'mcp-ai-agent/update-post', false ), 'a profile still asks with the site setting off' );
 		$this->assertNotNull( $this->asks( 'mcp-ai-agent/search-replace-run', true, true ), 'forced approvals ignore the setting' );
 		$this->assertSame( 'default', Profiles::legacy( 'editor' )['approval_mode'] );
+	}
+
+	public function test_the_site_setting_cannot_be_switched_off(): void {
+		Settings::update( array( 'destructive_requires_approval' => false ) );
+		$this->assertTrue( Settings::get( 'destructive_requires_approval' ) );
+		update_option( Settings::OPTION, array( 'destructive_requires_approval' => false ) );
+		$this->assertTrue( Settings::get( 'destructive_requires_approval' ), 'a stored false is ignored' );
+
+		$this->use_profile( $this->profile( 'ask' ) );
+		$this->assertNotNull( $this->asks( 'mcp-ai-agent/delete-post', true ) );
+		$this->use_profile( Profiles::legacy( 'administrator' ) );
+		$this->assertNotNull( $this->asks( 'mcp-ai-agent/delete-post', true ), 'profile 0 asks too' );
+	}
+
+	public function test_no_migration_source_can_turn_approvals_off(): void {
+		$files = array_merge( glob( dirname( __DIR__, 2 ) . '/src/Migration/*.php' ), glob( dirname( __DIR__, 2 ) . '/src/Migration/Sources/*.php' ) );
+		$bad   = "'destructive_requires_approval' => false";
+		$this->assertSame( 1, preg_match( self::OFF_PATTERN, $bad ), 'the pattern catches a planted off mapping' );
+		$this->assertGreaterThan( 10, count( $files ) );
+		$hits = 0;
+		foreach ( $files as $file ) {
+			$code  = (string) file_get_contents( $file );
+			$hits += substr_count( $code, 'destructive_requires_approval' );
+			$this->assertSame( 0, preg_match( self::OFF_PATTERN, $code ), basename( $file ) );
+		}
+		$this->assertGreaterThan( 0, $hits, 'the scan reaches the sources that mention the key' );
 	}
 
 	public function test_decide_action_and_banner(): void {

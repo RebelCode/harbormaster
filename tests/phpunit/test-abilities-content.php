@@ -72,7 +72,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 	}
 
 	public function test_publishing_is_destructive_and_needs_approval(): void {
-		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$this->require_approval();
 		$draft = $this->run_ability( 'create-post', array( 'title' => 'Draft ok' ) );
 		$this->assertOk( $draft );
 
@@ -144,7 +144,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 
 	public function test_trash_needs_approval_and_permission(): void {
 		$id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
-		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$this->require_approval();
 		$blocked = $this->run_ability( 'trash-post', array( 'post_id' => $id ) );
 		$this->assertWPError( $blocked );
 		$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
@@ -241,11 +241,11 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 	public function test_delete_menu_item_undo_restores_item_in_its_menu(): void {
 		list( $menu, $item ) = $this->menu_with_item();
 
-		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$this->require_approval();
 		$blocked = $this->run_ability( 'delete-menu-item', array( 'menu_item_id' => $item ) );
 		$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
 		$this->assertNotNull( get_post( $item ) );
-		Settings::update( array( 'destructive_requires_approval' => false ) );
+		$this->trust_all();
 
 		$result = $this->assertOk( $this->run_ability( 'delete-menu-item', array( 'menu_item_id' => $item ) ) );
 		$this->assertNull( get_post( $item ) );
@@ -295,7 +295,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		$post    = self::factory()->post->create();
 		$comment = self::factory()->comment->create( array( 'comment_post_ID' => $post, 'comment_approved' => '1' ) );
 
-		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$this->require_approval();
 		$blocked = $this->run_ability( 'moderate-comment', array( 'comment_id' => $comment, 'action' => 'spam' ) );
 		$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
 		$this->assertSame( '1', get_comment( $comment )->comment_approved );
@@ -329,7 +329,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		$this->assertSame( 'draft', get_post_status( $own ) );
 
 		wp_set_current_user( $this->admin_id );
-		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$this->require_approval();
 		$created = $this->run_ability( 'create-post', array( 'title' => 'p', 'status' => 'private' ) );
 		$this->assertSame( 'mcpaa_approval_required', $created->get_error_code() );
 		$updated = $this->run_ability( 'update-post', array( 'post_id' => $own, 'status' => 'private' ) );

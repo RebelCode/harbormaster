@@ -86,7 +86,7 @@ final class Guard {
 		}
 
 		$mode     = ApprovalMode::current();
-		$required = $always_approve || ( $destructive && Settings::get( 'destructive_requires_approval' ) ) || ApprovalMode::ASK_ALL_WRITES === $mode;
+		$required = $always_approve || $destructive || ApprovalMode::ASK_ALL_WRITES === $mode;
 		if ( ! $required ) {
 			return;
 		}

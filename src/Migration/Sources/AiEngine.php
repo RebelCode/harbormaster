@@ -248,7 +248,7 @@ final class AiEngine implements Source, DeactivateWarning {
 			$add( __( 'Destructive actions need approval', 'mcp-ai-agent' ), 'destructive_requires_approval', true, $current['destructive_requires_approval'] ? $on : $off, $on );
 		}
 		if ( 'off' === $approval ) {
-			$notes[] = __( 'AI Engine had approvals off. Approvals stay on here; change them under Settings if you want them off.', 'mcp-ai-agent' );
+			$notes[] = __( 'AI Engine had approvals off. Approvals stay on here. Set how each connection asks on the Connections screen.', 'mcp-ai-agent' );
 		}
 
 		if ( array_key_exists( 'mcp_oauth_editors', $stored ) ) {

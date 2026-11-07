@@ -175,7 +175,7 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 
 	public function test_run_always_needs_approval_then_backs_up_and_replaces(): void {
 		list( $post ) = $this->seed();
-		$this->assertFalse( (bool) Settings::get( 'destructive_requires_approval' ), 'the setting is off, approval is still required' );
+		$this->assertTrue( (bool) Settings::get( 'destructive_requires_approval' ) );
 
 		$result = $this->assertOk( $this->run_approved( array( 'search' => self::OLD, 'replace' => self::NEW ) ) );
 		$this->assertGreaterThanOrEqual( 2, $result['rows'] );
