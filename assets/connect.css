@@ -1,4 +1,4 @@
-.mcpaa-connect { max-width: 880px; }
+.mcpaa-connect { max-width: 1000px; }
 .mcpaa-connect * { box-sizing: border-box; }
 .mcpaa-card { background: #fff; border: 1px solid #c3c4c7; border-radius: 4px; padding: 16px 20px; margin: 16px 0; }
 .mcpaa-card h2 { margin-top: 0; }
@@ -33,6 +33,8 @@
 .mcpaa-steps { margin: 6px 0 6px 18px; list-style: disc; }
 .mcpaa-fixes { margin-top: 8px; }
 @media (max-width: 600px) {
+	.mcpaa-code pre { padding-right: 12px; }
+	.mcpaa-code .button { position: static; margin-top: 6px; }
 	.mcpaa-card { padding: 14px; }
 	.mcpaa-kv { grid-template-columns: 1fr; }
 	.mcpaa-client-body { padding-left: 0; }
