@@ -6,6 +6,7 @@ namespace RebelCode\McpAiAgent\Admin\Screens;
 
 use RebelCode\McpAiAgent\Admin\Connect\Page;
 use RebelCode\McpAiAgent\Admin\Menu;
+use RebelCode\McpAiAgent\Migration\DeactivateWarning;
 use RebelCode\McpAiAgent\Migration\Plan;
 use RebelCode\McpAiAgent\Migration\Registry;
 use RebelCode\McpAiAgent\Migration\Source;
@@ -206,9 +207,15 @@ final class MigrateScreen {
 		echo '<div class="mcpaa-migrate-deactivate"><h3>' . esc_html__( 'When you have reconnected', 'mcp-ai-agent' ) . '</h3>';
 		Screens::form_open( Actions::DEACTIVATE_SRC, 'mcpaa-inline' );
 		echo '<input type="hidden" name="source" value="' . esc_attr( $source->id() ) . '">';
+		$warning = $source instanceof DeactivateWarning ? $source->deactivate_warning() : '';
+		$confirm = trim( $warning . ' ' . __( 'Deactivate this plugin? Its data stays in the database.', 'mcp-ai-agent' ) );
 		/* translators: %s: plugin name */
-		echo '<button type="submit" class="button" data-mcpaa-confirm="' . esc_attr__( 'Deactivate this plugin? Its data stays in the database.', 'mcp-ai-agent' ) . '">' . esc_html( sprintf( __( 'Deactivate %s', 'mcp-ai-agent' ), $source->label() ) ) . '</button></form>';
-		echo ' <span class="description">' . esc_html__( 'Deactivates only. Nothing is deleted.', 'mcp-ai-agent' ) . '</span></div>';
+		echo '<button type="submit" class="button" data-mcpaa-confirm="' . esc_attr( $confirm ) . '">' . esc_html( sprintf( __( 'Deactivate %s', 'mcp-ai-agent' ), $source->label() ) ) . '</button></form>';
+		echo ' <span class="description">' . esc_html__( 'Deactivates only. Nothing is deleted.', 'mcp-ai-agent' ) . '</span>';
+		if ( '' !== $warning ) {
+			echo '<p class="description mcpaa-migrate-warning"><strong>' . esc_html( $warning ) . '</strong></p>';
+		}
+		echo '</div>';
 	}
 
 	/**
