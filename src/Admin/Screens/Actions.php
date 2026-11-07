@@ -11,6 +11,7 @@ use RebelCode\McpAiAgent\Safety\Guard;
 use RebelCode\McpAiAgent\Safety\Journal;
 use RebelCode\McpAiAgent\Server;
 use RebelCode\McpAiAgent\Settings;
+use RebelCode\McpAiAgent\ToolGate\Gate;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -103,10 +104,24 @@ final class Actions {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		$enabled    = isset( $_POST['enabled'] ) && is_array( $_POST['enabled'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['enabled'] ) ) : array();
 		$candidates = Server::candidate_tools();
+		$held       = Gate::held();
+		$released   = array_values( array_intersect( $held, $enabled ) );
+		$still_held = array_values( array_diff( $held, $released ) );
 		$keep       = array_diff( (array) Settings::get( 'disabled_abilities' ), $candidates );
-		$disabled   = array_merge( $keep, array_diff( $candidates, $enabled ) );
-		Settings::update( array( 'disabled_abilities' => array_values( $disabled ) ) );
-		Screens::log( 'tools_changed', array( 'disabled' => array_values( array_diff( $candidates, $enabled ) ) ) );
+		$off        = array_diff( $candidates, $enabled, $still_held );
+		Settings::update(
+			array(
+				'disabled_abilities' => array_values( array_merge( $keep, $off ) ),
+				'held_abilities'     => $still_held,
+			)
+		);
+		Screens::log(
+			'tools_changed',
+			array(
+				'disabled' => array_values( $off ),
+				'enabled'  => $released,
+			)
+		);
 		self::finish( 'tools', array( 'mcpaa_notice' => 'tools_saved' ) );
 	}
 

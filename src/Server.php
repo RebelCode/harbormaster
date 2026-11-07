@@ -6,6 +6,7 @@ namespace RebelCode\McpAiAgent;
 
 use RebelCode\McpAiAgent\Abilities\Catalog;
 use RebelCode\McpAiAgent\Abilities\Registry;
+use RebelCode\McpAiAgent\ToolGate\Gate;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -89,6 +90,7 @@ final class Server {
 	 */
 	public static function register_server( $adapter ): void {
 		$tools = self::tools();
+		Gate::log_quarantine( Gate::evaluate( self::candidate_tools() )['quarantined'] );
 		if ( empty( $tools ) ) {
 			return;
 		}
@@ -123,17 +125,21 @@ final class Server {
 
 	/**
 	 * Ability names offered as tools: ours, plus other plugins' public
-	 * abilities when bridging is on, minus any the owner turned off.
+	 * abilities when bridging is on, minus any the owner turned off, any still
+	 * held for approval, and any whose schema failed validation.
 	 *
 	 * @return array<int,string>
 	 */
 	public static function tools(): array {
-		$disabled  = (array) Settings::get( 'disabled_abilities' );
-		$read_only = (bool) Settings::get( 'read_only_mode' );
-		$names     = array();
+		$disabled   = (array) Settings::get( 'disabled_abilities' );
+		$read_only  = (bool) Settings::get( 'read_only_mode' );
+		$candidates = self::candidate_tools();
+		$held       = Gate::held();
+		$set_aside  = Gate::evaluate( $candidates )['quarantined'];
+		$names      = array();
 
-		foreach ( self::candidate_tools() as $name ) {
-			if ( in_array( $name, $disabled, true ) ) {
+		foreach ( $candidates as $name ) {
+			if ( in_array( $name, $disabled, true ) || in_array( $name, $held, true ) || isset( $set_aside[ $name ] ) ) {
 				continue;
 			}
 			if ( $read_only && ! Catalog::is_readonly( $name ) ) {
@@ -155,15 +161,19 @@ final class Server {
 			return array();
 		}
 
-		$bridge = (bool) Settings::get( 'bridge_public_abilities' );
-		$names  = array();
+		$bridge      = (bool) Settings::get( 'bridge_public_abilities' );
+		$names       = array();
+		$third_party = array();
 
 		foreach ( wp_get_abilities() as $ability ) {
 			$name = $ability->get_name();
 			if ( 0 === strpos( $name, Registry::PREFIX ) ) {
 				$names[] = $name;
-			} elseif ( $bridge && self::is_bridgeable( $ability ) ) {
-				$names[] = $name;
+			} elseif ( self::is_bridgeable( $ability ) ) {
+				$third_party[] = $name;
+				if ( $bridge ) {
+					$names[] = $name;
+				}
 			}
 		}
 
@@ -172,9 +182,11 @@ final class Server {
 		 *
 		 * @param array<int,string> $names
 		 */
-		$names = (array) apply_filters( 'mcpaa_server_tools', $names );
+		$names = array_values( array_unique( array_filter( (array) apply_filters( 'mcpaa_server_tools', $names ), 'is_string' ) ) );
 
-		return array_values( array_unique( array_filter( $names, 'is_string' ) ) );
+		Gate::sync( array_values( array_unique( array_merge( $third_party, array_filter( $names, array( Gate::class, 'is_third_party' ) ) ) ) ) );
+
+		return $names;
 	}
 
 	/**
