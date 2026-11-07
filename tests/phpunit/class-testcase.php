@@ -27,6 +27,31 @@ abstract class TestCase extends \WP_UnitTestCase {
 		parent::tear_down();
 	}
 
+	/**
+	 * The adapter initialises once per process behind a static flag, while the
+	 * test framework removes hooks added during each test. A later test would
+	 * see the flag set and no route hooks, so reset both and build a new REST
+	 * server, the way a fresh request starts.
+	 */
+	protected function fresh_rest_server(): \WP_REST_Server {
+		$class   = \WP\MCP\Core\McpAdapter::class;
+		$adapter = $class::instance();
+		$ref     = new \ReflectionClass( $class );
+		foreach ( array( 'initialized' => false ) as $name => $value ) {
+			$prop = $ref->getProperty( $name );
+			$prop->setAccessible( true );
+			$prop->setValue( null, $value );
+		}
+		$servers = $ref->getProperty( 'servers' );
+		$servers->setAccessible( true );
+		$servers->setValue( $adapter, array() );
+		if ( false === has_action( 'rest_api_init', array( $adapter, 'init' ) ) ) {
+			add_action( 'rest_api_init', array( $adapter, 'init' ), 15 );
+		}
+		$GLOBALS['wp_rest_server'] = null;
+		return rest_get_server();
+	}
+
 	protected function count_rows( string $table, string $where = '1=1' ): int {
 		global $wpdb;
 		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM `' . Schema::table( $table ) . '` WHERE ' . $where );

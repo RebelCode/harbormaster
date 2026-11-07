@@ -7,6 +7,21 @@ use RebelCode\McpAiAgent\Settings;
 
 class Test_Abilities_Media extends AbilitiesTestCase {
 
+	public function set_up(): void {
+		parent::set_up();
+		add_filter(
+			'mcpaa_resolve_host',
+			static function ( $ips, $host ) {
+				if ( null !== $ips || filter_var( $host, FILTER_VALIDATE_IP ) ) {
+					return $ips;
+				}
+				return array( '93.184.215.14' );
+			},
+			10,
+			2
+		);
+	}
+
 	private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 	private function make_image(): int {
@@ -240,5 +255,84 @@ class Test_Abilities_Media extends AbilitiesTestCase {
 		$this->assertTrue( $seen['stream'] );
 		$this->assertSame( MB_IN_BYTES + 1, $seen['limit_response_size'] );
 		$this->assertSame( 0, $this->count_rows( 'changes' ) );
+	}
+
+	public function test_from_url_fails_closed_when_the_host_does_not_resolve(): void {
+		add_filter( 'mcpaa_resolve_host', static fn() => array(), 20 );
+		$requests = 0;
+		add_filter(
+			'pre_http_request',
+			static function () use ( &$requests ) {
+				++$requests;
+				return new \WP_Error( 'unexpected', 'no request should be made' );
+			}
+		);
+		$result = $this->run_ability( 'upload-media-from-url', array( 'url' => 'https://93.184.215.14/a.png' ) );
+		$this->assertWPError( $result );
+		$this->assertSame( 'mcpaa_bad_url', $result->get_error_code() );
+		$this->assertSame( 0, $requests );
+	}
+
+	public function test_from_url_refuses_a_host_with_any_private_address(): void {
+		add_filter( 'mcpaa_resolve_host', static fn() => array( '93.184.215.14', '10.0.0.7' ), 20 );
+		$result = $this->run_ability( 'upload-media-from-url', array( 'url' => 'https://mixed.example.org/a.png' ) );
+		$this->assertSame( 'mcpaa_bad_url', $result->get_error_code() );
+	}
+
+	public function test_from_url_rechecks_every_redirect_target(): void {
+		$seen = array();
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, $args, $url ) use ( &$seen ) {
+				$seen[] = array( $url, $args['redirection'] );
+				return array(
+					'headers'  => array( 'location' => 'http://169.254.169.254/latest/meta-data/' ),
+					'body'     => '',
+					'response' => array( 'code' => 302, 'message' => 'Found' ),
+					'cookies'  => array(),
+					'filename' => $args['filename'],
+				);
+			},
+			10,
+			3
+		);
+		$result = $this->run_ability( 'upload-media-from-url', array( 'url' => 'https://example.org/a.png' ) );
+		$this->assertWPError( $result );
+		$this->assertSame( 'mcpaa_bad_url', $result->get_error_code() );
+		$this->assertCount( 1, $seen );
+		$this->assertSame( 0, $seen[0][1] );
+		$this->assertSame( 0, $this->count_rows( 'changes' ) );
+	}
+
+	public function test_from_url_follows_a_public_redirect(): void {
+		$urls = array();
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, $args, $url ) use ( &$urls ) {
+				$urls[] = $url;
+				if ( 1 === count( $urls ) ) {
+					return array(
+						'headers'  => array( 'location' => '/files/dot.png' ),
+						'body'     => '',
+						'response' => array( 'code' => 301, 'message' => 'Moved' ),
+						'cookies'  => array(),
+						'filename' => $args['filename'],
+					);
+				}
+				file_put_contents( $args['filename'], base64_decode( self::PNG ) ); // phpcs:ignore
+				return array(
+					'headers'  => array( 'content-type' => 'image/png' ),
+					'body'     => '',
+					'response' => array( 'code' => 200, 'message' => 'OK' ),
+					'cookies'  => array(),
+					'filename' => $args['filename'],
+				);
+			},
+			10,
+			3
+		);
+		$result = $this->run_ability( 'upload-media-from-url', array( 'url' => 'https://example.org/start' ) );
+		$this->assertIsArray( $result );
+		$this->assertSame( array( 'https://example.org/start', 'https://example.org/files/dot.png' ), $urls );
 	}
 }

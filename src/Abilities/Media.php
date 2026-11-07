@@ -338,7 +338,7 @@ final class Media {
 		if ( '' === $url || ! wp_http_validate_url( $url ) ) {
 			return Support::error( 'bad_url', __( 'Pass a public http or https URL.', 'mcp-ai-agent' ) );
 		}
-		if ( ! self::is_public_host( $url ) ) {
+		if ( ! self::public_ips( $url ) ) {
 			return Support::error( 'bad_url', __( 'Pass a public http or https URL.', 'mcp-ai-agent' ) );
 		}
 		$name   = Registry::PREFIX . 'upload-media-from-url';
@@ -349,15 +349,7 @@ final class Media {
 		Support::load_admin();
 		$cap = self::max_bytes();
 		$tmp = wp_tempnam( $url );
-		$res = wp_safe_remote_get(
-			$url,
-			array(
-				'timeout'             => 30,
-				'stream'              => true,
-				'filename'            => $tmp,
-				'limit_response_size' => $cap + 1,
-			)
-		);
+		$res = self::fetch( $url, $tmp, $cap );
 		if ( is_wp_error( $res ) || 200 !== (int) wp_remote_retrieve_response_code( $res ) ) {
 			wp_delete_file( $tmp );
 			return is_wp_error( $res ) ? $res : Support::error( 'fetch_failed', __( 'The remote server did not return the file.', 'mcp-ai-agent' ), 502 );
@@ -413,13 +405,92 @@ final class Media {
 		);
 	}
 
-	private static function is_public_host( string $url ): bool {
-		$host = (string) wp_parse_url( $url, PHP_URL_HOST );
-		$ip   = filter_var( trim( $host, '[]' ), FILTER_VALIDATE_IP ) ? trim( $host, '[]' ) : gethostbyname( $host );
-		if ( ! filter_var( $ip, FILTER_VALIDATE_IP ) ) {
-			return true;
+	/**
+	 * Follows up to three redirects by hand so every hop's host is checked,
+	 * and pins each connection to the address that passed the check, so a
+	 * DNS answer that changes between check and connect can't reach an
+	 * internal service. $url ends up as the address the file came from.
+	 *
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	private static function fetch( string &$url, string $tmp, int $cap ) {
+		for ( $hop = 0; $hop <= 3; $hop++ ) {
+			$ips = wp_http_validate_url( $url ) ? self::public_ips( $url ) : array();
+			if ( ! $ips ) {
+				return Support::error( 'bad_url', __( 'Pass a public http or https URL.', 'mcp-ai-agent' ) );
+			}
+			$host = (string) wp_parse_url( $url, PHP_URL_HOST );
+			$port = (int) ( wp_parse_url( $url, PHP_URL_PORT ) ?: ( 'https' === wp_parse_url( $url, PHP_URL_SCHEME ) ? 443 : 80 ) );
+			$pin  = static function ( $handle ) use ( $host, $port, $ips ) {
+				if ( defined( 'CURLOPT_RESOLVE' ) ) {
+					// phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt
+					curl_setopt( $handle, CURLOPT_RESOLVE, array( trim( $host, '[]' ) . ':' . $port . ':' . $ips[0] ) );
+				}
+			};
+			add_action( 'http_api_curl', $pin );
+			$res = wp_safe_remote_get(
+				$url,
+				array(
+					'timeout'             => 30,
+					'redirection'         => 0,
+					'stream'              => true,
+					'filename'            => $tmp,
+					'limit_response_size' => $cap + 1,
+				)
+			);
+			remove_action( 'http_api_curl', $pin );
+			if ( is_wp_error( $res ) ) {
+				return $res;
+			}
+			$code = (int) wp_remote_retrieve_response_code( $res );
+			if ( $code < 300 || $code >= 400 ) {
+				return $res;
+			}
+			$next = (string) wp_remote_retrieve_header( $res, 'location' );
+			if ( '' === $next ) {
+				return $res;
+			}
+			$url = esc_url_raw( \WP_Http::make_absolute_url( $next, $url ), array( 'http', 'https' ) );
 		}
-		return false !== filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE );
+		return Support::error( 'fetch_failed', __( 'The remote server redirected too many times.', 'mcp-ai-agent' ), 502 );
+	}
+
+	/**
+	 * Every address the host resolves to, or an empty list when the host
+	 * doesn't resolve or any address is private, loopback, link-local or
+	 * reserved.
+	 *
+	 * @return string[]
+	 */
+	private static function public_ips( string $url ): array {
+		$host = trim( (string) wp_parse_url( $url, PHP_URL_HOST ), '[]' );
+		if ( '' === $host ) {
+			return array();
+		}
+		$given = apply_filters( 'mcpaa_resolve_host', null, $host );
+		if ( is_array( $given ) ) {
+			$ips = $given;
+		} elseif ( filter_var( $host, FILTER_VALIDATE_IP ) ) {
+			$ips = array( $host );
+		} else {
+			$ips = (array) gethostbynamel( $host );
+			$six = function_exists( 'dns_get_record' ) ? @dns_get_record( $host, DNS_AAAA ) : array(); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			foreach ( (array) $six as $record ) {
+				if ( ! empty( $record['ipv6'] ) ) {
+					$ips[] = $record['ipv6'];
+				}
+			}
+		}
+		$ips = array_values( array_filter( $ips ) );
+		if ( ! $ips ) {
+			return array();
+		}
+		foreach ( $ips as $ip ) {
+			if ( false === filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) ) {
+				return array();
+			}
+		}
+		return $ips;
 	}
 
 	private static function too_big( int $limit ): \WP_Error {

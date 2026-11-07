@@ -35,6 +35,7 @@ final class Server {
 		}
 
 		add_action( 'mcp_adapter_init', array( __CLASS__, 'register_server' ) );
+		add_filter( 'mcp_adapter_create_default_server', array( __CLASS__, 'filter_default_server' ) );
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			add_action( 'init', array( __CLASS__, 'maybe_boot_adapter' ), 19 );
@@ -49,13 +50,22 @@ final class Server {
 		}
 
 		self::$we_booted_adapter = true;
-		add_filter( 'mcp_adapter_create_default_server', '__return_false' );
 
 		if ( class_exists( '\WP\MCP\Plugin' ) ) {
 			\WP\MCP\Plugin::instance();
 		} else {
 			\WP\MCP\Core\McpAdapter::instance();
 		}
+	}
+
+	/**
+	 * Only suppress the adapter's site-wide default server when we were the
+	 * one to boot the adapter; another plugin may depend on it.
+	 *
+	 * @param mixed $create
+	 */
+	public static function filter_default_server( $create ): bool {
+		return self::$we_booted_adapter ? false : (bool) $create;
 	}
 
 	public static function we_booted_adapter(): bool {

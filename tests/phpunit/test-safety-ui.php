@@ -237,7 +237,7 @@ class Test_Safety_Ui extends TestCase {
 		foreach ( array( 'mcp_adapter_init' ) as $unused ) {
 			unset( $unused );
 		}
-		$server = rest_get_server();
+		$server = $this->fresh_rest_server();
 		$init   = new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' );
 		$init->set_header( 'Content-Type', 'application/json' );
 		$init->set_body( wp_json_encode( array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize', 'params' => array( 'protocolVersion' => '2025-06-18', 'capabilities' => new \stdClass(), 'clientInfo' => array( 'name' => 't', 'version' => '1' ) ) ) ) );

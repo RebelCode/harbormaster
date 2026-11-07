@@ -18,7 +18,7 @@ class Test_Server extends TestCase {
 	}
 
 	public function test_route_registered_and_default_server_suppressed_when_we_boot(): void {
-		$routes = rest_get_server()->get_routes();
+		$routes = $this->fresh_rest_server()->get_routes();
 
 		$this->assertArrayHasKey( '/mcp-ai-agent/mcp', $routes );
 		$this->assertTrue( Server::we_booted_adapter() );
