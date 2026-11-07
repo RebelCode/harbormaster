@@ -8,6 +8,7 @@ use RebelCode\McpAiAgent\Admin\Menu;
 use RebelCode\McpAiAgent\Doctor\AppPassword;
 use RebelCode\McpAiAgent\Doctor\Doctor;
 use RebelCode\McpAiAgent\Doctor\Fixes;
+use RebelCode\McpAiAgent\Doctor\WellKnownConflicts;
 use RebelCode\McpAiAgent\Profiles\Presets;
 use RebelCode\McpAiAgent\Profiles\Profiles;
 use RebelCode\McpAiAgent\Server;
@@ -93,6 +94,7 @@ final class Page {
 
 		self::render_notice();
 		Notice::render_stale();
+		WellKnownConflicts::render_notice( false );
 
 		echo '<section class="mcpaa-card mcpaa-endpoint">';
 		echo '<h2>' . esc_html__( 'Endpoint URL', 'mcp-ai-agent' ) . '</h2>';

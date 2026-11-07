@@ -69,7 +69,7 @@ final class Checks {
 			$results[] = self::rest_reachable( Http::request( rest_url() ), (string) get_option( 'permalink_structure' ) );
 			$results[] = self::mcp_initialize( self::initialize_request() );
 			$results[] = self::auth_header( self::auth_probe_request(), Htaccess::is_applied(), Htaccess::can_write(), Htaccess::is_apache_family() );
-			$results[] = self::wellknown( self::wellknown_responses(), Fixes::fallback_forced(), (string) get_option( 'permalink_structure' ) );
+			$results[] = self::wellknown_live( Fixes::fallback_forced(), (string) get_option( 'permalink_structure' ) );
 			$results[] = self::cache( self::cache_responses() );
 		}
 
@@ -448,10 +448,21 @@ final class Checks {
 	}
 
 	/**
-	 * @param array<string,array<string,mixed>> $responses Keyed resource, server and optionally fallback.
 	 * @return array<string,mixed>
 	 */
-	public static function wellknown( array $responses, bool $fallback_on, string $structure ): array {
+	public static function wellknown_live( bool $fallback_on, string $structure ): array {
+		$responses = self::wellknown_responses();
+		$foreign   = WellKnownConflicts::foreign_json( $responses );
+		WellKnownConflicts::remember( $foreign );
+		return self::wellknown( $responses, $fallback_on, $structure, $foreign ? array_values( WellKnownConflicts::detected() ) : array() );
+	}
+
+	/**
+	 * @param array<string,array<string,mixed>> $responses Keyed resource, server and optionally fallback.
+	 * @param array<int,string>                 $foreign   Names of plugins answering the discovery paths in place of this one.
+	 * @return array<string,mixed>
+	 */
+	public static function wellknown( array $responses, bool $fallback_on, string $structure, array $foreign = array() ): array {
 		$label  = __( 'OAuth discovery paths (/.well-known)', 'mcp-ai-agent' );
 		$bad    = array();
 		$all_ok = true;
@@ -462,6 +473,16 @@ final class Checks {
 				$all_ok = false;
 				$bad[]  = $key;
 			}
+		}
+
+		if ( $all_ok && $foreign ) {
+			return self::result(
+				'wellknown',
+				$label,
+				self::WARN,
+				/* translators: %s: plugin names */
+				sprintf( __( 'The /.well-known sign-in discovery addresses are answered by %s, not by this plugin, so OAuth clients find that server. Deactivate it before connecting OAuth clients; Application Passwords work meanwhile.', 'mcp-ai-agent' ), implode( ', ', $foreign ) )
+			);
 		}
 
 		if ( $all_ok ) {
