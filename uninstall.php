@@ -27,5 +27,10 @@ $wpdb->query(
 $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->usermeta} WHERE meta_key LIKE %s", $wpdb->esc_like( 'mcpaa_' ) . '%' ) );
 
 wp_clear_scheduled_hook( 'mcpaa_prune_audit' );
+$mcpaa_htaccess = ABSPATH . '.htaccess';
+if ( is_writable( $mcpaa_htaccess ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable
+	require_once ABSPATH . 'wp-admin/includes/misc.php';
+	insert_with_markers( $mcpaa_htaccess, 'MCP AI Agent', array() );
+}
 
 wp_cache_flush();

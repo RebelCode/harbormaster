@@ -1,0 +1,41 @@
+.mcpaa-connect { max-width: 1000px; }
+.mcpaa-connect * { box-sizing: border-box; }
+.mcpaa-card { background: #fff; border: 1px solid #c3c4c7; border-radius: 4px; padding: 16px 20px; margin: 16px 0; }
+.mcpaa-card h2 { margin-top: 0; }
+.mcpaa-copyrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.mcpaa-copyrow code { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; padding: 8px 10px; font-size: 14px; }
+.mcpaa-client { border-top: 1px solid #dcdcde; }
+.mcpaa-client:first-of-type { border-top: 0; }
+.mcpaa-client summary { cursor: pointer; font-weight: 600; padding: 12px 0; }
+.mcpaa-client-body { padding: 0 0 12px 8px; }
+.mcpaa-client-body h4 { margin: 16px 0 6px; }
+.mcpaa-code { position: relative; margin: 8px 0; }
+.mcpaa-code pre { margin: 0; padding: 12px 64px 12px 12px; background: #f6f7f7; border: 1px solid #dcdcde; border-radius: 3px; overflow-x: auto; white-space: pre; font-size: 13px; }
+.mcpaa-code .button { position: absolute; top: 6px; right: 6px; }
+.mcpaa-source { margin: 8px 0 0; font-size: 13px; }
+.mcpaa-kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0 0 12px; }
+.mcpaa-kv dt { font-weight: 600; }
+.mcpaa-kv dd { margin: 0; min-width: 0; }
+.mcpaa-kv code { overflow-wrap: anywhere; }
+.mcpaa-inline { display: inline-block; margin: 0 8px 8px 0; }
+.mcpaa-summary { font-weight: 600; }
+.mcpaa-results { list-style: none; margin: 12px 0 0; padding: 0; }
+.mcpaa-result { border: 1px solid #dcdcde; border-left-width: 4px; border-radius: 3px; padding: 10px 14px; margin: 0 0 10px; }
+.mcpaa-result p { margin: 6px 0; }
+.mcpaa-result-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.mcpaa-badge { display: inline-block; min-width: 64px; text-align: center; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; color: #fff; }
+.mcpaa-pass { border-left-color: #00a32a; }
+.mcpaa-pass .mcpaa-badge { background: #007017; }
+.mcpaa-warn { border-left-color: #dba617; }
+.mcpaa-warn .mcpaa-badge { background: #8a6100; }
+.mcpaa-fail { border-left-color: #d63638; }
+.mcpaa-fail .mcpaa-badge { background: #b32d2e; }
+.mcpaa-steps { margin: 6px 0 6px 18px; list-style: disc; }
+.mcpaa-fixes { margin-top: 8px; }
+@media (max-width: 600px) {
+	.mcpaa-code pre { padding-right: 12px; }
+	.mcpaa-code .button { position: static; margin-top: 6px; }
+	.mcpaa-card { padding: 14px; }
+	.mcpaa-kv { grid-template-columns: 1fr; }
+	.mcpaa-client-body { padding-left: 0; }
+}
