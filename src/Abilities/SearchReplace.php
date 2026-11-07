@@ -14,6 +14,10 @@ final class SearchReplace {
 
 	private const SNIPPET = 160;
 
+	private const CONTENT_TABLES = 'posts|comments|terms|term_taxonomy|term_relationships|links';
+
+	private const ROW_UNDO_BYTES = 4194304;
+
 	public static function active(): bool {
 		return class_exists( '\Swapline\Api' ) && class_exists( '\Swapline\Plugin' );
 	}
@@ -34,7 +38,7 @@ final class SearchReplace {
 			'tables'           => array(
 				'type'        => 'array',
 				'items'       => array( 'type' => 'string' ),
-				'description' => __( 'Table names to search. Leave out for every table.', 'mcp-ai-agent' ),
+				'description' => __( 'Table names to search. Leave out to search the content tables (posts, comments, terms and links). Naming tables, such as the postmeta or options table, needs the site owner\'s approval.', 'mcp-ai-agent' ),
 			),
 			'case_insensitive' => array( 'type' => 'boolean' ),
 			'regex'            => array(
@@ -63,15 +67,18 @@ final class SearchReplace {
 			),
 			'restore'     => array(
 				'search_replace' => array(
-					'restore' => static function ( string $backup, $before ): bool {
+					'restore'  => static function ( string $backup, $before ): bool {
 						return self::restore( false, $backup, $before );
+					},
+					'snapshot' => static function ( string $backup, array $change ) {
+						return self::current( $change );
 					},
 				),
 			),
 			'abilities'   => array(
 				'search-replace-preview' => array(
 					'label'       => __( 'Preview a site-wide search and replace', 'mcp-ai-agent' ),
-					'description' => __( 'Dry run of a database-wide find and replace, run by Swapline, which rebuilds serialized data and JSON correctly. Reports the matching rows and replacements per table and a few before/after samples. Nothing is changed.', 'mcp-ai-agent' ),
+					'description' => __( 'Dry run of a find and replace, run by Swapline, which rebuilds serialized data and JSON correctly. Searches the same tables search-replace-run would and lists them in searched_tables. Reports the matching rows and replacements per table and a few before/after samples. Nothing is changed.', 'mcp-ai-agent' ),
 					'category'    => Registry::CATEGORY_SITE,
 					'input'       => array_merge(
 						$properties,
@@ -92,7 +99,7 @@ final class SearchReplace {
 				),
 				'search-replace-run'     => array(
 					'label'        => __( 'Run a site-wide search and replace', 'mcp-ai-agent' ),
-					'description'  => __( 'Find and replace across the database with Swapline. Always waits for the site owner\'s approval. The tables that contain a match are backed up first, and nothing changes if the backup fails. Undo restores those tables from the backup, which also reverts anything else saved in them since. Use search-replace-preview first.', 'mcp-ai-agent' ),
+					'description'  => __( 'Find and replace with Swapline, in the same tables as search-replace-preview, listed in searched_tables. Always waits for the site owner\'s approval. The tables that contain a match are backed up first, and nothing changes if the backup fails. Undo puts back exactly the values the run changed, and is refused when any of them changed again since. Use search-replace-preview first.', 'mcp-ai-agent' ),
 					'category'     => Registry::CATEGORY_SITE,
 					'input'        => $properties,
 					'required'     => array( 'search', 'replace' ),
@@ -124,25 +131,25 @@ final class SearchReplace {
 	}
 
 	/**
+	 * Preview and run share this, so both always cover the same tables: the
+	 * named ones, else the content tables.
+	 *
 	 * @param array<string,mixed> $input
-	 * @param bool                $content_only Search only content tables when none are named.
 	 * @return array<string,mixed>
 	 */
-	private static function swapline_input( array $input, bool $content_only ): array {
+	private static function swapline_input( array $input ): array {
 		$input = array_intersect_key( $input, array_flip( array( 'search', 'replace', 'tables', 'case_insensitive', 'regex', 'skip_guid', 'samples' ) ) );
 		if ( empty( $input['tables'] ) ) {
-			$pattern = $content_only
-				? self::table_pattern( 'posts|comments|terms|term_taxonomy|term_relationships|links' )
-				: null;
-			$skip    = self::table_pattern( 'users|usermeta|sitemeta|signups|registration_log' );
+			$pattern = self::table_pattern( self::CONTENT_TABLES );
 			$names   = array();
 			foreach ( array_keys( \Swapline\Database\Tables::all() ) as $name ) {
-				if ( $content_only ? 1 === preg_match( $pattern, $name ) : 1 !== preg_match( $skip, $name ) ) {
-					$names[] = $name;
+				if ( 1 === preg_match( $pattern, (string) $name ) ) {
+					$names[] = (string) $name;
 				}
 			}
 			$input['tables'] = $names;
 		}
+		$input['tables'] = array_values( array_map( 'strval', (array) $input['tables'] ) );
 		return $input;
 	}
 
@@ -289,9 +296,10 @@ final class SearchReplace {
 				return $denied;
 			}
 		}
+		$input  = self::swapline_input( $input );
 		$result = self::without_own_tables(
 			static function () use ( $input ) {
-				return \Swapline\Api::preview( self::swapline_input( $input, true ) );
+				return \Swapline\Api::preview( $input );
 			}
 		);
 		if ( is_wp_error( $result ) ) {
@@ -314,11 +322,12 @@ final class SearchReplace {
 		}
 
 		return array(
-			'rows'         => (int) $result['totals']['rows_matched'],
-			'replacements' => (int) $result['totals']['replacements'],
-			'unparsed'     => (int) $result['totals']['failures'],
-			'tables'       => (object) self::table_summary( $result['tables'] ),
-			'samples'      => $samples,
+			'rows'            => (int) $result['totals']['rows_matched'],
+			'replacements'    => (int) $result['totals']['replacements'],
+			'unparsed'        => (int) $result['totals']['failures'],
+			'tables'          => (object) self::table_summary( $result['tables'] ),
+			'searched_tables' => $input['tables'],
+			'samples'         => $samples,
 		);
 	}
 
@@ -333,9 +342,10 @@ final class SearchReplace {
 			return $denied;
 		}
 
-		$result = self::without_own_tables(
-			static function () use ( $input ) {
-				return \Swapline\Api::replace( self::swapline_input( $input, false ), true );
+		$searched = self::swapline_input( $input );
+		$result   = self::without_own_tables(
+			static function () use ( $searched ) {
+				return \Swapline\Api::replace( $searched, true );
 			}
 		);
 		if ( is_wp_error( $result ) ) {
@@ -343,34 +353,131 @@ final class SearchReplace {
 		}
 		if ( null === $result['run'] ) {
 			return array(
-				'rows'         => 0,
-				'replacements' => 0,
-				'tables'       => (object) array(),
+				'rows'            => 0,
+				'replacements'    => 0,
+				'tables'          => (object) array(),
+				'searched_tables' => $searched['tables'],
 			);
 		}
 		wp_cache_flush();
 
-		$run       = $result['run'];
-		$summary   = array(
+		$run     = $result['run'];
+		$summary = array(
 			'rows'         => (int) $run['totals']['rows_matched'],
 			'replacements' => (int) $run['totals']['replacements'],
-			'tables'       => array_keys( $run['tables'] ),
+			'tables'       => array_map( 'strval', array_keys( $run['tables'] ) ),
 		);
-		$change_id = Write::record(
-			self::RUN,
-			'search_replace',
-			(string) $result['backup'],
-			array( 'backup' => $result['backup'] ),
-			array_merge( array( 'run' => $run['id'] ), $summary )
-		);
+		$before  = array( 'backup' => $result['backup'] );
+		$after   = array_merge( array( 'run' => $run['id'] ), $summary );
+		$cells   = self::run_cells( (string) $run['id'] );
+		if ( null !== $cells ) {
+			$before['cells'] = array();
+			$after['cells']  = array();
+			foreach ( $cells as $cell ) {
+				$where             = array(
+					'table'  => $cell['table'],
+					'row'    => $cell['row'],
+					'column' => $cell['column'],
+				);
+				$before['cells'][] = $where + array( 'value' => $cell['before'] );
+				$after['cells'][]  = $where + array( 'hash' => self::cell_hash( $cell['after'] ) );
+			}
+		} else {
+			$after['checksums'] = self::checksums( $summary['tables'] );
+		}
+		$change_id = Write::record( self::RUN, 'search_replace', (string) $result['backup'], $before, $after );
 
 		return array_merge(
 			$summary,
 			array(
-				'tables'    => (object) self::table_summary( $run['tables'] ),
-				'change_id' => $change_id,
+				'tables'          => (object) self::table_summary( $run['tables'] ),
+				'searched_tables' => $searched['tables'],
+				'change_id'       => $change_id,
 			)
 		);
+	}
+
+	/**
+	 * Every cell the run changed, with its value before, when Swapline still
+	 * holds all of them and they fit in the change record. Null means undo
+	 * falls back to restoring whole tables.
+	 *
+	 * @return array<int,array{table:string,row:array<string,string|null>,column:string,before:string,after:string}>|null
+	 */
+	private static function run_cells( string $run_id ): ?array {
+		if ( ! method_exists( '\Swapline\Api', 'changes' ) || ! method_exists( '\Swapline\Api', 'write_cells' ) || ! method_exists( '\Swapline\Api', 'read_cells' ) ) {
+			return null;
+		}
+		$changes = \Swapline\Api::changes( $run_id );
+		if ( empty( $changes['complete'] ) || empty( $changes['cells'] ) ) {
+			return null;
+		}
+		/**
+		 * The most bytes of earlier values a search-replace change record keeps
+		 * so its undo can put back exactly the changed cells. Larger runs are
+		 * undone by restoring the backed-up tables.
+		 *
+		 * @param int $bytes
+		 */
+		$limit = (int) apply_filters( 'mcpaa_search_replace_row_undo_bytes', self::ROW_UNDO_BYTES );
+		$size  = 0;
+		foreach ( $changes['cells'] as $cell ) {
+			$size += strlen( (string) $cell['before'] );
+		}
+		return $size <= $limit ? $changes['cells'] : null;
+	}
+
+	private static function cell_hash( ?string $value ): ?string {
+		return null === $value ? null : hash( 'sha256', $value );
+	}
+
+	/**
+	 * @param array<int,string> $tables
+	 * @return array<string,string>
+	 */
+	private static function checksums( array $tables ): array {
+		global $wpdb;
+		$out = array();
+		foreach ( $tables as $table ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$row             = $wpdb->get_row( $wpdb->prepare( 'CHECKSUM TABLE %i', $table ), ARRAY_A );
+			$out[ $table ] = is_array( $row ) ? (string) $row['Checksum'] : '';
+		}
+		return $out;
+	}
+
+	/**
+	 * The state of what a run changed, in the shape of its recorded after
+	 * value: the hash of every changed cell, or the checksum of every table
+	 * when cells weren't kept. A record with neither can't be checked, so it
+	 * always reads as changed and needs a forced undo.
+	 *
+	 * @param array<string,mixed> $change
+	 * @return mixed
+	 */
+	public static function current( array $change ) {
+		if ( ! self::active() ) {
+			return false;
+		}
+		$after = json_decode( (string) ( $change['after'] ?? '' ), true );
+		if ( ! is_array( $after ) ) {
+			return false;
+		}
+		if ( isset( $after['cells'] ) && is_array( $after['cells'] ) && method_exists( '\Swapline\Api', 'read_cells' ) ) {
+			$values = \Swapline\Api::read_cells( $after['cells'] );
+			if ( is_wp_error( $values ) ) {
+				return array( 'unreadable' => $values->get_error_code() );
+			}
+			foreach ( $after['cells'] as $i => $cell ) {
+				$after['cells'][ $i ]['hash'] = self::cell_hash( $values[ $i ] ?? null );
+			}
+			return $after;
+		}
+		if ( isset( $after['checksums'] ) && is_array( $after['checksums'] ) ) {
+			$after['checksums'] = self::checksums( array_map( 'strval', array_keys( $after['checksums'] ) ) );
+			return $after;
+		}
+		return array( 'unverifiable' => true );
 	}
 
 	/**
@@ -380,6 +487,14 @@ final class SearchReplace {
 	public static function restore( $restored, string $backup, $before ): bool {
 		if ( ! self::active() || ! is_array( $before ) || ( $before['backup'] ?? '' ) !== $backup ) {
 			return false;
+		}
+		if ( isset( $before['cells'] ) && is_array( $before['cells'] ) ) {
+			if ( ! method_exists( '\Swapline\Api', 'write_cells' ) ) {
+				return false;
+			}
+			$written = \Swapline\Api::write_cells( $before['cells'] );
+			wp_cache_flush();
+			return ! is_wp_error( $written ) && ( 0 === $written['missing'] || $written['written'] > 0 );
 		}
 		$done = self::without_own_tables(
 			static function () use ( $backup ) {

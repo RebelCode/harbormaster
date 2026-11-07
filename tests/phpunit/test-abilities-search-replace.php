@@ -177,7 +177,8 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 		list( $post ) = $this->seed();
 		$this->assertTrue( (bool) Settings::get( 'destructive_requires_approval' ) );
 
-		$result = $this->assertOk( $this->run_approved( array( 'search' => self::OLD, 'replace' => self::NEW ) ) );
+		global $wpdb;
+		$result = $this->assertOk( $this->run_approved( array( 'search' => self::OLD, 'replace' => self::NEW, 'tables' => array( $wpdb->posts, $wpdb->options ) ) ) );
 		$this->assertGreaterThanOrEqual( 2, $result['rows'] );
 		$this->assertStringContainsString( self::NEW . '/page', get_post( $post )->post_content );
 		$changed = $this->stored();
