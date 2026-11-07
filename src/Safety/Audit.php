@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Safety;
 
+use RebelCode\McpAiAgent\Profiles\Profiles;
 use RebelCode\McpAiAgent\Schema;
 
 defined( 'ABSPATH' ) || exit;
@@ -25,10 +26,11 @@ final class Audit {
 				'session_id' => $context ? $context->session_id() : '',
 				'client_id'  => $context ? $context->client_id() : 'local',
 				'user_id'    => $context ? $context->user_id() : get_current_user_id(),
+				'profile_id' => Profiles::active_id(),
 				'data'       => wp_json_encode( $data ),
 				'created_at' => current_time( 'mysql', true ),
 			),
-			array( '%s', '%s', '%s', '%d', '%s', '%s' )
+			array( '%s', '%s', '%s', '%d', '%d', '%s', '%s' )
 		);
 
 		/**

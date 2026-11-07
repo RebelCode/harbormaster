@@ -56,6 +56,7 @@ final class Store {
 				resource varchar(255) NOT NULL DEFAULT '',
 				scope varchar(255) NOT NULL DEFAULT '',
 				ceiling_role varchar(64) NOT NULL DEFAULT '',
+				profile_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				family_id varchar(64) NOT NULL DEFAULT '',
 				expires_at bigint(20) unsigned NOT NULL DEFAULT 0,
 				used_at bigint(20) unsigned NULL DEFAULT NULL,
@@ -72,6 +73,7 @@ final class Store {
 				client_id varchar(64) NOT NULL DEFAULT '',
 				user_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				ceiling_role varchar(64) NOT NULL DEFAULT '',
+				profile_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				resource varchar(255) NOT NULL DEFAULT '',
 				scope varchar(255) NOT NULL DEFAULT '',
 				created_at bigint(20) unsigned NOT NULL DEFAULT 0,
@@ -81,7 +83,8 @@ final class Store {
 				PRIMARY KEY  (id),
 				UNIQUE KEY family_id (family_id),
 				KEY client_id (client_id),
-				KEY user_id (user_id)
+				KEY user_id (user_id),
+				KEY profile_id (profile_id)
 			) {$charset};"
 		);
 
@@ -223,7 +226,7 @@ final class Store {
 	 */
 
 	/**
-	 * @param array{client_id:string,user_id:int,redirect_uri:string,code_challenge:string,resource:string,scope:string,ceiling_role:string,ttl:int} $data
+	 * @param array{client_id:string,user_id:int,redirect_uri:string,code_challenge:string,resource:string,scope:string,ceiling_role:string,ttl:int,profile_id?:int} $data
 	 */
 	public static function create_code( array $data ): string {
 		global $wpdb;
@@ -239,9 +242,10 @@ final class Store {
 				'resource'       => $data['resource'],
 				'scope'          => $data['scope'],
 				'ceiling_role'   => $data['ceiling_role'],
+				'profile_id'     => (int) ( $data['profile_id'] ?? 0 ),
 				'expires_at'     => time() + $data['ttl'],
 			),
-			array( '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%d' )
+			array( '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%d', '%d' )
 		);
 		return $code;
 	}
@@ -275,7 +279,7 @@ final class Store {
 	 */
 
 	/**
-	 * @param array{client_id:string,user_id:int,ceiling_role:string,resource:string,scope:string} $data
+	 * @param array{client_id:string,user_id:int,ceiling_role:string,resource:string,scope:string,profile_id?:int} $data
 	 */
 	public static function create_grant( array $data ): string {
 		global $wpdb;
@@ -287,11 +291,12 @@ final class Store {
 				'client_id'    => $data['client_id'],
 				'user_id'      => $data['user_id'],
 				'ceiling_role' => $data['ceiling_role'],
+				'profile_id'   => (int) ( $data['profile_id'] ?? 0 ),
 				'resource'     => $data['resource'],
 				'scope'        => $data['scope'],
 				'created_at'   => time(),
 			),
-			array( '%s', '%s', '%d', '%s', '%s', '%s', '%d' )
+			array( '%s', '%s', '%d', '%s', '%d', '%s', '%s', '%d' )
 		);
 		return $family_id;
 	}
@@ -335,7 +340,7 @@ final class Store {
 		$grants = Schema::table( 'oauth_grants' );
 		$row    = $wpdb->get_row(
 			$wpdb->prepare(
-				'SELECT t.id, t.token_hash, t.type, t.family_id, t.expires_at, t.used_at, t.revoked_at, g.client_id, g.user_id, g.ceiling_role, g.resource, g.scope, g.last_used_at, g.revoked_at AS grant_revoked_at FROM %i t INNER JOIN %i g ON g.family_id = t.family_id WHERE t.token_hash = %s AND t.type = %s',
+				'SELECT t.id, t.token_hash, t.type, t.family_id, t.expires_at, t.used_at, t.revoked_at, g.client_id, g.user_id, g.ceiling_role, g.profile_id, g.resource, g.scope, g.last_used_at, g.revoked_at AS grant_revoked_at FROM %i t INNER JOIN %i g ON g.family_id = t.family_id WHERE t.token_hash = %s AND t.type = %s',
 				$tokens,
 				$grants,
 				$hash,
@@ -422,7 +427,7 @@ final class Store {
 		$tokens  = Schema::table( 'oauth_tokens' );
 		$rows    = $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT g.family_id, g.client_id, g.user_id, g.ceiling_role, g.created_at, g.last_used_at, c.client_name, MAX(t.expires_at) AS expires_at FROM %i g LEFT JOIN %i c ON c.client_id = g.client_id LEFT JOIN %i t ON t.family_id = g.family_id AND t.revoked_at IS NULL AND t.used_at IS NULL WHERE g.revoked_at IS NULL GROUP BY g.id HAVING expires_at IS NOT NULL AND expires_at > %d ORDER BY g.created_at DESC LIMIT 500',
+				'SELECT g.family_id, g.client_id, g.user_id, g.ceiling_role, g.profile_id, g.created_at, g.last_used_at, c.client_name, MAX(t.expires_at) AS expires_at FROM %i g LEFT JOIN %i c ON c.client_id = g.client_id LEFT JOIN %i t ON t.family_id = g.family_id AND t.revoked_at IS NULL AND t.used_at IS NULL WHERE g.revoked_at IS NULL GROUP BY g.id HAVING expires_at IS NOT NULL AND expires_at > %d ORDER BY g.created_at DESC LIMIT 500',
 				$grants,
 				$clients,
 				$tokens,

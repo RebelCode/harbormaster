@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Auth;
 
+use RebelCode\McpAiAgent\Profiles\Profiles;
 use RebelCode\McpAiAgent\Server;
 
 defined( 'ABSPATH' ) || exit;
@@ -16,7 +17,8 @@ defined( 'ABSPATH' ) || exit;
  */
 final class AppPasswordAuth {
 
-	public const META = 'mcpaa_app_passwords';
+	public const META          = 'mcpaa_app_passwords';
+	public const META_PROFILES = 'mcpaa_app_password_profiles';
 
 	private static int $ceiling_user = 0;
 
@@ -28,10 +30,58 @@ final class AppPasswordAuth {
 		add_action( 'wp_delete_application_password', array( __CLASS__, 'forget' ), 10, 2 );
 	}
 
-	public static function record( int $user_id, string $uuid ): void {
+	public static function record( int $user_id, string $uuid, int $profile_id = 0 ): void {
 		$uuids   = self::recorded( $user_id );
 		$uuids[] = $uuid;
 		update_user_meta( $user_id, self::META, array_values( array_unique( $uuids ) ) );
+		if ( $profile_id > 0 ) {
+			self::assign_profile( $user_id, $uuid, $profile_id );
+		}
+	}
+
+	/**
+	 * @return array<string,int> Application Password uuid => profile id.
+	 */
+	public static function profile_map( int $user_id ): array {
+		$map = get_user_meta( $user_id, self::META_PROFILES, true );
+		if ( ! is_array( $map ) ) {
+			return array();
+		}
+		$clean = array();
+		foreach ( $map as $uuid => $profile_id ) {
+			if ( is_string( $uuid ) && '' !== $uuid && (int) $profile_id > 0 ) {
+				$clean[ $uuid ] = (int) $profile_id;
+			}
+		}
+		return $clean;
+	}
+
+	public static function assign_profile( int $user_id, string $uuid, int $profile_id ): void {
+		$map          = self::profile_map( $user_id );
+		$map[ $uuid ] = $profile_id;
+		update_user_meta( $user_id, self::META_PROFILES, $map );
+	}
+
+	/**
+	 * Passwords tied to a profile, by user.
+	 *
+	 * @return array<int,array<int,string>>
+	 */
+	public static function passwords_for_profile( int $profile_id ): array {
+		$found = array();
+		foreach ( get_users(
+			array(
+				'meta_key' => self::META_PROFILES,
+				'fields'   => 'ID',
+			)
+		) as $user_id ) { // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+			foreach ( self::profile_map( (int) $user_id ) as $uuid => $mapped ) {
+				if ( $mapped === $profile_id ) {
+					$found[ (int) $user_id ][] = (string) $uuid;
+				}
+			}
+		}
+		return $found;
 	}
 
 	/**
@@ -56,6 +106,9 @@ final class AppPasswordAuth {
 			return;
 		}
 		update_user_meta( (int) $user_id, self::META, array_values( array_diff( self::recorded( (int) $user_id ), array( $uuid ) ) ) );
+		$map = self::profile_map( (int) $user_id );
+		unset( $map[ $uuid ] );
+		update_user_meta( (int) $user_id, self::META_PROFILES, $map );
 	}
 
 	public static function uuid(): string {
@@ -69,6 +122,7 @@ final class AppPasswordAuth {
 	public static function reset(): void {
 		if ( self::$ceiling_user > 0 && RoleCeiling::active_user_id() === self::$ceiling_user ) {
 			RoleCeiling::deactivate();
+			Profiles::deactivate();
 		}
 		self::$ceiling_user = 0;
 	}
@@ -89,11 +143,24 @@ final class AppPasswordAuth {
 		if ( ! $user instanceof \WP_User ) {
 			return $user_id;
 		}
-		$capability = (string) apply_filters( 'mcpaa_transport_capability', 'manage_options' );
+
+		$uuid       = self::uuid();
+		$profile_id = self::profile_map( $user->ID )[ $uuid ] ?? 0;
+		if ( $profile_id > 0 ) {
+			$profile = Profiles::resolve( $profile_id, $user->ID );
+			if ( null === $profile ) {
+				return false;
+			}
+		} else {
+			$profile = Profiles::legacy( RoleCeiling::default_role( $user ) );
+		}
+
+		$capability = 'legacy' === $profile['origin'] ? (string) apply_filters( 'mcpaa_transport_capability', 'manage_options' ) : 'read';
 		if ( ! user_can( $user, $capability ) ) {
 			return $user_id;
 		}
-		RoleCeiling::activate( $user->ID, RoleCeiling::default_role( $user ) );
+		RoleCeiling::activate( $user->ID, (string) $profile['ceiling_role'] );
+		Profiles::activate( $profile );
 		self::$ceiling_user = $user->ID;
 		return $user_id;
 	}

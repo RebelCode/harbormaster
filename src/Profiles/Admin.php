@@ -1,0 +1,365 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent\Profiles;
+
+use RebelCode\McpAiAgent\Admin\Menu;
+use RebelCode\McpAiAgent\Auth\ConnectionsPage;
+use RebelCode\McpAiAgent\Doctor\AppPassword;
+use RebelCode\McpAiAgent\Safety\Audit;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * The profiles section of MCP AI Agent > Connections: list, create, edit,
+ * revoke, and issue a connection for another user.
+ */
+final class Admin {
+
+	public static function boot(): void {
+		add_action( 'admin_post_mcpaa_profile_save', array( __CLASS__, 'handle_save' ) );
+		add_action( 'admin_post_mcpaa_profile_revoke', array( __CLASS__, 'handle_revoke' ) );
+	}
+
+	public static function handle_save(): void {
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- checked right after the id is read.
+		$id = isset( $_POST['profile_id'] ) ? absint( wp_unslash( $_POST['profile_id'] ) ) : 0;
+		self::authorize( 'mcpaa_profile_save_' . $id );
+
+		$input    = array(
+			'name'               => isset( $_POST['name'] ) ? sanitize_text_field( wp_unslash( $_POST['name'] ) ) : '',
+			'preset'             => isset( $_POST['preset'] ) ? sanitize_key( wp_unslash( $_POST['preset'] ) ) : '',
+			'ceiling_role'       => isset( $_POST['ceiling_role'] ) ? sanitize_key( wp_unslash( $_POST['ceiling_role'] ) ) : '',
+			'calls_per_minute'   => isset( $_POST['calls_per_minute'] ) ? absint( wp_unslash( $_POST['calls_per_minute'] ) ) : 0,
+			'writes_per_session' => isset( $_POST['writes_per_session'] ) ? absint( wp_unslash( $_POST['writes_per_session'] ) ) : 0,
+			'approval_mode'      => isset( $_POST['approval_mode'] ) ? sanitize_key( wp_unslash( $_POST['approval_mode'] ) ) : 'default',
+			'environment'        => isset( $_POST['environment'] ) ? sanitize_key( wp_unslash( $_POST['environment'] ) ) : '',
+		);
+		$user_id  = isset( $_POST['user_id'] ) ? absint( wp_unslash( $_POST['user_id'] ) ) : 0;
+		$issue_pw = ! empty( $_POST['issue_password'] );
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+
+		if ( $id > 0 ) {
+			if ( null === Repository::get( $id ) ) {
+				self::back( 'missing' );
+			}
+			Repository::update( $id, $input );
+			Audit::log( 'profile_updated', array( 'profile_id' => $id ) );
+			self::back( 'saved' );
+		}
+
+		$target = $user_id > 0 ? get_userdata( $user_id ) : false;
+		if ( $user_id > 0 && ! $target instanceof \WP_User ) {
+			self::back( 'missing' );
+		}
+		if ( $issue_pw && ! $target instanceof \WP_User ) {
+			self::back( 'need_user' );
+		}
+
+		$input['user_id']    = $user_id;
+		$input['origin']     = $user_id > 0 ? 'issued' : 'manual';
+		$input['created_by'] = get_current_user_id();
+		$id                  = Repository::create( $input );
+		Audit::log(
+			'profile_created',
+			array(
+				'profile_id' => $id,
+				'user_id'    => $user_id,
+			)
+		);
+
+		if ( $issue_pw && $target instanceof \WP_User ) {
+			$created = AppPassword::issue( $target, $id );
+			if ( is_wp_error( $created ) ) {
+				self::back( 'password_failed' );
+			}
+			Audit::log(
+				'app_password_created',
+				array(
+					'via'        => 'profile',
+					'profile_id' => $id,
+					'user_id'    => $target->ID,
+				)
+			);
+			self::show_password( $created, $target );
+		}
+		self::back( 'created' );
+	}
+
+	public static function handle_revoke(): void {
+		$id = isset( $_POST['profile_id'] ) ? absint( wp_unslash( $_POST['profile_id'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked next.
+		self::authorize( 'mcpaa_profile_revoke_' . $id );
+
+		if ( null !== Repository::get( $id ) ) {
+			Profiles::revoke( $id, 'admin' );
+		}
+		self::back( 'profile_revoked' );
+	}
+
+	public static function render(): void {
+		if ( ! current_user_can( Menu::CAPABILITY ) ) {
+			return;
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$edit = isset( $_GET['profile'] ) ? sanitize_text_field( wp_unslash( $_GET['profile'] ) ) : '';
+
+		echo '<h2>' . esc_html__( 'Profiles', 'mcp-ai-agent' ) . '</h2>';
+		echo '<p>' . esc_html__( 'A profile sets who a connection acts as, which tools it can use and how often. Every connection points to one. A profile can only narrow what the site-wide settings allow.', 'mcp-ai-agent' ) . '</p>';
+
+		if ( 'new' === $edit || ctype_digit( $edit ) ) {
+			$profile = 'new' === $edit ? null : Repository::get( (int) $edit );
+			if ( 'new' === $edit || null !== $profile ) {
+				self::render_form( $profile );
+				return;
+			}
+		}
+
+		echo '<p><a class="button button-primary" href="' . esc_url( self::url( array( 'profile' => 'new' ) ) ) . '">' . esc_html__( 'Add a profile', 'mcp-ai-agent' ) . '</a></p>';
+		self::render_table();
+	}
+
+	private static function render_table(): void {
+		$counts = Repository::grant_counts();
+		$rows   = Repository::all();
+
+		echo '<div class="mcpaa-conn"><table class="widefat striped mcpaa-profiles"><thead><tr>';
+		foreach ( array( __( 'Profile', 'mcp-ai-agent' ), __( 'Acts as', 'mcp-ai-agent' ), __( 'Tools', 'mcp-ai-agent' ), __( 'Most it can do', 'mcp-ai-agent' ), __( 'Limits', 'mcp-ai-agent' ), __( 'Environment', 'mcp-ai-agent' ), __( 'Connections', 'mcp-ai-agent' ), '' ) as $heading ) {
+			echo '<th scope="col">' . esc_html( $heading ) . '</th>';
+		}
+		echo '</tr></thead><tbody>';
+		if ( empty( $rows ) ) {
+			echo '<tr><td colspan="8">' . esc_html__( 'No profiles yet. One is created whenever an app is approved.', 'mcp-ai-agent' ) . '</td></tr>';
+		}
+		foreach ( $rows as $profile ) {
+			$revoked = Repository::STATUS_REVOKED === $profile['status'];
+			$preset  = Presets::get( $profile['preset'] );
+			$user    = $profile['user_id'] > 0 ? get_userdata( $profile['user_id'] ) : false;
+			$limits  = array();
+			if ( $profile['calls_per_minute'] > 0 ) {
+				/* translators: %d: calls per minute */
+				$limits[] = sprintf( __( '%d calls/min', 'mcp-ai-agent' ), $profile['calls_per_minute'] );
+			}
+			if ( $profile['writes_per_session'] > 0 ) {
+				/* translators: %d: changes per session */
+				$limits[] = sprintf( __( '%d changes/session', 'mcp-ai-agent' ), $profile['writes_per_session'] );
+			}
+
+			echo '<tr>';
+			echo '<td><strong>' . esc_html( $profile['name'] ) . '</strong>' . ( $revoked ? ' <em>(' . esc_html__( 'revoked', 'mcp-ai-agent' ) . ')</em>' : '' ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Acts as', 'mcp-ai-agent' ) . '">' . esc_html( $user ? $user->display_name : ( $profile['user_id'] > 0 ? '#' . $profile['user_id'] : __( 'Whoever approves', 'mcp-ai-agent' ) ) ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Tools', 'mcp-ai-agent' ) . '">' . esc_html( $preset ? (string) $preset['label'] : $profile['preset'] ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Most it can do', 'mcp-ai-agent' ) . '">' . esc_html( self::role_label( $profile['ceiling_role'] ) ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Limits', 'mcp-ai-agent' ) . '">' . esc_html( $limits ? implode( ', ', $limits ) : __( 'Site settings', 'mcp-ai-agent' ) ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Environment', 'mcp-ai-agent' ) . '">' . esc_html( self::environment_label( $profile['environment'] ) ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Connections', 'mcp-ai-agent' ) . '">' . esc_html( number_format_i18n( $counts[ $profile['id'] ] ?? 0 ) ) . '</td>';
+			echo '<td>';
+			if ( ! $revoked ) {
+				echo '<a class="button button-small" href="' . esc_url( self::url( array( 'profile' => (string) $profile['id'] ) ) ) . '">' . esc_html__( 'Edit', 'mcp-ai-agent' ) . '</a> ';
+				self::revoke_button( $profile['id'] );
+			}
+			echo '</td></tr>';
+		}
+		echo '</tbody></table></div>';
+	}
+
+	/**
+	 * @param array<string,mixed>|null $profile Null for a new profile.
+	 */
+	private static function render_form( ?array $profile ): void {
+		$is_new = null === $profile;
+		$values = $profile ?? array_merge(
+			Profiles::legacy( 'editor' ),
+			array(
+				'name'    => '',
+				'preset'  => Presets::DEFAULT_PRESET,
+				'origin'  => 'manual',
+				'user_id' => 0,
+			)
+		);
+		$id     = $is_new ? 0 : (int) $values['id'];
+
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="mcpaa-profile-form">';
+		echo '<input type="hidden" name="action" value="mcpaa_profile_save">';
+		echo '<input type="hidden" name="profile_id" value="' . esc_attr( (string) $id ) . '">';
+		wp_nonce_field( 'mcpaa_profile_save_' . $id );
+
+		echo '<h3>' . esc_html( $is_new ? __( 'New profile', 'mcp-ai-agent' ) : __( 'Edit profile', 'mcp-ai-agent' ) ) . '</h3>';
+		echo '<table class="form-table" role="presentation"><tbody>';
+
+		self::field( 'mcpaa-name', __( 'Name', 'mcp-ai-agent' ), '<input type="text" class="regular-text" id="mcpaa-name" name="name" maxlength="120" value="' . esc_attr( (string) $values['name'] ) . '">' );
+
+		if ( $is_new ) {
+			ob_start();
+			wp_dropdown_users(
+				array(
+					'name'              => 'user_id',
+					'id'                => 'mcpaa-user',
+					'show_option_none'  => __( 'Whoever approves it', 'mcp-ai-agent' ),
+					'option_none_value' => 0,
+					'selected'          => 0,
+				)
+			);
+			$dropdown = (string) ob_get_clean();
+			self::field( 'mcpaa-user', __( 'Acts as', 'mcp-ai-agent' ), wp_kses( $dropdown, self::select_kses() ) . '<p class="description">' . esc_html__( 'Pick someone to issue the connection for them. They approve it the next time they sign in, or you can issue an Application Password for them below. They never need to be made an Administrator.', 'mcp-ai-agent' ) . '</p>' );
+		} else {
+			$user = $values['user_id'] > 0 ? get_userdata( (int) $values['user_id'] ) : false;
+			self::field( '', __( 'Acts as', 'mcp-ai-agent' ), esc_html( $user ? $user->display_name : __( 'Whoever approves it', 'mcp-ai-agent' ) ) );
+		}
+
+		$options = '';
+		foreach ( Presets::all() as $slug => $preset ) {
+			$options .= '<option value="' . esc_attr( (string) $slug ) . '"' . selected( $slug, $values['preset'], false ) . '>' . esc_html( (string) $preset['label'] ) . '</option>';
+		}
+		self::field( 'mcpaa-preset', __( 'Tools', 'mcp-ai-agent' ), '<select id="mcpaa-preset" name="preset">' . $options . '</select><p class="description">' . esc_html__( 'Tools the site holds back or has turned off stay hidden whatever you pick.', 'mcp-ai-agent' ) . '</p>' );
+
+		$options = '';
+		foreach ( wp_roles()->roles as $role => $details ) {
+			$options .= '<option value="' . esc_attr( (string) $role ) . '"' . selected( $role, $values['ceiling_role'], false ) . '>' . esc_html( translate_user_role( (string) $details['name'] ) ) . '</option>';
+		}
+		self::field( 'mcpaa-ceiling', __( 'Most it can do', 'mcp-ai-agent' ), '<select id="mcpaa-ceiling" name="ceiling_role">' . $options . '</select><p class="description">' . esc_html__( 'The connection never gets more than the person it acts as. This caps it lower.', 'mcp-ai-agent' ) . '</p>' );
+
+		self::field( 'mcpaa-cpm', __( 'Calls per minute', 'mcp-ai-agent' ), '<input type="number" min="0" id="mcpaa-cpm" name="calls_per_minute" value="' . esc_attr( (string) $values['calls_per_minute'] ) . '"><p class="description">' . esc_html__( 'Counted per connection. 0 follows the site setting; a number can only be lower.', 'mcp-ai-agent' ) . '</p>' );
+		self::field( 'mcpaa-wps', __( 'Changes per session', 'mcp-ai-agent' ), '<input type="number" min="0" id="mcpaa-wps" name="writes_per_session" value="' . esc_attr( (string) $values['writes_per_session'] ) . '"><p class="description">' . esc_html__( '0 follows the site setting; a number can only be lower.', 'mcp-ai-agent' ) . '</p>' );
+
+		$options = '';
+		foreach ( Repository::APPROVAL_MODES as $mode ) {
+			$options .= '<option value="' . esc_attr( $mode ) . '"' . selected( $mode, $values['approval_mode'], false ) . '>' . esc_html( self::approval_label( $mode ) ) . '</option>';
+		}
+		self::field( 'mcpaa-approval', __( 'Approvals', 'mcp-ai-agent' ), '<select id="mcpaa-approval" name="approval_mode">' . $options . '</select><p class="description">' . esc_html__( 'Saved with the profile. Every profile follows the site setting until approval modes are available.', 'mcp-ai-agent' ) . '</p>' );
+
+		$options = '';
+		foreach ( Repository::ENVIRONMENTS as $environment ) {
+			$options .= '<option value="' . esc_attr( $environment ) . '"' . selected( $environment, $values['environment'], false ) . '>' . esc_html( self::environment_label( $environment ) ) . '</option>';
+		}
+		self::field( 'mcpaa-env', __( 'Environment', 'mcp-ai-agent' ), '<select id="mcpaa-env" name="environment">' . $options . '</select>' );
+
+		if ( $is_new ) {
+			self::field( 'mcpaa-issue', __( 'Application Password', 'mcp-ai-agent' ), '<label><input type="checkbox" id="mcpaa-issue" name="issue_password" value="1"> ' . esc_html__( 'Issue one now for the person above', 'mcp-ai-agent' ) . '</label><p class="description">' . esc_html__( 'It works only on the MCP endpoint, as this profile. You see it once.', 'mcp-ai-agent' ) . '</p>' );
+		}
+
+		echo '</tbody></table>';
+		echo '<p class="submit"><button type="submit" class="button button-primary">' . esc_html( $is_new ? __( 'Create profile', 'mcp-ai-agent' ) : __( 'Save changes', 'mcp-ai-agent' ) ) . '</button> ';
+		echo '<a class="button" href="' . esc_url( self::url() ) . '">' . esc_html__( 'Cancel', 'mcp-ai-agent' ) . '</a></p>';
+		echo '</form>';
+	}
+
+	private static function field( string $input_id, string $label, string $html ): void {
+		echo '<tr><th scope="row">' . ( '' !== $input_id ? '<label for="' . esc_attr( $input_id ) . '">' . esc_html( $label ) . '</label>' : esc_html( $label ) ) . '</th><td>';
+		echo wp_kses( $html, self::field_kses() );
+		echo '</td></tr>';
+	}
+
+	/**
+	 * @return array<string,array<string,bool>>
+	 */
+	private static function select_kses(): array {
+		return array(
+			'select' => array(
+				'name'     => true,
+				'id'       => true,
+				'class'    => true,
+				'required' => true,
+			),
+			'option' => array(
+				'value'    => true,
+				'selected' => true,
+			),
+		);
+	}
+
+	/**
+	 * @return array<string,array<string,bool>>
+	 */
+	private static function field_kses(): array {
+		return array_merge(
+			self::select_kses(),
+			array(
+				'input' => array(
+					'type'      => true,
+					'id'        => true,
+					'name'      => true,
+					'value'     => true,
+					'class'     => true,
+					'min'       => true,
+					'maxlength' => true,
+					'checked'   => true,
+				),
+				'label' => array( 'for' => true ),
+				'p'     => array( 'class' => true ),
+			)
+		);
+	}
+
+	private static function revoke_button( int $id ): void {
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline;margin:0">';
+		echo '<input type="hidden" name="action" value="mcpaa_profile_revoke">';
+		echo '<input type="hidden" name="profile_id" value="' . esc_attr( (string) $id ) . '">';
+		wp_nonce_field( 'mcpaa_profile_revoke_' . $id );
+		echo '<button type="submit" class="button button-small button-link-delete">' . esc_html__( 'Revoke', 'mcp-ai-agent' ) . '</button>';
+		echo '</form>';
+	}
+
+	/**
+	 * @param array{username:string,password:string,basic:string} $created
+	 */
+	private static function show_password( array $created, \WP_User $user ): void {
+		$body  = '<h1>' . esc_html__( 'Application Password issued', 'mcp-ai-agent' ) . '</h1>';
+		$body .= '<p>' . esc_html(
+			sprintf(
+				/* translators: %s: user display name */
+				__( 'This is the only time the password is shown. Send it to %s over a private channel.', 'mcp-ai-agent' ),
+				$user->display_name
+			)
+		) . '</p>';
+		$body .= '<p>' . esc_html__( 'Username', 'mcp-ai-agent' ) . ': <code>' . esc_html( $created['username'] ) . '</code></p>';
+		$body .= '<p>' . esc_html__( 'Password', 'mcp-ai-agent' ) . ': <code>' . esc_html( $created['password'] ) . '</code></p>';
+		$body .= '<p><a class="button button-primary" href="' . esc_url( self::url() ) . '">' . esc_html__( 'Back to Connections', 'mcp-ai-agent' ) . '</a></p>';
+		wp_die( wp_kses_post( $body ), esc_html__( 'Application Password issued', 'mcp-ai-agent' ), array( 'response' => 200 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- every value is escaped above.
+	}
+
+	private static function authorize( string $nonce_action ): void {
+		if ( ! current_user_can( Menu::CAPABILITY ) ) {
+			wp_die( esc_html__( 'You are not allowed to manage connections.', 'mcp-ai-agent' ), 403 );
+		}
+		check_admin_referer( $nonce_action );
+	}
+
+	/**
+	 * @param array<string,string> $args
+	 */
+	private static function url( array $args = array() ): string {
+		return add_query_arg( $args, admin_url( 'admin.php?page=' . ConnectionsPage::PAGE ) );
+	}
+
+	private static function back( string $notice ): void {
+		wp_safe_redirect( add_query_arg( 'mcpaa_notice', $notice, admin_url( 'admin.php?page=' . ConnectionsPage::PAGE ) ) );
+		exit;
+	}
+
+	private static function role_label( string $role ): string {
+		$roles = wp_roles()->roles;
+		return isset( $roles[ $role ]['name'] ) ? translate_user_role( (string) $roles[ $role ]['name'] ) : $role;
+	}
+
+	private static function environment_label( string $environment ): string {
+		$labels = array(
+			''            => __( 'Not set', 'mcp-ai-agent' ),
+			'production'  => __( 'Production', 'mcp-ai-agent' ),
+			'staging'     => __( 'Staging', 'mcp-ai-agent' ),
+			'development' => __( 'Development', 'mcp-ai-agent' ),
+			'local'       => __( 'Local', 'mcp-ai-agent' ),
+		);
+		return $labels[ $environment ] ?? $environment;
+	}
+
+	private static function approval_label( string $mode ): string {
+		$labels = array(
+			'default'         => __( 'Site setting', 'mcp-ai-agent' ),
+			'ask'             => __( 'Ask before destructive changes', 'mcp-ai-agent' ),
+			'ask-all-writes'  => __( 'Ask before every change', 'mcp-ai-agent' ),
+			'trusted-session' => __( 'Trusted session', 'mcp-ai-agent' ),
+		);
+		return $labels[ $mode ] ?? $mode;
+	}
+}

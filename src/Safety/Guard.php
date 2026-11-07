@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Safety;
 
+use RebelCode\McpAiAgent\Profiles\Profiles;
 use RebelCode\McpAiAgent\Schema;
 use RebelCode\McpAiAgent\Settings;
 
@@ -31,7 +32,7 @@ final class Guard {
 			return;
 		}
 		self::$call_counted = true;
-		$per_minute         = (int) Settings::get( 'calls_per_minute' );
+		$per_minute         = Profiles::limit( 'calls_per_minute' );
 		if ( $per_minute > 0 && self::hit_minute_counter( $context->user_id(), $context->client_id() ) > $per_minute ) {
 			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'Too many calls in the last minute. Wait a minute and try again.', 'mcp-ai-agent' ) );
 		}
@@ -59,16 +60,20 @@ final class Guard {
 			self::refuse( $ability, GuardException::FORBIDDEN, __( 'This tool is turned off on this site.', 'mcp-ai-agent' ) );
 		}
 
+		if ( ! Profiles::allows( $ability ) ) {
+			self::refuse( $ability, GuardException::FORBIDDEN, __( 'This connection is not allowed to use this tool.', 'mcp-ai-agent' ) );
+		}
+
 		if ( Settings::get( 'read_only_mode' ) ) {
 			self::refuse( $ability, GuardException::FORBIDDEN, __( 'The site is in read-only mode. AI agents can read but not change anything.', 'mcp-ai-agent' ) );
 		}
 
-		$per_minute = (int) Settings::get( 'calls_per_minute' );
+		$per_minute = Profiles::limit( 'calls_per_minute' );
 		if ( ! ( self::$call_counted && null !== $context ) && $per_minute > 0 && self::hit_minute_counter( $user_id, $client_id ) > $per_minute ) {
 			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'Too many changes in the last minute. Wait a minute and try again.', 'mcp-ai-agent' ) );
 		}
 
-		$per_session = (int) Settings::get( 'writes_per_session' );
+		$per_session = Profiles::limit( 'writes_per_session' );
 		if ( $per_session > 0 && '' !== $session_id && self::session_writes( $session_id ) >= $per_session ) {
 			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'This session has reached its limit of changes. Start a new session to continue.', 'mcp-ai-agent' ) );
 		}
@@ -182,7 +187,7 @@ final class Guard {
 	}
 
 	private static function hit_minute_counter( int $user_id, string $client_id ): int {
-		$key   = 'mcpaa_rl_' . md5( $user_id . '|' . $client_id ) . '_' . (int) floor( time() / 60 );
+		$key   = 'mcpaa_rl_' . md5( $user_id . '|' . $client_id . '|' . Profiles::active_id() ) . '_' . (int) floor( time() / 60 );
 		$count = (int) get_transient( $key ) + 1;
 		set_transient( $key, $count, 2 * MINUTE_IN_SECONDS );
 		return $count;
@@ -199,7 +204,7 @@ final class Guard {
 		global $wpdb;
 		$table = Schema::table( 'changes' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE user_id = %d AND client_id = %s AND created_at >= %s', $table, $user_id, $client_id, gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ) ) );
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE user_id = %d AND client_id = %s AND profile_id = %d AND created_at >= %s', $table, $user_id, $client_id, Profiles::active_id(), gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ) ) );
 	}
 
 	/**

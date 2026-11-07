@@ -72,7 +72,8 @@ final class Page {
 
 	public static function handle_app_password(): void {
 		$nonce  = isset( $_POST['nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['nonce'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- AppPassword::create() verifies this nonce.
-		$result = AppPassword::create( $nonce );
+		$preset = isset( $_POST['preset'] ) ? sanitize_key( wp_unslash( $_POST['preset'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- AppPassword::create() verifies the nonce.
+		$result = AppPassword::create( $nonce, $preset );
 		if ( is_wp_error( $result ) ) {
 			wp_send_json_error( array( 'message' => $result->get_error_message() ), (int) ( $result->get_error_data()['status'] ?? 400 ) );
 		}
