@@ -37,7 +37,13 @@ final class RoyalMcp extends LegacySource {
 	}
 
 	public static function tool_map(): array {
-		return self::expand_map( __DIR__ . '/../data/royal-mcp-tools.php', 'mcpaa_migration_royal_mcp_tool_map', self::$map_cache );
+		/**
+		 * Filters the Royal MCP tool to ability map, for abilities added after
+		 * this plugin shipped.
+		 *
+		 * @param array<string,array{ability:string,group:?string,provisional:bool}> $map
+		 */
+		return (array) apply_filters( 'mcpaa_migration_royal_mcp_tool_map', self::load_map( __DIR__ . '/../data/royal-mcp-tools.php', self::$map_cache ) );
 	}
 
 	protected function plugin_dir(): string {

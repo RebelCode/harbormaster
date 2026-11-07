@@ -12,6 +12,8 @@ abstract class Legacy_Source_TestCase extends TestCase {
 
 	protected LegacySource $source;
 
+	protected string $a_day_ago = '';
+
 	abstract protected function make_source(): LegacySource;
 
 	/**
@@ -44,7 +46,8 @@ abstract class Legacy_Source_TestCase extends TestCase {
 		}
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $this->source_options_like() ) );
 		delete_option( State::OPTION );
-		$this->source = $this->make_source();
+		$this->source    = $this->make_source();
+		$this->a_day_ago = gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS );
 	}
 
 	protected function source_snapshot(): string {

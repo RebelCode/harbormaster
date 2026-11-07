@@ -240,7 +240,7 @@ class Test_Migration_Royal_Mcp extends Legacy_Source_TestCase {
 		$id = $this->log(
 			'tools/call:wp_replace_in_post',
 			array(
-				'timestamp' => gmdate( 'Y-m-d H:i:s', time() - 86400 ),
+				'timestamp' => $this->a_day_ago,
 				'status'    => 'error',
 			),
 			array( 'arg_keys' => array( 'post_id', 'find', 'replace' ) ),
@@ -261,7 +261,7 @@ class Test_Migration_Royal_Mcp extends Legacy_Source_TestCase {
 		$row = $rows[0];
 		$this->assertSame( 'imported:royal-mcp', $row['client_id'] );
 		$this->assertSame( $this->admin_id, (int) $row['user_id'] );
-		$this->assertSame( gmdate( 'Y-m-d H:i:s', time() - 86400 ), $row['created_at'] );
+		$this->assertSame( $this->a_day_ago, $row['created_at'] );
 		$data = json_decode( $row['data'], true );
 		$this->assertSame( 'wp_replace_in_post', $data['tool'] );
 		$this->assertSame( 'mcp-ai-agent/replace-in-post', $data['ability'] );

@@ -163,7 +163,7 @@ class Test_Migration_Enable_Abilities extends Legacy_Source_TestCase {
 
 	public function test_history_is_imported_with_original_time_converted_to_utc(): void {
 		update_option( 'timezone_string', 'America/New_York' );
-		$local = get_date_from_gmt( gmdate( 'Y-m-d H:i:s', time() - 86400 ) );
+		$local = get_date_from_gmt( $this->a_day_ago );
 		global $wpdb;
 		$wpdb->insert(
 			$wpdb->prefix . 'ewpa_activity_log',
@@ -182,7 +182,7 @@ class Test_Migration_Enable_Abilities extends Legacy_Source_TestCase {
 		$this->assertNotNull( $row );
 		$this->assertSame( 'imported:enable-abilities-for-mcp', $row['client_id'] );
 		$this->assertSame( $this->admin_id, (int) $row['user_id'] );
-		$this->assertSame( gmdate( 'Y-m-d H:i:s', time() - 86400 ), $row['created_at'] );
+		$this->assertSame( $this->a_day_ago, $row['created_at'] );
 		$data = json_decode( $row['data'], true );
 		$this->assertSame( 'ewpa/get-posts', $data['tool'] );
 		$this->assertSame( 'mcp-ai-agent/list-posts', $data['ability'] );

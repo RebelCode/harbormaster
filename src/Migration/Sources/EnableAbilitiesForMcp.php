@@ -60,7 +60,13 @@ final class EnableAbilitiesForMcp extends LegacySource {
 	}
 
 	public static function tool_map(): array {
-		return self::expand_map( __DIR__ . '/../data/enable-abilities-tools.php', 'mcpaa_migration_enable_abilities_tool_map', self::$map_cache );
+		/**
+		 * Filters the Enable Abilities for MCP tool to ability map, for abilities added after
+		 * this plugin shipped.
+		 *
+		 * @param array<string,array{ability:string,group:?string,provisional:bool}> $map
+		 */
+		return (array) apply_filters( 'mcpaa_migration_enable_abilities_tool_map', self::load_map( __DIR__ . '/../data/enable-abilities-tools.php', self::$map_cache ) );
 	}
 
 	protected function plugin_dir(): string {

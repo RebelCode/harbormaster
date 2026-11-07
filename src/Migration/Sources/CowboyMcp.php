@@ -38,7 +38,13 @@ final class CowboyMcp extends LegacySource {
 	}
 
 	public static function tool_map(): array {
-		return self::expand_map( __DIR__ . '/../data/cowboy-mcp-tools.php', 'mcpaa_migration_cowboy_mcp_tool_map', self::$map_cache );
+		/**
+		 * Filters the Cowboy MCP tool to ability map, for abilities added after
+		 * this plugin shipped.
+		 *
+		 * @param array<string,array{ability:string,group:?string,provisional:bool}> $map
+		 */
+		return (array) apply_filters( 'mcpaa_migration_cowboy_mcp_tool_map', self::load_map( __DIR__ . '/../data/cowboy-mcp-tools.php', self::$map_cache ) );
 	}
 
 	protected function plugin_dir(): string {

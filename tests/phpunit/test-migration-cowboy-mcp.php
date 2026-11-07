@@ -234,7 +234,7 @@ class Test_Migration_Cowboy_Mcp extends Legacy_Source_TestCase {
 	public function test_only_tool_calls_are_imported_with_original_time_and_no_ip_or_key(): void {
 		$id = $this->audit(
 			array(
-				'timestamp'     => gmdate( 'Y-m-d H:i:s', time() - 86400 ),
+				'timestamp'     => $this->a_day_ago,
 				'tool'          => 'wp_search_replace',
 				'result_status' => 'error',
 			)
@@ -253,7 +253,7 @@ class Test_Migration_Cowboy_Mcp extends Legacy_Source_TestCase {
 		$this->assertCount( 1, $rows );
 		$row = $rows[0];
 		$this->assertSame( 'imported:cowboy-mcp', $row['client_id'] );
-		$this->assertSame( gmdate( 'Y-m-d H:i:s', time() - 86400 ), $row['created_at'] );
+		$this->assertSame( $this->a_day_ago, $row['created_at'] );
 		$data = json_decode( $row['data'], true );
 		$this->assertSame( 'wp_search_replace', $data['tool'] );
 		$this->assertSame( 'mcp-ai-agent/replace-in-post', $data['ability'] );
@@ -314,7 +314,7 @@ class Test_Migration_Cowboy_Mcp extends Legacy_Source_TestCase {
 				'post' => array( 'ID' => 7, 'post_title' => 'Old title', 'post_status' => 'draft', 'user_pass' => 'hunter2hunter2' ),
 				'meta' => array( 'k' => array( 'v' ) ),
 			),
-			array( 'timestamp' => gmdate( 'Y-m-d H:i:s', time() - 86400 ) )
+			array( 'timestamp' => $this->a_day_ago )
 		);
 		$plan = $this->source->plan();
 		$this->assertSame( 1, $plan->sections['history']['counts']['changes_to_import'] );
@@ -328,7 +328,7 @@ class Test_Migration_Cowboy_Mcp extends Legacy_Source_TestCase {
 		$this->assertSame( 'wp_update_post', $row['ability'] );
 		$this->assertSame( Importer::READ_ONLY, $row['object_type'], 'history only, no undo' );
 		$this->assertSame( 'post:7', $row['object_id'] );
-		$this->assertSame( gmdate( 'Y-m-d H:i:s', time() - 86400 ), $row['created_at'] );
+		$this->assertSame( $this->a_day_ago, $row['created_at'] );
 		$this->assertNull( $row['undone_at'] );
 		$before = json_decode( $row['before'], true );
 		$this->assertSame( 'Old title', $before['post']['post_title'] );

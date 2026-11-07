@@ -109,7 +109,7 @@ abstract class LegacySource implements Source {
 	 * @param array<string,array{ability:string,group:?string,provisional:bool}> $cache
 	 * @return array<string,array{ability:string,group:?string,provisional:bool}>
 	 */
-	protected static function expand_map( string $file, string $filter, ?array &$cache ): array {
+	protected static function load_map( string $file, ?array &$cache ): array {
 		if ( null === $cache ) {
 			$raw   = (array) require $file;
 			$cache = array();
@@ -121,13 +121,7 @@ abstract class LegacySource implements Source {
 				);
 			}
 		}
-		/**
-		 * Filters a migration source's tool to ability map, for abilities added
-		 * after this plugin shipped.
-		 *
-		 * @param array<string,array{ability:string,group:?string,provisional:bool}> $map
-		 */
-		return (array) apply_filters( $filter, $cache );
+		return $cache;
 	}
 
 	public function is_active(): bool {
