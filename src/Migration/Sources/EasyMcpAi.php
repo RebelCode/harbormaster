@@ -575,10 +575,22 @@ final class EasyMcpAi implements Source {
 		if ( ! $this->table_exists( 'oauth_clients' ) ) {
 			return array();
 		}
-		$used = $this->table_exists( 'audit_log' ) ? 'OR client_id IN (SELECT DISTINCT oauth_client_id FROM ' . esc_sql( $this->table( 'audit_log' ) ) . ' WHERE oauth_client_id IS NOT NULL)' : '';
-		$live = $this->table_exists( 'oauth_access_tokens' ) ? 'client_id IN (SELECT DISTINCT client_id FROM ' . esc_sql( $this->table( 'oauth_access_tokens' ) ) . ' WHERE is_active = 1)' : '0';
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- table names come from the site prefix and constants.
-		$names = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT client_name FROM %i WHERE is_active = 1 AND ({$live} {$used}) ORDER BY client_name LIMIT 50", $this->table( 'oauth_clients' ) ) );
+		$ids = array();
+		if ( $this->table_exists( 'audit_log' ) ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$ids = array_merge( $ids, (array) $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT oauth_client_id FROM %i WHERE oauth_client_id IS NOT NULL LIMIT 500', $this->table( 'audit_log' ) ) ) );
+		}
+		if ( $this->table_exists( 'oauth_access_tokens' ) ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$ids = array_merge( $ids, (array) $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT client_id FROM %i WHERE is_active = 1 LIMIT 500', $this->table( 'oauth_access_tokens' ) ) ) );
+		}
+		$ids = array_values( array_unique( array_map( 'strval', $ids ) ) );
+		if ( ! $ids ) {
+			return array();
+		}
+		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%s' ) );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the placeholder list is built from the number of client ids.
+		$names = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT client_name FROM %i WHERE is_active = 1 AND client_id IN ({$placeholders}) ORDER BY client_name LIMIT 50", $this->table( 'oauth_clients' ), ...$ids ) );
 		return $this->clean_names( (array) $names );
 	}
 

@@ -114,7 +114,7 @@ final class Cli {
 			\WP_CLI::line( '' );
 			\WP_CLI::line( 'Tools with no equivalent here yet:' );
 			foreach ( array_slice( $plan->unmapped, 0, 40, true ) as $tool => $calls ) {
-				\WP_CLI::line( sprintf( '  %s%s', $tool, $calls > 0 ? sprintf( ' (%d calls)', $calls ) : '' ) );
+				\WP_CLI::line( sprintf( '  %s%s', $tool, $calls > 0 ? sprintf( ' (%d %s)', $calls, 1 === $calls ? 'call' : 'calls' ) : '' ) );
 			}
 		}
 
