@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace RebelCode\McpAiAgent\Admin\Connect;
 
 use RebelCode\McpAiAgent\Admin\Menu;
+use RebelCode\McpAiAgent\Auth\RoleCeiling;
 use RebelCode\McpAiAgent\Doctor\AppPassword;
 use RebelCode\McpAiAgent\Doctor\Doctor;
 use RebelCode\McpAiAgent\Doctor\Fixes;
@@ -164,6 +165,15 @@ final class Page {
 		echo '<section class="mcpaa-card" id="mcpaa-apppass">';
 		echo '<h2>' . esc_html__( 'Application Password', 'mcp-ai-agent' ) . '</h2>';
 		echo '<p>' . esc_html__( 'Clients that cannot sign in with OAuth use a username and an Application Password instead. Create one here, and the snippets above fill in the Authorization header for you.', 'mcp-ai-agent' ) . '</p>';
+		$role  = RoleCeiling::default_role( wp_get_current_user() );
+		$names = wp_roles()->get_names();
+		echo '<p>' . esc_html(
+			sprintf(
+				/* translators: %s: role name, e.g. Editor */
+				__( 'It works only on the MCP endpoint, and the agent acts with the capabilities of the %s role, set as the default role ceiling under Settings.', 'mcp-ai-agent' ),
+				isset( $names[ $role ] ) ? translate_user_role( $names[ $role ] ) : $role
+			)
+		) . '</p>';
 		echo '<p><button type="button" class="button button-primary" id="mcpaa-create-apppass">' . esc_html__( 'Create one for me', 'mcp-ai-agent' ) . '</button></p>';
 		echo '<div id="mcpaa-apppass-result" hidden>';
 		echo '<p>' . esc_html__( 'Shown once. Copy it now; WordPress cannot show it again.', 'mcp-ai-agent' ) . '</p>';

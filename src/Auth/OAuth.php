@@ -13,6 +13,7 @@ final class OAuth {
 
 		RoleCeiling::boot();
 		BearerAuth::boot();
+		AppPasswordAuth::boot();
 		Rest::boot();
 		WellKnown::boot();
 

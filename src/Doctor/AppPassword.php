@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Doctor;
 
+use RebelCode\McpAiAgent\Auth\AppPasswordAuth;
 use RebelCode\McpAiAgent\Safety\Audit;
 
 defined( 'ABSPATH' ) || exit;
@@ -35,6 +36,7 @@ final class AppPassword {
 		if ( is_wp_error( $created ) ) {
 			return $created;
 		}
+		AppPasswordAuth::record( $user->ID, (string) $created[1]['uuid'] );
 
 		Audit::log( 'app_password_created', array( 'via' => 'connect_page' ) );
 

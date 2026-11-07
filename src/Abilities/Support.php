@@ -34,7 +34,7 @@ final class Support {
 				'permission_callback' => $def['perm'],
 				'meta'                => array(
 					'annotations'  => Registry::annotations( ! empty( $def['ro'] ), ! empty( $def['destructive'] ), ! empty( $def['idempotent'] ) ),
-					'show_in_rest' => true,
+					'show_in_rest' => false,
 					'mcp'          => array(
 						'public' => false,
 						'type'   => 'tool',

@@ -19,7 +19,7 @@ Every change the agent makes is recorded. You can review a session change by cha
 = Connect in a few minutes =
 
 * Sign in from Claude.ai, Claude Desktop, Claude Code, ChatGPT, Cursor or VS Code with OAuth. No keys to copy around.
-* Application Passwords work too, for clients that prefer them.
+* Application Passwords work too, for clients that prefer them. The ones the plugin creates only work on the MCP endpoint, and every Application Password connection gets the default role ceiling.
 * The connection doctor tests your site the way a client sees it. It fixes stripped Authorization headers and blocked `.well-known` paths with one click, and shows the exact rule to add for Cloudflare, firewalls and caching plugins.
 
 = Stay in control =

@@ -43,7 +43,7 @@ final class GetSiteInfo {
 				'permission_callback' => array( __CLASS__, 'permission' ),
 				'meta'                => array(
 					'annotations'  => Registry::annotations( true, false, true ),
-					'show_in_rest' => true,
+					'show_in_rest' => false,
 					'mcp'          => array(
 						'public' => false,
 						'type'   => 'tool',

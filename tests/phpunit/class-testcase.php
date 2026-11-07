@@ -24,6 +24,8 @@ abstract class TestCase extends \WP_UnitTestCase {
 
 	public function tear_down(): void {
 		Context::set( null );
+		\RebelCode\McpAiAgent\Auth\AppPasswordAuth::reset();
+		\RebelCode\McpAiAgent\Auth\RoleCeiling::deactivate();
 		parent::tear_down();
 	}
 

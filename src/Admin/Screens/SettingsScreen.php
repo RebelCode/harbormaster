@@ -30,7 +30,7 @@ final class SettingsScreen {
 		foreach ( wp_roles()->get_names() as $slug => $name ) {
 			echo '<option value="' . esc_attr( (string) $slug ) . '"' . selected( $s['role_ceiling_default'], $slug, false ) . '>' . esc_html( translate_user_role( $name ) ) . '</option>';
 		}
-		echo '</select><p class="description">' . esc_html__( 'The most an agent can do by default, whatever the connecting user could do themselves.', 'mcp-ai-agent' ) . '</p></td></tr>';
+		echo '</select><p class="description">' . esc_html__( 'The most an agent can do, never more than the connecting user can. Agents using an Application Password always get this role; OAuth connections start with it selected.', 'mcp-ai-agent' ) . '</p></td></tr>';
 
 		self::checkbox_row( 'destructive_requires_approval', __( 'Approvals', 'mcp-ai-agent' ), __( 'Require my approval for destructive actions', 'mcp-ai-agent' ), (bool) $s['destructive_requires_approval'] );
 		self::number_row( 'approval_ttl_hours', __( 'Approval expires after (hours)', 'mcp-ai-agent' ), (int) round( (int) $s['approval_ttl'] / HOUR_IN_SECONDS ), 1, '' );

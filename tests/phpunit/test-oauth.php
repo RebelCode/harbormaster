@@ -346,7 +346,8 @@ class Test_OAuth extends TestCase {
 		$this->assertSame( 'app-password', apply_filters( 'mcpaa_context_client_id', 'app-password', new \WP_REST_Request() ) );
 
 		wp_set_current_user( $this->admin_id );
-		$this->assertTrue( current_user_can( 'manage_options' ) );
+		$this->assertFalse( current_user_can( 'manage_options' ), 'the default role ceiling applies to Application Passwords too' );
+		$this->assertTrue( current_user_can( 'edit_others_posts' ) );
 		$this->assertTrue( Server::transport_permission_check() );
 	}
 

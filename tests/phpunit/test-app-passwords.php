@@ -1,0 +1,184 @@
+<?php
+
+namespace RebelCode\McpAiAgent\Tests;
+
+use RebelCode\McpAiAgent\Auth\AppPasswordAuth;
+use RebelCode\McpAiAgent\Auth\BearerAuth;
+use RebelCode\McpAiAgent\Doctor\AppPassword;
+use RebelCode\McpAiAgent\Server;
+use RebelCode\McpAiAgent\Settings;
+
+class Test_App_Passwords extends TestCase {
+
+	/** @var array<string,mixed> */
+	private array $server_backup = array();
+
+	public function set_up(): void {
+		parent::set_up();
+		add_filter( 'application_password_is_api_request', '__return_true' );
+		add_filter( 'wp_is_application_passwords_available', '__return_true' );
+		$this->set_permalink_structure( '/%postname%/' );
+		BearerAuth::reset();
+		$this->server_backup = $_SERVER;
+	}
+
+	public function tear_down(): void {
+		$_SERVER = $this->server_backup;
+		$GLOBALS['wp_rest_application_password_uuid']   = null;
+		$GLOBALS['wp_rest_application_password_status'] = null;
+		BearerAuth::reset();
+		parent::tear_down();
+	}
+
+	/**
+	 * Authenticate the way WordPress does for an Application Password request
+	 * to $path, and set the current user from the result.
+	 */
+	private function sign_in_with_app_password( string $password, string $path ): int {
+		AppPasswordAuth::reset();
+		$GLOBALS['wp_rest_application_password_uuid'] = null;
+		$_SERVER['PHP_AUTH_USER'] = get_userdata( $this->admin_id )->user_login;
+		$_SERVER['PHP_AUTH_PW']   = $password;
+		$_SERVER['REQUEST_URI']   = $path;
+		unset( $_SERVER['HTTP_AUTHORIZATION'] );
+		$user_id = (int) apply_filters( 'determine_current_user', false );
+		wp_set_current_user( $user_id );
+		return $user_id;
+	}
+
+	private function connect_page_password(): array {
+		$created = AppPassword::create( wp_create_nonce( AppPassword::NONCE ) );
+		$this->assertIsArray( $created );
+		return $created;
+	}
+
+	/**
+	 * @return array<string,mixed>
+	 */
+	private function mcp( \WP_REST_Server $server, string $method, array $params = array(), string $session = '' ): array {
+		$request = new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' );
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_header( 'MCP-Protocol-Version', '2025-06-18' );
+		if ( '' !== $session ) {
+			$request->set_header( 'Mcp-Session-Id', $session );
+		}
+		$body = array(
+			'jsonrpc' => '2.0',
+			'id'      => wp_rand( 1, 99999 ),
+			'method'  => $method,
+		);
+		if ( $params ) {
+			$body['params'] = $params;
+		}
+		$request->set_body( wp_json_encode( $body ) );
+		$response = $server->dispatch( $request );
+		return array(
+			'headers' => $response->get_headers(),
+			'data'    => json_decode( (string) wp_json_encode( $response->get_data() ), true ),
+		);
+	}
+
+	public function test_our_abilities_are_not_reachable_through_the_abilities_rest_api(): void {
+		$server = rest_get_server();
+		$this->assertSame( 404, $server->dispatch( new \WP_REST_Request( 'GET', '/wp-abilities/v1/abilities/mcp-ai-agent/get-site-info' ) )->get_status() );
+
+		$run = new \WP_REST_Request( 'POST', '/wp-abilities/v1/abilities/mcp-ai-agent/update-post/run' );
+		$run->set_header( 'Content-Type', 'application/json' );
+		$run->set_body( wp_json_encode( array( 'input' => array( 'post_id' => 1, 'title' => 'x' ) ) ) );
+		$this->assertSame( 404, $server->dispatch( $run )->get_status() );
+
+		$names = wp_list_pluck( (array) $server->dispatch( new \WP_REST_Request( 'GET', '/wp-abilities/v1/abilities' ) )->get_data(), 'name' );
+		$this->assertEmpty( preg_grep( '#^mcp-ai-agent/#', $names ) );
+	}
+
+	public function test_tools_list_and_call_still_work_over_mcp(): void {
+		update_option( 'blogname', 'Hidden From REST' );
+		$server  = $this->fresh_rest_server();
+		$init    = $this->mcp( $server, 'initialize', array( 'protocolVersion' => '2025-06-18', 'capabilities' => new \stdClass(), 'clientInfo' => array( 'name' => 't', 'version' => '1' ) ) );
+		$session = (string) ( $init['headers']['Mcp-Session-Id'] ?? '' );
+		$this->assertNotSame( '', $session );
+
+		$list  = $this->mcp( $server, 'tools/list', array(), $session );
+		$names = array_column( $list['data']['result']['tools'] ?? array(), 'name' );
+		$this->assertContains( 'mcp-ai-agent-get-site-info', $names );
+		$this->assertContains( 'mcp-ai-agent-update-post', $names );
+
+		$post_id = self::factory()->post->create( array( 'post_title' => 'Draft', 'post_status' => 'draft' ) );
+		$info    = $this->mcp( $server, 'tools/call', array( 'name' => 'mcp-ai-agent-get-site-info', 'arguments' => new \stdClass() ), $session );
+		$this->assertArrayNotHasKey( 'error', $info['data'] );
+		$this->assertStringContainsString( 'Hidden From REST', (string) wp_json_encode( $info['data']['result'] ) );
+
+		$write = $this->mcp( $server, 'tools/call', array( 'name' => 'mcp-ai-agent-update-post', 'arguments' => array( 'post_id' => $post_id, 'title' => 'Via MCP' ) ), $session );
+		$this->assertEmpty( $write['data']['result']['isError'] ?? false, (string) wp_json_encode( $write['data'] ) );
+		$this->assertSame( 'Via MCP', get_post( $post_id )->post_title );
+		$this->assertSame( 1, $this->count_rows( 'changes' ) );
+	}
+
+	public function test_connect_page_password_only_works_on_the_mcp_route(): void {
+		$created = $this->connect_page_password();
+		$this->assertSame( $this->admin_id, $this->sign_in_with_app_password( $created['password'], '/wp-json/wp/v2/users/me' ) );
+
+		$response = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', '/wp/v2/users/me' ) );
+		$this->assertSame( 403, $response->get_status() );
+		$this->assertSame( 'mcpaa_app_password_scope', $response->get_data()['code'] );
+		$this->assertSame( array( rest_get_authenticated_app_password() ), AppPasswordAuth::recorded( $this->admin_id ) );
+
+		$this->assertSame( 403, rest_get_server()->dispatch( new \WP_REST_Request( 'GET', '/wp-abilities/v1/abilities' ) )->get_status() );
+		$this->assertNull( AppPasswordAuth::restrict_routes( null, rest_get_server(), new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' ) ) );
+	}
+
+	public function test_a_password_the_user_made_elsewhere_keeps_working_on_other_routes(): void {
+		list( $password ) = \WP_Application_Passwords::create_new_application_password( $this->admin_id, array( 'name' => 'their own' ) );
+		$this->sign_in_with_app_password( $password, '/wp-json/wp/v2/users/me' );
+		$this->assertSame( 200, rest_get_server()->dispatch( new \WP_REST_Request( 'GET', '/wp/v2/users/me' ) )->get_status() );
+	}
+
+	public function test_app_password_on_the_mcp_route_gets_the_default_role_ceiling(): void {
+		$created = $this->connect_page_password();
+		$this->assertTrue( current_user_can( 'manage_options' ) );
+
+		$this->assertSame( $this->admin_id, $this->sign_in_with_app_password( $created['password'], '/wp-json/mcp-ai-agent/mcp' ) );
+		$this->assertTrue( AppPasswordAuth::ceiling_active() );
+		$this->assertFalse( current_user_can( 'manage_options' ) );
+		$this->assertFalse( current_user_can( 'unfiltered_upload' ) );
+		$this->assertTrue( current_user_can( 'edit_others_posts' ) );
+		$this->assertTrue( Server::transport_permission_check(), 'the transport was checked against the real role' );
+
+		Settings::update( array( 'role_ceiling_default' => 'author' ) );
+		$this->sign_in_with_app_password( $created['password'], '/wp-json/mcp-ai-agent/mcp' );
+		$this->assertFalse( current_user_can( 'edit_others_posts' ) );
+		$this->assertTrue( current_user_can( 'publish_posts' ) );
+
+		AppPasswordAuth::reset();
+		$this->assertTrue( current_user_can( 'manage_options' ) );
+	}
+
+	public function test_ceiling_never_exceeds_the_users_own_role(): void {
+		add_filter( 'mcpaa_transport_capability', static fn() => 'edit_posts' );
+		$editor = self::factory()->user->create( array( 'role' => 'editor' ) );
+		list( $password ) = \WP_Application_Passwords::create_new_application_password( $editor, array( 'name' => 'agent' ) );
+		Settings::update( array( 'role_ceiling_default' => 'administrator' ) );
+
+		AppPasswordAuth::reset();
+		$_SERVER['PHP_AUTH_USER'] = get_userdata( $editor )->user_login;
+		$_SERVER['PHP_AUTH_PW']   = $password;
+		$_SERVER['REQUEST_URI']   = '/wp-json/mcp-ai-agent/mcp';
+		unset( $_SERVER['HTTP_AUTHORIZATION'] );
+		$this->assertSame( $editor, apply_filters( 'determine_current_user', false ) );
+
+		$this->assertSame( 'editor', \RebelCode\McpAiAgent\Auth\RoleCeiling::active_role() );
+	}
+
+	public function test_a_user_without_the_transport_capability_gets_no_ceiling_and_no_transport(): void {
+		$editor = self::factory()->user->create( array( 'role' => 'editor' ) );
+		list( $password ) = \WP_Application_Passwords::create_new_application_password( $editor, array( 'name' => 'agent' ) );
+		AppPasswordAuth::reset();
+		$_SERVER['PHP_AUTH_USER'] = get_userdata( $editor )->user_login;
+		$_SERVER['PHP_AUTH_PW']   = $password;
+		$_SERVER['REQUEST_URI']   = '/wp-json/mcp-ai-agent/mcp';
+		wp_set_current_user( (int) apply_filters( 'determine_current_user', false ) );
+
+		$this->assertFalse( AppPasswordAuth::ceiling_active() );
+		$this->assertFalse( Server::transport_permission_check() );
+	}
+}
