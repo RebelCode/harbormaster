@@ -65,6 +65,13 @@ final class Registry {
 				Users::class,
 				SiteSettings::class,
 				Inventory::class,
+				ReplaceInPost::class,
+				PostMeta::class,
+				Blocks::class,
+				CustomFieldGroups::class,
+				Seo::class,
+				RestRead::class,
+				ErrorLog::class,
 			)
 		);
 

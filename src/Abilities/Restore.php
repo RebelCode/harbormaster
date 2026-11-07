@@ -14,6 +14,8 @@ final class Restore {
 		add_filter( 'mcpaa_journal_restore_comment', array( __CLASS__, 'comment' ), 10, 4 );
 		add_filter( 'mcpaa_journal_restore_attachment', array( __CLASS__, 'attachment' ), 10, 4 );
 		add_action( 'rest_api_init', array( Media::class, 'register_routes' ) );
+		add_filter( 'mcpaa_journal_restore_acf', array( CustomFieldGroups::class, 'restore' ), 10, 3 );
+		add_filter( 'mcpaa_journal_snapshot_acf', array( CustomFieldGroups::class, 'current' ), 10, 3 );
 		add_filter( 'mcpaa_journal_snapshot_term', array( __CLASS__, 'current_term' ), 10, 2 );
 		add_filter( 'mcpaa_journal_snapshot_menu_item', array( __CLASS__, 'current_menu_item' ), 10, 2 );
 		add_filter( 'mcpaa_journal_snapshot_comment', array( __CLASS__, 'current_comment' ), 10, 2 );

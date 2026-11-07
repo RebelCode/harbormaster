@@ -17,7 +17,7 @@ final class Posts {
 	public static function register(): void {
 		$type = array(
 			'type'        => 'string',
-			'description' => __( 'Post type slug. Default "post"; use "page" for pages or any other public type.', 'mcp-ai-agent' ),
+			'description' => __( 'Post type slug. Default "post"; use "page" for pages or any custom post type that shows in the dashboard.', 'mcp-ai-agent' ),
 		);
 
 		Support::register(
@@ -151,7 +151,7 @@ final class Posts {
 	 */
 	public static function post_type( array $input ) {
 		$slug = isset( $input['post_type'] ) ? sanitize_key( (string) $input['post_type'] ) : 'post';
-		$ok   = get_post_types( array( 'public' => true ) );
+		$ok   = array_merge( get_post_types( array( 'public' => true ) ), get_post_types( array( 'show_in_rest' => true ) ) );
 		if ( ! isset( $ok[ $slug ] ) || ! self::type_allowed( $slug ) ) {
 			return Support::error( 'bad_post_type', __( 'That post type is not available.', 'mcp-ai-agent' ) );
 		}

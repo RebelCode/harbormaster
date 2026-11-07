@@ -33,7 +33,13 @@ Every change the agent makes is recorded. You can review a session change by cha
 
 = Tools the agent gets =
 
-* Posts and pages: list, read, create drafts, update, trash and restore
+* Posts, pages and custom post types: list, read, create drafts, update, trash and restore
+* Find and replace inside one post, with a match count check and a preview
+* Custom fields and the block structure of a post, read and edited block by block
+* Works with Advanced Custom Fields: read and update field values on posts, terms and users
+* Works with Yoast SEO: read and update a post's SEO title, description, focus keyword, canonical and robots settings
+* Read-only access to the site's REST API, run with the connected user's permissions
+* The debug log, for administrators, with passwords and keys masked
 * Media: upload from a URL or a file, edit alt text and captions
 * Categories, tags and custom taxonomies
 * Menus and menu items
