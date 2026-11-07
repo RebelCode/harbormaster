@@ -126,7 +126,7 @@ final class Guard {
 			)
 		);
 		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the message is returned to the MCP client as a JSON error, never printed as HTML; escaping would encode apostrophes in it.
-		throw ( new GuardException(
+		$refusal = new GuardException(
 			GuardException::APPROVAL_REQUIRED,
 			sprintf(
 				/* translators: 1: approval request id, 2: approval mode name, 3: Approvals screen URL */
@@ -136,7 +136,8 @@ final class Guard {
 				admin_url( 'admin.php?page=mcp-ai-agent-approvals' )
 			),
 			$approval_id
-		) )->with_mode( $mode );
+		);
+		throw $refusal->with_mode( $mode );
 		// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
 
