@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace RebelCode\McpAiAgent\ToolGate;
 
 use RebelCode\McpAiAgent\Abilities\Registry;
+use RebelCode\McpAiAgent\Compat;
 use RebelCode\McpAiAgent\Packs\Packs;
 use RebelCode\McpAiAgent\Safety\Audit;
 use RebelCode\McpAiAgent\Safety\Context;
@@ -220,9 +221,7 @@ final class Gate {
 		$held      = self::held();
 		$abilities = array();
 		foreach ( $tools as $tool ) {
-			$mcp_tool                      = $server->get_mcp_tool( $tool->getName() );
-			$meta                          = $mcp_tool ? $mcp_tool->get_adapter_meta() : array();
-			$abilities[ $tool->getName() ] = isset( $meta['ability'] ) ? (string) $meta['ability'] : '';
+			$abilities[ $tool->getName() ] = Compat::ability_of( Compat::tool( $server, $tool->getName() ) );
 		}
 
 		$evaluated = self::evaluate( array_values( array_filter( $abilities ) ) );
@@ -238,7 +237,7 @@ final class Gate {
 			$served[] = $ability;
 		}
 
-		self::touch_connection( self::fingerprint( $served ) );
+		self::record_served( $served );
 
 		return $kept;
 	}
@@ -300,6 +299,13 @@ final class Gate {
 			ksort( $value );
 		}
 		return $value;
+	}
+
+	/**
+	 * @param array<int,string> $abilities Abilities in the list a client just received.
+	 */
+	public static function record_served( array $abilities ): void {
+		self::touch_connection( self::fingerprint( $abilities ) );
 	}
 
 	private static function touch_connection( string $fingerprint ): void {

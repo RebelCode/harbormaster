@@ -78,6 +78,38 @@ abstract class TestCase extends \WP_UnitTestCase {
 		return rest_get_server();
 	}
 
+	/**
+	 * @return array{status:int,data:array<string,mixed>,headers:array<string,string>}
+	 */
+	protected function mcp_rpc( \WP_REST_Server $server, string $method, array $params = array(), string $session = '' ): array {
+		$request = new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' );
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_header( 'MCP-Protocol-Version', '2025-06-18' );
+		if ( '' !== $session ) {
+			$request->set_header( 'Mcp-Session-Id', $session );
+		}
+		$body = array(
+			'jsonrpc' => '2.0',
+			'id'      => wp_rand( 1, 99999 ),
+			'method'  => $method,
+		);
+		if ( $params ) {
+			$body['params'] = $params;
+		}
+		$request->set_body( wp_json_encode( $body ) );
+		$response = apply_filters( 'rest_post_dispatch', $server->dispatch( $request ), $server, $request );
+		return array(
+			'status'  => $response->get_status(),
+			'headers' => $response->get_headers(),
+			'data'    => json_decode( (string) wp_json_encode( $response->get_data() ), true ),
+		);
+	}
+
+	protected function mcp_session( \WP_REST_Server $server ): string {
+		$init = $this->mcp_rpc( $server, 'initialize', array( 'protocolVersion' => '2025-06-18', 'capabilities' => new \stdClass(), 'clientInfo' => array( 'name' => 't', 'version' => '1' ) ) );
+		return (string) ( $init['headers']['Mcp-Session-Id'] ?? '' );
+	}
+
 	protected function count_rows( string $table, string $where = '1=1' ): int {
 		global $wpdb;
 		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM `' . Schema::table( $table ) . '` WHERE ' . $where );

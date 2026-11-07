@@ -232,30 +232,10 @@ class Test_Safety_Ui extends TestCase {
 	 * @return array<int,string>
 	 */
 	private function tools_list_names(): array {
-		global $wp_rest_server;
-		$wp_rest_server = null;
-		foreach ( array( 'mcp_adapter_init' ) as $unused ) {
-			unset( $unused );
-		}
-		$server = $this->fresh_rest_server();
-		$init   = new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' );
-		$init->set_header( 'Content-Type', 'application/json' );
-		$init->set_body( wp_json_encode( array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize', 'params' => array( 'protocolVersion' => '2025-06-18', 'capabilities' => new \stdClass(), 'clientInfo' => array( 'name' => 't', 'version' => '1' ) ) ) ) );
-		$response = $server->dispatch( $init );
-		$headers  = $response->get_headers();
-		$session  = $headers['Mcp-Session-Id'] ?? '';
-
-		$list = new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' );
-		$list->set_header( 'Content-Type', 'application/json' );
-		$list->set_header( 'MCP-Protocol-Version', '2025-06-18' );
-		if ( $session ) {
-			$list->set_header( 'Mcp-Session-Id', $session );
-		}
-		$list->set_body( wp_json_encode( array( 'jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list' ) ) );
-		$data = $server->dispatch( $list )->get_data();
-
-		$data  = json_decode( (string) wp_json_encode( $data ), true );
-		$tools = $data['result']['tools'] ?? array();
+		$server  = $this->fresh_rest_server();
+		$session = $this->mcp_session( $server );
+		$list    = $this->mcp_rpc( $server, 'tools/list', array(), $session );
+		$tools   = $list['data']['result']['tools'] ?? array();
 		return array_map( static fn( $tool ) => $tool['name'], $tools );
 	}
 

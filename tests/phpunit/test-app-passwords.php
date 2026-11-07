@@ -71,7 +71,7 @@ class Test_App_Passwords extends TestCase {
 			$body['params'] = $params;
 		}
 		$request->set_body( wp_json_encode( $body ) );
-		$response = $server->dispatch( $request );
+		$response = apply_filters( 'rest_post_dispatch', $server->dispatch( $request ), $server, $request );
 		return array(
 			'headers' => $response->get_headers(),
 			'data'    => json_decode( (string) wp_json_encode( $response->get_data() ), true ),

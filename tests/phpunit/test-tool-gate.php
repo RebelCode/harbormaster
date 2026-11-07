@@ -245,49 +245,51 @@ class Test_Tool_Gate extends TestCase {
 		$this->assertSame( $before, Gate::current_fingerprint() );
 	}
 
-	private function tools_list_for_session( string $session ): array {
-		$this->fresh_rest_server();
-		$adapter = \WP\MCP\Core\McpAdapter::instance();
-		$server  = $adapter->get_server( Server::SERVER_ID );
-		$schemas = \WP\McpSchema\Schemas::create();
-		$schema  = $schemas->forVersion( $schemas::supportedVersions()[0] );
-		Context::set( new Context( $session, 'app-password', $this->admin_id ) );
-		$tools = array_values( $server->get_tools( $schema ) );
-		return (array) apply_filters( 'mcp_adapter_tools_list', $tools, $server, $schema );
+	/**
+	 * Opens a connection and returns its session id and the tool names listed.
+	 *
+	 * @return array{0:string,1:array<int,string>}
+	 */
+	private function connect_and_list( string $session = '' ): array {
+		$server  = $this->fresh_rest_server();
+		$session = '' === $session ? $this->mcp_session( $server ) : $session;
+		$this->assertNotSame( '', $session );
+		$list = $this->mcp_rpc( $server, 'tools/list', array(), $session );
+		return array( $session, array_column( $list['data']['result']['tools'] ?? array(), 'name' ) );
 	}
 
 	public function test_tools_list_records_the_fingerprint_each_connection_received(): void {
 		$this->register_third_party( 'gate-list/one' );
 		$this->baseline();
 
-		$tools = $this->tools_list_for_session( 'client-a' );
-		$names = array_map( static fn( $t ) => $t->getName(), $tools );
+		list( $session, $names ) = $this->connect_and_list();
 		$this->assertContains( 'gate-list-one', $names );
-		$this->assertNotEmpty( $tools );
+		$this->assertContains( 'mcp-ai-agent-get-site-info', $names );
 
 		$connections = Gate::connections();
-		$this->assertArrayHasKey( 'client-a', $connections );
-		$this->assertSame( Gate::current_fingerprint(), $connections['client-a']['fingerprint'] );
+		$this->assertArrayHasKey( $session, $connections );
+		$this->assertSame( Gate::current_fingerprint(), $connections[ $session ]['fingerprint'] );
 		$this->assertSame( array(), Gate::stale_connections() );
 
 		Settings::update( array( 'disabled_abilities' => array( 'gate-list/one' ) ) );
 		Gate::reset();
 
-		$this->assertArrayHasKey( 'client-a', Gate::stale_connections() );
-		Context::set( new Context( 'client-a', 'app-password', $this->admin_id ) );
+		$this->assertArrayHasKey( $session, Gate::stale_connections() );
+		Context::set( new Context( $session, 'app-password', $this->admin_id ) );
 		$this->assertTrue( Gate::session_is_stale() );
 		$info = wp_get_ability( 'mcp-ai-agent/get-site-info' )->execute( array() );
 		$this->assertArrayHasKey( 'tool_list_notice', $info );
 		$this->assertStringContainsString( 'refresh its tool list', $info['tool_list_notice'] );
 
-		$this->tools_list_for_session( 'client-a' );
-		$this->assertSame( array(), Gate::stale_connections() );
+		list( , $names ) = $this->connect_and_list( $session );
+		$this->assertNotContains( 'gate-list-one', $names );
+		$this->assertArrayNotHasKey( $session, Gate::stale_connections() );
 	}
 
 	public function test_stale_notice_shows_on_the_tools_screen(): void {
 		$this->register_third_party( 'gate-notice/one' );
 		$this->baseline();
-		$this->tools_list_for_session( 'client-b' );
+		$this->connect_and_list();
 		Settings::update( array( 'disabled_abilities' => array( 'gate-notice/one' ) ) );
 		Gate::reset();
 
@@ -296,24 +298,22 @@ class Test_Tool_Gate extends TestCase {
 		$this->assertStringContainsString( 'may still be using the old tool list', (string) ob_get_clean() );
 	}
 
-	public function test_tools_list_drops_held_tools_even_if_registered(): void {
-		$this->baseline();
+	public function test_tools_list_drops_a_tool_that_became_held_after_registration(): void {
 		$this->register_third_party( 'gate-held/late' );
-		Gate::reset();
-		$this->assertContains( 'gate-held/late', Server::candidate_tools() );
+		$this->baseline();
+		$server  = $this->fresh_rest_server();
+		$session = $this->mcp_session( $server );
 
-		// The adapter registered its tool list earlier in the request, so it
-		// still has the tool; the filter must remove it.
-		$this->fresh_rest_server();
-		$adapter = \WP\MCP\Core\McpAdapter::instance();
+		$this->assertContains( 'gate-held-late', array_column( $this->mcp_rpc( $server, 'tools/list', array(), $session )['data']['result']['tools'], 'name' ) );
+
+		// The server registered its tools earlier in the request; holding the
+		// ability now must still keep it out of the answer.
 		Settings::update( array( 'held_abilities' => array( 'gate-held/late' ) ) );
-		$server  = $adapter->get_server( Server::SERVER_ID );
-		$schemas = \WP\McpSchema\Schemas::create();
-		$schema  = $schemas->forVersion( $schemas::supportedVersions()[0] );
-		$tools   = (array) apply_filters( 'mcp_adapter_tools_list', array_values( $server->get_tools( $schema ) ), $server, $schema );
+		Gate::reset();
+		$names = array_column( $this->mcp_rpc( $server, 'tools/list', array(), $session )['data']['result']['tools'], 'name' );
 
-		$this->assertNotContains( 'gate-held-late', array_map( static fn( $t ) => $t->getName(), $tools ) );
-		$this->assertNotEmpty( $tools );
+		$this->assertNotContains( 'gate-held-late', $names );
+		$this->assertContains( 'mcp-ai-agent-get-site-info', $names );
 	}
 
 	public function test_budget_warns_when_the_list_is_too_large(): void {

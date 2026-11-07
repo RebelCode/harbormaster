@@ -170,9 +170,7 @@ final class Profiles {
 		}
 		$kept = array();
 		foreach ( $tools as $tool ) {
-			$mcp_tool = $server->get_mcp_tool( $tool->getName() );
-			$meta     = $mcp_tool ? $mcp_tool->get_adapter_meta() : array();
-			$ability  = isset( $meta['ability'] ) ? (string) $meta['ability'] : '';
+			$ability = \RebelCode\McpAiAgent\Compat::ability_of( \RebelCode\McpAiAgent\Compat::tool( $server, $tool->getName() ) );
 			if ( '' !== $ability && self::allows( $ability ) ) {
 				$kept[] = $tool;
 			}
