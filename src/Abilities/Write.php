@@ -394,14 +394,15 @@ final class Write {
 	 * values, so nothing is written until all of it is known to be valid.
 	 *
 	 * @param array<string,mixed> $input meta, meta_changes, terms, term_changes, confirm_replace.
-	 * @return array{meta:array<string,mixed>,delete:array<int,string>,terms:array<string,array<int,int>>}|\WP_Error
+	 * @return array{meta:array<string,mixed>,delete:array<int,string>,terms:array<string,array<int,int>>,destructive:bool}|\WP_Error
 	 */
 	public static function prepare_extras( \WP_Post $post, array $input ) {
 		$confirm = ! empty( $input['confirm_replace'] );
 		$plan    = array(
-			'meta'   => array(),
-			'delete' => array(),
-			'terms'  => array(),
+			'meta'        => array(),
+			'delete'      => array(),
+			'terms'       => array(),
+			'destructive' => false,
 		);
 
 		$meta = isset( $input['meta'] ) && is_array( $input['meta'] ) ? $input['meta'] : array();
@@ -443,6 +444,7 @@ final class Write {
 			if ( is_wp_error( $new ) ) {
 				return $new;
 			}
+			$plan['destructive']  = $plan['destructive'] || self::drops_items( $list, $new );
 			$plan['meta'][ $key ] = $new;
 		}
 
@@ -453,6 +455,8 @@ final class Write {
 				return $tax;
 			}
 			$plan['terms'][ $tax->name ] = array_values( array_unique( array_map( 'intval', (array) $ids ) ) );
+			$assigned                    = wp_get_object_terms( $post->ID, $tax->name, array( 'fields' => 'ids' ) );
+			$plan['destructive']         = $plan['destructive'] || self::drops_items( is_wp_error( $assigned ) ? array() : array_map( 'intval', $assigned ), $plan['terms'][ $tax->name ] );
 		}
 		$term_changes = isset( $input['term_changes'] ) && is_array( $input['term_changes'] ) ? $input['term_changes'] : array();
 		foreach ( $term_changes as $taxonomy => $spec ) {
@@ -470,8 +474,24 @@ final class Write {
 				return $new;
 			}
 			$plan['terms'][ $tax->name ] = array_values( array_unique( array_map( 'intval', $new ) ) );
+			$plan['destructive']         = $plan['destructive'] || self::drops_items( is_wp_error( $now ) ? array() : array_map( 'intval', $now ), $plan['terms'][ $tax->name ] );
 		}
+		$plan['destructive'] = $plan['destructive'] || array() !== $plan['delete'];
 		return $plan;
+	}
+
+	/**
+	 * @param array<int,mixed> $before
+	 * @param array<int,mixed> $after
+	 */
+	private static function drops_items( array $before, array $after ): bool {
+		$kept = array_map( array( __CLASS__, 'item_key' ), $after );
+		foreach ( $before as $item ) {
+			if ( ! in_array( self::item_key( $item ), $kept, true ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
