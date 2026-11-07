@@ -16,6 +16,10 @@ tests_add_filter(
 				require_once WP_PLUGIN_DIR . '/' . $integration;
 			}
 		}
+		// Simulates an older adapter copy that another plugin loaded before ours.
+		if ( getenv( 'MCPAA_LEGACY_ADAPTER' ) && class_exists( 'WooCommerce', false ) ) {
+			class_exists( '\\WP\\MCP\\Core\\McpAdapter' );
+		}
 	}
 );
 

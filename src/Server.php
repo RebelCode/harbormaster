@@ -6,6 +6,8 @@ namespace RebelCode\McpAiAgent;
 
 use RebelCode\McpAiAgent\Abilities\Catalog;
 use RebelCode\McpAiAgent\Abilities\Registry;
+use RebelCode\McpAiAgent\Abilities\Support;
+use RebelCode\McpAiAgent\Auth\RoleCeiling;
 use RebelCode\McpAiAgent\Profiles\Profiles;
 use RebelCode\McpAiAgent\ToolGate\Gate;
 
@@ -104,7 +106,7 @@ final class Server {
 			self::description(),
 			MCPAA_VERSION,
 			array( \WP\MCP\Transport\HttpTransport::class ),
-			\WP\MCP\Infrastructure\ErrorHandling\ErrorLogMcpErrorHandler::class,
+			McpErrorHandler::class,
 			\WP\MCP\Infrastructure\Observability\NullMcpObservabilityHandler::class,
 			$tools,
 			array(),
@@ -147,6 +149,9 @@ final class Server {
 				continue;
 			}
 			if ( ! Profiles::allows( $name ) ) {
+				continue;
+			}
+			if ( RoleCeiling::active_user_id() > 0 && Catalog::is_ours( $name ) && ! Support::listable( $name ) ) {
 				continue;
 			}
 			$names[] = $name;
@@ -226,18 +231,24 @@ final class Server {
 
 	/**
 	 * Load the bundled adapter unless another copy is already loaded; two
-	 * copies declaring the same classes would fatal.
+	 * copies declaring the same classes would fatal. Plugins that bundle an
+	 * older copy (WooCommerce does) register their autoloader before this
+	 * runs, so asking for the class first would load their copy. Registering
+	 * ours first, ahead of theirs, makes the newer copy serve every plugin.
 	 */
 	private static function load_adapter(): bool {
-		if ( class_exists( '\WP\MCP\Core\McpAdapter' ) ) {
+		if ( class_exists( '\WP\MCP\Core\McpAdapter', false ) ) {
 			return true;
 		}
 
 		$autoload = self::autoload_path();
-		if ( ! is_file( $autoload ) ) {
-			return false;
+		if ( is_file( $autoload ) ) {
+			$loader = require $autoload;
+			if ( $loader instanceof \Composer\Autoload\ClassLoader ) {
+				$loader->unregister();
+				$loader->register( true );
+			}
 		}
-		require_once $autoload;
 
 		return class_exists( '\WP\MCP\Core\McpAdapter' );
 	}

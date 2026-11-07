@@ -10,6 +10,15 @@ final class RestRead {
 
 	private const MAX_BYTES = 100000;
 
+	private static ?\WP_REST_Request $dispatching_request = null;
+
+	public static function is_own_dispatch( $request ): bool {
+		return $request instanceof \WP_REST_Request
+			&& $request === self::$dispatching_request
+			&& 'GET' === $request->get_method()
+			&& self::route_allowed( (string) $request->get_route() );
+	}
+
 	private const DENIED = array(
 		'#^/mcp-ai-agent(/|$)#i',
 		'#^/mcp(/|$)#i',
@@ -132,7 +141,12 @@ final class RestRead {
 			$request->set_param( (string) $key, $value );
 		}
 
-		$response = rest_do_request( $request );
+		self::$dispatching_request = $request;
+		try {
+			$response = rest_do_request( $request );
+		} finally {
+			self::$dispatching_request = null;
+		}
 		$status   = $response->get_status();
 		$data     = self::strip_links( rest_get_server()->response_to_data( $response, false ) );
 		$encoded  = (string) wp_json_encode( $data );

@@ -4,6 +4,8 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
+use RebelCode\McpAiAgent\McpErrorHandler;
+
 defined( 'ABSPATH' ) || exit;
 
 final class ErrorLog {
@@ -58,6 +60,10 @@ final class ErrorLog {
 		return (string) apply_filters( 'mcpaa_error_log_path', $path );
 	}
 
+	private static function is_reportable( string $line ): bool {
+		return '' !== $line && ! McpErrorHandler::is_logged_refusal( $line );
+	}
+
 	public static function redact( string $line ): string {
 		$line = Redact::mask( $line );
 		$line = str_replace( ABSPATH, '{ABSPATH}/', $line );
@@ -94,7 +100,7 @@ final class ErrorLog {
 		if ( $size > self::TAIL_BYTES && is_array( $lines ) ) {
 			array_shift( $lines );
 		}
-		$lines = is_array( $lines ) ? array_map( array( __CLASS__, 'redact' ), array_values( array_filter( $lines, 'strlen' ) ) ) : array();
+		$lines = is_array( $lines ) ? array_map( array( __CLASS__, 'redact' ), array_values( array_filter( $lines, array( __CLASS__, 'is_reportable' ) ) ) ) : array();
 		if ( ! empty( $input['search'] ) ) {
 			$needle = (string) $input['search'];
 			$lines  = array_values(

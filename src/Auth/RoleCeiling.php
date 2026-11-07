@@ -109,6 +109,10 @@ final class RoleCeiling {
 				$limited[ $cap ] = true;
 			}
 		}
+		// Core grants this one at runtime to anyone with install_plugins, so no role stores it.
+		if ( ! empty( $allcaps['view_site_health_checks'] ) && ! empty( $limited['install_plugins'] ) ) {
+			$limited['view_site_health_checks'] = true;
+		}
 		return $limited;
 	}
 

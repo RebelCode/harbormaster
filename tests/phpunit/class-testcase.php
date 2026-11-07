@@ -74,6 +74,18 @@ abstract class TestCase extends \WP_UnitTestCase {
 		if ( false === has_action( 'rest_api_init', array( $adapter, 'init' ) ) ) {
 			add_action( 'rest_api_init', array( $adapter, 'init' ), 15 );
 		}
+		// Each server's transport hooks its routes on rest_api_init; leftovers from an earlier server would register stale routes ahead of the new ones.
+		$hooks = $GLOBALS['wp_filter']['rest_api_init'] ?? null;
+		if ( $hooks instanceof \WP_Hook ) {
+			foreach ( $hooks->callbacks as $priority => $callbacks ) {
+				foreach ( $callbacks as $callback ) {
+					$function = $callback['function'];
+					if ( is_array( $function ) && $function[0] instanceof \WP\MCP\Transport\HttpTransport ) {
+						remove_action( 'rest_api_init', $function, $priority );
+					}
+				}
+			}
+		}
 		$GLOBALS['wp_rest_server'] = null;
 		return rest_get_server();
 	}
