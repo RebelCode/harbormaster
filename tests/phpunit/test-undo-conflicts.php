@@ -28,15 +28,26 @@ class Test_Undo_Conflicts extends AbilitiesTestCase {
 	public function test_undo_refuses_when_the_post_changed_after_the_agent(): void {
 		$post_id = self::factory()->post->create( array( 'post_title' => 'Original', 'post_status' => 'draft' ) );
 		$change  = $this->agent_edit( $post_id, 'Agent title' );
-		wp_update_post( array( 'ID' => $post_id, 'post_content' => 'A person kept writing' ) );
+		wp_update_post( array( 'ID' => $post_id, 'post_title' => 'Person title', 'post_content' => 'A person kept writing' ) );
 
 		$this->assertFalse( Journal::undo_change( $change ) );
 		$this->assertSame( Journal::ERROR_CHANGED_SINCE, Journal::last_error() );
-		$this->assertSame( 'A person kept writing', get_post( $post_id )->post_content );
+		$this->assertSame( 'Person title', get_post( $post_id )->post_title );
 		$this->assertNull( Journal::get_change( $change )['undone_at'] );
 
 		$this->assertTrue( Journal::undo_change( $change, true ) );
 		$this->assertSame( 'Original', get_post( $post_id )->post_title );
+		$this->assertSame( 'A person kept writing', get_post( $post_id )->post_content, 'force undo puts back only what the agent touched' );
+	}
+
+	public function test_an_edit_to_a_field_the_agent_did_not_touch_is_not_a_conflict(): void {
+		$post_id = self::factory()->post->create( array( 'post_title' => 'Original', 'post_status' => 'draft' ) );
+		$change  = $this->agent_edit( $post_id, 'Agent title' );
+		wp_update_post( array( 'ID' => $post_id, 'post_content' => 'A person kept writing' ) );
+
+		$this->assertTrue( Journal::undo_change( $change ) );
+		$this->assertSame( 'Original', get_post( $post_id )->post_title );
+		$this->assertSame( 'A person kept writing', get_post( $post_id )->post_content );
 	}
 
 	public function test_undo_still_works_when_nothing_changed_since(): void {

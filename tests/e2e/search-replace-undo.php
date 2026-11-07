@@ -5,6 +5,7 @@
  *   wp eval-file wp-content/plugins/mcp-ai-agent/tests/e2e/search-replace-undo.php
  *
  * Set MCPAA_E2E_STUB_RESTORE=1 to replace the restore step with a stub; the script must then fail.
+ * Set MCPAA_E2E_TABLE_MODE=1 to undo by restoring whole tables from the backup instead of the changed cells.
  */
 
 use RebelCode\McpAiAgent\Safety\Guard;
@@ -31,6 +32,11 @@ if ( getenv( 'MCPAA_E2E_STUB_RESTORE' ) ) {
 	remove_all_filters( 'mcpaa_journal_restore_search_replace' );
 	add_filter( 'mcpaa_journal_restore_search_replace', '__return_true' );
 	WP_CLI::log( 'restore is stubbed out' );
+}
+
+if ( getenv( 'MCPAA_E2E_TABLE_MODE' ) ) {
+	add_filter( 'mcpaa_search_replace_row_undo_bytes', '__return_zero' );
+	WP_CLI::log( 'undo restores whole tables' );
 }
 
 $admins = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );
@@ -76,9 +82,13 @@ WP_CLI::log( 'front-end URL while replaced: ' . get_permalink( $post ) );
 $entry = Journal::get_change( $result['change_id'] );
 $check( 'search_replace' === $entry['object_type'], 'one journal entry holds the backup' );
 
-$undone = Journal::undo_change( $result['change_id'], true );
+$after = json_decode( (string) $entry['after'], true );
+$check( isset( $after[ getenv( 'MCPAA_E2E_TABLE_MODE' ) ? 'checksums' : 'cells' ] ), 'the entry holds what undo needs to check for later edits' );
+$check( in_array( $wpdb->posts, (array) $result['searched_tables'], true ) && $result['searched_tables'] === $preview['searched_tables'], 'preview and run searched the same tables' );
+
+$undone = Journal::undo_change( $result['change_id'] );
 wp_cache_flush();
-$check( true === $undone, 'Journal reports the undo succeeded' );
+$check( true === $undone, 'Journal reports the undo succeeded without forcing' );
 $check( $content_of( $post ) === $body, 'the original content is back after undo' );
 $check( (bool) get_userdata( get_current_user_id() ), 'the admin user still exists' );
 $check( '' !== (string) $wpdb->get_var( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name = %s', $wpdb->options, 'siteurl' ) ), 'siteurl is still set' );
