@@ -18,14 +18,9 @@ final class ApprovalsScreen {
 		global $wpdb;
 		$table = Schema::table( 'approvals' );
 		$ttl   = (int) Settings::get( 'approval_ttl' );
-		$sql   = "SELECT COUNT(*) FROM `{$table}` WHERE status = %s";
-		$args  = array( Guard::STATUS_PENDING );
-		if ( $ttl > 0 ) {
-			$sql   .= ' AND created_at >= %s';
-			$args[] = gmdate( 'Y-m-d H:i:s', time() - $ttl );
-		}
-		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		return (int) $wpdb->get_var( $wpdb->prepare( $sql, $args ) );
+		$since = $ttl > 0 ? gmdate( 'Y-m-d H:i:s', time() - $ttl ) : '';
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE status = %s AND ( %s = '' OR created_at >= %s )", $table, Guard::STATUS_PENDING, $since, $since ) );
 	}
 
 	public static function render(): void {
@@ -148,11 +143,18 @@ final class ApprovalsScreen {
 	public static function rows( bool $pending, int $paged ): array {
 		global $wpdb;
 		$table = Schema::table( 'approvals' );
-		$cmp   = $pending ? '=' : '<>';
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$total = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `{$table}` WHERE status {$cmp} %s", Guard::STATUS_PENDING ) );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$items = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM `{$table}` WHERE status {$cmp} %s ORDER BY id DESC LIMIT %d OFFSET %d", Guard::STATUS_PENDING, self::PER_PAGE, ( $paged - 1 ) * self::PER_PAGE ), ARRAY_A );
+		$offset = ( $paged - 1 ) * self::PER_PAGE;
+		if ( $pending ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$total = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE status = %s', $table, Guard::STATUS_PENDING ) );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$items = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE status = %s ORDER BY id DESC LIMIT %d OFFSET %d', $table, Guard::STATUS_PENDING, self::PER_PAGE, $offset ), ARRAY_A );
+		} else {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$total = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE status <> %s', $table, Guard::STATUS_PENDING ) );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$items = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE status <> %s ORDER BY id DESC LIMIT %d OFFSET %d', $table, Guard::STATUS_PENDING, self::PER_PAGE, $offset ), ARRAY_A );
+		}
 		return array(
 			'items' => is_array( $items ) ? $items : array(),
 			'total' => $total,

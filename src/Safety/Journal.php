@@ -137,8 +137,8 @@ final class Journal {
 			return array();
 		}
 		$table = Schema::table( 'changes' );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM `{$table}` WHERE session_id = %s AND undone_at IS NULL ORDER BY id DESC", $session_id ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM %i WHERE session_id = %s AND undone_at IS NULL ORDER BY id DESC', $table, $session_id ) );
 
 		$undone = array();
 		foreach ( $ids as $id ) {
@@ -155,8 +155,8 @@ final class Journal {
 	public static function get_change( int $change_id ): ?array {
 		global $wpdb;
 		$table = Schema::table( 'changes' );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `{$table}` WHERE id = %d", $change_id ), ARRAY_A );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $table, $change_id ), ARRAY_A );
 		return is_array( $row ) ? $row : null;
 	}
 

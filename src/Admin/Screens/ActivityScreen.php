@@ -143,8 +143,8 @@ final class ActivityScreen {
 	private static function session_count(): int {
 		global $wpdb;
 		$table = Schema::table( 'changes' );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		return (int) $wpdb->get_var( "SELECT COUNT(DISTINCT session_id) FROM `{$table}`" );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(DISTINCT session_id) FROM %i', $table ) );
 	}
 
 	/**
@@ -153,10 +153,11 @@ final class ActivityScreen {
 	public static function sessions( int $paged ): array {
 		global $wpdb;
 		$table = Schema::table( 'changes' );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT session_id, MIN(client_id) AS client_id, MIN(user_id) AS user_id, MIN(created_at) AS started, MAX(created_at) AS ended, COUNT(*) AS changes, SUM(undone_at IS NOT NULL) AS undone FROM `{$table}` GROUP BY session_id ORDER BY MAX(id) DESC LIMIT %d OFFSET %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				'SELECT session_id, MIN(client_id) AS client_id, MIN(user_id) AS user_id, MIN(created_at) AS started, MAX(created_at) AS ended, COUNT(*) AS changes, SUM(undone_at IS NOT NULL) AS undone FROM %i GROUP BY session_id ORDER BY MAX(id) DESC LIMIT %d OFFSET %d',
+				$table,
 				self::PER_PAGE,
 				( $paged - 1 ) * self::PER_PAGE
 			),
@@ -176,8 +177,8 @@ final class ActivityScreen {
 		}
 		$table        = Schema::table( 'changes' );
 		$placeholders = implode( ',', array_fill( 0, count( $session_ids ), '%s' ) );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.UnfinishedPrepare, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM `{$table}` WHERE session_id IN ({$placeholders}) ORDER BY id DESC", $session_ids ), ARRAY_A );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the placeholder list is built from the number of session ids.
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE session_id IN ({$placeholders}) ORDER BY id DESC", $table, ...$session_ids ), ARRAY_A );
 		$out  = array();
 		foreach ( (array) $rows as $row ) {
 			$out[ $row['session_id'] ][] = $row;

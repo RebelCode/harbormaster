@@ -145,7 +145,7 @@ final class Store {
 			return null;
 		}
 		$table = Schema::table( 'oauth_clients' );
-		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT client_id, client_name, redirect_uris, created_at FROM {$table} WHERE client_id = %s", $client_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$row   = $wpdb->get_row( $wpdb->prepare( 'SELECT client_id, client_name, redirect_uris, created_at FROM %i WHERE client_id = %s', $table, $client_id ), ARRAY_A );
 		if ( ! is_array( $row ) ) {
 			return null;
 		}
@@ -165,16 +165,14 @@ final class Store {
 		global $wpdb;
 		$clients = Schema::table( 'oauth_clients' );
 		$grants  = Schema::table( 'oauth_grants' );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$rows = $wpdb->get_results( "SELECT c.client_id, c.client_name, c.redirect_uris, c.created_at, COUNT(g.id) AS active FROM {$clients} c LEFT JOIN {$grants} g ON g.client_id = c.client_id AND g.revoked_at IS NULL GROUP BY c.id ORDER BY c.created_at DESC LIMIT 200", ARRAY_A );
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT c.client_id, c.client_name, c.redirect_uris, c.created_at, COUNT(g.id) AS active FROM %i c LEFT JOIN %i g ON g.client_id = c.client_id AND g.revoked_at IS NULL GROUP BY c.id ORDER BY c.created_at DESC LIMIT 200', $clients, $grants ), ARRAY_A );
 		return is_array( $rows ) ? $rows : array();
 	}
 
 	public static function delete_client( string $client_id ): void {
 		global $wpdb;
 		$grants = Schema::table( 'oauth_grants' );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$families = $wpdb->get_col( $wpdb->prepare( "SELECT family_id FROM {$grants} WHERE client_id = %s", $client_id ) );
+		$families = $wpdb->get_col( $wpdb->prepare( 'SELECT family_id FROM %i WHERE client_id = %s', $grants, $client_id ) );
 		foreach ( $families as $family_id ) {
 			self::revoke_family( (string) $family_id, 'client_deleted' );
 		}
@@ -184,7 +182,7 @@ final class Store {
 
 	public static function count_clients(): int {
 		global $wpdb;
-		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . Schema::table( 'oauth_clients' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', Schema::table( 'oauth_clients' ) ) );
 	}
 
 	/**
@@ -195,8 +193,7 @@ final class Store {
 		global $wpdb;
 		$clients = Schema::table( 'oauth_clients' );
 		$grants  = Schema::table( 'oauth_grants' );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$wpdb->query( $wpdb->prepare( "DELETE c FROM {$clients} c LEFT JOIN {$grants} g ON g.client_id = c.client_id WHERE g.id IS NULL AND c.created_at < %d", time() - DAY_IN_SECONDS ) );
+		$wpdb->query( $wpdb->prepare( 'DELETE c FROM %i c LEFT JOIN %i g ON g.client_id = c.client_id WHERE g.id IS NULL AND c.created_at < %d', $clients, $grants, time() - DAY_IN_SECONDS ) );
 	}
 
 	/*
@@ -234,7 +231,7 @@ final class Store {
 		global $wpdb;
 		$hash  = self::hash( $code );
 		$table = Schema::table( 'oauth_codes' );
-		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE code_hash = %s", $hash ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$row   = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE code_hash = %s', $table, $hash ), ARRAY_A );
 		if ( ! is_array( $row ) || ! hash_equals( (string) $row['code_hash'], $hash ) ) {
 			return null;
 		}
@@ -247,8 +244,7 @@ final class Store {
 	public static function consume_code( int $id, string $family_id ): bool {
 		global $wpdb;
 		$table = Schema::table( 'oauth_codes' );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$updated = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET used_at = %d, family_id = %s WHERE id = %d AND used_at IS NULL", time(), $family_id, $id ) );
+		$updated = $wpdb->query( $wpdb->prepare( 'UPDATE %i SET used_at = %d, family_id = %s WHERE id = %d AND used_at IS NULL', $table, time(), $family_id, $id ) );
 		return 1 === $updated;
 	}
 
@@ -284,7 +280,7 @@ final class Store {
 	public static function get_grant( string $family_id ): ?array {
 		global $wpdb;
 		$table = Schema::table( 'oauth_grants' );
-		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE family_id = %s", $family_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$row   = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE family_id = %s', $table, $family_id ), ARRAY_A );
 		return is_array( $row ) ? $row : null;
 	}
 
@@ -317,8 +313,9 @@ final class Store {
 		$grants = Schema::table( 'oauth_grants' );
 		$row    = $wpdb->get_row(
 			$wpdb->prepare(
-				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				"SELECT t.id, t.token_hash, t.type, t.family_id, t.expires_at, t.used_at, t.revoked_at, g.client_id, g.user_id, g.ceiling_role, g.resource, g.scope, g.last_used_at, g.revoked_at AS grant_revoked_at FROM {$tokens} t INNER JOIN {$grants} g ON g.family_id = t.family_id WHERE t.token_hash = %s AND t.type = %s",
+				'SELECT t.id, t.token_hash, t.type, t.family_id, t.expires_at, t.used_at, t.revoked_at, g.client_id, g.user_id, g.ceiling_role, g.resource, g.scope, g.last_used_at, g.revoked_at AS grant_revoked_at FROM %i t INNER JOIN %i g ON g.family_id = t.family_id WHERE t.token_hash = %s AND t.type = %s',
+				$tokens,
+				$grants,
 				$hash,
 				$type
 			),
@@ -336,16 +333,14 @@ final class Store {
 	public static function consume_token( int $id ): bool {
 		global $wpdb;
 		$table = Schema::table( 'oauth_tokens' );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$updated = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET used_at = %d WHERE id = %d AND used_at IS NULL", time(), $id ) );
+		$updated = $wpdb->query( $wpdb->prepare( 'UPDATE %i SET used_at = %d WHERE id = %d AND used_at IS NULL', $table, time(), $id ) );
 		return 1 === $updated;
 	}
 
 	public static function revoke_token( int $id ): void {
 		global $wpdb;
 		$table = Schema::table( 'oauth_tokens' );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET revoked_at = %d WHERE id = %d AND revoked_at IS NULL", time(), $id ) );
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET revoked_at = %d WHERE id = %d AND revoked_at IS NULL', $table, time(), $id ) );
 	}
 
 	public static function revoke_family( string $family_id, string $reason ): void {
@@ -353,17 +348,14 @@ final class Store {
 		$now    = time();
 		$tokens = Schema::table( 'oauth_tokens' );
 		$grants = Schema::table( 'oauth_grants' );
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$wpdb->query( $wpdb->prepare( "UPDATE {$tokens} SET revoked_at = %d WHERE family_id = %s AND revoked_at IS NULL", $now, $family_id ) );
-		$wpdb->query( $wpdb->prepare( "UPDATE {$grants} SET revoked_at = %d, revoked_reason = %s WHERE family_id = %s AND revoked_at IS NULL", $now, substr( $reason, 0, 32 ), $family_id ) );
-		// phpcs:enable
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET revoked_at = %d WHERE family_id = %s AND revoked_at IS NULL', $tokens, $now, $family_id ) );
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET revoked_at = %d, revoked_reason = %s WHERE family_id = %s AND revoked_at IS NULL', $grants, $now, substr( $reason, 0, 32 ), $family_id ) );
 	}
 
 	public static function touch_grant( string $family_id ): void {
 		global $wpdb;
 		$table = Schema::table( 'oauth_grants' );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET last_used_at = %d WHERE family_id = %s AND ( last_used_at IS NULL OR last_used_at < %d )", time(), $family_id, time() - MINUTE_IN_SECONDS ) );
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET last_used_at = %d WHERE family_id = %s AND ( last_used_at IS NULL OR last_used_at < %d )', $table, time(), $family_id, time() - MINUTE_IN_SECONDS ) );
 	}
 
 	/**
@@ -378,8 +370,10 @@ final class Store {
 		$tokens  = Schema::table( 'oauth_tokens' );
 		$rows    = $wpdb->get_results(
 			$wpdb->prepare(
-				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				"SELECT g.family_id, g.client_id, g.user_id, g.ceiling_role, g.created_at, g.last_used_at, c.client_name, MAX(t.expires_at) AS expires_at FROM {$grants} g LEFT JOIN {$clients} c ON c.client_id = g.client_id LEFT JOIN {$tokens} t ON t.family_id = g.family_id AND t.revoked_at IS NULL AND t.used_at IS NULL WHERE g.revoked_at IS NULL GROUP BY g.id HAVING expires_at IS NOT NULL AND expires_at > %d ORDER BY g.created_at DESC LIMIT 500",
+				'SELECT g.family_id, g.client_id, g.user_id, g.ceiling_role, g.created_at, g.last_used_at, c.client_name, MAX(t.expires_at) AS expires_at FROM %i g LEFT JOIN %i c ON c.client_id = g.client_id LEFT JOIN %i t ON t.family_id = g.family_id AND t.revoked_at IS NULL AND t.used_at IS NULL WHERE g.revoked_at IS NULL GROUP BY g.id HAVING expires_at IS NOT NULL AND expires_at > %d ORDER BY g.created_at DESC LIMIT 500',
+				$grants,
+				$clients,
+				$tokens,
 				time()
 			),
 			ARRAY_A
@@ -390,9 +384,7 @@ final class Store {
 	public static function delete_expired(): void {
 		global $wpdb;
 		$cutoff = time() - DAY_IN_SECONDS;
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$wpdb->query( $wpdb->prepare( 'DELETE FROM ' . Schema::table( 'oauth_codes' ) . ' WHERE expires_at < %d', $cutoff ) );
-		$wpdb->query( $wpdb->prepare( 'DELETE FROM ' . Schema::table( 'oauth_tokens' ) . ' WHERE expires_at < %d', $cutoff ) );
-		// phpcs:enable
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE expires_at < %d', Schema::table( 'oauth_codes' ), $cutoff ) );
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE expires_at < %d', Schema::table( 'oauth_tokens' ), $cutoff ) );
 	}
 }
