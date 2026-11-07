@@ -96,7 +96,7 @@ final class UpdatePost {
 		if ( ! current_user_can( 'edit_post', $post_id ) ) {
 			return false;
 		}
-		if ( isset( $input['status'] ) && 'publish' === $input['status'] ) {
+		if ( isset( $input['status'] ) && in_array( $input['status'], Posts::PUBLISHING, true ) ) {
 			return current_user_can( 'publish_post', $post_id );
 		}
 		return true;
@@ -126,7 +126,7 @@ final class UpdatePost {
 		}
 
 		try {
-			Guard::check( self::NAME, $input, 'publish' === ( $input['status'] ?? '' ) );
+			Guard::check( self::NAME, $input, in_array( $input['status'] ?? '', Posts::PUBLISHING, true ) );
 		} catch ( GuardException $e ) {
 			return $e->to_wp_error();
 		}

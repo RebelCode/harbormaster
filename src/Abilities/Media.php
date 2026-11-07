@@ -119,7 +119,7 @@ final class Media {
 				'label'       => __( 'Create upload URL', 'mcp-ai-agent' ),
 				'description' => __( 'Get a one-time URL that accepts a single multipart/form-data POST with the file in the "file" field. Use it for files too large for upload-media. The URL expires after 15 minutes.', 'mcp-ai-agent' ),
 				'category'    => Registry::CATEGORY_MEDIA,
-				'properties'  => $meta_props,
+				'properties'  => array_merge( array( 'post_id' => array( 'type' => 'integer' ) ), $meta_props ),
 				'exec'        => array( __CLASS__, 'create_upload_url' ),
 				'perm'        => array( __CLASS__, 'can_upload' ),
 			)
@@ -152,7 +152,12 @@ final class Media {
 	 * @param mixed $input
 	 */
 	public static function can_upload( $input = null ): bool {
-		$id = (int) ( Support::arr( $input )['media_id'] ?? 0 );
+		$input   = Support::arr( $input );
+		$post_id = (int) ( $input['post_id'] ?? 0 );
+		if ( $post_id > 0 && ( ! get_post( $post_id ) || ! current_user_can( 'edit_post', $post_id ) ) ) {
+			return false;
+		}
+		$id = (int) ( $input['media_id'] ?? 0 );
 		if ( $id > 0 && 'attachment' === get_post_type( $id ) ) {
 			return current_user_can( 'upload_files' ) && current_user_can( 'edit_post', $id );
 		}
@@ -333,19 +338,33 @@ final class Media {
 		if ( '' === $url || ! wp_http_validate_url( $url ) ) {
 			return Support::error( 'bad_url', __( 'Pass a public http or https URL.', 'mcp-ai-agent' ) );
 		}
+		if ( ! self::is_public_host( $url ) ) {
+			return Support::error( 'bad_url', __( 'Pass a public http or https URL.', 'mcp-ai-agent' ) );
+		}
 		$name   = Registry::PREFIX . 'upload-media-from-url';
 		$denied = Support::guard( $name, $input, false );
 		if ( $denied ) {
 			return $denied;
 		}
 		Support::load_admin();
-		$tmp = download_url( $url, 30 );
-		if ( is_wp_error( $tmp ) ) {
-			return $tmp;
-		}
-		if ( filesize( $tmp ) > self::max_bytes() * 4 ) {
+		$cap = self::max_bytes();
+		$tmp = wp_tempnam( $url );
+		$res = wp_safe_remote_get(
+			$url,
+			array(
+				'timeout'             => 30,
+				'stream'              => true,
+				'filename'            => $tmp,
+				'limit_response_size' => $cap + 1,
+			)
+		);
+		if ( is_wp_error( $res ) || 200 !== (int) wp_remote_retrieve_response_code( $res ) ) {
 			wp_delete_file( $tmp );
-			return Support::error( 'too_large', __( 'That file is too large to fetch. Upload it through create-upload-url instead.', 'mcp-ai-agent' ), 413 );
+			return is_wp_error( $res ) ? $res : Support::error( 'fetch_failed', __( 'The remote server did not return the file.', 'mcp-ai-agent' ), 502 );
+		}
+		if ( (int) wp_remote_retrieve_header( $res, 'content-length' ) > $cap || filesize( $tmp ) > $cap ) {
+			wp_delete_file( $tmp );
+			return self::too_big( $cap );
 		}
 		$path = (string) wp_parse_url( $url, PHP_URL_PATH );
 		return self::ingest(
@@ -392,6 +411,15 @@ final class Media {
 			),
 			$input
 		);
+	}
+
+	private static function is_public_host( string $url ): bool {
+		$host = (string) wp_parse_url( $url, PHP_URL_HOST );
+		$ip   = filter_var( trim( $host, '[]' ), FILTER_VALIDATE_IP ) ? trim( $host, '[]' ) : gethostbyname( $host );
+		if ( ! filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+			return true;
+		}
+		return false !== filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE );
 	}
 
 	private static function too_big( int $limit ): \WP_Error {
@@ -467,8 +495,13 @@ final class Media {
 		wp_set_current_user( (int) $data['user_id'] );
 		Context::set( new Context( (string) $data['session_id'], (string) $data['client_id'], (int) $data['user_id'] ) );
 		try {
-			if ( ! current_user_can( 'upload_files' ) ) {
+			$details = (array) $data['details'];
+			if ( ! self::can_upload( $details ) ) {
 				return Support::error( 'forbidden', __( 'You are not allowed to upload files.', 'mcp-ai-agent' ), 403 );
+			}
+			$denied = Support::guard( Registry::PREFIX . 'create-upload-url', $details, false );
+			if ( $denied ) {
+				return $denied;
 			}
 			$result = self::ingest(
 				Registry::PREFIX . 'create-upload-url',
@@ -476,7 +509,7 @@ final class Media {
 					'name'     => sanitize_file_name( (string) ( $file['name'] ?? 'upload' ) ),
 					'tmp_name' => (string) $file['tmp_name'],
 				),
-				(array) $data['details']
+				$details
 			);
 		} finally {
 			Context::set( null );

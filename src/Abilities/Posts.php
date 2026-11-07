@@ -10,6 +10,8 @@ defined( 'ABSPATH' ) || exit;
 
 final class Posts {
 
+	public const PUBLISHING = array( 'publish', 'private', 'future' );
+
 	private const DEFAULT_FIELDS = array( 'id', 'title', 'status', 'date', 'link' );
 
 	public static function register(): void {
@@ -194,7 +196,7 @@ final class Posts {
 		if ( ! current_user_can( $caps->create_posts ) ) {
 			return false;
 		}
-		return ! in_array( $input['status'] ?? 'draft', array( 'publish' ), true ) || current_user_can( $caps->publish_posts );
+		return ! in_array( $input['status'] ?? 'draft', self::PUBLISHING, true ) || current_user_can( $caps->publish_posts );
 	}
 
 	/**
@@ -370,7 +372,7 @@ final class Posts {
 		if ( is_wp_error( $type ) ) {
 			return $type;
 		}
-		$denied = Support::guard( Registry::PREFIX . 'create-post', $input, 'publish' === $status );
+		$denied = Support::guard( Registry::PREFIX . 'create-post', $input, in_array( $status, self::PUBLISHING, true ) );
 		if ( $denied ) {
 			return $denied;
 		}

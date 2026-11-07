@@ -318,4 +318,22 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		$this->assertSame( 1, $pages['total'] );
 		$this->assertDeniedFor( 'subscriber', 'search', array( 'query' => 'Zebra' ) );
 	}
+
+	public function test_private_and_future_need_publish_rights_and_approval(): void {
+		$this->assertDeniedFor( 'contributor', 'create-post', array( 'title' => 'x', 'status' => 'private' ) );
+
+		$contributor = $this->as_role( 'contributor' );
+		$own         = self::factory()->post->create( array( 'post_author' => $contributor, 'post_status' => 'draft' ) );
+		$result      = $this->run_ability( 'update-post', array( 'post_id' => $own, 'status' => 'private' ) );
+		$this->assertWPError( $result );
+		$this->assertSame( 'draft', get_post_status( $own ) );
+
+		wp_set_current_user( $this->admin_id );
+		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$created = $this->run_ability( 'create-post', array( 'title' => 'p', 'status' => 'private' ) );
+		$this->assertSame( 'mcpaa_approval_required', $created->get_error_code() );
+		$updated = $this->run_ability( 'update-post', array( 'post_id' => $own, 'status' => 'private' ) );
+		$this->assertSame( 'mcpaa_approval_required', $updated->get_error_code() );
+		$this->assertSame( 'draft', get_post_status( $own ) );
+	}
 }

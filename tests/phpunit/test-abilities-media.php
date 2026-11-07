@@ -171,4 +171,74 @@ class Test_Abilities_Media extends AbilitiesTestCase {
 		Settings::update( array( 'kill_switch' => true ) );
 		$this->assertSame( 'mcpaa_kill_switch', $this->run_ability( 'create-upload-url' )->get_error_code() );
 	}
+
+	public function test_attaching_to_a_post_needs_edit_rights_on_that_post(): void {
+		$others = self::factory()->post->create( array( 'post_author' => $this->admin_id ) );
+		$args   = array( 'filename' => 'dot.png', 'data' => self::PNG );
+
+		$this->assertDeniedFor( 'author', 'upload-media', $args + array( 'post_id' => $others ) );
+		$this->assertDeniedFor( 'author', 'upload-media', $args + array( 'post_id' => 999999 ) );
+		$this->assertDeniedFor( 'author', 'create-upload-url', array( 'post_id' => $others ) );
+		$this->assertDeniedFor( 'author', 'upload-media-from-url', array( 'url' => 'https://example.org/a.png', 'post_id' => $others ) );
+
+		$author = $this->as_role( 'author' );
+		$own    = self::factory()->post->create( array( 'post_author' => $author ) );
+		$result = $this->assertOk( $this->run_ability( 'upload-media', $args + array( 'post_id' => $own ) ) );
+		$this->assertSame( $own, (int) get_post( $result['id'] )->post_parent );
+	}
+
+	public function test_upload_url_redemption_is_blocked_by_the_kill_switch(): void {
+		$made = $this->assertOk( $this->run_ability( 'create-upload-url' ) );
+		Settings::update( array( 'kill_switch' => true ) );
+		wp_set_current_user( 0 );
+		$response = $this->post_file( $made['url'] );
+		$this->assertNotSame( 201, $response->get_status() );
+		$this->assertSame( 'mcpaa_kill_switch', $response->get_data()['code'] );
+		$this->assertSame( 0, $this->count_rows( 'changes' ) );
+		$this->assertSame( 403, $this->post_file( $made['url'] )->get_status(), 'the token is spent even when refused' );
+	}
+
+	public function test_upload_url_redemption_counts_against_limits(): void {
+		Settings::update( array( 'writes_per_session' => 1 ) );
+		$made = $this->assertOk( $this->run_ability( 'create-upload-url' ) );
+		$this->assertOk( $this->run_ability( 'update-media', array( 'media_id' => $this->make_image(), 'alt' => 'a' ) ) );
+		wp_set_current_user( 0 );
+		$response = $this->post_file( $made['url'] );
+		$this->assertSame( 'mcpaa_rate_limited', $response->get_data()['code'] );
+	}
+
+	public function test_from_url_refuses_internal_addresses(): void {
+		foreach ( array( 'http://127.0.0.1/a.png', 'http://169.254.169.254/latest/meta-data/', 'http://10.0.0.5/a.png', 'http://192.168.1.1/a.png', 'http://[::1]/a.png' ) as $url ) {
+			$result = $this->run_ability( 'upload-media-from-url', array( 'url' => $url ) );
+			$this->assertWPError( $result, $url );
+		}
+		$this->assertSame( 0, $this->count_rows( 'changes' ) );
+	}
+
+	public function test_from_url_caps_the_download(): void {
+		Settings::update( array( 'max_upload_mb' => 1 ) );
+		$seen = array();
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, $args ) use ( &$seen ) {
+				$seen = $args;
+				file_put_contents( $args['filename'], 'x' ); // phpcs:ignore
+				return array(
+					'headers'  => array( 'content-length' => (string) ( 50 * MB_IN_BYTES ) ),
+					'body'     => '',
+					'response' => array( 'code' => 200, 'message' => 'OK' ),
+					'cookies'  => array(),
+					'filename' => $args['filename'],
+				);
+			},
+			10,
+			2
+		);
+		$result = $this->run_ability( 'upload-media-from-url', array( 'url' => 'https://example.org/huge.bin' ) );
+		$this->assertWPError( $result );
+		$this->assertSame( 'mcpaa_too_large', $result->get_error_code() );
+		$this->assertTrue( $seen['stream'] );
+		$this->assertSame( MB_IN_BYTES + 1, $seen['limit_response_size'] );
+		$this->assertSame( 0, $this->count_rows( 'changes' ) );
+	}
 }
