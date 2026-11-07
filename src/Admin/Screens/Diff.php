@@ -57,7 +57,7 @@ final class Diff {
 		foreach ( $keys as $key ) {
 			$old = $old_fields[ $key ] ?? '';
 			$new = $new_fields[ $key ] ?? '';
-			if ( $old === $new ) {
+			if ( $old === $new || in_array( $key, array( 'post_date', 'post_date_gmt' ), true ) ) {
 				continue;
 			}
 			$html .= self::field_row( self::label( (string) $key ), self::flat( $old ), self::flat( $new ) );
@@ -68,8 +68,8 @@ final class Diff {
 			'terms' => __( 'Terms', 'mcp-ai-agent' ),
 		);
 		foreach ( $parts as $part => $label ) {
-			$old = (array) ( $before[ $part ] ?? array() );
-			$new = (array) ( $after[ $part ] ?? array() );
+			$old = array_diff_key( (array) ( $before[ $part ] ?? array() ), array_flip( array( '_pingme', '_encloseme' ) ) );
+			$new = array_diff_key( (array) ( $after[ $part ] ?? array() ), array_flip( array( '_pingme', '_encloseme' ) ) );
 			if ( $old !== $new ) {
 				$html .= self::field_row( $label, self::pretty( $old ), self::pretty( $new ) );
 			}
