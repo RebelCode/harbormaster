@@ -6,6 +6,7 @@ namespace RebelCode\McpAiAgent\Migration;
 
 use RebelCode\McpAiAgent\Migration\Sources\AiEngine;
 use RebelCode\McpAiAgent\Migration\Sources\EasyMcpAi;
+use RebelCode\McpAiAgent\Migration\Sources\WpVibe;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -39,6 +40,7 @@ final class Registry {
 		return array(
 			new EasyMcpAi(),
 			new AiEngine(),
+			new WpVibe(),
 		);
 	}
 
