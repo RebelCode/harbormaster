@@ -28,12 +28,6 @@ $content_of = static function ( int $id ) use ( $wpdb ): string {
 	return (string) $wpdb->get_var( $wpdb->prepare( 'SELECT post_content FROM %i WHERE ID = %d', $wpdb->posts, $id ) );
 };
 
-if ( getenv( 'MCPAA_E2E_STUB_RESTORE' ) ) {
-	remove_all_filters( 'mcpaa_journal_restore_search_replace' );
-	add_filter( 'mcpaa_journal_restore_search_replace', '__return_true' );
-	WP_CLI::log( 'restore is stubbed out' );
-}
-
 if ( getenv( 'MCPAA_E2E_TABLE_MODE' ) ) {
 	add_filter( 'mcpaa_search_replace_row_undo_bytes', '__return_zero' );
 	WP_CLI::log( 'undo restores whole tables' );
@@ -41,6 +35,13 @@ if ( getenv( 'MCPAA_E2E_TABLE_MODE' ) ) {
 
 $admins = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );
 wp_set_current_user( (int) $admins[0] );
+
+if ( getenv( 'MCPAA_E2E_STUB_RESTORE' ) ) {
+	wp_get_ability( 'mcp-ai-agent/search-replace-run' );
+	remove_all_filters( 'mcpaa_journal_restore_search_replace' );
+	add_filter( 'mcpaa_journal_restore_search_replace', '__return_true' );
+	WP_CLI::log( 'restore is stubbed out' );
+}
 
 $suffix = wp_generate_password( 8, false );
 $old    = 'e2e-old-marker-' . $suffix;
