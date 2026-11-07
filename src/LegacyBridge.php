@@ -5,7 +5,6 @@ declare( strict_types=1 );
 namespace RebelCode\McpAiAgent;
 
 use RebelCode\McpAiAgent\Profiles\Profiles;
-use RebelCode\McpAiAgent\Safety\CallGuard;
 use RebelCode\McpAiAgent\Safety\Context;
 use RebelCode\McpAiAgent\ToolGate\Gate;
 use RebelCode\McpAiAgent\ToolGate\SchemaNormalizer;
@@ -23,80 +22,75 @@ final class LegacyBridge {
 	private static ?Context $context = null;
 
 	public static function boot(): void {
-		add_filter( 'rest_dispatch_request', array( __CLASS__, 'before_dispatch' ), 5, 4 );
+		add_filter( 'rest_dispatch_request', array( __CLASS__, 'before_dispatch' ), 5, 2 );
 		add_filter( 'rest_post_dispatch', array( __CLASS__, 'after_dispatch' ), 5, 3 );
 	}
 
 	/**
+	 * Fails closed on anything the legacy adapter could read differently from
+	 * us: batches, and tools/call bodies whose shape is not exactly one call
+	 * to a tool we can resolve. The limits, profile and approval checks do not
+	 * depend on this; they run where the ability executes.
+	 *
 	 * @param mixed            $result
 	 * @param \WP_REST_Request $request
-	 * @param mixed            $route
 	 * @return mixed
 	 */
-	public static function before_dispatch( $result, $request = null, $route = '' ) {
-		if ( null !== $result || Compat::is_modern() || ! $request instanceof \WP_REST_Request || ! Server::is_server_route( (string) $request->get_route() ) || null === Context::current() ) {
+	public static function before_dispatch( $result, $request = null ) {
+		if ( null !== $result || Compat::is_modern() || ! $request instanceof \WP_REST_Request || ! Server::is_server_route( (string) $request->get_route() ) ) {
 			return $result;
 		}
 
 		self::$context = Context::current();
 
-		$messages = self::messages( $request );
-		$server   = Compat::server();
-		if ( ! $messages || null === $server ) {
+		$body = json_decode( (string) $request->get_body(), true );
+		if ( ! is_array( $body ) || array() === $body ) {
 			return $result;
 		}
 
-		$refused = array();
-		foreach ( $messages as $i => $message ) {
-			if ( 'tools/call' !== ( $message['method'] ?? '' ) || ! isset( $message['params']['name'] ) || ! is_string( $message['params']['name'] ) ) {
-				continue;
-			}
-			$tool = Compat::tool( $server, $message['params']['name'] );
-			if ( null === $tool ) {
-				continue;
-			}
-			$arguments = isset( $message['params']['arguments'] ) && is_array( $message['params']['arguments'] ) ? $message['params']['arguments'] : array();
-			$outcome   = CallGuard::before_call( $arguments, $message['params']['name'], $tool );
-			if ( $outcome instanceof \WP_Error ) {
-				$refused[ $i ] = $outcome->get_error_message();
-			}
+		if ( isset( $body[0] ) || array_filter( array_keys( $body ), 'is_int' ) ) {
+			return self::refuse( null, __( 'Batch requests are not supported.', 'mcp-ai-agent' ) );
 		}
 
-		if ( ! $refused ) {
+		$id = $body['id'] ?? null;
+		if ( ! isset( $body['method'] ) || ! is_string( $body['method'] ) ) {
 			return $result;
 		}
-		CallGuard::after_call( null );
-
-		$responses = array();
-		foreach ( $messages as $i => $message ) {
-			$id = $message['id'] ?? null;
-			if ( isset( $refused[ $i ] ) ) {
-				$responses[] = array(
-					'jsonrpc' => '2.0',
-					'id'      => $id,
-					'result'  => array(
-						'content' => array(
-							array(
-								'type' => 'text',
-								'text' => $refused[ $i ],
-							),
-						),
-						'isError' => true,
-					),
-				);
-			} elseif ( array_key_exists( 'id', $message ) ) {
-				$responses[] = array(
-					'jsonrpc' => '2.0',
-					'id'      => $id,
-					'error'   => array(
-						'code'    => -32600,
-						'message' => __( 'Not run because another call in the same batch was refused.', 'mcp-ai-agent' ),
-					),
-				);
-			}
+		if ( 'tools/call' !== $body['method'] ) {
+			return $result;
 		}
 
-		return new \WP_REST_Response( self::is_batch( $request ) ? $responses : $responses[0], 200 );
+		$params = $body['params'] ?? null;
+		if ( ! is_array( $params ) || array_key_exists( 'params', $params ) || array_filter( array_keys( $params ), 'is_int' ) || ! isset( $params['name'] ) || ! is_string( $params['name'] ) || '' === $params['name'] ) {
+			return self::refuse( $id, __( 'This tool call is not formed as expected.', 'mcp-ai-agent' ) );
+		}
+		if ( isset( $params['arguments'] ) && ! is_array( $params['arguments'] ) ) {
+			return self::refuse( $id, __( 'This tool call is not formed as expected.', 'mcp-ai-agent' ) );
+		}
+
+		$server = Compat::server();
+		if ( null === $server || '' === Compat::ability_of( Compat::tool( $server, $params['name'] ) ) ) {
+			return self::refuse( $id, __( 'This tool is not available.', 'mcp-ai-agent' ) );
+		}
+
+		return $result;
+	}
+
+	/**
+	 * @param mixed $id
+	 */
+	private static function refuse( $id, string $message ): \WP_REST_Response {
+		return new \WP_REST_Response(
+			array(
+				'jsonrpc' => '2.0',
+				'id'      => is_scalar( $id ) ? $id : null,
+				'error'   => array(
+					'code'    => -32600,
+					'message' => $message,
+				),
+			),
+			400
+		);
 	}
 
 	/**
@@ -110,20 +104,8 @@ final class LegacyBridge {
 			return $response;
 		}
 
-		$messages = self::messages( $request );
-		foreach ( $messages as $message ) {
-			if ( 'tools/call' === ( $message['method'] ?? '' ) ) {
-				CallGuard::after_call( null );
-			}
-		}
-
-		$list_ids = array();
-		foreach ( $messages as $message ) {
-			if ( 'tools/list' === ( $message['method'] ?? '' ) && array_key_exists( 'id', $message ) ) {
-				$list_ids[] = $message['id'];
-			}
-		}
-		if ( ! $list_ids || ! is_array( $response->get_data() ) ) {
+		$body = json_decode( (string) $request->get_body(), true );
+		if ( ! is_array( $body ) || ! isset( $body['method'] ) || ! in_array( $body['method'], array( 'tools/list', 'tools/list/all' ), true ) || ! is_array( $response->get_data() ) ) {
 			return $response;
 		}
 
@@ -132,13 +114,7 @@ final class LegacyBridge {
 			Context::set( self::$context );
 		}
 		$data = $response->get_data();
-		if ( self::is_batch( $request ) ) {
-			foreach ( $data as $i => $item ) {
-				if ( is_array( $item ) && in_array( $item['id'] ?? null, $list_ids, true ) && isset( $item['result'] ) ) {
-					$data[ $i ]['result'] = self::filter_result( $item['result'] );
-				}
-			}
-		} elseif ( isset( $data['result'] ) ) {
+		if ( isset( $data['result'] ) ) {
 			$data['result'] = self::filter_result( $data['result'] );
 		}
 		$response->set_data( $data );
@@ -204,22 +180,5 @@ final class LegacyBridge {
 		Gate::record_served( $served );
 
 		return $kept;
-	}
-
-	/**
-	 * @return array<int,array<string,mixed>>
-	 */
-	private static function messages( \WP_REST_Request $request ): array {
-		$body = $request->get_json_params();
-		if ( ! is_array( $body ) || array() === $body ) {
-			return array();
-		}
-		$messages = self::is_batch( $request ) ? $body : array( $body );
-		return array_values( array_filter( $messages, 'is_array' ) );
-	}
-
-	private static function is_batch( \WP_REST_Request $request ): bool {
-		$body = $request->get_json_params();
-		return is_array( $body ) && array() !== $body && array_keys( $body ) === range( 0, count( $body ) - 1 );
 	}
 }

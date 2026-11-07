@@ -12,8 +12,8 @@ use RebelCode\McpAiAgent\Auth\OAuth;
 use RebelCode\McpAiAgent\Doctor\Doctor;
 use RebelCode\McpAiAgent\Profiles\Profiles;
 use RebelCode\McpAiAgent\Safety\Audit;
-use RebelCode\McpAiAgent\Safety\CallGuard;
 use RebelCode\McpAiAgent\Safety\Context;
+use RebelCode\McpAiAgent\Safety\ExecutionGate;
 use RebelCode\McpAiAgent\Safety\Retention;
 use RebelCode\McpAiAgent\ToolGate\Gate;
 
@@ -37,7 +37,7 @@ final class Plugin {
 
 		Context::boot();
 		Registry::boot();
-		CallGuard::boot();
+		ExecutionGate::boot();
 		Retention::boot();
 		OAuth::boot();
 		Doctor::boot();

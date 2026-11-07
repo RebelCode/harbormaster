@@ -15,6 +15,8 @@ class Test_Adapter_Compat extends TestCase {
 	/** @var array<int,string> */
 	private array $registered = array();
 
+	private bool $wipe_ran = false;
+
 	public function set_up(): void {
 		parent::set_up();
 		add_filter( 'mcp_adapter_create_default_server', '__return_false' );
@@ -233,5 +235,192 @@ class Test_Adapter_Compat extends TestCase {
 		$this->assertFalse( $ran, 'the bridged write did not run' );
 		$this->assertSame( 1, $this->count_rows( 'approvals', "ability = 'compat-gate/wipe'" ) );
 		Context::set( null );
+	}
+
+	/**
+	 * @param array<mixed> $body
+	 * @return array{status:int,data:mixed}
+	 */
+	private function raw_post( \WP_REST_Server $server, string $session, array $body ): array {
+		$request = new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' );
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_header( 'MCP-Protocol-Version', '2025-06-18' );
+		$request->set_header( 'Mcp-Session-Id', $session );
+		$request->set_body( wp_json_encode( $body ) );
+		$response = apply_filters( 'rest_post_dispatch', $server->dispatch( $request ), $server, $request );
+		return array(
+			'status' => $response->get_status(),
+			'data'   => json_decode( (string) wp_json_encode( $response->get_data() ), true ),
+		);
+	}
+
+	private function write_call( int $unused = 0, int $id = 7 ): array {
+		return array(
+			'jsonrpc' => '2.0',
+			'id'      => $id,
+			'method'  => 'tools/call',
+			'params'  => array(
+				'name'      => 'compat-gate-shape-wipe',
+				'arguments' => new \stdClass(),
+			),
+		);
+	}
+
+	/**
+	 * @return array{0:\WP_REST_Server,1:string,2:int}
+	 */
+	private function read_only_connection( bool $with_bridge ): array {
+		$this->register_third_party(
+			'compat-gate/shape-wipe',
+			array( 'type' => 'object' ),
+			false,
+			function () {
+				$this->wipe_ran = true;
+				return array( 'ok' => true );
+			}
+		);
+		Settings::update( array( 'destructive_requires_approval' => false ) );
+		list( $server, $session ) = $this->connect();
+		$post_id                  = self::factory()->post->create( array( 'post_title' => 'Original' ) );
+		Profiles::activate( Profiles::from_preset( 'read-only', wp_get_current_user(), 'author' ) );
+		if ( ! $with_bridge ) {
+			remove_filter( 'rest_dispatch_request', array( \RebelCode\McpAiAgent\LegacyBridge::class, 'before_dispatch' ), 5 );
+			remove_filter( 'rest_post_dispatch', array( \RebelCode\McpAiAgent\LegacyBridge::class, 'after_dispatch' ), 5 );
+		}
+		return array( $server, $session, $post_id );
+	}
+
+	/**
+	 * @return array<string,array<int,mixed>>
+	 */
+	public function shapes(): array {
+		return array(
+			'with the request-level checks'    => array( true ),
+			'ability layer alone'              => array( false ),
+		);
+	}
+
+	/**
+	 * @dataProvider shapes
+	 */
+	public function test_a_nested_params_call_cannot_reach_a_write_the_profile_forbids( bool $with_bridge ): void {
+		list( $server, $session, $post_id ) = $this->read_only_connection( $with_bridge );
+
+		$call           = $this->write_call( $post_id );
+		$call['params'] = array(
+			'name'   => 'mcp-ai-agent-get-site-info',
+			'params' => $call['params'],
+		);
+		$response       = $this->raw_post( $server, $session, $call );
+
+		$this->assertFalse( $this->wipe_ran, wp_json_encode( $response ) );
+		if ( $with_bridge && ! Compat::is_modern() ) {
+			$this->assertSame( 400, $response['status'] );
+			$this->assertArrayHasKey( 'error', $response['data'] );
+		}
+	}
+
+	/**
+	 * @dataProvider shapes
+	 */
+	public function test_a_batch_with_out_of_order_keys_cannot_reach_a_forbidden_write( bool $with_bridge ): void {
+		list( $server, $session, $post_id ) = $this->read_only_connection( $with_bridge );
+
+		$response = $this->raw_post( $server, $session, array( 1 => $this->write_call( $post_id, 1 ), 0 => $this->write_call( $post_id, 2 ) ) );
+
+		$this->assertFalse( $this->wipe_ran, wp_json_encode( $response ) );
+		if ( $with_bridge && ! Compat::is_modern() ) {
+			$this->assertSame( 400, $response['status'] );
+		}
+	}
+
+	/**
+	 * @dataProvider shapes
+	 */
+	public function test_a_batch_with_a_string_key_cannot_reach_a_forbidden_write( bool $with_bridge ): void {
+		list( $server, $session, $post_id ) = $this->read_only_connection( $with_bridge );
+
+		$response = $this->raw_post( $server, $session, array( 0 => $this->write_call( $post_id, 1 ), 'x' => $this->write_call( $post_id, 2 ) ) );
+
+		$this->assertFalse( $this->wipe_ran, wp_json_encode( $response ) );
+		if ( $with_bridge && ! Compat::is_modern() ) {
+			$this->assertSame( 400, $response['status'] );
+		}
+	}
+
+	public function test_the_forbidden_write_does_run_when_nothing_forbids_it(): void {
+		$this->register_third_party(
+			'compat-gate/shape-wipe',
+			array( 'type' => 'object' ),
+			false,
+			function () {
+				$this->wipe_ran = true;
+				return array( 'ok' => true );
+			}
+		);
+		Settings::update( array( 'destructive_requires_approval' => false ) );
+		list( $server, $session ) = $this->connect();
+		$response                 = $this->raw_post( $server, $session, $this->write_call() );
+
+		$this->assertTrue( $this->wipe_ran, wp_json_encode( $response ) . ' control: the same call succeeds without a profile' );
+	}
+
+	public function test_a_disabled_ability_is_refused_on_the_abilities_api_path(): void {
+		Server::tools();
+		Settings::update( array( 'disabled_abilities' => array( 'mcp-ai-agent/get-site-info' ) ) );
+		Gate::reset();
+
+		$result = wp_get_ability( 'mcp-ai-agent/get-site-info' )->execute( array() );
+		$this->assertWPError( $result );
+		$this->assertSame( 'mcpaa_forbidden', $result->get_error_code() );
+	}
+
+	public function test_a_held_ability_is_refused_on_the_abilities_api_path(): void {
+		Server::tools();
+		$ran = false;
+		$this->register_third_party( 'compat-gate/held', array( 'type' => 'object' ), true, static function () use ( &$ran ) {
+			$ran = true;
+			return array( 'ok' => true );
+		} );
+		Gate::reset();
+		Server::tools();
+		$this->assertContains( 'compat-gate/held', Gate::held() );
+
+		$result = wp_get_ability( 'compat-gate/held' )->execute( array() );
+		$this->assertWPError( $result );
+		$this->assertFalse( $ran );
+	}
+
+	public function test_a_set_aside_ability_is_refused_on_the_abilities_api_path(): void {
+		Server::tools();
+		$ran = false;
+		$this->register_third_party( 'compat-gate/aside', array( 'type' => 'object', 'properties' => array( 'a' => array( 'type' => 'strng' ) ) ), true, static function () use ( &$ran ) {
+			$ran = true;
+			return array( 'ok' => true );
+		} );
+		Gate::reset();
+
+		$result = wp_get_ability( 'compat-gate/aside' )->execute( array() );
+		$this->assertWPError( $result );
+		$this->assertFalse( $ran );
+	}
+
+	public function test_calls_outside_an_mcp_request_are_not_gated(): void {
+		Server::tools();
+		Settings::update( array( 'disabled_abilities' => array( 'mcp-ai-agent/get-site-info' ) ) );
+		Gate::reset();
+		Context::set( null );
+
+		$this->assertIsArray( wp_get_ability( 'mcp-ai-agent/get-site-info' )->execute( array() ) );
+	}
+
+	public function test_where_the_pre_execute_filter_is_missing_the_before_execute_action_still_refuses(): void {
+		Server::tools();
+		remove_filter( 'wp_pre_execute_ability', array( \RebelCode\McpAiAgent\Safety\ExecutionGate::class, 'pre_execute' ), 1 );
+		Settings::update( array( 'disabled_abilities' => array( 'mcp-ai-agent/get-site-info' ) ) );
+		Gate::reset();
+
+		$this->expectException( \RebelCode\McpAiAgent\Safety\GuardException::class );
+		wp_get_ability( 'mcp-ai-agent/get-site-info' )->execute( array() );
 	}
 }

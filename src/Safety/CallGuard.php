@@ -12,11 +12,6 @@ defined( 'ABSPATH' ) || exit;
 
 final class CallGuard {
 
-	public static function boot(): void {
-		add_filter( 'mcp_adapter_pre_tool_call', array( __CLASS__, 'before_call' ), 5, 3 );
-		add_filter( 'mcp_adapter_tool_call_result', array( __CLASS__, 'after_call' ), 5 );
-	}
-
 	/**
 	 * Every tool call counts toward the per-minute limit, and bridged
 	 * abilities that change things pass through Guard like our own.
@@ -31,10 +26,21 @@ final class CallGuard {
 			return $args;
 		}
 
-		$ability = Compat::ability_of( $tool );
+		$error = self::guard_ability( Compat::ability_of( $tool ), $args );
+		return $error ?? $args;
+	}
 
+	/**
+	 * The limit, profile and approval checks for one call. Runs from the
+	 * ability execution hooks, so it applies whichever adapter routed the call.
+	 *
+	 * @param array<mixed> $args
+	 */
+	public static function guard_ability( string $ability, array $args, bool $count = true ): ?\WP_Error {
 		try {
-			Guard::count_call( $ability );
+			if ( $count ) {
+				Guard::count_call( $ability );
+			}
 			if ( '' !== $ability && ! Profiles::allows( $ability ) ) {
 				throw new GuardException( GuardException::FORBIDDEN, __( 'This connection is not allowed to use this tool.', 'mcp-ai-agent' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- returned to the MCP client as a JSON error, never printed as HTML.
 			}
@@ -48,7 +54,7 @@ final class CallGuard {
 			return $e->to_wp_error();
 		}
 
-		return $args;
+		return null;
 	}
 
 	/**
