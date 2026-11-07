@@ -1,0 +1,368 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent\Abilities;
+
+use RebelCode\McpAiAgent\Safety\Journal;
+
+defined( 'ABSPATH' ) || exit;
+
+final class CustomFieldGroups {
+
+	public static function active(): bool {
+		return function_exists( 'get_field' ) && function_exists( 'update_field' ) && function_exists( 'acf_get_field_groups' );
+	}
+
+	public static function register(): void {
+		if ( ! self::active() ) {
+			return;
+		}
+		$target = array(
+			'post_id' => array(
+				'type'    => 'integer',
+				'minimum' => 1,
+			),
+			'term_id' => array(
+				'type'    => 'integer',
+				'minimum' => 1,
+			),
+			'user_id' => array(
+				'type'    => 'integer',
+				'minimum' => 1,
+			),
+		);
+
+		Support::register(
+			'list-acf-field-groups',
+			array(
+				'label'       => __( 'List ACF field groups', 'mcp-ai-agent' ),
+				'description' => __( 'List the Advanced Custom Fields groups with each field\'s name, label and type.', 'mcp-ai-agent' ),
+				'category'    => Registry::CATEGORY_CONTENT,
+				'properties'  => array(
+					'limit' => Support::list_props()['limit'],
+				),
+				'exec'        => array( __CLASS__, 'list_groups' ),
+				'perm'        => array( __CLASS__, 'can_list' ),
+				'ro'          => true,
+				'idempotent'  => true,
+			)
+		);
+
+		Support::register(
+			'get-acf-fields',
+			array(
+				'label'       => __( 'Get ACF fields', 'mcp-ai-agent' ),
+				'description' => __( 'Read Advanced Custom Fields values for one post, term or user: pass exactly one of post_id, term_id, user_id. Pass fields for specific field names. Values are raw as stored unless format is true.', 'mcp-ai-agent' ),
+				'category'    => Registry::CATEGORY_CONTENT,
+				'properties'  => array_merge(
+					$target,
+					array(
+						'fields' => Support::list_props()['fields'],
+						'format' => array( 'type' => 'boolean' ),
+					)
+				),
+				'exec'        => array( __CLASS__, 'get' ),
+				'perm'        => array( __CLASS__, 'can_target' ),
+				'ro'          => true,
+				'idempotent'  => true,
+			)
+		);
+
+		Support::register(
+			'update-acf-fields',
+			array(
+				'label'       => __( 'Update ACF fields', 'mcp-ai-agent' ),
+				'description' => __( 'Set Advanced Custom Fields values on one post, term or user: pass exactly one of post_id, term_id, user_id, and values as an object of field name to value. Only fields defined in an ACF field group can be set. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+				'category'    => Registry::CATEGORY_CONTENT,
+				'properties'  => array_merge( $target, array( 'values' => array( 'type' => 'object' ) ) ),
+				'required'    => array( 'values' ),
+				'exec'        => array( __CLASS__, 'update' ),
+				'perm'        => array( __CLASS__, 'can_target' ),
+				'destructive' => true,
+				'idempotent'  => true,
+			)
+		);
+	}
+
+	/**
+	 * The ACF location string for the target in the input, or null.
+	 *
+	 * @param array<string,mixed> $input
+	 */
+	private static function selector( array $input ): ?string {
+		$given = array();
+		foreach ( array(
+			'post_id' => '',
+			'term_id' => 'term_',
+			'user_id' => 'user_',
+		) as $key => $prefix ) {
+			if ( ! empty( $input[ $key ] ) ) {
+				$given[] = $prefix . (int) $input[ $key ];
+			}
+		}
+		return 1 === count( $given ) ? $given[0] : null;
+	}
+
+	/**
+	 * @return array{0:string,1:int}
+	 */
+	private static function split( string $selector ): array {
+		if ( 0 === strpos( $selector, 'term_' ) ) {
+			return array( 'term', (int) substr( $selector, 5 ) );
+		}
+		if ( 0 === strpos( $selector, 'user_' ) ) {
+			return array( 'user', (int) substr( $selector, 5 ) );
+		}
+		return array( 'post', (int) $selector );
+	}
+
+	private static function can_access( string $selector ): bool {
+		list( $kind, $id ) = self::split( $selector );
+		switch ( $kind ) {
+			case 'term':
+				return $id > 0 && (bool) get_term( $id ) && current_user_can( 'edit_term', $id );
+			case 'user':
+				return $id > 0 && (bool) get_userdata( $id ) && current_user_can( 'edit_user', $id );
+			default:
+				return null !== Posts::allowed_post( $id ) && current_user_can( 'edit_post', $id );
+		}
+	}
+
+	/**
+	 * @param mixed $input
+	 */
+	public static function can_list( $input = null ): bool {
+		return current_user_can( 'edit_posts' );
+	}
+
+	/**
+	 * @param mixed $input
+	 */
+	public static function can_target( $input = null ): bool {
+		$selector = self::selector( Support::arr( $input ) );
+		return null === $selector ? current_user_can( 'edit_posts' ) : self::can_access( $selector );
+	}
+
+	/**
+	 * Fields from the groups that apply to this target, by name. Only these
+	 * can be read or written, so arbitrary meta stays out of reach.
+	 *
+	 * @return array<string,array<string,mixed>>
+	 */
+	private static function target_fields( string $selector ): array {
+		list( $kind, $id ) = self::split( $selector );
+		switch ( $kind ) {
+			case 'term':
+				$term   = get_term( $id );
+				$screen = array( 'taxonomy' => $term instanceof \WP_Term ? $term->taxonomy : '' );
+				break;
+			case 'user':
+				$screen = array( 'user_id' => $id, 'user_form' => 'edit' );
+				break;
+			default:
+				$screen = array( 'post_id' => $id );
+		}
+		$out = array();
+		foreach ( acf_get_field_groups( $screen ) as $group ) {
+			foreach ( (array) acf_get_fields( $group ) as $field ) {
+				$name = (string) $field['name'];
+				if ( '' === $name || '_' === $name[0] || PostMeta::looks_secret( $name ) ) {
+					continue;
+				}
+				$out[ $name ] = $field;
+			}
+		}
+		return $out;
+	}
+
+	private static function can_edit_field( string $selector, string $name ): bool {
+		list( $kind, $id ) = self::split( $selector );
+		if ( 'post' === $kind ) {
+			// ACF denies edit_post_meta for its own fields so they are only written through its API; edit_post is already checked.
+			return true;
+		}
+		return current_user_can( 'edit_' . $kind . '_meta', $id, $name );
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>
+	 */
+	public static function list_groups( $input = null ): array {
+		$limit  = min( 100, max( 1, (int) ( Support::arr( $input )['limit'] ?? 20 ) ) );
+		$groups = array();
+		foreach ( array_slice( acf_get_field_groups(), 0, $limit ) as $group ) {
+			$fields = array();
+			foreach ( (array) acf_get_fields( $group ) as $field ) {
+				$fields[] = array(
+					'name'  => $field['name'],
+					'label' => $field['label'],
+					'type'  => $field['type'],
+				);
+			}
+			$groups[] = array(
+				'key'    => $group['key'],
+				'title'  => $group['title'],
+				'active' => ! empty( $group['active'] ),
+				'fields' => $fields,
+			);
+		}
+		return array(
+			'groups' => $groups,
+			'total'  => count( acf_get_field_groups() ),
+		);
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function get( $input = null ) {
+		$input    = Support::arr( $input );
+		$selector = self::selector( $input );
+		if ( null === $selector ) {
+			return Support::error( 'bad_target', __( 'Pass exactly one of post_id, term_id or user_id.', 'mcp-ai-agent' ) );
+		}
+		if ( ! self::can_access( $selector ) ) {
+			return Support::not_found( 'target' );
+		}
+		$format  = ! empty( $input['format'] );
+		$allowed = self::target_fields( $selector );
+		$values  = array();
+		if ( ! empty( $input['fields'] ) && is_array( $input['fields'] ) ) {
+			foreach ( $input['fields'] as $name ) {
+				$name = (string) $name;
+				if ( ! isset( $allowed[ $name ] ) ) {
+					/* translators: %s: field name */
+					return Support::error( 'unknown_field', sprintf( __( '"%s" is not an ACF field on this item.', 'mcp-ai-agent' ), $name ), 403 );
+				}
+				$values[ $name ] = get_field( $allowed[ $name ]['key'], $selector, $format );
+			}
+		} else {
+			foreach ( (array) get_field_objects( $selector, $format ) as $name => $field ) {
+				if ( isset( $allowed[ $name ] ) ) {
+					$values[ $name ] = $field['value'] ?? null;
+				}
+			}
+		}
+		return array(
+			'target' => $selector,
+			'values' => (object) $values,
+		);
+	}
+
+	private static function has_value( string $selector, string $name ): bool {
+		list( $kind, $id ) = self::split( $selector );
+		return metadata_exists( $kind, $id, $name );
+	}
+
+	/**
+	 * What the named fields hold now, in the shape the journal restores from.
+	 *
+	 * @param array<int,string> $names
+	 * @return array<string,array{exists:bool,value:mixed}>
+	 */
+	public static function snapshot( string $selector, array $names ): array {
+		$out = array();
+		foreach ( $names as $name ) {
+			$exists        = self::has_value( $selector, $name );
+			$out[ $name ] = array(
+				'exists' => $exists,
+				'value'  => $exists ? get_field( $name, $selector, false ) : null,
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function update( $input = null ) {
+		$input    = Support::arr( $input );
+		$selector = self::selector( $input );
+		$values   = $input['values'] ?? null;
+		if ( null === $selector ) {
+			return Support::error( 'bad_target', __( 'Pass exactly one of post_id, term_id or user_id.', 'mcp-ai-agent' ) );
+		}
+		if ( ! is_array( $values ) || array() === $values ) {
+			return Support::error( 'nothing_to_change', __( 'Pass at least one field value.', 'mcp-ai-agent' ) );
+		}
+		if ( ! self::can_access( $selector ) ) {
+			return Support::not_found( 'target' );
+		}
+
+		$defined = self::target_fields( $selector );
+		$unknown = array_diff( array_map( 'strval', array_keys( $values ) ), array_keys( $defined ) );
+		if ( $unknown ) {
+			/* translators: %s: comma separated field names */
+			return Support::error( 'unknown_field', sprintf( __( 'Not ACF fields on this item: %s.', 'mcp-ai-agent' ), implode( ', ', $unknown ) ), 403 );
+		}
+		foreach ( array_keys( $values ) as $name ) {
+			if ( ! self::can_edit_field( $selector, (string) $name ) ) {
+				/* translators: %s: field name */
+				return Support::error( 'meta_forbidden', sprintf( __( 'You cannot change the field "%s".', 'mcp-ai-agent' ), (string) $name ), 403 );
+			}
+		}
+
+		list( $kind, $id ) = self::split( $selector );
+		$deleting          = in_array( null, $values, true );
+		$destructive       = $deleting || 'user' === $kind || ( 'post' === $kind && UpdatePost::is_destructive( get_post( $id ), array() ) );
+		$denied            = Support::guard( Registry::PREFIX . 'update-acf-fields', $input, $destructive );
+		if ( $denied ) {
+			return $denied;
+		}
+
+		$names  = array_map( 'strval', array_keys( $values ) );
+		$before = self::snapshot( $selector, $names );
+		foreach ( $values as $name => $value ) {
+			if ( null === $value ) {
+				delete_field( $defined[ $name ]['key'], $selector );
+			} else {
+				update_field( $defined[ $name ]['key'], $value, $selector );
+			}
+		}
+		$after     = self::snapshot( $selector, $names );
+		$change_id = Journal::record( Registry::PREFIX . 'update-acf-fields', 'acf', $selector, $before, $after );
+
+		return array(
+			'target'    => $selector,
+			'changed'   => $names,
+			'change_id' => $change_id,
+		);
+	}
+
+	/**
+	 * @param mixed $current
+	 * @param array<string,mixed> $change
+	 * @return mixed
+	 */
+	public static function current( $current, string $selector, array $change ) {
+		if ( ! self::active() ) {
+			return false;
+		}
+		$after = json_decode( (string) ( $change['after'] ?? '' ), true );
+		return is_array( $after ) ? self::snapshot( $selector, array_map( 'strval', array_keys( $after ) ) ) : false;
+	}
+
+	/**
+	 * @param mixed $restored
+	 * @param mixed $before
+	 */
+	public static function restore( $restored, string $selector, $before ): bool {
+		if ( ! self::active() || ! is_array( $before ) ) {
+			return false;
+		}
+		$defined = self::target_fields( $selector );
+		foreach ( $before as $name => $state ) {
+			$ref = $defined[ $name ]['key'] ?? (string) $name;
+			if ( ! empty( $state['exists'] ) ) {
+				update_field( $ref, $state['value'], $selector );
+			} else {
+				delete_field( $ref, $selector );
+			}
+		}
+		return true;
+	}
+}
