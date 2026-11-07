@@ -25,11 +25,13 @@ final class Menu {
 	 */
 	public static function pages(): array {
 		return array(
-			self::SLUG                => __( 'Connect', 'mcp-ai-agent' ),
-			self::SLUG . '-activity'  => __( 'Activity', 'mcp-ai-agent' ),
-			self::SLUG . '-approvals' => __( 'Approvals', 'mcp-ai-agent' ),
-			self::SLUG . '-tools'     => __( 'Tools', 'mcp-ai-agent' ),
-			self::SLUG . '-settings'  => __( 'Settings', 'mcp-ai-agent' ),
+			self::SLUG                  => __( 'Connect', 'mcp-ai-agent' ),
+			self::SLUG . '-activity'    => __( 'Activity', 'mcp-ai-agent' ),
+			self::SLUG . '-approvals'   => __( 'Approvals', 'mcp-ai-agent' ),
+			self::SLUG . '-tools'       => __( 'Tools', 'mcp-ai-agent' ),
+			self::SLUG . '-connections' => __( 'Connections', 'mcp-ai-agent' ),
+			self::SLUG . '-audit'       => __( 'Audit log', 'mcp-ai-agent' ),
+			self::SLUG . '-settings'    => __( 'Settings', 'mcp-ai-agent' ),
 		);
 	}
 
