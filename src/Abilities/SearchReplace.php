@@ -94,7 +94,7 @@ final class SearchReplace {
 	 * @param mixed $input
 	 */
 	public static function can_use( $input = null ): bool {
-		return current_user_can( 'manage_options' ) && current_user_can( \Swapline\Plugin::capability() );
+		return current_user_can( \Swapline\Plugin::capability() );
 	}
 
 	/**
