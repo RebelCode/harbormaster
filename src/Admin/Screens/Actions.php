@@ -1,0 +1,148 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent\Admin\Screens;
+
+use RebelCode\McpAiAgent\Admin\Menu;
+use RebelCode\McpAiAgent\Safety\Guard;
+use RebelCode\McpAiAgent\Safety\Journal;
+use RebelCode\McpAiAgent\Server;
+use RebelCode\McpAiAgent\Settings;
+
+defined( 'ABSPATH' ) || exit;
+
+final class Actions {
+
+	public const UNDO_CHANGE    = 'mcpaa_undo_change';
+	public const UNDO_SESSION   = 'mcpaa_undo_session';
+	public const DECIDE         = 'mcpaa_decide_approval';
+	public const SAVE_TOOLS     = 'mcpaa_save_tools';
+	public const READ_ONLY      = 'mcpaa_read_only_mode';
+	public const SAVE_SETTINGS  = 'mcpaa_save_settings';
+	public const KILL_SWITCH    = 'mcpaa_kill_switch';
+	public const EXPORT_AUDIT   = 'mcpaa_export_audit';
+
+	public static function boot(): void {
+		foreach ( self::all() as $action ) {
+			add_action( 'admin_post_' . $action, array( __CLASS__, 'handle_' . substr( $action, 6 ) ) );
+		}
+	}
+
+	/**
+	 * @return array<int,string>
+	 */
+	public static function all(): array {
+		return array( self::UNDO_CHANGE, self::UNDO_SESSION, self::DECIDE, self::SAVE_TOOLS, self::READ_ONLY, self::SAVE_SETTINGS, self::KILL_SWITCH, self::EXPORT_AUDIT );
+	}
+
+	public static function authorize( string $action ): void {
+		if ( ! current_user_can( Menu::CAPABILITY ) ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'mcp-ai-agent' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( $action );
+	}
+
+	/**
+	 * @param array<string,scalar> $args
+	 */
+	private static function finish( string $page, array $args ): void {
+		wp_safe_redirect( Screens::url( $page, $args ) );
+		exit;
+	}
+
+	public static function handle_undo_change(): void {
+		self::authorize( self::UNDO_CHANGE );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$change_id = isset( $_POST['change_id'] ) ? absint( wp_unslash( $_POST['change_id'] ) ) : 0;
+		$ok        = $change_id > 0 && Journal::undo_change( $change_id );
+		self::finish( 'activity', array( 'mcpaa_notice' => $ok ? 'undone' : 'undo_failed' ) );
+	}
+
+	public static function handle_undo_session(): void {
+		self::authorize( self::UNDO_SESSION );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$session = isset( $_POST['session_id'] ) ? sanitize_text_field( wp_unslash( $_POST['session_id'] ) ) : '';
+		$undone  = Journal::undo_session( $session );
+		self::finish( 'activity', array( 'mcpaa_notice' => $undone ? 'session_undone' : 'session_nothing' ) );
+	}
+
+	public static function handle_decide_approval(): void {
+		self::authorize( self::DECIDE );
+		// phpcs:disable WordPress.Security.NonceVerification.Missing
+		$id       = isset( $_POST['approval_id'] ) ? absint( wp_unslash( $_POST['approval_id'] ) ) : 0;
+		$decision = isset( $_POST['decision'] ) ? sanitize_key( wp_unslash( $_POST['decision'] ) ) : '';
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+		$status = 'approve' === $decision ? Guard::STATUS_APPROVED : ( 'reject' === $decision ? Guard::STATUS_REJECTED : '' );
+		$ok     = $id > 0 && '' !== $status && Guard::decide( $id, $status, get_current_user_id() );
+		$notice = $ok ? ( 'approve' === $decision ? 'approved' : 'rejected' ) : 'decide_failed';
+		self::finish( 'approvals', array( 'mcpaa_notice' => $notice ) );
+	}
+
+	public static function handle_save_tools(): void {
+		self::authorize( self::SAVE_TOOLS );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$enabled    = isset( $_POST['enabled'] ) && is_array( $_POST['enabled'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['enabled'] ) ) : array();
+		$candidates = Server::candidate_tools();
+		$keep       = array_diff( (array) Settings::get( 'disabled_abilities' ), $candidates );
+		$disabled   = array_merge( $keep, array_diff( $candidates, $enabled ) );
+		Settings::update( array( 'disabled_abilities' => array_values( $disabled ) ) );
+		Screens::log( 'tools_changed', array( 'disabled' => array_values( array_diff( $candidates, $enabled ) ) ) );
+		self::finish( 'tools', array( 'mcpaa_notice' => 'tools_saved' ) );
+	}
+
+	public static function handle_read_only_mode(): void {
+		self::authorize( self::READ_ONLY );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$on = ! empty( $_POST['read_only'] );
+		Settings::update( array( 'read_only_mode' => $on ) );
+		Screens::log( $on ? 'read_only_on' : 'read_only_off' );
+		self::finish( 'tools', array( 'mcpaa_notice' => $on ? 'readonly_on' : 'readonly_off' ) );
+	}
+
+	public static function handle_kill_switch(): void {
+		self::authorize( self::KILL_SWITCH );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$on = ! empty( $_POST['kill_switch'] );
+		Settings::update( array( 'kill_switch' => $on ) );
+		Screens::log( $on ? 'kill_switch_on' : 'kill_switch_off' );
+		self::finish( 'settings', array( 'mcpaa_notice' => $on ? 'kill_on' : 'kill_off' ) );
+	}
+
+	public static function handle_save_settings(): void {
+		self::authorize( self::SAVE_SETTINGS );
+		// phpcs:disable WordPress.Security.NonceVerification.Missing
+		$roles = array_keys( wp_roles()->get_names() );
+		$role  = isset( $_POST['role_ceiling_default'] ) ? sanitize_key( wp_unslash( $_POST['role_ceiling_default'] ) ) : 'editor';
+		$int   = static function ( string $key, int $default, int $max ): int {
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing
+			return isset( $_POST[ $key ] ) ? min( $max, absint( wp_unslash( $_POST[ $key ] ) ) ) : $default;
+		};
+		$values = array(
+			'role_ceiling_default'          => in_array( $role, $roles, true ) ? $role : 'editor',
+			'destructive_requires_approval' => ! empty( $_POST['destructive_requires_approval'] ),
+			'bridge_public_abilities'       => ! empty( $_POST['bridge_public_abilities'] ),
+			'calls_per_minute'              => $int( 'calls_per_minute', 60, 100000 ),
+			'writes_per_session'            => $int( 'writes_per_session', 200, 100000 ),
+			'media_upload_max_mb'           => max( 1, $int( 'media_upload_max_mb', 10, 2048 ) ),
+			'audit_retention_days'          => $int( 'audit_retention_days', 90, 3650 ),
+			'approval_ttl'                  => max( 1, $int( 'approval_ttl_hours', 24, 720 ) ) * HOUR_IN_SECONDS,
+		);
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+		Settings::update( $values );
+		Screens::log( 'settings_changed', $values );
+		self::finish( 'settings', array( 'mcpaa_notice' => 'settings_saved' ) );
+	}
+
+	public static function handle_export_audit(): void {
+		self::authorize( self::EXPORT_AUDIT );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$filters = AuditQuery::filters( $_GET );
+		$csv     = AuditQuery::csv( $filters );
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="mcp-ai-agent-audit-' . gmdate( 'Y-m-d' ) . '.csv"' );
+		echo $csv; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		exit;
+	}
+}

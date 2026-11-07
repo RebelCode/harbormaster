@@ -1,0 +1,60 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent\Admin\Screens;
+
+use RebelCode\McpAiAgent\Settings;
+
+defined( 'ABSPATH' ) || exit;
+
+final class SettingsScreen {
+
+	public static function render(): void {
+		$s    = Settings::all();
+		$kill = (bool) $s['kill_switch'];
+
+		Screens::header( __( 'Settings', 'mcp-ai-agent' ) );
+
+		echo '<div class="mcpaa-kill' . ( $kill ? ' is-on' : '' ) . '"><div>';
+		echo '<h2>' . esc_html__( 'Kill switch', 'mcp-ai-agent' ) . '</h2>';
+		echo '<p>' . esc_html( $kill ? __( 'On. Every change by AI agents is refused right now.', 'mcp-ai-agent' ) : __( 'Off. Turn it on to refuse every change by AI agents immediately. Reading still works.', 'mcp-ai-agent' ) ) . '</p></div>';
+		Screens::form_open( Actions::KILL_SWITCH, 'mcpaa-inline' );
+		echo '<input type="hidden" name="kill_switch" value="' . ( $kill ? '0' : '1' ) . '">';
+		echo '<button type="submit" class="button ' . ( $kill ? 'button-primary' : 'mcpaa-button-danger' ) . '">' . esc_html( $kill ? __( 'Turn kill switch off', 'mcp-ai-agent' ) : __( 'Pause all AI changes', 'mcp-ai-agent' ) ) . '</button></form></div>';
+
+		Screens::form_open( Actions::SAVE_SETTINGS );
+		echo '<table class="form-table" role="presentation"><tbody>';
+
+		echo '<tr><th scope="row"><label for="mcpaa-role">' . esc_html__( 'Default role ceiling', 'mcp-ai-agent' ) . '</label></th><td><select id="mcpaa-role" name="role_ceiling_default">';
+		foreach ( wp_roles()->get_names() as $slug => $name ) {
+			echo '<option value="' . esc_attr( (string) $slug ) . '"' . selected( $s['role_ceiling_default'], $slug, false ) . '>' . esc_html( translate_user_role( $name ) ) . '</option>';
+		}
+		echo '</select><p class="description">' . esc_html__( 'The most an agent can do by default, whatever the connecting user could do themselves.', 'mcp-ai-agent' ) . '</p></td></tr>';
+
+		self::checkbox_row( 'destructive_requires_approval', __( 'Approvals', 'mcp-ai-agent' ), __( 'Require my approval for destructive actions', 'mcp-ai-agent' ), (bool) $s['destructive_requires_approval'] );
+		self::number_row( 'approval_ttl_hours', __( 'Approval expires after (hours)', 'mcp-ai-agent' ), (int) round( (int) $s['approval_ttl'] / HOUR_IN_SECONDS ), 1, '' );
+		self::number_row( 'calls_per_minute', __( 'Calls per minute', 'mcp-ai-agent' ), (int) $s['calls_per_minute'], 0, __( 'Counts every tool call, reads included. 0 means no limit.', 'mcp-ai-agent' ) );
+		self::number_row( 'writes_per_session', __( 'Changes per session', 'mcp-ai-agent' ), (int) $s['writes_per_session'], 0, __( 'Stops a runaway agent. 0 means no limit.', 'mcp-ai-agent' ) );
+		self::number_row( 'media_upload_max_mb', __( 'Media upload size cap (MB)', 'mcp-ai-agent' ), (int) $s['media_upload_max_mb'], 1, '' );
+		self::number_row( 'audit_retention_days', __( 'Keep audit log for (days)', 'mcp-ai-agent' ), (int) $s['audit_retention_days'], 0, __( 'Older entries are deleted once a day. 0 keeps everything.', 'mcp-ai-agent' ) );
+		self::checkbox_row( 'bridge_public_abilities', __( 'Other plugins', 'mcp-ai-agent' ), __( 'Offer other plugins\' abilities to agents too', 'mcp-ai-agent' ), (bool) $s['bridge_public_abilities'] );
+
+		echo '</tbody></table>';
+		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Save settings', 'mcp-ai-agent' ) . '</button></p></form>';
+		Screens::footer();
+	}
+
+	private static function checkbox_row( string $name, string $heading, string $label, bool $checked ): void {
+		echo '<tr><th scope="row">' . esc_html( $heading ) . '</th><td><label><input type="checkbox" name="' . esc_attr( $name ) . '" value="1"' . checked( $checked, true, false ) . '> ' . esc_html( $label ) . '</label></td></tr>';
+	}
+
+	private static function number_row( string $name, string $label, int $value, int $min, string $help ): void {
+		echo '<tr><th scope="row"><label for="mcpaa-' . esc_attr( $name ) . '">' . esc_html( $label ) . '</label></th><td>';
+		echo '<input type="number" class="small-text" id="mcpaa-' . esc_attr( $name ) . '" name="' . esc_attr( $name ) . '" value="' . (int) $value . '" min="' . (int) $min . '" step="1">';
+		if ( '' !== $help ) {
+			echo '<p class="description">' . esc_html( $help ) . '</p>';
+		}
+		echo '</td></tr>';
+	}
+}

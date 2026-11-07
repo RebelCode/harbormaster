@@ -17,6 +17,30 @@ final class Guard {
 	public const STATUS_EXPIRED  = 'expired';
 	public const STATUS_EXECUTED = 'executed';
 
+	private static bool $call_counted = false;
+
+	/**
+	 * Count one tool call of any kind toward the per-minute limit. Guard::check()
+	 * skips its own count for a call already counted here.
+	 *
+	 * @throws GuardException When the limit is exceeded.
+	 */
+	public static function count_call( string $ability = '' ): void {
+		$context = Context::current();
+		if ( null === $context ) {
+			return;
+		}
+		self::$call_counted = true;
+		$per_minute         = (int) Settings::get( 'calls_per_minute' );
+		if ( $per_minute > 0 && self::hit_minute_counter( $context->user_id(), $context->client_id() ) > $per_minute ) {
+			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'Too many calls in the last minute. Wait a minute and try again.', 'mcp-ai-agent' ) );
+		}
+	}
+
+	public static function end_call(): void {
+		self::$call_counted = false;
+	}
+
 	/**
 	 * @param array<string,mixed> $input
 	 * @throws GuardException When the call must not run now.
@@ -35,8 +59,12 @@ final class Guard {
 			self::refuse( $ability, GuardException::FORBIDDEN, __( 'This tool is turned off on this site.', 'mcp-ai-agent' ) );
 		}
 
+		if ( Settings::get( 'read_only_mode' ) ) {
+			self::refuse( $ability, GuardException::FORBIDDEN, __( 'The site is in read-only mode. AI agents can read but not change anything.', 'mcp-ai-agent' ) );
+		}
+
 		$per_minute = (int) Settings::get( 'calls_per_minute' );
-		if ( $per_minute > 0 && self::hit_minute_counter( $user_id, $client_id ) > $per_minute ) {
+		if ( ! ( self::$call_counted && null !== $context ) && $per_minute > 0 && self::hit_minute_counter( $user_id, $client_id ) > $per_minute ) {
 			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'Too many changes in the last minute. Wait a minute and try again.', 'mcp-ai-agent' ) );
 		}
 

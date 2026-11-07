@@ -1,0 +1,155 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent\Admin\Screens;
+
+defined( 'ABSPATH' ) || exit;
+
+final class Diff {
+
+	private const POST_KEYS = array( 'post_title', 'post_content', 'post_excerpt', 'post_status', 'post_name' );
+
+	/**
+	 * Safe HTML describing what a change did.
+	 *
+	 * @param array<string,mixed> $change A row from the changes table.
+	 */
+	public static function render( array $change ): string {
+		$before = json_decode( (string) ( $change['before'] ?? 'null' ), true );
+		$after  = json_decode( (string) ( $change['after'] ?? 'null' ), true );
+
+		switch ( $change['object_type'] ?? '' ) {
+			case 'post':
+				return self::post( $before, $after );
+			case 'option':
+				return self::option( (string) $change['object_id'], $before, $after );
+			default:
+				return self::field_row( __( 'Data', 'mcp-ai-agent' ), self::pretty( $before ), self::pretty( $after ) );
+		}
+	}
+
+	/**
+	 * @param mixed $before
+	 * @param mixed $after
+	 */
+	private static function post( $before, $after ): string {
+		if ( ! is_array( $before ) && is_array( $after ) ) {
+			$fields = (array) ( $after['fields'] ?? array() );
+			return self::note( __( 'Created', 'mcp-ai-agent' ) )
+				. self::field_row( self::label( 'post_title' ), '', (string) ( $fields['post_title'] ?? '' ) )
+				. self::field_row( self::label( 'post_status' ), '', (string) ( $fields['post_status'] ?? '' ) );
+		}
+		if ( is_array( $before ) && ! is_array( $after ) ) {
+			$fields = (array) ( $before['fields'] ?? array() );
+			return self::note( __( 'Removed', 'mcp-ai-agent' ) )
+				. self::field_row( self::label( 'post_title' ), (string) ( $fields['post_title'] ?? '' ), '' );
+		}
+		if ( ! is_array( $before ) || ! is_array( $after ) ) {
+			return self::field_row( __( 'Data', 'mcp-ai-agent' ), self::pretty( $before ), self::pretty( $after ) );
+		}
+
+		$old_fields = (array) ( $before['fields'] ?? array() );
+		$new_fields = (array) ( $after['fields'] ?? array() );
+		$html       = '';
+
+		$keys = array_unique( array_merge( self::POST_KEYS, array_keys( $new_fields ) ) );
+		foreach ( $keys as $key ) {
+			$old = $old_fields[ $key ] ?? '';
+			$new = $new_fields[ $key ] ?? '';
+			if ( $old === $new ) {
+				continue;
+			}
+			$html .= self::field_row( self::label( (string) $key ), self::flat( $old ), self::flat( $new ) );
+		}
+
+		$parts = array(
+			'meta'  => __( 'Custom fields', 'mcp-ai-agent' ),
+			'terms' => __( 'Terms', 'mcp-ai-agent' ),
+		);
+		foreach ( $parts as $part => $label ) {
+			$old = (array) ( $before[ $part ] ?? array() );
+			$new = (array) ( $after[ $part ] ?? array() );
+			if ( $old !== $new ) {
+				$html .= self::field_row( $label, self::pretty( $old ), self::pretty( $new ) );
+			}
+		}
+
+		return '' !== $html ? $html : self::note( __( 'No visible difference.', 'mcp-ai-agent' ) );
+	}
+
+	/**
+	 * @param mixed $before
+	 * @param mixed $after
+	 */
+	private static function option( string $name, $before, $after ): string {
+		$old  = is_array( $before ) && ! empty( $before['exists'] ) ? self::pretty( $before['value'] ?? null ) : '';
+		$new  = is_array( $after ) && ! empty( $after['exists'] ) ? self::pretty( $after['value'] ?? null ) : '';
+		$html = '';
+		if ( is_array( $before ) && empty( $before['exists'] ) ) {
+			$html .= self::note( __( 'Option did not exist before.', 'mcp-ai-agent' ) );
+		}
+		return $html . self::field_row( $name, $old, $new );
+	}
+
+	private static function field_row( string $label, string $old, string $new ): string {
+		$html = '<div class="mcpaa-field"><div class="mcpaa-field-label">' . esc_html( $label ) . '</div>';
+		if ( '' === $old && '' === $new ) {
+			$html .= '<div class="mcpaa-field-value">' . esc_html__( '(empty)', 'mcp-ai-agent' ) . '</div>';
+		} elseif ( '' === $old || '' === $new ) {
+			$html .= '<div class="mcpaa-field-value">' . ( '' === $old ? '<ins>' . esc_html( self::clip( $new ) ) . '</ins>' : '<del>' . esc_html( self::clip( $old ) ) . '</del>' ) . '</div>';
+		} elseif ( mb_strlen( $old ) < 50 && mb_strlen( $new ) < 50 && false === strpos( $old . $new, "\n" ) ) {
+			$html .= '<div class="mcpaa-field-value"><del>' . esc_html( $old ) . '</del> <span aria-hidden="true">&rarr;</span> <ins>' . esc_html( $new ) . '</ins></div>';
+		} else {
+			$diff  = wp_text_diff(
+				$old,
+				$new,
+				array(
+					'title_left'  => __( 'Before', 'mcp-ai-agent' ),
+					'title_right' => __( 'After', 'mcp-ai-agent' ),
+				)
+			);
+			$html .= '<div class="mcpaa-field-value">' . ( '' !== $diff ? $diff : esc_html__( 'No visible difference.', 'mcp-ai-agent' ) ) . '</div>';
+		}
+		return $html . '</div>';
+	}
+
+	private static function note( string $text ): string {
+		return '<p class="mcpaa-note">' . esc_html( $text ) . '</p>';
+	}
+
+	private static function label( string $key ): string {
+		$labels = array(
+			'post_title'   => __( 'Title', 'mcp-ai-agent' ),
+			'post_content' => __( 'Content', 'mcp-ai-agent' ),
+			'post_excerpt' => __( 'Excerpt', 'mcp-ai-agent' ),
+			'post_status'  => __( 'Status', 'mcp-ai-agent' ),
+			'post_name'    => __( 'Slug', 'mcp-ai-agent' ),
+		);
+		return $labels[ $key ] ?? $key;
+	}
+
+	private static function clip( string $text ): string {
+		return mb_strlen( $text ) > 600 ? mb_substr( $text, 0, 600 ) . '…' : $text;
+	}
+
+	/**
+	 * @param mixed $value
+	 */
+	private static function flat( $value ): string {
+		return is_scalar( $value ) ? (string) $value : self::pretty( $value );
+	}
+
+	/**
+	 * @param mixed $value
+	 */
+	public static function pretty( $value ): string {
+		if ( null === $value ) {
+			return '';
+		}
+		if ( is_string( $value ) ) {
+			return $value;
+		}
+		return (string) wp_json_encode( $value, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+	}
+}

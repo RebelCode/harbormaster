@@ -23,6 +23,9 @@ final class Settings {
 			'bridge_public_abilities'       => true,
 			'disabled_abilities'            => array(),
 			'audit_retention_days'          => 90,
+			'read_only_mode'                => false,
+			'role_ceiling_default'          => 'editor',
+			'media_upload_max_mb'           => 10,
 		);
 	}
 
@@ -64,6 +67,8 @@ final class Settings {
 				$clean[ $key ] = (bool) $value;
 			} elseif ( is_int( $default ) ) {
 				$clean[ $key ] = max( 0, (int) $value );
+			} elseif ( is_string( $default ) ) {
+				$clean[ $key ] = sanitize_key( is_scalar( $value ) ? (string) $value : $default );
 			} else {
 				$clean[ $key ] = array_values( array_unique( array_map( 'sanitize_text_field', array_filter( (array) $value, 'is_string' ) ) ) );
 			}
