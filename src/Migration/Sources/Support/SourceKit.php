@@ -439,16 +439,16 @@ trait SourceKit {
 			$last  = (int) State::value( self::ID, $key . '_last_id', 0 );
 			$where = '' === $def['where'] ? '' : ' AND ' . $def['where'];
 
-			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the extra condition and column names are constants of the source class.
+			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- the extra condition and column names are constants of the source class.
 			$counts[ $key . '_total' ] = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE 1=1{$where}", $table ) );
 			$remaining                 = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE id > %d{$where}", $table, $last ) );
 			$old                       = 0;
 			if ( $cutoff > 0 && 'audit' === $def['kind'] ) {
 				$placeholder = $def['time_int'] ? '%d' : '%s';
 				$limit       = $def['time_int'] ? $cutoff : gmdate( 'Y-m-d H:i:s', $cutoff );
-				$old         = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE id > %d AND {$def['time_col']} < {$placeholder}{$where}", $table, $last, $limit ) );
+				$old         = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE id > %d AND %i < {$placeholder}{$where}", $table, $last, $def['time_col'], $limit ) );
 			}
-			// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
 			if ( 'audit' === $def['kind'] ) {
 				$counts[ $key . '_too_old' ] = $old;
@@ -589,7 +589,7 @@ trait SourceKit {
 		$mapper = $def['mapper'];
 
 		while ( true ) {
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the column list names the fields to copy, so IP addresses and user names are never read. Columns and condition are constants of the source class.
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- the column list names the fields to copy, so IP addresses and user names are never read. Columns and condition are constants of the source class.
 			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT {$def['columns']} FROM %i WHERE id > %d{$where} ORDER BY id ASC LIMIT %d", $table, $last, $batch ), ARRAY_A );
 			if ( ! $rows ) {
 				break;
