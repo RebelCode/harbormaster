@@ -66,7 +66,7 @@ final class AuditQuery {
 	public static function count( array $filters ): int {
 		global $wpdb;
 		$table = Schema::table( 'audit' );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.DirectDatabaseQuery.NoCaching -- the optional-clause values are spread from bound().
 		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE ( %s = '' OR event = %s ) AND ( %s = '' OR client_id = %s ) AND ( %d = 0 OR user_id = %d ) AND ( %s = '' OR created_at >= %s ) AND ( %s = '' OR created_at <= %s )", $table, ...self::bound( $filters ) ) );
 	}
 
@@ -77,7 +77,7 @@ final class AuditQuery {
 	public static function rows( array $filters, int $limit, int $offset = 0 ): array {
 		global $wpdb;
 		$table = Schema::table( 'audit' );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.DirectDatabaseQuery.NoCaching -- the optional-clause values are spread from bound().
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE ( %s = '' OR event = %s ) AND ( %s = '' OR client_id = %s ) AND ( %d = 0 OR user_id = %d ) AND ( %s = '' OR created_at >= %s ) AND ( %s = '' OR created_at <= %s ) ORDER BY id DESC LIMIT %d OFFSET %d", $table, ...self::bound( $filters ), ...array( $limit, $offset ) ), ARRAY_A );
 		return is_array( $rows ) ? $rows : array();
 	}
