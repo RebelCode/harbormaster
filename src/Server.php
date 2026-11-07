@@ -89,7 +89,8 @@ final class Server {
 		}
 		$adapter = new \ReflectionClass( '\WP\MCP\Core\McpAdapter' );
 		if ( 0 === strpos( wp_normalize_path( (string) $adapter->getFileName() ), wp_normalize_path( MCPAA_DIR ) ) && $adapter->hasConstant( 'VERSION' ) ) {
-			define( 'WP_MCP_VERSION', (string) $adapter->getConstant( 'VERSION' ) );
+			// The MCP Adapter reads this exact constant to know it was bundled, so it can't carry our prefix.
+			define( 'WP_MCP_VERSION', (string) $adapter->getConstant( 'VERSION' ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound
 		}
 	}
 
