@@ -4,6 +4,8 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
+use RebelCode\McpAiAgent\Packs\Packs;
+
 defined( 'ABSPATH' ) || exit;
 
 final class Catalog {
@@ -76,7 +78,11 @@ final class Catalog {
 					$label = (string) $object->get_label();
 				}
 			}
+			$pack   = Packs::for_ability( $name );
+			$def    = $pack ? Packs::ability( $name ) : null;
 			$rows[] = array(
+				'pack'        => $pack ? $pack->id : '',
+				'no_undo'     => $def && Packs::RISK_READ !== $def['risk'] && ! $def['undo'],
 				'name'        => $name,
 				'label'       => (string) $ability->get_label(),
 				'description' => (string) $ability->get_description(),

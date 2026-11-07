@@ -28,6 +28,10 @@ final class Write {
 		self::$registered[ $name ] = $arguments;
 	}
 
+	public static function forget( string $name ): void {
+		unset( self::$registered[ $name ] );
+	}
+
 	/**
 	 * @return array<string,array<int,string>>
 	 */
@@ -202,32 +206,52 @@ final class Write {
 	 * @return array<string,mixed>|\WP_Error
 	 */
 	public static function post( string $ability, array $input, bool $destructive, callable $mutate ) {
+		$plan = self::post_plan( $input, $mutate );
+		if ( is_wp_error( $plan ) ) {
+			return $plan;
+		}
+		return self::run(
+			array_merge(
+				$plan,
+				array(
+					'ability'     => $ability,
+					'type'        => 'post',
+					'input'       => $input,
+					'destructive' => $destructive,
+				)
+			)
+		);
+	}
+
+	/**
+	 * The change description of one post for a pack's write callback: id,
+	 * snapshot, version, current and mutate.
+	 *
+	 * @param array<string,mixed>                                       $input
+	 * @param callable(\WP_Post):(\WP_Error|array<string,mixed>|null) $mutate
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function post_plan( array $input, callable $mutate ) {
 		$post = Posts::allowed_post( (int) ( $input['post_id'] ?? 0 ) );
 		if ( null === $post ) {
 			return Support::not_found( 'post' );
 		}
 		$id = $post->ID;
-		return self::run(
-			array(
-				'ability'     => $ability,
-				'type'        => 'post',
-				'id'          => (string) $id,
-				'input'       => $input,
-				'destructive' => $destructive,
-				'snapshot'    => static function () use ( $id ) {
-					return Journal::snapshot_post( $id );
-				},
-				'version'     => static function () use ( $id ) {
-					return self::post_version( $id );
-				},
-				'current'     => static function () use ( $id ) {
-					return Posts::row( get_post( $id ), array( 'id', 'title', 'status', 'modified', 'version' ) );
-				},
-				'mutate'      => static function () use ( $mutate, $post ) {
-					$extra = $mutate( $post );
-					return is_wp_error( $extra ) ? $extra : array_merge( array( 'id' => $post->ID ), $extra ?? array() );
-				},
-			)
+		return array(
+			'id'       => (string) $id,
+			'snapshot' => static function () use ( $id ) {
+				return Journal::snapshot_post( $id );
+			},
+			'version'  => static function () use ( $id ) {
+				return self::post_version( $id );
+			},
+			'current'  => static function () use ( $id ) {
+				return Posts::row( get_post( $id ), array( 'id', 'title', 'status', 'modified', 'version' ) );
+			},
+			'mutate'   => static function () use ( $mutate, $post ) {
+				$extra = $mutate( $post );
+				return is_wp_error( $extra ) ? $extra : array_merge( array( 'id' => $post->ID ), $extra ?? array() );
+			},
 		);
 	}
 

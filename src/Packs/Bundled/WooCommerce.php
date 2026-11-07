@@ -1,0 +1,769 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent\Packs\Bundled;
+
+use RebelCode\McpAiAgent\Abilities\Posts;
+use RebelCode\McpAiAgent\Abilities\Support;
+use RebelCode\McpAiAgent\Abilities\Write;
+
+defined( 'ABSPATH' ) || exit;
+
+final class WooCommerce {
+
+	private const PRODUCT_STATUSES = array( 'publish', 'draft', 'pending', 'private' );
+
+	private const PII = array(
+		'billing_first_name',
+		'billing_last_name',
+		'billing_company',
+		'billing_email',
+		'billing_phone',
+		'billing_address_1',
+		'billing_address_2',
+		'billing_city',
+		'billing_postcode',
+		'shipping_first_name',
+		'shipping_last_name',
+		'shipping_company',
+		'shipping_phone',
+		'shipping_address_1',
+		'shipping_address_2',
+		'shipping_city',
+		'shipping_postcode',
+		'customer_ip_address',
+		'customer_user_agent',
+		'customer_email',
+		'billing',
+	);
+
+	/**
+	 * @param array<string,mixed> $extra
+	 * @return array<string,array<string,mixed>>
+	 */
+	private static function list_props( array $extra ): array {
+		$base = Support::list_props();
+		unset( $base['fields'] );
+		return array_merge( $base, $extra );
+	}
+
+	public static function active(): bool {
+		return class_exists( 'WooCommerce' ) && function_exists( 'wc_get_product' ) && function_exists( 'wc_get_order' );
+	}
+
+	/**
+	 * @return array<string,mixed>
+	 */
+	public static function pack(): array {
+		$product_id = array(
+			'type'    => 'integer',
+			'minimum' => 1,
+		);
+		$order_id   = array(
+			'type'    => 'integer',
+			'minimum' => 1,
+		);
+
+		return array(
+			'api_version' => 1,
+			'label'       => __( 'WooCommerce', 'mcp-ai-agent' ),
+			'version'     => MCPAA_VERSION,
+			'description' => __( 'Products, stock and prices, and order notes. Nothing is deleted or refunded.', 'mcp-ai-agent' ),
+			'requires'    => array(
+				'plugin' => array( 'woocommerce/woocommerce.php' ),
+				'name'   => 'WooCommerce',
+				'detect' => array( __CLASS__, 'active' ),
+			),
+			'tags'        => array( 'commerce' ),
+			'pii'         => self::PII,
+			'skills'      => array(
+				__( 'Read a product with get-woo-product and pass its version as expected when you change its price, stock or status, so a change made by a person in the meantime is not overwritten. Prices are strings in the store currency. Variable products carry prices and stock on their variations: list them with list-woo-products and parent_id. Orders can be read and given notes; a note marked customer_note is emailed to the customer, so it waits for approval.', 'mcp-ai-agent' ),
+			),
+			'restore'     => array(
+				'woo_product' => array(
+					'restore'  => array( __CLASS__, 'restore_product' ),
+					'snapshot' => static function ( string $id ) {
+						return self::product_snapshot( (int) $id );
+					},
+				),
+				'woo_order'   => array(
+					'restore'  => array( __CLASS__, 'restore_order' ),
+					'snapshot' => static function ( string $id ) {
+						return self::order_snapshot( (int) $id );
+					},
+				),
+			),
+			'abilities'   => array(
+				'list-woo-products'         => array(
+					'label'       => __( 'List WooCommerce products', 'mcp-ai-agent' ),
+					'description' => __( 'List products with price, stock and status. Filter by status, stock_status, a search term, SKU or category slug. Pass parent_id to list the variations of a variable product.', 'mcp-ai-agent' ),
+					'input'       => self::list_props(
+						array(
+							'status'       => array(
+								'type' => 'string',
+								'enum' => self::PRODUCT_STATUSES,
+							),
+							'stock_status' => array(
+								'type' => 'string',
+								'enum' => array( 'instock', 'outofstock', 'onbackorder' ),
+							),
+							'search'       => array( 'type' => 'string' ),
+							'sku'          => array( 'type' => 'string' ),
+							'category'     => array(
+								'type'        => 'string',
+								'description' => __( 'Product category slug.', 'mcp-ai-agent' ),
+							),
+							'parent_id'    => $product_id,
+						)
+					),
+					'execute'     => array( __CLASS__, 'list_products' ),
+					'permission'  => array( __CLASS__, 'can_list_products' ),
+					'risk'        => 'read',
+					'idempotent'  => true,
+				),
+				'get-woo-product'           => array(
+					'label'       => __( 'Get a WooCommerce product', 'mcp-ai-agent' ),
+					'description' => __( 'One product or variation with its prices, stock, status and a version to pass as expected when changing it.', 'mcp-ai-agent' ),
+					'input'       => array( 'product_id' => $product_id ),
+					'required'    => array( 'product_id' ),
+					'execute'     => array( __CLASS__, 'get_product' ),
+					'permission'  => array( __CLASS__, 'can_edit_product' ),
+					'risk'        => 'read',
+					'idempotent'  => true,
+				),
+				'update-woo-product-price'  => array(
+					'label'       => __( 'Update a WooCommerce product price', 'mcp-ai-agent' ),
+					'description' => __( 'Set the regular price and, or, the sale price of a simple product or a variation. Prices are decimal strings in the store currency; an empty sale_price ends the sale. Variable products take their prices on their variations. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+					'input'       => array(
+						'product_id'    => $product_id,
+						'regular_price' => array( 'type' => 'string' ),
+						'sale_price'    => array( 'type' => 'string' ),
+					),
+					'required'    => array( 'product_id' ),
+					'write'       => array( __CLASS__, 'plan_price' ),
+					'permission'  => array( __CLASS__, 'can_edit_product' ),
+					'risk'        => 'write',
+					'object_type' => 'woo_product',
+					'idempotent'  => true,
+					'versioned'   => true,
+				),
+				'update-woo-product-stock'  => array(
+					'label'       => __( 'Update WooCommerce product stock', 'mcp-ai-agent' ),
+					'description' => __( 'Set the stock of a product or variation: manage_stock and stock_quantity when WooCommerce tracks the quantity, or stock_status when it does not. While stock is tracked the status follows the quantity. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+					'input'       => array(
+						'product_id'     => $product_id,
+						'manage_stock'   => array( 'type' => 'boolean' ),
+						'stock_quantity' => array(
+							'type'    => 'integer',
+							'minimum' => 0,
+						),
+						'stock_status'   => array(
+							'type' => 'string',
+							'enum' => array( 'instock', 'outofstock', 'onbackorder' ),
+						),
+						'backorders'     => array(
+							'type' => 'string',
+							'enum' => array( 'no', 'notify', 'yes' ),
+						),
+					),
+					'required'    => array( 'product_id' ),
+					'write'       => array( __CLASS__, 'plan_stock' ),
+					'permission'  => array( __CLASS__, 'can_edit_product' ),
+					'risk'        => 'write',
+					'object_type' => 'woo_product',
+					'idempotent'  => true,
+					'versioned'   => true,
+				),
+				'update-woo-product-status' => array(
+					'label'       => __( 'Update a WooCommerce product status', 'mcp-ai-agent' ),
+					'description' => __( 'Publish a product, move it back to draft or pending, or make it private. Publishing or unpublishing changes what shoppers see, so it can wait for the site owner\'s approval. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+					'input'       => array(
+						'product_id' => $product_id,
+						'status'     => array(
+							'type' => 'string',
+							'enum' => self::PRODUCT_STATUSES,
+						),
+					),
+					'required'    => array( 'product_id', 'status' ),
+					'write'       => array( __CLASS__, 'plan_status' ),
+					'permission'  => array( __CLASS__, 'can_edit_product' ),
+					'risk'        => 'write',
+					'object_type' => 'woo_product',
+					'idempotent'  => true,
+					'versioned'   => true,
+				),
+				'list-woo-orders'           => array(
+					'label'       => __( 'List WooCommerce orders', 'mcp-ai-agent' ),
+					'description' => __( 'List orders, newest first, with status, total and date. Filter by status (without the wc- prefix) or customer_id.', 'mcp-ai-agent' ),
+					'input'       => self::list_props(
+						array(
+							'status'      => array( 'type' => 'string' ),
+							'customer_id' => array(
+								'type'    => 'integer',
+								'minimum' => 1,
+							),
+						)
+					),
+					'execute'     => array( __CLASS__, 'list_orders' ),
+					'permission'  => array( __CLASS__, 'can_use_orders' ),
+					'risk'        => 'read',
+					'idempotent'  => true,
+				),
+				'get-woo-order'             => array(
+					'label'       => __( 'Get a WooCommerce order', 'mcp-ai-agent' ),
+					'description' => __( 'One order with its items, totals, billing contact and notes, and a version to pass as expected when adding a note.', 'mcp-ai-agent' ),
+					'input'       => array( 'order_id' => $order_id ),
+					'required'    => array( 'order_id' ),
+					'execute'     => array( __CLASS__, 'get_order' ),
+					'permission'  => array( __CLASS__, 'can_use_orders' ),
+					'risk'        => 'read',
+					'idempotent'  => true,
+				),
+				'add-woo-order-note'        => array(
+					'label'       => __( 'Add a WooCommerce order note', 'mcp-ai-agent' ),
+					'description' => __( 'Add a private note to an order. With customer_note set to true the note is emailed to the customer, so that waits for the site owner\'s approval. Pass expected (the version from get-woo-order) to refuse the note if the order changed since you read it. The note is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+					'input'       => array(
+						'order_id'      => $order_id,
+						'note'          => array(
+							'type'      => 'string',
+							'minLength' => 1,
+							'maxLength' => 2000,
+						),
+						'customer_note' => array( 'type' => 'boolean' ),
+					),
+					'required'    => array( 'order_id', 'note' ),
+					'write'       => array( __CLASS__, 'plan_order_note' ),
+					'permission'  => array( __CLASS__, 'can_use_orders' ),
+					'risk'        => 'write',
+					'object_type' => 'woo_order',
+					'versioned'   => true,
+				),
+			),
+		);
+	}
+
+	/**
+	 * @param mixed $input
+	 */
+	public static function can_list_products( $input = null ): bool {
+		return current_user_can( 'edit_products' );
+	}
+
+	/**
+	 * @param mixed $input
+	 */
+	public static function can_edit_product( $input = null ): bool {
+		$id = (int) ( Support::arr( $input )['product_id'] ?? 0 );
+		return $id > 0 ? current_user_can( 'edit_post', $id ) : current_user_can( 'edit_products' );
+	}
+
+	/**
+	 * @param mixed $input
+	 */
+	public static function can_use_orders( $input = null ): bool {
+		return current_user_can( 'edit_shop_orders' );
+	}
+
+	/**
+	 * @return \WC_Product|null
+	 */
+	private static function product( int $id ) {
+		$product = $id > 0 ? wc_get_product( $id ) : false;
+		return $product instanceof \WC_Product ? $product : null;
+	}
+
+	/**
+	 * @return \WC_Order|null
+	 */
+	private static function order( int $id ) {
+		$order = $id > 0 ? wc_get_order( $id ) : false;
+		return $order instanceof \WC_Order ? $order : null;
+	}
+
+	/**
+	 * @return array<string,mixed>|null
+	 */
+	public static function product_snapshot( int $id ): ?array {
+		$product = self::product( $id );
+		if ( null === $product ) {
+			return null;
+		}
+		$manage = $product->get_manage_stock( 'edit' );
+		return array(
+			'regular_price'  => (string) $product->get_regular_price( 'edit' ),
+			'sale_price'     => (string) $product->get_sale_price( 'edit' ),
+			'manage_stock'   => is_bool( $manage ) ? $manage : (string) $manage,
+			'stock_quantity' => $product->get_stock_quantity( 'edit' ),
+			'stock_status'   => (string) $product->get_stock_status( 'edit' ),
+			'backorders'     => (string) $product->get_backorders( 'edit' ),
+			'status'         => (string) $product->get_status( 'edit' ),
+		);
+	}
+
+	public static function product_version( int $id ): string {
+		$product  = self::product( $id );
+		$modified = $product && $product->get_date_modified( 'edit' ) ? $product->get_date_modified( 'edit' )->getTimestamp() : 0;
+		return Write::hash( array( $modified, self::product_snapshot( $id ) ) );
+	}
+
+	/**
+	 * @return array<string,mixed>|null
+	 */
+	public static function order_snapshot( int $id ): ?array {
+		$order = self::order( $id );
+		if ( null === $order ) {
+			return null;
+		}
+		return array( 'note_ids' => self::note_ids( $id ) );
+	}
+
+	public static function order_version( int $id ): string {
+		$order    = self::order( $id );
+		$modified = $order && $order->get_date_modified( 'edit' ) ? $order->get_date_modified( 'edit' )->getTimestamp() : 0;
+		return Write::hash( array( $modified, $order ? $order->get_status( 'edit' ) : '', $order ? (string) $order->get_total( 'edit' ) : '', self::note_ids( $id ) ) );
+	}
+
+	/**
+	 * @return array<int,int>
+	 */
+	private static function note_ids( int $order_id ): array {
+		$ids = array();
+		foreach ( wc_get_order_notes( array( 'order_id' => $order_id ) ) as $note ) {
+			$ids[] = (int) $note->id;
+		}
+		sort( $ids );
+		return $ids;
+	}
+
+	/**
+	 * @param mixed $before
+	 */
+	public static function restore_product( string $object_id, $before ): bool {
+		$product = self::product( (int) $object_id );
+		if ( null === $product || ! is_array( $before ) || ! array_key_exists( 'regular_price', $before ) ) {
+			return false;
+		}
+		$product->set_regular_price( (string) $before['regular_price'] );
+		$product->set_sale_price( (string) $before['sale_price'] );
+		$product->set_manage_stock( $before['manage_stock'] );
+		$product->set_stock_quantity( null === $before['stock_quantity'] ? '' : $before['stock_quantity'] );
+		$product->set_backorders( (string) $before['backorders'] );
+		$product->set_stock_status( (string) $before['stock_status'] );
+		$product->set_status( (string) $before['status'] );
+		$product->save();
+		return true;
+	}
+
+	/**
+	 * @param mixed $before
+	 * @param mixed $after
+	 */
+	public static function restore_order( string $object_id, $before, $after ): bool {
+		if ( null === self::order( (int) $object_id ) || ! is_array( $before ) || ! is_array( $after ) ) {
+			return false;
+		}
+		$added = array_diff( array_map( 'intval', (array) ( $after['note_ids'] ?? array() ) ), array_map( 'intval', (array) ( $before['note_ids'] ?? array() ) ) );
+		foreach ( $added as $note_id ) {
+			wc_delete_order_note( $note_id );
+		}
+		return true;
+	}
+
+	/**
+	 * @param mixed $price
+	 * @return string|\WP_Error
+	 */
+	private static function price( $price, string $name, bool $allow_empty ) {
+		$price = trim( (string) $price );
+		if ( '' === $price && $allow_empty ) {
+			return '';
+		}
+		if ( ! is_numeric( $price ) || (float) $price < 0 ) {
+			/* translators: %s: field name */
+			return Support::error( 'bad_price', sprintf( __( '%s must be a non-negative number such as 19.99.', 'mcp-ai-agent' ), $name ) );
+		}
+		return (string) wc_format_decimal( $price );
+	}
+
+	/**
+	 * @param array<string,mixed> $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	private static function product_plan( array $input, callable $mutate, bool $destructive ) {
+		$id = (int) $input['product_id'];
+		return array(
+			'id'          => (string) $id,
+			'destructive' => $destructive,
+			'snapshot'    => static function () use ( $id ) {
+				return self::product_snapshot( $id );
+			},
+			'version'     => static function () use ( $id ) {
+				return self::product_version( $id );
+			},
+			'current'     => static function () use ( $id ) {
+				return self::product_row( self::product( $id ), true );
+			},
+			'mutate'      => static function () use ( $id, $mutate ) {
+				$product = self::product( $id );
+				$result  = $product ? $mutate( $product ) : Support::not_found( 'product' );
+				if ( is_wp_error( $result ) ) {
+					return $result;
+				}
+				$product->save();
+				return self::product_row( self::product( $id ), true );
+			},
+		);
+	}
+
+	private static function is_live( \WC_Product $product ): bool {
+		return in_array( $product->get_status( 'edit' ), Posts::PUBLISHING, true );
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function plan_price( $input = null ) {
+		$input   = Support::arr( $input );
+		$product = self::product( (int) ( $input['product_id'] ?? 0 ) );
+		if ( null === $product ) {
+			return Support::not_found( 'product' );
+		}
+		if ( ! array_key_exists( 'regular_price', $input ) && ! array_key_exists( 'sale_price', $input ) ) {
+			return Support::error( 'nothing_to_change', __( 'Pass regular_price or sale_price.', 'mcp-ai-agent' ) );
+		}
+		if ( $product->is_type( 'variable' ) || $product->is_type( 'grouped' ) ) {
+			return Support::error( 'price_on_variations', __( 'This product takes its price from its variations or children. Change the price on those.', 'mcp-ai-agent' ), 409 );
+		}
+
+		$regular = $product->get_regular_price( 'edit' );
+		$sale    = $product->get_sale_price( 'edit' );
+		if ( array_key_exists( 'regular_price', $input ) ) {
+			$regular = self::price( $input['regular_price'], 'regular_price', false );
+			if ( is_wp_error( $regular ) ) {
+				return $regular;
+			}
+		}
+		if ( array_key_exists( 'sale_price', $input ) ) {
+			$sale = self::price( $input['sale_price'], 'sale_price', true );
+			if ( is_wp_error( $sale ) ) {
+				return $sale;
+			}
+		}
+		if ( '' !== (string) $sale && (float) $sale >= (float) $regular ) {
+			return Support::error( 'bad_price', __( 'The sale price must be lower than the regular price.', 'mcp-ai-agent' ) );
+		}
+
+		return self::product_plan(
+			$input,
+			static function ( \WC_Product $product ) use ( $input, $regular, $sale ) {
+				if ( array_key_exists( 'regular_price', $input ) ) {
+					$product->set_regular_price( (string) $regular );
+				}
+				if ( array_key_exists( 'sale_price', $input ) ) {
+					$product->set_sale_price( (string) $sale );
+				}
+				return true;
+			},
+			self::is_live( $product )
+		);
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function plan_stock( $input = null ) {
+		$input   = Support::arr( $input );
+		$product = self::product( (int) ( $input['product_id'] ?? 0 ) );
+		if ( null === $product ) {
+			return Support::not_found( 'product' );
+		}
+		$keys = array( 'manage_stock', 'stock_quantity', 'stock_status', 'backorders' );
+		if ( ! array_intersect( $keys, array_keys( $input ) ) ) {
+			return Support::error( 'nothing_to_change', __( 'Pass at least one stock field.', 'mcp-ai-agent' ) );
+		}
+		if ( 'parent' === $product->get_manage_stock( 'edit' ) ) {
+			return Support::error( 'stock_on_parent', __( 'This variation takes its stock from its parent product. Change the parent.', 'mcp-ai-agent' ), 409 );
+		}
+
+		$managed = array_key_exists( 'manage_stock', $input ) ? (bool) $input['manage_stock'] : (bool) $product->get_manage_stock( 'edit' );
+		if ( $managed && array_key_exists( 'stock_status', $input ) ) {
+			return Support::error( 'stock_status_derived', __( 'While stock is tracked, the stock status follows the quantity. Set stock_quantity instead, or turn manage_stock off.', 'mcp-ai-agent' ) );
+		}
+		if ( ! $managed && ( array_key_exists( 'stock_quantity', $input ) || array_key_exists( 'backorders', $input ) ) ) {
+			return Support::error( 'stock_not_tracked', __( 'Stock is not tracked for this product. Pass manage_stock as true to set a quantity or backorders.', 'mcp-ai-agent' ) );
+		}
+		if ( $managed && ! array_key_exists( 'stock_quantity', $input ) && ! $product->get_manage_stock( 'edit' ) ) {
+			return Support::error( 'stock_quantity_needed', __( 'Pass stock_quantity when turning stock tracking on.', 'mcp-ai-agent' ) );
+		}
+
+		return self::product_plan(
+			$input,
+			static function ( \WC_Product $product ) use ( $input, $managed ) {
+				$product->set_manage_stock( $managed );
+				if ( array_key_exists( 'stock_quantity', $input ) ) {
+					$product->set_stock_quantity( (int) $input['stock_quantity'] );
+				}
+				if ( array_key_exists( 'backorders', $input ) ) {
+					$product->set_backorders( (string) $input['backorders'] );
+				}
+				if ( array_key_exists( 'stock_status', $input ) ) {
+					$product->set_stock_status( (string) $input['stock_status'] );
+				}
+				return true;
+			},
+			self::is_live( $product )
+		);
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function plan_status( $input = null ) {
+		$input   = Support::arr( $input );
+		$product = self::product( (int) ( $input['product_id'] ?? 0 ) );
+		if ( null === $product ) {
+			return Support::not_found( 'product' );
+		}
+		$status = (string) ( $input['status'] ?? '' );
+		if ( ! in_array( $status, self::PRODUCT_STATUSES, true ) ) {
+			return Support::error( 'bad_value', __( 'status must be publish, draft, pending or private.', 'mcp-ai-agent' ) );
+		}
+
+		return self::product_plan(
+			$input,
+			static function ( \WC_Product $product ) use ( $status ) {
+				$product->set_status( $status );
+				return true;
+			},
+			self::is_live( $product ) || in_array( $status, Posts::PUBLISHING, true )
+		);
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function plan_order_note( $input = null ) {
+		$input = Support::arr( $input );
+		$id    = (int) ( $input['order_id'] ?? 0 );
+		if ( null === self::order( $id ) ) {
+			return Support::not_found( 'order' );
+		}
+		$note = trim( wp_kses_post( (string) ( $input['note'] ?? '' ) ) );
+		if ( '' === $note ) {
+			return Support::error( 'bad_value', __( 'The note is empty.', 'mcp-ai-agent' ) );
+		}
+		$customer = ! empty( $input['customer_note'] );
+
+		return array(
+			'id'          => (string) $id,
+			'destructive' => $customer,
+			'snapshot'    => static function () use ( $id ) {
+				return self::order_snapshot( $id );
+			},
+			'version'     => static function () use ( $id ) {
+				return self::order_version( $id );
+			},
+			'current'     => static function () use ( $id ) {
+				return self::order_row( self::order( $id ) );
+			},
+			'mutate'      => static function () use ( $id, $note, $customer ) {
+				$order   = self::order( $id );
+				$note_id = $order ? $order->add_order_note( $note, $customer ? 1 : 0, true ) : 0;
+				if ( ! $note_id ) {
+					return Support::error( 'note_failed', __( 'WooCommerce did not save the note.', 'mcp-ai-agent' ), 500 );
+				}
+				return array(
+					'order_id' => $id,
+					'note_id'  => (int) $note_id,
+				);
+			},
+		);
+	}
+
+	/**
+	 * @param \WC_Product|null $product
+	 * @return array<string,mixed>
+	 */
+	private static function product_row( $product, bool $detail = false ): array {
+		if ( ! $product instanceof \WC_Product ) {
+			return array();
+		}
+		$id  = $product->get_id();
+		$row = array(
+			'id'             => $id,
+			'type'           => $product->get_type(),
+			'name'           => Support::text( $product->get_name( 'edit' ) ),
+			'sku'            => (string) $product->get_sku( 'edit' ),
+			'status'         => (string) $product->get_status( 'edit' ),
+			'price'          => (string) $product->get_price( 'edit' ),
+			'regular_price'  => (string) $product->get_regular_price( 'edit' ),
+			'sale_price'     => (string) $product->get_sale_price( 'edit' ),
+			'stock_status'   => (string) $product->get_stock_status( 'edit' ),
+			'manage_stock'   => $product->get_manage_stock( 'edit' ),
+			'stock_quantity' => $product->get_stock_quantity( 'edit' ),
+		);
+		if ( $detail ) {
+			$row['backorders'] = (string) $product->get_backorders( 'edit' );
+			$row['parent_id']  = (int) $product->get_parent_id();
+			$row['url']        = (string) get_permalink( $id );
+			$row['version']    = self::product_version( $id );
+			if ( $product->is_type( 'variable' ) ) {
+				$row['variation_ids'] = array_map( 'intval', $product->get_children() );
+			}
+		}
+		return $row;
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>
+	 */
+	public static function list_products( $input = null ): array {
+		$input         = Support::arr( $input );
+		list( $limit, $page ) = Support::paging( $input );
+		$args          = array(
+			'limit'    => $limit,
+			'page'     => $page,
+			'paginate' => true,
+			'orderby'  => 'ID',
+			'order'    => 'DESC',
+			'status'   => isset( $input['status'] ) ? sanitize_key( (string) $input['status'] ) : self::PRODUCT_STATUSES,
+		);
+		if ( ! empty( $input['parent_id'] ) ) {
+			$args['parent'] = (int) $input['parent_id'];
+			$args['type']   = 'variation';
+		}
+		if ( ! empty( $input['stock_status'] ) ) {
+			$args['stock_status'] = sanitize_key( (string) $input['stock_status'] );
+		}
+		if ( ! empty( $input['sku'] ) ) {
+			$args['sku'] = sanitize_text_field( (string) $input['sku'] );
+		}
+		if ( ! empty( $input['category'] ) ) {
+			$args['category'] = array( sanitize_title( (string) $input['category'] ) );
+		}
+		if ( ! empty( $input['search'] ) ) {
+			$ids             = \WC_Data_Store::load( 'product' )->search_products( sanitize_text_field( (string) $input['search'] ), '', true, true, 200 );
+			$args['include'] = $ids ? array_map( 'intval', $ids ) : array( 0 );
+		}
+
+		$result = wc_get_products( $args );
+		$items  = array_map(
+			static function ( $product ) {
+				return self::product_row( $product );
+			},
+			$result->products
+		);
+		return Support::page_result( $items, (int) $result->total, $limit, $page );
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function get_product( $input = null ) {
+		$product = self::product( (int) ( Support::arr( $input )['product_id'] ?? 0 ) );
+		return $product ? self::product_row( $product, true ) : Support::not_found( 'product' );
+	}
+
+	/**
+	 * @param \WC_Order|null $order
+	 * @return array<string,mixed>
+	 */
+	private static function order_row( $order ): array {
+		if ( ! $order instanceof \WC_Order ) {
+			return array();
+		}
+		$created = $order->get_date_created( 'edit' );
+		return array(
+			'id'          => $order->get_id(),
+			'number'      => (string) $order->get_order_number(),
+			'status'      => (string) $order->get_status( 'edit' ),
+			'total'       => (string) $order->get_total( 'edit' ),
+			'currency'    => (string) $order->get_currency( 'edit' ),
+			'created'     => $created ? $created->date( 'c' ) : '',
+			'item_count'  => (int) $order->get_item_count(),
+			'customer_id' => (int) $order->get_customer_id( 'edit' ),
+		);
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>
+	 */
+	public static function list_orders( $input = null ): array {
+		$input         = Support::arr( $input );
+		list( $limit, $page ) = Support::paging( $input );
+		$args          = array(
+			'limit'    => $limit,
+			'paged'    => $page,
+			'paginate' => true,
+			'orderby'  => 'date',
+			'order'    => 'DESC',
+		);
+		if ( ! empty( $input['status'] ) ) {
+			$args['status'] = sanitize_key( preg_replace( '/^wc-/', '', (string) $input['status'] ) );
+		}
+		if ( ! empty( $input['customer_id'] ) ) {
+			$args['customer_id'] = (int) $input['customer_id'];
+		}
+
+		$result = wc_get_orders( $args );
+		$items  = array_map(
+			static function ( $order ) {
+				return self::order_row( $order );
+			},
+			$result->orders
+		);
+		return Support::page_result( $items, (int) $result->total, $limit, $page );
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function get_order( $input = null ) {
+		$order = self::order( (int) ( Support::arr( $input )['order_id'] ?? 0 ) );
+		if ( null === $order ) {
+			return Support::not_found( 'order' );
+		}
+		$items = array();
+		foreach ( $order->get_items() as $item ) {
+			$items[] = array(
+				'name'         => Support::text( (string) $item->get_name() ),
+				'product_id'   => (int) $item->get_product_id(),
+				'variation_id' => (int) $item->get_variation_id(),
+				'quantity'     => (int) $item->get_quantity(),
+				'total'        => (string) $item->get_total(),
+			);
+		}
+		$notes = array();
+		foreach ( wc_get_order_notes( array( 'order_id' => $order->get_id() ) ) as $note ) {
+			$notes[] = array(
+				'id'            => (int) $note->id,
+				'note'          => Support::text( (string) $note->content ),
+				'customer_note' => (bool) $note->customer_note,
+				'added_by'      => (string) $note->added_by,
+			);
+		}
+		return array_merge(
+			self::order_row( $order ),
+			array(
+				'items'          => $items,
+				'subtotal'       => (string) $order->get_subtotal(),
+				'shipping_total' => (string) $order->get_shipping_total( 'edit' ),
+				'tax_total'      => (string) $order->get_total_tax( 'edit' ),
+				'payment_method' => (string) $order->get_payment_method_title( 'edit' ),
+				'billing_name'   => trim( $order->get_billing_first_name( 'edit' ) . ' ' . $order->get_billing_last_name( 'edit' ) ),
+				'billing_email'  => (string) $order->get_billing_email( 'edit' ),
+				'notes'          => $notes,
+				'version'        => self::order_version( $order->get_id() ),
+			)
+		);
+	}
+}

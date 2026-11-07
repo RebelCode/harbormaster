@@ -33,55 +33,64 @@ final class Seo {
 		return defined( 'WPSEO_VERSION' ) && class_exists( 'WPSEO_Meta' );
 	}
 
-	public static function register(): void {
-		if ( ! self::active() ) {
-			return;
-		}
+	/**
+	 * @return array<string,mixed>
+	 */
+	public static function pack(): array {
 		$properties = array();
 		foreach ( array_keys( self::TEXT ) as $name ) {
 			$properties[ $name ] = array( 'type' => 'string' );
 		}
-		$properties['title']['description']   = __( 'SEO title. Yoast variables such as %%title%% are kept as written. An empty string clears it.', 'mcp-ai-agent' );
-		$properties['noindex']                = array(
+		$properties['title']['description'] = __( 'SEO title. Yoast variables such as %%title%% are kept as written. An empty string clears it.', 'mcp-ai-agent' );
+		$properties['noindex']              = array(
 			'type'        => 'string',
 			'enum'        => array_keys( self::NOINDEX ),
 			'description' => __( '"noindex" hides the post from search engines, "index" forces it in, "default" follows the post type setting.', 'mcp-ai-agent' ),
 		);
-		$properties['nofollow']               = array( 'type' => 'boolean' );
-		$post_id                              = array(
+		$properties['nofollow']             = array( 'type' => 'boolean' );
+		$post_id                            = array(
 			'type'    => 'integer',
 			'minimum' => 1,
 		);
 
-		Support::register(
-			'get-post-seo',
-			array(
-				'label'       => __( 'Get post SEO', 'mcp-ai-agent' ),
-				'description' => __( 'Read the Yoast SEO title, meta description, focus keyword, canonical URL, robots settings and social titles of a post. Values are as stored, so Yoast variables are not expanded.', 'mcp-ai-agent' ),
-				'category'    => Registry::CATEGORY_CONTENT,
-				'properties'  => array( 'post_id' => $post_id ),
-				'required'    => array( 'post_id' ),
-				'exec'        => array( __CLASS__, 'get' ),
-				'perm'        => array( Posts::class, 'can_edit' ),
-				'ro'          => true,
-				'idempotent'  => true,
-			)
-		);
-
-		Support::register(
-			'update-post-seo',
-			array(
-				'label'       => __( 'Update post SEO', 'mcp-ai-agent' ),
-				'description' => __( 'Set the Yoast SEO fields of a post. Only the fields you pass change; an empty string clears a field. Pass expected (the version from get-post-seo) to refuse the change if the post was edited since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
-				'category'    => Registry::CATEGORY_CONTENT,
-				'properties'  => array_merge( array( 'post_id' => $post_id ), $properties ),
-				'required'    => array( 'post_id' ),
-				'exec'        => array( __CLASS__, 'update' ),
-				'perm'        => array( Posts::class, 'can_edit' ),
-				'destructive' => true,
-				'idempotent'  => true,
-				'versioned'   => true,
-			)
+		return array(
+			'api_version' => 1,
+			'label'       => __( 'Yoast SEO', 'mcp-ai-agent' ),
+			'version'     => MCPAA_VERSION,
+			'description' => __( 'Read and change the Yoast SEO fields of posts.', 'mcp-ai-agent' ),
+			'requires'    => array(
+				'plugin' => array( 'wordpress-seo/wp-seo.php', 'wordpress-seo-premium/wp-seo-premium.php' ),
+				'name'   => 'Yoast SEO',
+				'detect' => array( __CLASS__, 'active' ),
+			),
+			'tags'        => array( 'seo', 'content' ),
+			'skills'      => array(
+				__( 'Read a post\'s SEO fields with get-post-seo, then change only the ones that need it with update-post-seo, passing the version you read as expected. Yoast variables such as %%title%% are stored as written; keep them unless asked to replace them.', 'mcp-ai-agent' ),
+			),
+			'abilities'   => array(
+				'get-post-seo'    => array(
+					'label'       => __( 'Get post SEO', 'mcp-ai-agent' ),
+					'description' => __( 'Read the Yoast SEO title, meta description, focus keyword, canonical URL, robots settings and social titles of a post. Values are as stored, so Yoast variables are not expanded.', 'mcp-ai-agent' ),
+					'input'       => array( 'post_id' => $post_id ),
+					'required'    => array( 'post_id' ),
+					'execute'     => array( __CLASS__, 'get' ),
+					'permission'  => array( Posts::class, 'can_edit' ),
+					'risk'        => 'read',
+					'idempotent'  => true,
+				),
+				'update-post-seo' => array(
+					'label'       => __( 'Update post SEO', 'mcp-ai-agent' ),
+					'description' => __( 'Set the Yoast SEO fields of a post. Only the fields you pass change; an empty string clears a field. Pass expected (the version from get-post-seo) to refuse the change if the post was edited since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+					'input'       => array_merge( array( 'post_id' => $post_id ), $properties ),
+					'required'    => array( 'post_id' ),
+					'write'       => array( __CLASS__, 'plan' ),
+					'permission'  => array( Posts::class, 'can_edit' ),
+					'risk'        => 'destructive',
+					'object_type' => 'post',
+					'idempotent'  => true,
+					'versioned'   => true,
+				),
+			),
 		);
 	}
 
@@ -119,7 +128,7 @@ final class Seo {
 	 * @param mixed $input
 	 * @return array<string,mixed>|\WP_Error
 	 */
-	public static function update( $input = null ) {
+	public static function plan( $input = null ) {
 		$input = Support::arr( $input );
 		$post  = Posts::allowed_post( (int) ( $input['post_id'] ?? 0 ) );
 		if ( null === $post ) {
@@ -153,10 +162,8 @@ final class Seo {
 			}
 		}
 
-		return Write::post(
-			'update-post-seo',
+		$plan = Write::post_plan(
 			$input,
-			UpdatePost::is_destructive( $post, array() ),
 			static function ( \WP_Post $post ) use ( $changes ) {
 				foreach ( $changes as $key => $value ) {
 					if ( '' === $value ) {
@@ -168,5 +175,6 @@ final class Seo {
 				return self::get( array( 'post_id' => $post->ID ) );
 			}
 		);
+		return is_wp_error( $plan ) ? $plan : array_merge( $plan, array( 'destructive' => UpdatePost::is_destructive( $post, array() ) ) );
 	}
 }

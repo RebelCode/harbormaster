@@ -4,6 +4,8 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
+use RebelCode\McpAiAgent\Packs\Packs;
+
 defined( 'ABSPATH' ) || exit;
 
 final class Registry {
@@ -21,6 +23,7 @@ final class Registry {
 		add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_abilities' ) );
 		Write::boot();
 		Restore::boot();
+		Packs::boot();
 	}
 
 	public static function register_categories(): void {
@@ -69,11 +72,8 @@ final class Registry {
 				ReplaceInPost::class,
 				PostMeta::class,
 				Blocks::class,
-				CustomFieldGroups::class,
-				Seo::class,
 				RestRead::class,
 				ErrorLog::class,
-				SearchReplace::class,
 			)
 		);
 
@@ -82,6 +82,8 @@ final class Registry {
 				call_user_func( array( $class, 'register' ) );
 			}
 		}
+
+		Packs::register_abilities();
 	}
 
 	/**

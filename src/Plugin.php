@@ -33,6 +33,8 @@ final class Plugin {
 		add_action( 'plugins_loaded', array( Server::class, 'boot' ) );
 
 		Profiles::boot();
+		require_once MCPAA_DIR . 'src/Packs/api.php';
+
 		Context::boot();
 		Registry::boot();
 		CallGuard::boot();

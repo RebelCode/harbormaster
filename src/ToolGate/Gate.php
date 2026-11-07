@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace RebelCode\McpAiAgent\ToolGate;
 
 use RebelCode\McpAiAgent\Abilities\Registry;
+use RebelCode\McpAiAgent\Packs\Packs;
 use RebelCode\McpAiAgent\Safety\Audit;
 use RebelCode\McpAiAgent\Safety\Context;
 use RebelCode\McpAiAgent\Server;
@@ -384,6 +385,6 @@ final class Gate {
 	}
 
 	public static function is_third_party( string $name ): bool {
-		return 0 !== strpos( $name, Registry::PREFIX );
+		return 0 !== strpos( $name, Registry::PREFIX ) || Packs::is_third_party_ability( $name );
 	}
 }
