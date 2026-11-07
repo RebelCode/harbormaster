@@ -187,13 +187,35 @@ final class Store {
 
 	/**
 	 * Registration is open, so drop clients that registered but were never
-	 * authorized within a day.
+	 * authorized within 15 minutes.
 	 */
 	public static function prune_unused_clients(): void {
+		self::delete_unused_clients( time() - 15 * MINUTE_IN_SECONDS, 1000 );
+	}
+
+	/**
+	 * Make room by deleting the oldest clients that were never authorized.
+	 *
+	 * @return int Clients deleted.
+	 */
+	public static function evict_unused_clients( int $count ): int {
+		return $count > 0 ? self::delete_unused_clients( time() + 1, $count ) : 0;
+	}
+
+	/**
+	 * A client is unused when it has no grant and no authorization code.
+	 */
+	private static function delete_unused_clients( int $created_before, int $limit ): int {
 		global $wpdb;
 		$clients = Schema::table( 'oauth_clients' );
 		$grants  = Schema::table( 'oauth_grants' );
-		$wpdb->query( $wpdb->prepare( 'DELETE c FROM %i c LEFT JOIN %i g ON g.client_id = c.client_id WHERE g.id IS NULL AND c.created_at < %d', $clients, $grants, time() - DAY_IN_SECONDS ) );
+		$codes   = Schema::table( 'oauth_codes' );
+		$ids     = $wpdb->get_col( $wpdb->prepare( 'SELECT c.id FROM %i c LEFT JOIN %i g ON g.client_id = c.client_id LEFT JOIN %i a ON a.client_id = c.client_id WHERE g.id IS NULL AND a.id IS NULL AND c.created_at < %d ORDER BY c.created_at ASC, c.id ASC LIMIT %d', $clients, $grants, $codes, $created_before, $limit ) );
+		$deleted = 0;
+		foreach ( $ids as $id ) {
+			$deleted += (int) $wpdb->delete( $clients, array( 'id' => (int) $id ), array( '%d' ) );
+		}
+		return $deleted;
 	}
 
 	/*
@@ -350,6 +372,36 @@ final class Store {
 		$grants = Schema::table( 'oauth_grants' );
 		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET revoked_at = %d WHERE family_id = %s AND revoked_at IS NULL', $tokens, $now, $family_id ) );
 		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET revoked_at = %d, revoked_reason = %s WHERE family_id = %s AND revoked_at IS NULL', $grants, $now, substr( $reason, 0, 32 ), $family_id ) );
+	}
+
+	public static function revoke_user_grants( int $user_id, string $reason ): int {
+		global $wpdb;
+		$grants   = Schema::table( 'oauth_grants' );
+		$families = $wpdb->get_col( $wpdb->prepare( 'SELECT family_id FROM %i WHERE user_id = %d AND revoked_at IS NULL', $grants, $user_id ) );
+		foreach ( $families as $family_id ) {
+			self::revoke_family( (string) $family_id, $reason );
+		}
+		return count( $families );
+	}
+
+	/**
+	 * @param \WP_User $user
+	 */
+	public static function revoke_on_password_reset( $user ): void {
+		if ( $user instanceof \WP_User ) {
+			self::revoke_user_grants( $user->ID, 'password_reset' );
+		}
+	}
+
+	/**
+	 * @param int      $user_id
+	 * @param \WP_User $old_user
+	 */
+	public static function revoke_on_password_change( $user_id, $old_user ): void {
+		$user = get_userdata( (int) $user_id );
+		if ( $user instanceof \WP_User && $old_user instanceof \WP_User && ! hash_equals( (string) $old_user->user_pass, (string) $user->user_pass ) ) {
+			self::revoke_user_grants( $user->ID, 'password_changed' );
+		}
 	}
 
 	public static function touch_grant( string $family_id ): void {

@@ -81,7 +81,8 @@ final class AuthorizationServer {
 		}
 
 		Store::prune_unused_clients();
-		if ( Store::count_clients() >= self::MAX_CLIENTS ) {
+		$over = Store::count_clients() - self::MAX_CLIENTS + 1;
+		if ( $over > 0 && Store::evict_unused_clients( $over ) < $over ) {
 			throw new OAuthError( 'invalid_request', 'This site has too many registered clients. Remove unused ones under MCP AI Agent > Connections.', 429 );
 		}
 

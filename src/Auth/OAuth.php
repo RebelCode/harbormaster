@@ -15,6 +15,8 @@ final class OAuth {
 		BearerAuth::boot();
 		AppPasswordAuth::boot();
 		Rest::boot();
+		add_action( 'after_password_reset', array( Store::class, 'revoke_on_password_reset' ) );
+		add_action( 'profile_update', array( Store::class, 'revoke_on_password_change' ), 10, 2 );
 		WellKnown::boot();
 
 		if ( is_admin() ) {
