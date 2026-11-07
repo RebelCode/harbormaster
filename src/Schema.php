@@ -8,7 +8,7 @@ defined( 'ABSPATH' ) || exit;
 
 final class Schema {
 
-	public const VERSION        = 3;
+	public const VERSION        = 4;
 	public const VERSION_OPTION = 'mcpaa_db_version';
 
 	public static function table( string $name ): string {
@@ -30,6 +30,7 @@ final class Schema {
 		$changes = self::table( 'changes' );
 		$approve = self::table( 'approvals' );
 		$audit   = self::table( 'audit' );
+		$grants  = self::table( 'grants' );
 
 		dbDelta(
 			"CREATE TABLE {$changes} (
@@ -58,6 +59,10 @@ final class Schema {
 				session_id varchar(191) NOT NULL DEFAULT '',
 				client_id varchar(191) NOT NULL DEFAULT '',
 				user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				profile_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				mode varchar(32) NOT NULL DEFAULT 'ask',
+				forced tinyint(1) unsigned NOT NULL DEFAULT 0,
+				scope varchar(16) NOT NULL DEFAULT 'once',
 				ability varchar(191) NOT NULL DEFAULT '',
 				input longtext NULL,
 				status varchar(20) NOT NULL DEFAULT 'pending',
@@ -84,6 +89,26 @@ final class Schema {
 				KEY event (event),
 				KEY session_id (session_id),
 				KEY created_at (created_at)
+			) {$charset};"
+		);
+
+		dbDelta(
+			"CREATE TABLE {$grants} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				kind varchar(16) NOT NULL DEFAULT 'session',
+				profile_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				session_id varchar(191) NOT NULL DEFAULT '',
+				ability varchar(191) NOT NULL DEFAULT '',
+				abilities longtext NULL,
+				approval_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				created_by bigint(20) unsigned NOT NULL DEFAULT 0,
+				created_at datetime NOT NULL,
+				expires_at datetime NOT NULL,
+				ended_at datetime NULL DEFAULT NULL,
+				ended_by bigint(20) unsigned NULL DEFAULT NULL,
+				ended_reason varchar(32) NOT NULL DEFAULT '',
+				PRIMARY KEY  (id),
+				KEY lookup (kind,profile_id,expires_at)
 			) {$charset};"
 		);
 

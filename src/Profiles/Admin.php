@@ -7,6 +7,7 @@ namespace RebelCode\McpAiAgent\Profiles;
 use RebelCode\McpAiAgent\Admin\Menu;
 use RebelCode\McpAiAgent\Auth\ConnectionsPage;
 use RebelCode\McpAiAgent\Doctor\AppPassword;
+use RebelCode\McpAiAgent\Safety\ApprovalMode;
 use RebelCode\McpAiAgent\Safety\Audit;
 
 defined( 'ABSPATH' ) || exit;
@@ -226,7 +227,7 @@ final class Admin {
 		foreach ( Repository::APPROVAL_MODES as $mode ) {
 			$options .= '<option value="' . esc_attr( $mode ) . '"' . selected( $mode, $values['approval_mode'], false ) . '>' . esc_html( self::approval_label( $mode ) ) . '</option>';
 		}
-		self::field( 'mcpaa-approval', __( 'Approvals', 'mcp-ai-agent' ), '<select id="mcpaa-approval" name="approval_mode">' . $options . '</select><p class="description">' . esc_html__( 'Saved with the profile. Every profile follows the site setting until approval modes are available.', 'mcp-ai-agent' ) . '</p>' );
+		self::field( 'mcpaa-approval', __( 'Approvals', 'mcp-ai-agent' ), '<select id="mcpaa-approval" name="approval_mode">' . $options . '</select><p class="description">' . esc_html__( 'The site-wide approval setting is the floor: a profile can ask for more, never less. Trusted session lets an administrator start a time-boxed unattended run for this profile from the Approvals screen.', 'mcp-ai-agent' ) . '</p>' );
 
 		$options = '';
 		foreach ( Repository::ENVIRONMENTS as $environment ) {
@@ -354,12 +355,6 @@ final class Admin {
 	}
 
 	private static function approval_label( string $mode ): string {
-		$labels = array(
-			'default'         => __( 'Site setting', 'mcp-ai-agent' ),
-			'ask'             => __( 'Ask before destructive changes', 'mcp-ai-agent' ),
-			'ask-all-writes'  => __( 'Ask before every change', 'mcp-ai-agent' ),
-			'trusted-session' => __( 'Trusted session', 'mcp-ai-agent' ),
-		);
-		return $labels[ $mode ] ?? $mode;
+		return ApprovalMode::label( $mode );
 	}
 }

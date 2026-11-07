@@ -18,6 +18,9 @@ final class Guard {
 	public const STATUS_EXPIRED  = 'expired';
 	public const STATUS_EXECUTED = 'executed';
 
+	public const SCOPE_ONCE    = 'once';
+	public const SCOPE_SESSION = 'session';
+
 	private static bool $call_counted = false;
 
 	/**
@@ -81,31 +84,60 @@ final class Guard {
 			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'This connection has reached its limit of changes for the last hour. Try again later.', 'mcp-ai-agent' ) );
 		}
 
-		if ( $destructive && ( $always_approve || Settings::get( 'destructive_requires_approval' ) ) ) {
-			$encoded = self::encode_input( $input );
-			if ( self::consume_approval( $user_id, $client_id, $ability, $encoded ) ) {
+		$mode     = ApprovalMode::current();
+		$required = $always_approve || ( $destructive && Settings::get( 'destructive_requires_approval' ) ) || ApprovalMode::ASK_ALL_WRITES === $mode;
+		if ( ! $required ) {
+			return;
+		}
+
+		if ( ! $always_approve ) {
+			$profile_id = Profiles::active_id();
+			$grant_id   = Grants::session_grant_id( $profile_id, $session_id, $ability );
+			$via        = 'session_grant';
+			if ( ! $grant_id ) {
+				$grant_id = Grants::run_covering( $profile_id, $ability );
+				$via      = 'trusted_session';
+			}
+			if ( $grant_id ) {
+				Audit::log(
+					'approval_auto',
+					array(
+						'ability'       => $ability,
+						'approved_via'  => $via,
+						'grant_id'      => $grant_id,
+						'approval_mode' => $mode,
+					)
+				);
 				return;
 			}
-			$approval_id = self::request_approval( $session_id, $client_id, $user_id, $ability, $encoded );
-			Audit::log(
-				'approval_requested',
-				array(
-					'ability'     => $ability,
-					'approval_id' => $approval_id,
-				)
-			);
-			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the message is returned to the MCP client as a JSON error, never printed as HTML; escaping would encode apostrophes in it.
-			throw new GuardException(
-				GuardException::APPROVAL_REQUIRED,
-				sprintf(
-					/* translators: %d: approval request id */
-					__( 'This change needs the site owner\'s approval (request #%d). Ask them to approve it under MCP AI Agent > Approvals, then repeat the same call.', 'mcp-ai-agent' ),
-					$approval_id
-				),
-				$approval_id
-			);
-			// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 		}
+
+		$encoded = self::encode_input( $input );
+		if ( self::consume_approval( $user_id, $client_id, $ability, $encoded ) ) {
+			return;
+		}
+		$approval_id = self::request_approval( $session_id, $client_id, $user_id, $ability, $encoded, $mode, $always_approve );
+		Audit::log(
+			'approval_requested',
+			array(
+				'ability'       => $ability,
+				'approval_id'   => $approval_id,
+				'approval_mode' => $mode,
+			)
+		);
+		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the message is returned to the MCP client as a JSON error, never printed as HTML; escaping would encode apostrophes in it.
+		throw ( new GuardException(
+			GuardException::APPROVAL_REQUIRED,
+			sprintf(
+				/* translators: 1: approval request id, 2: approval mode name, 3: Approvals screen URL */
+				__( 'This change needs the site owner\'s approval (request #%1$d, mode: %2$s). Ask a site administrator to approve it under MCP AI Agent > Approvals (%3$s), either once or for this session, then repeat the same call.', 'mcp-ai-agent' ),
+				$approval_id,
+				ApprovalMode::label( $mode ),
+				admin_url( 'admin.php?page=mcp-ai-agent-approvals' )
+			),
+			$approval_id
+		) )->with_mode( $mode );
+		// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
 
 	/**
@@ -125,10 +157,16 @@ final class Guard {
 	 * Approve or reject a pending request.
 	 *
 	 * @param string $status approved|rejected.
+	 * @param string $scope  once|session. A session approval also lets the agent skip the prompt for this ability for the rest of its session.
 	 */
-	public static function decide( int $approval_id, string $status, int $decided_by ): bool {
+	public static function decide( int $approval_id, string $status, int $decided_by, string $scope = self::SCOPE_ONCE ): bool {
 		global $wpdb;
 		if ( ! in_array( $status, array( self::STATUS_APPROVED, self::STATUS_REJECTED ), true ) ) {
+			return false;
+		}
+		$session = self::STATUS_APPROVED === $status && self::SCOPE_SESSION === $scope;
+		$row     = $session ? self::get_approval( $approval_id ) : null;
+		if ( $session && ( null === $row || ! empty( $row['forced'] ) || ! user_can( $decided_by, 'manage_options' ) ) ) {
 			return false;
 		}
 		self::expire_stale();
@@ -139,14 +177,18 @@ final class Guard {
 				'status'     => $status,
 				'decided_by' => $decided_by,
 				'decided_at' => current_time( 'mysql', true ),
+				'scope'      => $session ? self::SCOPE_SESSION : self::SCOPE_ONCE,
 			),
 			array(
 				'id'     => $approval_id,
 				'status' => self::STATUS_PENDING,
 			),
-			array( '%s', '%d', '%s' ),
+			array( '%s', '%d', '%s', '%s' ),
 			array( '%d', '%s' )
 		);
+		if ( $updated && $session && null !== $row ) {
+			Grants::create_session_grant( (int) $row['profile_id'], (string) $row['session_id'], (string) $row['ability'], $approval_id, $decided_by );
+		}
 		if ( $updated ) {
 			Audit::log(
 				'approval_' . $status,
@@ -263,7 +305,7 @@ final class Guard {
 		return (bool) $claimed;
 	}
 
-	private static function request_approval( string $session_id, string $client_id, int $user_id, string $ability, string $encoded ): int {
+	private static function request_approval( string $session_id, string $client_id, int $user_id, string $ability, string $encoded, string $mode, bool $forced ): int {
 		global $wpdb;
 		$table = Schema::table( 'approvals' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -278,12 +320,15 @@ final class Guard {
 				'session_id' => $session_id,
 				'client_id'  => $client_id,
 				'user_id'    => $user_id,
+				'profile_id' => Profiles::active_id(),
+				'mode'       => $mode,
+				'forced'     => $forced ? 1 : 0,
 				'ability'    => $ability,
 				'input'      => $encoded,
 				'status'     => self::STATUS_PENDING,
 				'created_at' => current_time( 'mysql', true ),
 			),
-			array( '%s', '%s', '%d', '%s', '%s', '%s', '%s' )
+			array( '%s', '%s', '%d', '%d', '%s', '%d', '%s', '%s', '%s', '%s' )
 		);
 		return (int) $wpdb->insert_id;
 	}

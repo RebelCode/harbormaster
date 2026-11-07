@@ -23,6 +23,7 @@ final class Screens {
 		add_action( 'admin_menu', array( __CLASS__, 'add_pending_badge' ), 99 );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue' ) );
 		add_action( 'admin_notices', array( MigrateScreen::class, 'maybe_notice' ) );
+		add_action( 'admin_notices', array( RunBanner::class, 'render' ), 1 );
 		Actions::boot();
 	}
 
@@ -131,6 +132,11 @@ final class Screens {
 			'session_partial' => array( 'warning', __( 'Some changes were undone. Others were left alone because they were changed again after the agent\'s edit; undo those one at a time.', 'mcp-ai-agent' ) ),
 			'session_conflict' => array( 'warning', __( 'Nothing was undone: everything in this session was changed again after the agent\'s edits. Undo the changes one at a time to force them.', 'mcp-ai-agent' ) ),
 			'approved'        => array( 'success', __( 'Approved. The agent can now repeat the call.', 'mcp-ai-agent' ) ),
+			'approved_session' => array( 'success', __( 'Approved for this session. The agent can repeat the call, and later calls to this tool in the same session go through.', 'mcp-ai-agent' ) ),
+			'run_started'     => array( 'success', __( 'Unattended run started. It ends by itself when the time is up, or sooner with End now.', 'mcp-ai-agent' ) ),
+			'run_ended'       => array( 'success', __( 'Unattended run ended.', 'mcp-ai-agent' ) ),
+			'run_failed'      => array( 'error', __( 'The run could not start. Check that the profile is set to Trusted session and, for a production profile, tick the confirmation.', 'mcp-ai-agent' ) ),
+			'run_no_abilities' => array( 'error', __( 'Tick at least one tool, or choose everything the profile may use.', 'mcp-ai-agent' ) ),
 			'rejected'        => array( 'success', __( 'Rejected.', 'mcp-ai-agent' ) ),
 			'decide_failed'   => array( 'error', __( 'That request is no longer pending.', 'mcp-ai-agent' ) ),
 			'tools_saved'     => array( 'success', __( 'Tools saved.', 'mcp-ai-agent' ) ),

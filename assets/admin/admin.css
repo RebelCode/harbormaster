@@ -103,3 +103,8 @@
 	.mcpaa-kill .button, .mcpaa-panel .button, .mcpaa-migrate-form .button, .mcpaa-migrate-reconnect .button { width: 100%; text-align: center; box-sizing: border-box; }
 	.mcpaa-migrate-source { padding: 4px 12px 16px; }
 }
+.mcpaa-run-banner form { margin: 0 0 8px; }
+.mcpaa-run-panel { max-width: 640px; margin: 12px 0 16px; }
+.mcpaa-run-abilities { display: grid; gap: 4px; max-height: 220px; overflow: auto; padding: 8px 0; }
+.mcpaa-run-abilities label { overflow-wrap: anywhere; }
+.mcpaa-card-actions .button { margin: 0 4px 4px 0; }
