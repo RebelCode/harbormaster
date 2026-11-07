@@ -1,0 +1,155 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent\Abilities;
+
+use RebelCode\McpAiAgent\Safety\Guard;
+use RebelCode\McpAiAgent\Safety\GuardException;
+
+defined( 'ABSPATH' ) || exit;
+
+final class Support {
+
+	/**
+	 * Registers one ability with the plugin's defaults.
+	 *
+	 * @param array<string,mixed> $def label, description, category, properties, required, exec, perm, ro, destructive, idempotent.
+	 */
+	public static function register( string $name, array $def ): void {
+		wp_register_ability(
+			Registry::PREFIX . $name,
+			array(
+				'label'               => $def['label'],
+				'description'         => $def['description'],
+				'category'            => $def['category'],
+				'input_schema'        => array(
+					'type'                 => 'object',
+					'properties'           => $def['properties'] ?? array(),
+					'required'             => $def['required'] ?? array(),
+					'additionalProperties' => false,
+				),
+				'output_schema'       => array( 'type' => 'object' ),
+				'execute_callback'    => $def['exec'],
+				'permission_callback' => $def['perm'],
+				'meta'                => array(
+					'annotations'  => Registry::annotations( ! empty( $def['ro'] ), ! empty( $def['destructive'] ), ! empty( $def['idempotent'] ) ),
+					'show_in_rest' => true,
+					'mcp'          => array(
+						'public' => false,
+						'type'   => 'tool',
+					),
+				),
+			)
+		);
+	}
+
+	/**
+	 * @return array<string,array<string,mixed>>
+	 */
+	public static function list_props(): array {
+		return array(
+			'fields' => array(
+				'type'        => 'array',
+				'items'       => array( 'type' => 'string' ),
+				'description' => __( 'Fields to return. Leave out for the compact default.', 'mcp-ai-agent' ),
+			),
+			'limit'  => array(
+				'type'        => 'integer',
+				'minimum'     => 1,
+				'maximum'     => 100,
+				'description' => __( 'Items per page. Default 20.', 'mcp-ai-agent' ),
+			),
+			'page'   => array(
+				'type'    => 'integer',
+				'minimum' => 1,
+			),
+		);
+	}
+
+	/**
+	 * @param array<string,mixed> $extra
+	 * @return array<string,array<string,mixed>>
+	 */
+	public static function with_list_props( array $extra ): array {
+		return array_merge( self::list_props(), $extra );
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>
+	 */
+	public static function arr( $input ): array {
+		return is_array( $input ) ? $input : array();
+	}
+
+	/**
+	 * @param array<string,mixed> $input
+	 * @return array{0:int,1:int}
+	 */
+	public static function paging( array $input ): array {
+		$limit = isset( $input['limit'] ) ? (int) $input['limit'] : 20;
+		$page  = isset( $input['page'] ) ? (int) $input['page'] : 1;
+		return array( max( 1, min( 100, $limit ) ), max( 1, $page ) );
+	}
+
+	/**
+	 * @param array<string,mixed> $input
+	 * @return array<int,string>|null
+	 */
+	public static function fields( array $input ): ?array {
+		if ( empty( $input['fields'] ) || ! is_array( $input['fields'] ) ) {
+			return null;
+		}
+		return array_values( array_filter( array_map( 'sanitize_key', $input['fields'] ) ) );
+	}
+
+	/**
+	 * @param array<int,mixed> $items
+	 * @return array<string,mixed>
+	 */
+	public static function page_result( array $items, int $total, int $limit, int $page ): array {
+		return array(
+			'items' => $items,
+			'total' => $total,
+			'page'  => $page,
+			'pages' => (int) ceil( $total / max( 1, $limit ) ),
+		);
+	}
+
+	public static function error( string $code, string $message, int $status = 400 ): \WP_Error {
+		return new \WP_Error( 'mcpaa_' . $code, $message, array( 'status' => $status ) );
+	}
+
+	public static function not_found( string $what ): \WP_Error {
+		/* translators: %s: kind of object, e.g. post */
+		return self::error( 'not_found', sprintf( __( 'No %s with that ID.', 'mcp-ai-agent' ), $what ), 404 );
+	}
+
+	/**
+	 * @param array<string,mixed> $input
+	 */
+	public static function guard( string $ability, array $input, bool $destructive ): ?\WP_Error {
+		try {
+			Guard::check( $ability, $input, $destructive );
+		} catch ( GuardException $e ) {
+			return $e->to_wp_error();
+		}
+		return null;
+	}
+
+	public static function load_admin(): void {
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/media.php';
+		require_once ABSPATH . 'wp-admin/includes/image.php';
+		require_once ABSPATH . 'wp-admin/includes/misc.php';
+		require_once ABSPATH . 'wp-admin/includes/update.php';
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		require_once ABSPATH . 'wp-admin/includes/theme.php';
+		require_once ABSPATH . 'wp-admin/includes/nav-menu.php';
+	}
+
+	public static function text( string $value ): string {
+		return wp_strip_all_tags( html_entity_decode( $value, ENT_QUOTES, 'UTF-8' ) );
+	}
+}

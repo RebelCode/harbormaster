@@ -1,0 +1,323 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent\Abilities;
+
+use RebelCode\McpAiAgent\Safety\Journal;
+
+defined( 'ABSPATH' ) || exit;
+
+final class Menus {
+
+	public static function register(): void {
+		$item = array(
+			'title'       => array( 'type' => 'string' ),
+			'url'         => array(
+				'type'        => 'string',
+				'description' => __( 'For a custom link. Leave out when linking to a post or term.', 'mcp-ai-agent' ),
+			),
+			'parent'      => array(
+				'type'        => 'integer',
+				'description' => __( 'Menu item ID of the parent, 0 for top level.', 'mcp-ai-agent' ),
+			),
+			'position'    => array( 'type' => 'integer' ),
+			'target'      => array(
+				'type' => 'string',
+				'enum' => array( '', '_blank' ),
+			),
+			'description' => array( 'type' => 'string' ),
+		);
+
+		Support::register(
+			'list-menus',
+			array(
+				'label'       => __( 'List menus', 'mcp-ai-agent' ),
+				'description' => __( 'List navigation menus with their items (id, title, url, parent, order, type, object, object_id).', 'mcp-ai-agent' ),
+				'category'    => Registry::CATEGORY_CONTENT,
+				'properties'  => array(
+					'menu_id' => array(
+						'type'        => 'integer',
+						'description' => __( 'Only this menu.', 'mcp-ai-agent' ),
+					),
+					'fields'  => Support::list_props()['fields'],
+				),
+				'exec'        => array( __CLASS__, 'list_menus' ),
+				'perm'        => array( __CLASS__, 'can_edit' ),
+				'ro'          => true,
+				'idempotent'  => true,
+			)
+		);
+
+		Support::register(
+			'add-menu-item',
+			array(
+				'label'       => __( 'Add menu item', 'mcp-ai-agent' ),
+				'description' => __( 'Add a link to a navigation menu: a custom URL, or a post, page or term via object and object_id.', 'mcp-ai-agent' ),
+				'category'    => Registry::CATEGORY_CONTENT,
+				'properties'  => array_merge(
+					array(
+						'menu_id'   => array(
+							'type'    => 'integer',
+							'minimum' => 1,
+						),
+						'object'    => array(
+							'type'        => 'string',
+							'description' => __( 'Post type or taxonomy slug when linking to content.', 'mcp-ai-agent' ),
+						),
+						'object_id' => array( 'type' => 'integer' ),
+					),
+					$item
+				),
+				'required'    => array( 'menu_id' ),
+				'exec'        => array( __CLASS__, 'add_item' ),
+				'perm'        => array( __CLASS__, 'can_edit' ),
+			)
+		);
+
+		Support::register(
+			'update-menu-item',
+			array(
+				'label'       => __( 'Update menu item', 'mcp-ai-agent' ),
+				'description' => __( 'Change the title, link, parent, position or target of a menu item.', 'mcp-ai-agent' ),
+				'category'    => Registry::CATEGORY_CONTENT,
+				'properties'  => array_merge(
+					array(
+						'menu_item_id' => array(
+							'type'    => 'integer',
+							'minimum' => 1,
+						),
+					),
+					$item
+				),
+				'required'    => array( 'menu_item_id' ),
+				'exec'        => array( __CLASS__, 'update_item' ),
+				'perm'        => array( __CLASS__, 'can_edit' ),
+				'idempotent'  => true,
+			)
+		);
+
+		Support::register(
+			'delete-menu-item',
+			array(
+				'label'       => __( 'Delete menu item', 'mcp-ai-agent' ),
+				'description' => __( 'Remove an item from a navigation menu. The site owner can undo it.', 'mcp-ai-agent' ),
+				'category'    => Registry::CATEGORY_CONTENT,
+				'properties'  => array(
+					'menu_item_id' => array(
+						'type'    => 'integer',
+						'minimum' => 1,
+					),
+				),
+				'required'    => array( 'menu_item_id' ),
+				'exec'        => array( __CLASS__, 'delete_item' ),
+				'perm'        => array( __CLASS__, 'can_edit' ),
+				'destructive' => true,
+				'idempotent'  => true,
+			)
+		);
+	}
+
+	/**
+	 * @param mixed $input
+	 */
+	public static function can_edit( $input = null ): bool {
+		return current_user_can( 'edit_theme_options' );
+	}
+
+	/**
+	 * @return array<string,mixed>
+	 */
+	private static function item_row( $item, ?array $fields ): array {
+		$all = array(
+			'id'        => (int) $item->ID,
+			'title'     => $item->title,
+			'url'       => $item->url,
+			'parent'    => (int) $item->menu_item_parent,
+			'order'     => (int) $item->menu_order,
+			'type'      => $item->type,
+			'object'    => $item->object,
+			'object_id' => (int) $item->object_id,
+		);
+		return $fields ? array_intersect_key( $all, array_flip( $fields ) ) : $all;
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>
+	 */
+	public static function list_menus( $input = null ): array {
+		$input = Support::arr( $input );
+		$menus = array();
+		foreach ( wp_get_nav_menus() as $menu ) {
+			if ( ! empty( $input['menu_id'] ) && (int) $input['menu_id'] !== $menu->term_id ) {
+				continue;
+			}
+			$items = array();
+			foreach ( (array) wp_get_nav_menu_items( $menu->term_id, array( 'post_status' => 'any' ) ) as $item ) {
+				$items[] = self::item_row( $item, Support::fields( $input ) );
+			}
+			$menus[] = array(
+				'id'    => $menu->term_id,
+				'name'  => $menu->name,
+				'slug'  => $menu->slug,
+				'items' => $items,
+			);
+		}
+		return array(
+			'items' => $menus,
+			'total' => count( $menus ),
+		);
+	}
+
+	/**
+	 * @param array<string,mixed> $input
+	 * @return array<string,mixed>
+	 */
+	private static function args( array $input ): array {
+		$args = array();
+		$map  = array(
+			'title'       => 'menu-item-title',
+			'url'         => 'menu-item-url',
+			'parent'      => 'menu-item-parent-id',
+			'position'    => 'menu-item-position',
+			'target'      => 'menu-item-target',
+			'description' => 'menu-item-description',
+		);
+		foreach ( $map as $key => $arg ) {
+			if ( isset( $input[ $key ] ) ) {
+				$args[ $arg ] = is_int( $input[ $key ] ) ? $input[ $key ] : (string) $input[ $key ];
+			}
+		}
+		$args['menu-item-status'] = 'publish';
+		return $args;
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function add_item( $input = null ) {
+		$input   = Support::arr( $input );
+		$menu_id = (int) ( $input['menu_id'] ?? 0 );
+		if ( ! wp_get_nav_menu_object( $menu_id ) ) {
+			return Support::not_found( 'menu' );
+		}
+		$args = self::args( $input );
+		if ( ! empty( $input['object'] ) && ! empty( $input['object_id'] ) ) {
+			$object                  = sanitize_key( (string) $input['object'] );
+			$args['menu-item-type']  = taxonomy_exists( $object ) ? 'taxonomy' : 'post_type';
+			$args['menu-item-object'] = $object;
+			$args['menu-item-object-id'] = (int) $input['object_id'];
+		} elseif ( ! empty( $input['url'] ) ) {
+			$args['menu-item-type'] = 'custom';
+			$args['menu-item-url']  = esc_url_raw( (string) $input['url'] );
+		} else {
+			return Support::error( 'bad_menu_item', __( 'Pass a url, or an object and object_id.', 'mcp-ai-agent' ) );
+		}
+		$denied = Support::guard( Registry::PREFIX . 'add-menu-item', $input, false );
+		if ( $denied ) {
+			return $denied;
+		}
+		Support::load_admin();
+		$id = wp_update_nav_menu_item( $menu_id, 0, $args );
+		if ( is_wp_error( $id ) ) {
+			return $id;
+		}
+		$change_id = Journal::record( Registry::PREFIX . 'add-menu-item', 'menu_item', (string) $id, null, Journal::snapshot_post( $id ) );
+		return array(
+			'id'        => $id,
+			'menu_id'   => $menu_id,
+			'change_id' => $change_id,
+		);
+	}
+
+	/**
+	 * @param array<string,mixed> $input
+	 * @return array{0:int,1:int}|\WP_Error menu id, item id
+	 */
+	private static function locate( array $input ) {
+		$id   = (int) ( $input['menu_item_id'] ?? 0 );
+		$menu = is_nav_menu_item( $id ) ? wp_get_object_terms( $id, 'nav_menu', array( 'fields' => 'ids' ) ) : array();
+		if ( is_wp_error( $menu ) || ! $menu ) {
+			return Support::not_found( 'menu item' );
+		}
+		return array( (int) $menu[0], $id );
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function update_item( $input = null ) {
+		$input = Support::arr( $input );
+		$found = self::locate( $input );
+		if ( is_wp_error( $found ) ) {
+			return $found;
+		}
+		list( $menu_id, $id ) = $found;
+		$args                 = self::args( $input );
+		if ( count( $args ) < 2 ) {
+			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'mcp-ai-agent' ) );
+		}
+		unset( $args['menu-item-status'] );
+		$denied = Support::guard( Registry::PREFIX . 'update-menu-item', $input, false );
+		if ( $denied ) {
+			return $denied;
+		}
+		Support::load_admin();
+		$current = wp_setup_nav_menu_item( get_post( $id ) );
+		$args    = array_merge(
+			array(
+				'menu-item-type'      => $current->type,
+				'menu-item-object'    => $current->object,
+				'menu-item-object-id' => $current->object_id,
+				'menu-item-title'     => $current->title,
+				'menu-item-url'       => $current->url,
+				'menu-item-parent-id' => $current->menu_item_parent,
+				'menu-item-position'  => $current->menu_order,
+				'menu-item-target'    => $current->target,
+				'menu-item-status'    => 'publish',
+			),
+			$args
+		);
+		$before  = Journal::snapshot_post( $id );
+		$result  = wp_update_nav_menu_item( $menu_id, $id, $args );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		$change_id = Journal::record( Registry::PREFIX . 'update-menu-item', 'menu_item', (string) $id, $before, Journal::snapshot_post( $id ) );
+		return array(
+			'id'        => $id,
+			'menu_id'   => $menu_id,
+			'change_id' => $change_id,
+		);
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function delete_item( $input = null ) {
+		$input = Support::arr( $input );
+		$found = self::locate( $input );
+		if ( is_wp_error( $found ) ) {
+			return $found;
+		}
+		list( $menu_id, $id ) = $found;
+		$denied               = Support::guard( Registry::PREFIX . 'delete-menu-item', $input, true );
+		if ( $denied ) {
+			return $denied;
+		}
+		$before = Journal::snapshot_post( $id );
+		if ( ! wp_delete_post( $id, true ) ) {
+			return Support::error( 'delete_failed', __( 'The menu item could not be deleted.', 'mcp-ai-agent' ), 500 );
+		}
+		$change_id = Journal::record( Registry::PREFIX . 'delete-menu-item', 'menu_item', (string) $id, $before, null );
+		return array(
+			'deleted'   => $id,
+			'menu_id'   => $menu_id,
+			'change_id' => $change_id,
+		);
+	}
+}

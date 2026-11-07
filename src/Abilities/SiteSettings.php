@@ -1,0 +1,135 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent\Abilities;
+
+use RebelCode\McpAiAgent\Safety\Journal;
+
+defined( 'ABSPATH' ) || exit;
+
+final class SiteSettings {
+
+	private const WRITABLE = array( 'blogname', 'blogdescription', 'timezone_string', 'date_format', 'posts_per_page', 'default_comment_status' );
+
+	public static function register(): void {
+		$props = array(
+			'blogname'               => array( 'type' => 'string' ),
+			'blogdescription'        => array( 'type' => 'string' ),
+			'timezone_string'        => array(
+				'type'        => 'string',
+				'description' => __( 'A timezone name such as Europe/Lisbon.', 'mcp-ai-agent' ),
+			),
+			'date_format'            => array( 'type' => 'string' ),
+			'posts_per_page'         => array(
+				'type'    => 'integer',
+				'minimum' => 1,
+				'maximum' => 100,
+			),
+			'default_comment_status' => array(
+				'type' => 'string',
+				'enum' => array( 'open', 'closed' ),
+			),
+		);
+
+		Support::register(
+			'get-settings',
+			array(
+				'label'       => __( 'Get settings', 'mcp-ai-agent' ),
+				'description' => __( 'Read the site title, tagline, timezone, date format, posts per page, default comment status and permalink structure.', 'mcp-ai-agent' ),
+				'category'    => Registry::CATEGORY_SITE,
+				'exec'        => array( __CLASS__, 'get_settings' ),
+				'perm'        => array( __CLASS__, 'can_manage' ),
+				'ro'          => true,
+				'idempotent'  => true,
+			)
+		);
+
+		Support::register(
+			'update-settings',
+			array(
+				'label'       => __( 'Update settings', 'mcp-ai-agent' ),
+				'description' => __( 'Change the site title, tagline, timezone, date format, posts per page or default comment status. The permalink structure is read-only. May wait for the site owner\'s approval.', 'mcp-ai-agent' ),
+				'category'    => Registry::CATEGORY_SITE,
+				'properties'  => $props,
+				'exec'        => array( __CLASS__, 'update_settings' ),
+				'perm'        => array( __CLASS__, 'can_manage' ),
+				'destructive' => true,
+				'idempotent'  => true,
+			)
+		);
+	}
+
+	/**
+	 * @param mixed $input
+	 */
+	public static function can_manage( $input = null ): bool {
+		return current_user_can( 'manage_options' );
+	}
+
+	/**
+	 * @return array<string,mixed>
+	 */
+	private static function values(): array {
+		$out = array();
+		foreach ( array_merge( self::WRITABLE, array( 'permalink_structure' ) ) as $name ) {
+			$value        = Journal::snapshot_option( $name )['value'];
+			$out[ $name ] = 'posts_per_page' === $name ? (int) $value : (string) $value;
+		}
+		return $out;
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>
+	 */
+	public static function get_settings( $input = null ): array {
+		return array_merge( self::values(), array( 'read_only' => array( 'permalink_structure' ) ) );
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function update_settings( $input = null ) {
+		$input = Support::arr( $input );
+		$clean = array();
+		foreach ( self::WRITABLE as $name ) {
+			if ( ! array_key_exists( $name, $input ) ) {
+				continue;
+			}
+			$value = $input[ $name ];
+			switch ( $name ) {
+				case 'posts_per_page':
+					$value = max( 1, min( 100, (int) $value ) );
+					break;
+				case 'default_comment_status':
+					$value = 'closed' === $value ? 'closed' : 'open';
+					break;
+				case 'timezone_string':
+					$value = (string) $value;
+					if ( '' !== $value && ! in_array( $value, timezone_identifiers_list(), true ) ) {
+						return Support::error( 'bad_timezone', __( 'That is not a valid timezone name.', 'mcp-ai-agent' ) );
+					}
+					break;
+				default:
+					$value = sanitize_text_field( (string) $value );
+			}
+			$clean[ $name ] = $value;
+		}
+		if ( ! $clean ) {
+			return Support::error( 'nothing_to_change', __( 'Pass at least one setting to change.', 'mcp-ai-agent' ) );
+		}
+		$denied = Support::guard( Registry::PREFIX . 'update-settings', $input, true );
+		if ( $denied ) {
+			return $denied;
+		}
+		$change_ids = array();
+		foreach ( $clean as $name => $value ) {
+			$before = Journal::snapshot_option( $name );
+			update_option( $name, $value );
+			$change_ids[] = Journal::record( Registry::PREFIX . 'update-settings', 'option', $name, $before, Journal::snapshot_option( $name ) );
+		}
+		return array_merge( self::values(), array( 'change_ids' => $change_ids ) );
+	}
+}

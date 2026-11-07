@@ -1,0 +1,122 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent\Abilities;
+
+defined( 'ABSPATH' ) || exit;
+
+final class Users {
+
+	private const DEFAULT_FIELDS = array( 'id', 'name', 'login', 'roles' );
+
+	public static function register(): void {
+		Support::register(
+			'list-users',
+			array(
+				'label'       => __( 'List users', 'mcp-ai-agent' ),
+				'description' => __( 'List site users. Returns id, name, login and roles by default; pass fields for url, registered, description, or email when your account can list users.', 'mcp-ai-agent' ),
+				'category'    => Registry::CATEGORY_USERS,
+				'properties'  => Support::with_list_props(
+					array(
+						'role'   => array( 'type' => 'string' ),
+						'search' => array( 'type' => 'string' ),
+					)
+				),
+				'exec'        => array( __CLASS__, 'list_users' ),
+				'perm'        => static function (): bool {
+					return current_user_can( 'list_users' );
+				},
+				'ro'          => true,
+				'idempotent'  => true,
+			)
+		);
+
+		Support::register(
+			'get-user',
+			array(
+				'label'       => __( 'Get user', 'mcp-ai-agent' ),
+				'description' => __( 'Get one user by ID. Email is only returned to accounts that can list users.', 'mcp-ai-agent' ),
+				'category'    => Registry::CATEGORY_USERS,
+				'properties'  => array(
+					'user_id' => array(
+						'type'    => 'integer',
+						'minimum' => 1,
+					),
+					'fields'  => Support::list_props()['fields'],
+				),
+				'required'    => array( 'user_id' ),
+				'exec'        => array( __CLASS__, 'get_user' ),
+				'perm'        => array( __CLASS__, 'can_get' ),
+				'ro'          => true,
+				'idempotent'  => true,
+			)
+		);
+	}
+
+	/**
+	 * @param mixed $input
+	 */
+	public static function can_get( $input = null ): bool {
+		$id = (int) ( Support::arr( $input )['user_id'] ?? 0 );
+		return current_user_can( 'list_users' ) || ( $id > 0 && get_current_user_id() === $id );
+	}
+
+	/**
+	 * @return array<string,mixed>
+	 */
+	public static function row( \WP_User $user, ?array $fields ): array {
+		$all = array(
+			'id'          => $user->ID,
+			'name'        => $user->display_name,
+			'login'       => $user->user_login,
+			'roles'       => array_values( $user->roles ),
+			'url'         => $user->user_url,
+			'registered'  => $user->user_registered,
+			'description' => $user->description,
+		);
+		if ( current_user_can( 'list_users' ) ) {
+			$all['email'] = $user->user_email;
+		}
+		return array_intersect_key( $all, array_flip( $fields ?: self::DEFAULT_FIELDS ) );
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>
+	 */
+	public static function list_users( $input = null ): array {
+		$input = Support::arr( $input );
+		list( $limit, $page ) = Support::paging( $input );
+		$args                 = array(
+			'number' => $limit,
+			'paged'  => $page,
+		);
+		if ( ! empty( $input['role'] ) ) {
+			$args['role'] = (string) $input['role'];
+		}
+		if ( ! empty( $input['search'] ) ) {
+			$args['search'] = '*' . trim( (string) $input['search'], '*' ) . '*';
+		}
+		$query  = new \WP_User_Query( $args );
+		$fields = Support::fields( $input );
+		$items  = array();
+		foreach ( $query->get_results() as $user ) {
+			$items[] = self::row( $user, $fields );
+		}
+		return Support::page_result( $items, (int) $query->get_total(), $limit, $page );
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function get_user( $input = null ) {
+		$input = Support::arr( $input );
+		$user  = get_userdata( (int) ( $input['user_id'] ?? 0 ) );
+		if ( ! $user instanceof \WP_User ) {
+			return Support::not_found( 'user' );
+		}
+		return self::row( $user, Support::fields( $input ) ?: array( 'id', 'name', 'login', 'roles', 'registered', 'url', 'description' ) );
+	}
+}
