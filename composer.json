@@ -1,0 +1,33 @@
+{
+    "name": "rebelcode/mcp-ai-agent",
+    "description": "MCP server for WordPress with approvals, limits and undo.",
+    "type": "wordpress-plugin",
+    "license": "GPL-2.0-or-later",
+    "require": {
+        "php": ">=7.4",
+        "wordpress/mcp-adapter": "^0.7.1"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^9.6",
+        "yoast/phpunit-polyfills": "^2.0"
+    },
+    "replace": {
+        "automattic/jetpack-autoloader": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "RebelCode\\McpAiAgent\\": "src/"
+        }
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "sort-packages": true,
+        "platform": {
+            "php": "7.4"
+        },
+        "allow-plugins": {
+            "composer/installers": false,
+            "automattic/jetpack-autoloader": false
+        }
+    }
+}
