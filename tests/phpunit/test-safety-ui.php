@@ -60,7 +60,7 @@ class Test_Safety_Ui extends TestCase {
 	}
 
 	private function make_change(): array {
-		$post_id = self::factory()->post->create( array( 'post_title' => 'Original title', 'post_content' => 'Original body' ) );
+		$post_id = self::factory()->post->create( array( 'post_title' => 'Original title', 'post_content' => 'Original body', 'post_status' => 'draft' ) );
 		$result  = UpdatePost::execute(
 			array(
 				'post_id' => $post_id,
@@ -395,7 +395,7 @@ class Test_Safety_Ui extends TestCase {
 				return array( 'ability_name' => 'mcp-ai-agent/update-post' );
 			}
 		};
-		$post_id = self::factory()->post->create( array( 'post_title' => 'T' ) );
+		$post_id = self::factory()->post->create( array( 'post_title' => 'T', 'post_status' => 'draft' ) );
 
 		for ( $i = 1; $i <= 2; $i++ ) {
 			$args = CallGuard::before_call( array( 'post_id' => $post_id, 'title' => 'T' . $i ), 'x', $tool );

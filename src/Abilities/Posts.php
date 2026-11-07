@@ -152,11 +152,30 @@ final class Posts {
 	public static function post_type( array $input ) {
 		$slug = isset( $input['post_type'] ) ? sanitize_key( (string) $input['post_type'] ) : 'post';
 		$ok   = get_post_types( array( 'public' => true ) );
-		unset( $ok['attachment'] );
-		if ( ! isset( $ok[ $slug ] ) ) {
+		if ( ! isset( $ok[ $slug ] ) || ! self::type_allowed( $slug ) ) {
 			return Support::error( 'bad_post_type', __( 'That post type is not available.', 'mcp-ai-agent' ) );
 		}
 		return $slug;
+	}
+
+	/**
+	 * Agents only reach post types an admin can see in the dashboard. Types
+	 * without a UI hold internal records, such as privacy requests.
+	 */
+	public static function type_allowed( string $type ): bool {
+		if ( in_array( $type, array( 'attachment', 'user_request' ), true ) ) {
+			return false;
+		}
+		$object = get_post_type_object( $type );
+		return $object instanceof \WP_Post_Type && $object->show_ui;
+	}
+
+	/**
+	 * The post with this ID, when agents may work on its type.
+	 */
+	public static function allowed_post( int $post_id ): ?\WP_Post {
+		$post = $post_id > 0 ? get_post( $post_id ) : null;
+		return $post instanceof \WP_Post && self::type_allowed( $post->post_type ) ? $post : null;
 	}
 
 	/**
@@ -172,7 +191,10 @@ final class Posts {
 	 */
 	public static function can_edit( $input = null ): bool {
 		$id = (int) ( Support::arr( $input )['post_id'] ?? 0 );
-		return $id > 0 && get_post( $id ) ? current_user_can( 'edit_post', $id ) : current_user_can( 'edit_posts' );
+		if ( $id > 0 && get_post( $id ) ) {
+			return null !== self::allowed_post( $id ) && current_user_can( 'edit_post', $id );
+		}
+		return current_user_can( 'edit_posts' );
 	}
 
 	/**
@@ -180,7 +202,10 @@ final class Posts {
 	 */
 	public static function can_delete( $input = null ): bool {
 		$id = (int) ( Support::arr( $input )['post_id'] ?? 0 );
-		return $id > 0 && get_post( $id ) ? current_user_can( 'delete_post', $id ) : current_user_can( 'delete_posts' );
+		if ( $id > 0 && get_post( $id ) ) {
+			return null !== self::allowed_post( $id ) && current_user_can( 'delete_post', $id );
+		}
+		return current_user_can( 'delete_posts' );
 	}
 
 	/**
@@ -319,8 +344,8 @@ final class Posts {
 	 */
 	public static function get_post( $input = null ) {
 		$input = Support::arr( $input );
-		$post  = get_post( (int) ( $input['post_id'] ?? 0 ) );
-		if ( ! $post instanceof \WP_Post || 'attachment' === $post->post_type ) {
+		$post  = self::allowed_post( (int) ( $input['post_id'] ?? 0 ) );
+		if ( null === $post ) {
 			return Support::not_found( 'post' );
 		}
 		return self::row( $post, Support::fields( $input ) ?: array_merge( self::DEFAULT_FIELDS, array( 'type', 'content' ) ) );
@@ -407,8 +432,8 @@ final class Posts {
 	 * @return \WP_Post|\WP_Error
 	 */
 	private static function target( array $input ) {
-		$post = get_post( (int) ( $input['post_id'] ?? 0 ) );
-		if ( ! $post instanceof \WP_Post || 'attachment' === $post->post_type ) {
+		$post = self::allowed_post( (int) ( $input['post_id'] ?? 0 ) );
+		if ( null === $post ) {
 			return Support::not_found( 'post' );
 		}
 		if ( isset( $input['post_type'] ) && sanitize_key( (string) $input['post_type'] ) !== $post->post_type ) {

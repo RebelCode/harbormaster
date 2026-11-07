@@ -93,7 +93,7 @@ final class UpdatePost {
 		if ( $post_id <= 0 || ! get_post( $post_id ) ) {
 			return current_user_can( 'edit_posts' );
 		}
-		if ( ! current_user_can( 'edit_post', $post_id ) ) {
+		if ( null === Posts::allowed_post( $post_id ) || ! current_user_can( 'edit_post', $post_id ) ) {
 			return false;
 		}
 		if ( isset( $input['status'] ) && in_array( $input['status'], Posts::PUBLISHING, true ) ) {
@@ -103,14 +103,24 @@ final class UpdatePost {
 	}
 
 	/**
+	 * Any change to a live post is destructive: it overwrites what visitors
+	 * see, or takes it down. Edits to drafts are not.
+	 *
+	 * @param array<string,mixed> $input
+	 */
+	public static function is_destructive( \WP_Post $post, array $input ): bool {
+		return in_array( $post->post_status, Posts::PUBLISHING, true ) || in_array( $input['status'] ?? '', Posts::PUBLISHING, true );
+	}
+
+	/**
 	 * @param mixed $input
 	 * @return array<string,mixed>|\WP_Error
 	 */
 	public static function execute( $input = null ) {
 		$input   = is_array( $input ) ? $input : array();
 		$post_id = (int) ( $input['post_id'] ?? 0 );
-		$post    = get_post( $post_id );
-		if ( ! $post instanceof \WP_Post ) {
+		$post    = Posts::allowed_post( $post_id );
+		if ( null === $post ) {
 			return new \WP_Error( 'mcpaa_not_found', __( 'No post with that ID.', 'mcp-ai-agent' ), array( 'status' => 404 ) );
 		}
 
@@ -126,7 +136,7 @@ final class UpdatePost {
 		}
 
 		try {
-			Guard::check( self::NAME, $input, in_array( $input['status'] ?? '', Posts::PUBLISHING, true ) );
+			Guard::check( self::NAME, $input, self::is_destructive( $post, $input ) );
 		} catch ( GuardException $e ) {
 			return $e->to_wp_error();
 		}

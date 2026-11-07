@@ -33,7 +33,7 @@ class Test_Abilities extends TestCase {
 	}
 
 	public function test_update_post_changes_and_journals(): void {
-		$post_id = self::factory()->post->create( array( 'post_title' => 'Before' ) );
+		$post_id = self::factory()->post->create( array( 'post_title' => 'Before', 'post_status' => 'draft' ) );
 
 		$result = wp_get_ability( UpdatePost::NAME )->execute(
 			array(

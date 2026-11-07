@@ -205,7 +205,13 @@ final class Menus {
 		}
 		$args = self::args( $input );
 		if ( ! empty( $input['object'] ) && ! empty( $input['object_id'] ) ) {
-			$object                  = sanitize_key( (string) $input['object'] );
+			$object = sanitize_key( (string) $input['object'] );
+			if ( ! taxonomy_exists( $object ) ) {
+				$linked = Posts::allowed_post( (int) $input['object_id'] );
+				if ( null === $linked || $linked->post_type !== $object || ! current_user_can( 'read_post', $linked->ID ) ) {
+					return Support::not_found( 'post' );
+				}
+			}
 			$args['menu-item-type']  = taxonomy_exists( $object ) ? 'taxonomy' : 'post_type';
 			$args['menu-item-object'] = $object;
 			$args['menu-item-object-id'] = (int) $input['object_id'];
