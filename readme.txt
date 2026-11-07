@@ -1,0 +1,86 @@
+=== MCP AI Agent – MCP Server for Claude, ChatGPT & Cursor ===
+Contributors: rebelcode
+Tags: mcp, ai agent, claude, chatgpt, abilities api
+Requires at least: 6.9
+Tested up to: 7.1
+Requires PHP: 7.4
+Stable tag: 0.1.0
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+Let Claude, ChatGPT or Cursor work on your WordPress site over MCP, with approvals, role limits and one-click undo of everything the agent did.
+
+== Description ==
+
+MCP AI Agent turns your site into an MCP server, so an AI assistant can read and edit your content, media, menus and settings when you ask it to in plain language.
+
+Every change the agent makes is recorded. You can review a session change by change and roll back a single edit or the whole session with one click.
+
+= Connect in a few minutes =
+
+* Sign in from Claude.ai, Claude Desktop, Claude Code, ChatGPT, Cursor or VS Code with OAuth. No keys to copy around.
+* Application Passwords work too, for clients that prefer them.
+* The connection doctor tests your site the way a client sees it. It fixes stripped Authorization headers and blocked `.well-known` paths with one click, and shows the exact rule to add for Cloudflare, firewalls and caching plugins.
+
+= Stay in control =
+
+* Undo any change, or a whole agent session, from the Activity screen.
+* Approvals: destructive actions wait in an inbox until you approve them.
+* Role ceiling: the agent acts with the capabilities of a role you choose, such as Editor or Author, even when an administrator connects it.
+* Limits: calls per minute, writes per session, and a kill switch.
+* Turn any tool on or off.
+* Audit log with CSV export.
+
+= Tools the agent gets =
+
+* Posts and pages: list, read, create drafts, update, trash and restore
+* Media: upload from a URL or a file, edit alt text and captions
+* Categories, tags and custom taxonomies
+* Menus and menu items
+* Comments and moderation
+* Users (read), plugins and themes (read), site settings and site health
+* Every ability other plugins register through the WordPress Abilities API
+
+Reads return only the fields the agent asks for, which keeps conversations fast and cheap.
+
+= Built on WordPress standards =
+
+MCP AI Agent runs on the WordPress Abilities API and the official MCP Adapter, and works alongside other plugins that use them.
+
+= Privacy =
+
+MCP AI Agent sends no data to RebelCode or any other service. The agent only reaches your site when you connect a client, and every call is logged on your site. When you ask the agent to add an image from a web address, the site downloads it from that address.
+
+== Installation ==
+
+1. Install and activate MCP AI Agent from Plugins → Add New.
+2. Go to MCP AI Agent → Connect and pick your AI client.
+3. Follow the steps shown for that client and approve the connection when your browser asks.
+4. Ask your assistant to do something on your site, like "list my last five drafts".
+
+== Frequently Asked Questions ==
+
+= Which AI clients work? =
+
+Any client that supports remote MCP servers, including Claude.ai, Claude Desktop, Claude Code, ChatGPT, Cursor and VS Code. The Connect screen shows the exact steps for each.
+
+= Can I undo what the agent did? =
+
+Yes. Open MCP AI Agent → Activity, pick the session and undo one change or all of them.
+
+= Can the agent delete my content? =
+
+Only if you allow it. Destructive actions such as trashing a post need your approval by default, and you can switch individual tools off.
+
+= What can the agent access? =
+
+What the role ceiling allows. Set it to Author and the agent can only do what an Author can, whoever connected it.
+
+= My host blocks the connection. What now? =
+
+Run the connection doctor under MCP AI Agent → Connect. It tests the path a client takes, fixes what it can with one click, and shows the exact setting to change for the rest.
+
+== Changelog ==
+
+= 0.1.0 =
+* First release.
