@@ -168,6 +168,62 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 		$this->assertSame( 'kept', $this->meta( $id, 'added_later' ) );
 	}
 
+	public function test_an_approved_block_write_runs_against_the_version_read_before_the_wait(): void {
+		$id = $this->article( 8 );
+		add_post_meta( $id, '_encloseme', '1' );
+		add_post_meta( $id, '_pingme', '1' );
+		$read    = $this->assertOk( $this->run_ability( 'get-post-blocks', array( 'post_id' => $id ) ) );
+		$version = $read['version'];
+		$this->require_approval();
+		$input = array(
+			'post_id'  => $id,
+			'path'     => array( 0 ),
+			'block'    => array(
+				'blockName' => 'core/paragraph',
+				'attrs'     => array(),
+				'innerHTML' => '<p>Our top pick is <a href="https://example.com/review">this one</a>.</p>',
+			),
+			'expected' => $version,
+		);
+
+		$held = $this->run_ability( 'update-post-blocks', $input );
+		$this->assertWPError( $held );
+		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code() );
+		$this->core_churn( $id );
+		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
+
+		$this->assertOk( $this->run_ability( 'update-post-blocks', $input ), 'cron clearing _encloseme during the wait is not a conflict' );
+		$this->assertStringContainsString( 'top pick', get_post( $id )->post_content );
+	}
+
+	public function test_an_approved_block_write_still_conflicts_after_a_human_content_edit(): void {
+		$id = $this->article( 9 );
+		add_post_meta( $id, '_encloseme', '1' );
+		$read  = $this->assertOk( $this->run_ability( 'get-post-blocks', array( 'post_id' => $id ) ) );
+		$input = array(
+			'post_id'  => $id,
+			'path'     => array( 0 ),
+			'block'    => array(
+				'blockName' => 'core/paragraph',
+				'attrs'     => array(),
+				'innerHTML' => '<p>Agent text</p>',
+			),
+			'expected' => $read['version'],
+		);
+		$this->require_approval();
+
+		$held = $this->run_ability( 'update-post-blocks', $input );
+		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code() );
+		wp_update_post( array( 'ID' => $id, 'post_content' => '<!-- wp:paragraph --><p>A person rewrote it.</p><!-- /wp:paragraph -->' ) );
+		$this->core_churn( $id );
+		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
+
+		$conflict = $this->run_ability( 'update-post-blocks', $input );
+		$this->assertWPError( $conflict );
+		$this->assertSame( 'mcpaa_conflict', $conflict->get_error_code() );
+		$this->assertStringContainsString( 'A person rewrote it.', get_post( $id )->post_content );
+	}
+
 	public function test_ignored_meta_is_filterable(): void {
 		$id = $this->article( 6 );
 		update_post_meta( $id, 'view_count', '10' );
