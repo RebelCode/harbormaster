@@ -13,7 +13,7 @@ abstract class TestCase extends \WP_UnitTestCase {
 	public function set_up(): void {
 		parent::set_up();
 		global $wpdb;
-		foreach ( array( 'changes', 'approvals', 'audit' ) as $table ) {
+		foreach ( array( 'changes', 'approvals', 'audit', 'profiles' ) as $table ) {
 			$wpdb->query( 'DELETE FROM `' . Schema::table( $table ) . '`' );
 		}
 		delete_option( Settings::OPTION );
@@ -26,6 +26,7 @@ abstract class TestCase extends \WP_UnitTestCase {
 		Context::set( null );
 		\RebelCode\McpAiAgent\Auth\AppPasswordAuth::reset();
 		\RebelCode\McpAiAgent\Auth\RoleCeiling::deactivate();
+		\RebelCode\McpAiAgent\Profiles\Profiles::deactivate();
 		parent::tear_down();
 	}
 

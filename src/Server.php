@@ -6,6 +6,7 @@ namespace RebelCode\McpAiAgent;
 
 use RebelCode\McpAiAgent\Abilities\Catalog;
 use RebelCode\McpAiAgent\Abilities\Registry;
+use RebelCode\McpAiAgent\Profiles\Profiles;
 use RebelCode\McpAiAgent\ToolGate\Gate;
 
 defined( 'ABSPATH' ) || exit;
@@ -143,6 +144,9 @@ final class Server {
 				continue;
 			}
 			if ( $read_only && ! Catalog::is_readonly( $name ) ) {
+				continue;
+			}
+			if ( ! Profiles::allows( $name ) ) {
 				continue;
 			}
 			$names[] = $name;

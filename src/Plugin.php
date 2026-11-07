@@ -10,6 +10,7 @@ use RebelCode\McpAiAgent\Admin\Menu;
 use RebelCode\McpAiAgent\Admin\Screens\Screens;
 use RebelCode\McpAiAgent\Auth\OAuth;
 use RebelCode\McpAiAgent\Doctor\Doctor;
+use RebelCode\McpAiAgent\Profiles\Profiles;
 use RebelCode\McpAiAgent\Safety\Audit;
 use RebelCode\McpAiAgent\Safety\CallGuard;
 use RebelCode\McpAiAgent\Safety\Context;
@@ -31,6 +32,7 @@ final class Plugin {
 		add_action( 'plugins_loaded', array( Schema::class, 'maybe_upgrade' ) );
 		add_action( 'plugins_loaded', array( Server::class, 'boot' ) );
 
+		Profiles::boot();
 		Context::boot();
 		Registry::boot();
 		CallGuard::boot();

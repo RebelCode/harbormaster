@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Auth;
 
+use RebelCode\McpAiAgent\Profiles\Profiles;
 use RebelCode\McpAiAgent\Server;
 
 defined( 'ABSPATH' ) || exit;
@@ -70,14 +71,21 @@ final class BearerAuth {
 		if ( ! $user instanceof \WP_User ) {
 			return self::fail( 'The user who authorized this token no longer exists.' );
 		}
-		$capability = (string) apply_filters( 'mcpaa_transport_capability', 'manage_options' );
+
+		$profile_id = (int) $row['profile_id'];
+		$profile    = $profile_id > 0 ? Profiles::resolve( $profile_id, $user->ID ) : Profiles::legacy( (string) $row['ceiling_role'] );
+		if ( null === $profile ) {
+			return self::fail( 'The connection this token belongs to was revoked.' );
+		}
+		$capability = 'legacy' === $profile['origin'] ? (string) apply_filters( 'mcpaa_transport_capability', 'manage_options' ) : 'read';
 		if ( ! user_can( $user, $capability ) ) {
 			return self::fail( 'The user who authorized this token can no longer connect agents.' );
 		}
 
 		self::$token        = $row;
 		self::$checked_user = $user->ID;
-		RoleCeiling::activate( $user->ID, (string) $row['ceiling_role'] );
+		RoleCeiling::activate( $user->ID, (string) $profile['ceiling_role'] );
+		Profiles::activate( $profile );
 		Store::touch_grant( (string) $row['family_id'] );
 		return $user->ID;
 	}
@@ -88,6 +96,7 @@ final class BearerAuth {
 		self::$checked      = '';
 		self::$checked_user = 0;
 		RoleCeiling::deactivate();
+		Profiles::deactivate();
 	}
 
 	public static function is_authenticated(): bool {

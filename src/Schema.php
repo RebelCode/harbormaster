@@ -8,7 +8,7 @@ defined( 'ABSPATH' ) || exit;
 
 final class Schema {
 
-	public const VERSION        = 2;
+	public const VERSION        = 3;
 	public const VERSION_OPTION = 'mcpaa_db_version';
 
 	public static function table( string $name ): string {
@@ -37,6 +37,7 @@ final class Schema {
 				session_id varchar(191) NOT NULL DEFAULT '',
 				client_id varchar(191) NOT NULL DEFAULT '',
 				user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				profile_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				ability varchar(191) NOT NULL DEFAULT '',
 				object_type varchar(64) NOT NULL DEFAULT '',
 				object_id varchar(191) NOT NULL DEFAULT '',
@@ -76,6 +77,7 @@ final class Schema {
 				session_id varchar(191) NOT NULL DEFAULT '',
 				client_id varchar(191) NOT NULL DEFAULT '',
 				user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				profile_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				data longtext NULL,
 				created_at datetime NOT NULL,
 				PRIMARY KEY  (id),

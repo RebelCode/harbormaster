@@ -146,8 +146,7 @@ class Test_App_Passwords extends TestCase {
 
 		Settings::update( array( 'role_ceiling_default' => 'author' ) );
 		$this->sign_in_with_app_password( $created['password'], '/wp-json/mcp-ai-agent/mcp' );
-		$this->assertFalse( current_user_can( 'edit_others_posts' ) );
-		$this->assertTrue( current_user_can( 'publish_posts' ) );
+		$this->assertTrue( current_user_can( 'edit_others_posts' ), 'the password keeps the ceiling of its own profile, not the later site default' );
 
 		AppPasswordAuth::reset();
 		$this->assertTrue( current_user_can( 'manage_options' ) );

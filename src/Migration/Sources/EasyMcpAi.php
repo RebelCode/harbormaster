@@ -12,6 +12,7 @@ use RebelCode\McpAiAgent\Migration\Report;
 use RebelCode\McpAiAgent\Migration\Scrub;
 use RebelCode\McpAiAgent\Migration\Source;
 use RebelCode\McpAiAgent\Migration\State;
+use RebelCode\McpAiAgent\Profiles\Upgrade;
 use RebelCode\McpAiAgent\Safety\Audit;
 use RebelCode\McpAiAgent\Server;
 use RebelCode\McpAiAgent\Settings;
@@ -631,6 +632,16 @@ final class EasyMcpAi implements Source {
 
 		if ( $values && ! $report->dry_run ) {
 			Settings::update( $values );
+			Upgrade::migrated(
+				$this->id(),
+				$this->label(),
+				array_filter(
+					array(
+						'calls_per_minute' => $values['calls_per_minute'] ?? null,
+						'ceiling_role'     => $values['role_ceiling_default'] ?? null,
+					)
+				)
+			);
 		}
 		$report->set_section( Plan::SECTION_SETTINGS, __( 'Settings', 'mcp-ai-agent' ), count( $values ), $same, true );
 	}
@@ -652,6 +663,9 @@ final class EasyMcpAi implements Source {
 				$values['bridge_public_abilities'] = $bridge;
 			}
 			Settings::update( $values );
+			if ( $added ) {
+				Upgrade::migrated( $this->id(), $this->label(), array( 'deny' => $added ) );
+			}
 		}
 		$report->set_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'mcp-ai-agent' ), $changed, count( $disable ) - count( $added ), true );
 	}

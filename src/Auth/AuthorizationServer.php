@@ -163,7 +163,10 @@ final class AuthorizationServer {
 	 *
 	 * @param array{client:array<string,mixed>,redirect_uri:string,state:string,code_challenge:string,resource:string,scope:string} $request
 	 */
-	public static function approve( array $request, int $user_id, string $ceiling_role ): string {
+	public static function approve( array $request, int $user_id, string $ceiling_role, int $profile_id = 0 ): string {
+		if ( $profile_id < 1 ) {
+			$profile_id = \RebelCode\McpAiAgent\Profiles\Repository::legacy_for_role( $ceiling_role );
+		}
 		$code = Store::create_code(
 			array(
 				'client_id'      => (string) $request['client']['client_id'],
@@ -173,6 +176,7 @@ final class AuthorizationServer {
 				'resource'       => $request['resource'],
 				'scope'          => $request['scope'],
 				'ceiling_role'   => $ceiling_role,
+				'profile_id'     => $profile_id,
 				'ttl'            => self::CODE_TTL,
 			)
 		);
@@ -181,6 +185,7 @@ final class AuthorizationServer {
 			array(
 				'client_id'    => (string) $request['client']['client_id'],
 				'ceiling_role' => $ceiling_role,
+				'profile_id'   => $profile_id,
 			)
 		);
 		return self::redirect_with( $request['redirect_uri'], array( 'code' => $code ), $request['state'] );
@@ -309,6 +314,7 @@ final class AuthorizationServer {
 				'client_id'    => $client_id,
 				'user_id'      => (int) $row['user_id'],
 				'ceiling_role' => (string) $row['ceiling_role'],
+				'profile_id'   => (int) $row['profile_id'],
 				'resource'     => (string) $row['resource'],
 				'scope'        => (string) $row['scope'],
 			)

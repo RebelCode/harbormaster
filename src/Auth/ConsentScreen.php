@@ -4,6 +4,8 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Auth;
 
+use RebelCode\McpAiAgent\Profiles\Profiles;
+use RebelCode\McpAiAgent\Profiles\Repository;
 use RebelCode\McpAiAgent\Safety\Audit;
 
 defined( 'ABSPATH' ) || exit;
@@ -13,10 +15,9 @@ defined( 'ABSPATH' ) || exit;
  * user approves or denies a client. Logged-out visitors are sent through the
  * login screen and back by wp-admin itself.
  *
- * It requires the same capability as the MCP endpoint (`manage_options`,
- * filterable with `mcpaa_transport_capability`): consenting hands the client
- * a credential for that endpoint, so anyone who could not connect with an
- * Application Password must not be able to connect through OAuth either.
+ * Administrators pick a profile preset (or an existing profile). Everyone
+ * else can only approve a profile an administrator issued to them, so nobody
+ * has to be made an administrator to connect.
  */
 final class ConsentScreen {
 
@@ -34,7 +35,7 @@ final class ConsentScreen {
 	}
 
 	public static function capability(): string {
-		return (string) apply_filters( 'mcpaa_transport_capability', 'manage_options' );
+		return 'read';
 	}
 
 	public static function register(): void {
@@ -54,8 +55,8 @@ final class ConsentScreen {
 	public static function handle(): void {
 		$GLOBALS['title'] = __( 'Connect an app', 'mcp-ai-agent' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- hidden admin pages have no menu title for the admin header.
 
-		if ( ! current_user_can( self::capability() ) ) {
-			wp_die( esc_html__( 'You are not allowed to connect apps to this site.', 'mcp-ai-agent' ), 403 );
+		if ( ! current_user_can( self::capability() ) || empty( Profiles::consent_choices( wp_get_current_user() ) ) ) {
+			wp_die( esc_html__( 'You are not allowed to connect apps to this site. Ask a site administrator to set up a connection for you.', 'mcp-ai-agent' ), 403 );
 		}
 
 		$is_post = isset( $_SERVER['REQUEST_METHOD'] ) && 'POST' === $_SERVER['REQUEST_METHOD'];
@@ -96,13 +97,23 @@ final class ConsentScreen {
 		$user = wp_get_current_user();
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified above.
 		$role = isset( $_POST['ceiling_role'] ) ? sanitize_key( wp_unslash( $_POST['ceiling_role'] ) ) : '';
-		if ( ! isset( RoleCeiling::allowed_roles( $user )[ $role ] ) ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified above.
+		$choice = isset( $_POST['profile'] ) ? sanitize_text_field( wp_unslash( $_POST['profile'] ) ) : '';
+		if ( '' !== $role && ! isset( RoleCeiling::allowed_roles( $user )[ $role ] ) ) {
 			self::$request = $request;
 			self::$error   = __( 'Choose a role from the list.', 'mcp-ai-agent' );
 			return;
 		}
 
-		self::redirect( AuthorizationServer::approve( $request, $user->ID, $role ) );
+		$profile_id = Profiles::profile_for_choice( $choice, $user, $role, (string) $request['client']['client_name'] );
+		$profile    = Repository::get( $profile_id );
+		if ( null === $profile ) {
+			self::$request = $request;
+			self::$error   = __( 'Choose one of the profiles in the list.', 'mcp-ai-agent' );
+			return;
+		}
+
+		self::redirect( AuthorizationServer::approve( $request, $user->ID, $profile['ceiling_role'], $profile_id ) );
 	}
 
 	public static function render(): void {
@@ -128,7 +139,7 @@ final class ConsentScreen {
 		$client   = $request['client'];
 		$user     = wp_get_current_user();
 		$roles    = RoleCeiling::allowed_roles( $user );
-		$default  = RoleCeiling::default_role( $user );
+		$choices  = Profiles::consent_choices( $user );
 		$host     = (string) wp_parse_url( (string) $request['redirect_uri'], PHP_URL_HOST );
 		$site     = wp_specialchars_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES );
 
@@ -171,13 +182,25 @@ final class ConsentScreen {
 			echo '<input type="hidden" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '">';
 		}
 
+		echo '<h2>' . esc_html__( 'What it can do', 'mcp-ai-agent' ) . '</h2>';
+		echo '<fieldset class="mcpaa-profile-choices">';
+		$first = true;
+		foreach ( $choices as $key => $choice ) {
+			echo '<p><label><input type="radio" name="profile" value="' . esc_attr( (string) $key ) . '"' . checked( $first, true, false ) . '> <strong>' . esc_html( (string) $choice['label'] ) . '</strong></label><br>';
+			echo '<span class="description">' . esc_html( (string) $choice['description'] ) . '</span><br>';
+			echo '<span class="description">' . esc_html( implode( ' | ', Profiles::describe( $choice['profile'] ) ) ) . '</span></p>';
+			$first = false;
+		}
+		echo '</fieldset>';
+
 		echo '<table class="form-table" role="presentation"><tbody><tr><th scope="row"><label for="mcpaa-ceiling">' . esc_html__( 'Most it can do', 'mcp-ai-agent' ) . '</label></th><td>';
 		echo '<select id="mcpaa-ceiling" name="ceiling_role">';
+		echo '<option value="">' . esc_html__( 'As set by the profile', 'mcp-ai-agent' ) . '</option>';
 		foreach ( $roles as $role => $label ) {
-			echo '<option value="' . esc_attr( $role ) . '"' . selected( $role, $default, false ) . '>' . esc_html( $label ) . '</option>';
+			echo '<option value="' . esc_attr( $role ) . '">' . esc_html( $label ) . '</option>';
 		}
 		echo '</select>';
-		echo '<p class="description">' . esc_html__( 'The app gets your access, limited to what this role can do. Every change it makes is recorded and can be undone, and you can disconnect it any time under MCP AI Agent > Connections.', 'mcp-ai-agent' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'The app gets your access, limited to the profile and to this role. Every change it makes is recorded and can be undone, and you can disconnect it any time under MCP AI Agent > Connections.', 'mcp-ai-agent' ) . '</p>';
 		echo '</td></tr></tbody></table>';
 
 		echo '<p class="submit">';

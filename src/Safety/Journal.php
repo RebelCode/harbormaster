@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace RebelCode\McpAiAgent\Safety;
 
 use RebelCode\McpAiAgent\Migration\Importer;
+use RebelCode\McpAiAgent\Profiles\Profiles;
 use RebelCode\McpAiAgent\Schema;
 
 defined( 'ABSPATH' ) || exit;
@@ -54,9 +55,10 @@ final class Journal {
 				'object_id'   => $object_id,
 				'before'      => wp_json_encode( $before ),
 				'after'       => wp_json_encode( $after ),
+				'profile_id'  => Profiles::active_id(),
 				'created_at'  => current_time( 'mysql', true ),
 			),
-			array( '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s' )
+			array( '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%d', '%s' )
 		);
 		$change_id = (int) $wpdb->insert_id;
 

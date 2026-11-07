@@ -5,6 +5,8 @@ declare( strict_types=1 );
 namespace RebelCode\McpAiAgent\Auth;
 
 use RebelCode\McpAiAgent\Admin\Menu;
+use RebelCode\McpAiAgent\Profiles\Admin as ProfilesAdmin;
+use RebelCode\McpAiAgent\Profiles\Repository;
 use RebelCode\McpAiAgent\Safety\Audit;
 
 defined( 'ABSPATH' ) || exit;
@@ -51,6 +53,10 @@ final class ConnectionsPage {
 		}
 		$grants  = Store::list_grants();
 		$clients = Store::list_clients();
+		$profiles = array();
+		foreach ( Repository::all() as $profile ) {
+			$profiles[ $profile['id'] ] = $profile;
+		}
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$notice = isset( $_GET['mcpaa_notice'] ) ? sanitize_key( wp_unslash( $_GET['mcpaa_notice'] ) ) : '';
 
@@ -62,13 +68,17 @@ final class ConnectionsPage {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Connection revoked. The app has to be approved again to reconnect.', 'mcp-ai-agent' ) . '</p></div>';
 		} elseif ( 'deleted' === $notice ) {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'App removed, along with its connections.', 'mcp-ai-agent' ) . '</p></div>';
+		} elseif ( isset( self::profile_notices()[ $notice ] ) ) {
+			echo '<div class="notice notice-' . esc_attr( self::profile_notices()[ $notice ][0] ) . ' is-dismissible"><p>' . esc_html( self::profile_notices()[ $notice ][1] ) . '</p></div>';
 		}
 
-		echo '<p>' . esc_html__( 'Apps you approved through the sign-in screen. Each one acts as the person who approved it, limited to the role chosen then.', 'mcp-ai-agent' ) . '</p>';
+		ProfilesAdmin::render();
+
+		echo '<p>' . esc_html__( 'Apps approved through the sign-in screen. Each one acts as the person who approved it, under the profile chosen then.', 'mcp-ai-agent' ) . '</p>';
 
 		echo '<h2>' . esc_html__( 'Connected apps', 'mcp-ai-agent' ) . '</h2>';
 		echo '<div class="mcpaa-conn"><table class="widefat striped"><thead><tr>';
-		foreach ( array( __( 'App', 'mcp-ai-agent' ), __( 'Approved by', 'mcp-ai-agent' ), __( 'Most it can do', 'mcp-ai-agent' ), __( 'Connected', 'mcp-ai-agent' ), __( 'Last used', 'mcp-ai-agent' ), __( 'Stays signed in until', 'mcp-ai-agent' ), '' ) as $heading ) {
+		foreach ( array( __( 'App', 'mcp-ai-agent' ), __( 'Approved by', 'mcp-ai-agent' ), __( 'Profile', 'mcp-ai-agent' ), __( 'Connected', 'mcp-ai-agent' ), __( 'Last used', 'mcp-ai-agent' ), __( 'Stays signed in until', 'mcp-ai-agent' ), '' ) as $heading ) {
 			echo '<th scope="col">' . esc_html( $heading ) . '</th>';
 		}
 		echo '</tr></thead><tbody>';
@@ -80,7 +90,7 @@ final class ConnectionsPage {
 			echo '<tr>';
 			echo '<td><strong>' . esc_html( (string) ( $grant['client_name'] ?? '' ) ) . '</strong></td>';
 			echo '<td data-label="' . esc_attr__( 'Approved by', 'mcp-ai-agent' ) . '">' . esc_html( $user ? $user->display_name : '#' . (int) $grant['user_id'] ) . '</td>';
-			echo '<td data-label="' . esc_attr__( 'Most it can do', 'mcp-ai-agent' ) . '">' . esc_html( self::role_label( (string) $grant['ceiling_role'] ) ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Profile', 'mcp-ai-agent' ) . '">' . esc_html( self::profile_label( $grant, $profiles ) ) . '</td>';
 			echo '<td data-label="' . esc_attr__( 'Connected', 'mcp-ai-agent' ) . '">' . esc_html( self::date( (int) $grant['created_at'] ) ) . '</td>';
 			echo '<td data-label="' . esc_attr__( 'Last used', 'mcp-ai-agent' ) . '">' . esc_html( empty( $grant['last_used_at'] ) ? __( 'Not yet', 'mcp-ai-agent' ) : self::date( (int) $grant['last_used_at'] ) ) . '</td>';
 			echo '<td data-label="' . esc_attr__( 'Stays signed in until', 'mcp-ai-agent' ) . '">' . esc_html( self::date( (int) $grant['expires_at'] ) ) . '</td>';
@@ -143,6 +153,30 @@ final class ConnectionsPage {
 	private static function back( string $notice ): void {
 		wp_safe_redirect( add_query_arg( 'mcpaa_notice', $notice, admin_url( 'admin.php?page=' . self::PAGE ) ) );
 		exit;
+	}
+
+	/**
+	 * @return array<string,array{0:string,1:string}>
+	 */
+	private static function profile_notices(): array {
+		return array(
+			'saved'           => array( 'success', __( 'Profile saved.', 'mcp-ai-agent' ) ),
+			'created'         => array( 'success', __( 'Profile created.', 'mcp-ai-agent' ) ),
+			'profile_revoked' => array( 'success', __( 'Profile revoked. Every connection that used it stopped working.', 'mcp-ai-agent' ) ),
+			'missing'         => array( 'error', __( 'That profile or user no longer exists.', 'mcp-ai-agent' ) ),
+			'need_user'       => array( 'error', __( 'Pick the person the Application Password is for.', 'mcp-ai-agent' ) ),
+			'password_failed' => array( 'error', __( 'The profile was created, but the Application Password could not be.', 'mcp-ai-agent' ) ),
+		);
+	}
+
+	/**
+	 * @param array<string,mixed>              $grant
+	 * @param array<int,array<string,mixed>>   $profiles
+	 */
+	private static function profile_label( array $grant, array $profiles ): string {
+		$profile = $profiles[ (int) ( $grant['profile_id'] ?? 0 ) ] ?? null;
+		$role    = self::role_label( (string) $grant['ceiling_role'] );
+		return null === $profile ? $role : (string) $profile['name'];
 	}
 
 	private static function role_label( string $role ): string {
