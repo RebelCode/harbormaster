@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Migration;
 
+use RebelCode\McpAiAgent\Migration\Sources\AiEngine;
 use RebelCode\McpAiAgent\Migration\Sources\EasyMcpAi;
 
 defined( 'ABSPATH' ) || exit;
@@ -20,7 +21,7 @@ final class Registry {
 		 *
 		 * @param array<int,Source> $sources
 		 */
-		$sources = (array) apply_filters( 'mcpaa_migration_sources', array( new EasyMcpAi() ) );
+		$sources = (array) apply_filters( 'mcpaa_migration_sources', self::defaults() );
 
 		$keyed = array();
 		foreach ( $sources as $source ) {
@@ -29,6 +30,16 @@ final class Registry {
 			}
 		}
 		return $keyed;
+	}
+
+	/**
+	 * @return array<int,Source>
+	 */
+	private static function defaults(): array {
+		return array(
+			new EasyMcpAi(),
+			new AiEngine(),
+		);
 	}
 
 	public static function get( string $id ): ?Source {
