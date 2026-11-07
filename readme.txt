@@ -39,6 +39,7 @@ Every change the agent makes is recorded. You can review a session change by cha
 * Works with Advanced Custom Fields: read and update field values on posts, terms and users
 * Works with Yoast SEO: read and update a post's SEO title, description, focus keyword, canonical and robots settings
 * Read-only access to the site's REST API, run with the connected user's permissions
+* Works with Swapline: preview a database-wide find and replace, then run it after approval with the affected tables backed up first
 * The debug log, for administrators, with passwords and keys masked
 * Media: upload from a URL or a file, edit alt text and captions
 * Categories, tags and custom taxonomies
@@ -81,6 +82,10 @@ Only if you allow it. Destructive actions such as trashing a post need your appr
 = What can the agent access? =
 
 What the role ceiling allows. Set it to Author and the agent can only do what an Author can, whoever connected it.
+
+= Can the agent run a find and replace across the whole database? =
+
+Yes, with Swapline active. The agent previews the matches, and the replacement waits for your approval. The tables that contain a match are backed up first, and undo restores them from that backup.
 
 = My host blocks the connection. What now? =
 

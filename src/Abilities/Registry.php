@@ -72,6 +72,7 @@ final class Registry {
 				Seo::class,
 				RestRead::class,
 				ErrorLog::class,
+				SearchReplace::class,
 			)
 		);
 

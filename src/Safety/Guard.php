@@ -45,7 +45,7 @@ final class Guard {
 	 * @param array<string,mixed> $input
 	 * @throws GuardException When the call must not run now.
 	 */
-	public static function check( string $ability, array $input, bool $destructive ): void {
+	public static function check( string $ability, array $input, bool $destructive, bool $always_approve = false ): void {
 		$context    = Context::current();
 		$user_id    = $context ? $context->user_id() : get_current_user_id();
 		$client_id  = $context ? $context->client_id() : 'local';
@@ -76,7 +76,7 @@ final class Guard {
 			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'This connection has reached its limit of changes for the last hour. Try again later.', 'mcp-ai-agent' ) );
 		}
 
-		if ( $destructive && Settings::get( 'destructive_requires_approval' ) ) {
+		if ( $destructive && ( $always_approve || Settings::get( 'destructive_requires_approval' ) ) ) {
 			$encoded = self::encode_input( $input );
 			if ( self::consume_approval( $user_id, $client_id, $ability, $encoded ) ) {
 				return;
