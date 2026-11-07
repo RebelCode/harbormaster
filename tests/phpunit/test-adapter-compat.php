@@ -145,6 +145,87 @@ class Test_Adapter_Compat extends TestCase {
 		$this->assertStringContainsString( 'Compat Site', (string) wp_json_encode( $response['result'] ) );
 	}
 
+	public function test_core_abilities_are_offered_and_callable(): void {
+		$this->register_core_variant( 'core/get-site-info', array( 'public' => true, 'show_in_rest' => true ) );
+		$this->register_core_variant( 'core/get-environment-info', array( 'public' => true, 'show_in_rest' => true ) );
+		list( $server, $session ) = $this->connect();
+		$names                    = array_column( $this->listed( $server, $session ), 'name' );
+		$this->assertContains( 'core-get-site-info', $names );
+		$this->assertContains( 'core-get-environment-info', $names );
+
+		$response = $this->call( $server, $session, 'core-get-site-info' );
+		$this->assertFalse( $this->refused( $response ), wp_json_encode( $response ) );
+	}
+
+	public function test_core_abilities_follow_profiles_and_the_gate(): void {
+		$this->register_core_variant( 'core/get-site-info', array( 'public' => true, 'show_in_rest' => true ) );
+		$this->register_core_variant( 'core/get-environment-info', array( 'public' => true, 'show_in_rest' => true ) );
+		list( $server, $session ) = $this->connect();
+		$this->assertContains( 'core-get-site-info', array_column( $this->listed( $server, $session ), 'name' ), 'control: both are listed' );
+
+		Settings::update( array( 'disabled_abilities' => array( 'core/get-site-info' ) ) );
+		list( $server, $session ) = $this->connect();
+		$names                    = array_column( $this->listed( $server, $session ), 'name' );
+		$this->assertNotContains( 'core-get-site-info', $names, 'the Tools switch applies' );
+		$this->assertContains( 'core-get-environment-info', $names );
+
+		Settings::update( array( 'disabled_abilities' => array(), 'held_abilities' => array( 'core/get-environment-info' ) ) );
+		list( $server, $session ) = $this->connect();
+		$names                    = array_column( $this->listed( $server, $session ), 'name' );
+		$this->assertNotContains( 'core-get-environment-info', $names, 'the Schema Gate hold applies' );
+		$this->assertContains( 'core-get-site-info', $names );
+	}
+
+	public function test_core_abilities_without_a_public_flag_are_offered_when_core_exposes_them_over_rest(): void {
+		$cases = array(
+			'core/rest-only'  => array( array( 'show_in_rest' => true ), true ),
+			'core/private'    => array( array( 'show_in_rest' => false ), false ),
+			'core/opted-out'  => array( array( 'show_in_rest' => true, 'mcp' => array( 'public' => false ) ), false ),
+			'core/not-public' => array( array( 'show_in_rest' => true, 'public' => false ), false ),
+			'core/not-a-tool' => array( array( 'show_in_rest' => true, 'mcp' => array( 'type' => 'resource' ) ), false ),
+			'other/rest-only' => array( array( 'show_in_rest' => true ), false ),
+		);
+		foreach ( $cases as $name => $case ) {
+			$ability = new Meta_Stub_Ability( $name, $case[0] );
+			$this->assertSame( $case[1], Server::is_bridgeable( $ability ), $name );
+		}
+	}
+
+	public function test_a_top_level_public_flag_counts_whichever_adapter_copy_is_loaded(): void {
+		$this->register_core_variant( 'other/probe-public-flag', array( 'public' => true ) );
+		$this->assertContains( 'other/probe-public-flag', Server::candidate_tools() );
+	}
+
+	/**
+	 * @param array<string,mixed> $meta
+	 */
+	private function register_core_variant( string $name, array $meta ): void {
+		global $wp_current_filter;
+		$wp_current_filter[] = 'wp_abilities_api_init';
+		$wp_current_filter[] = 'wp_abilities_api_categories_init';
+		try {
+			if ( ! wp_has_ability_category( 'compat-cat' ) ) {
+				wp_register_ability_category( 'compat-cat', array( 'label' => 'Compat tests', 'description' => 'Test' ) );
+			}
+			wp_register_ability(
+				$name,
+				array(
+					'label'               => 'Tool ' . $name,
+					'description'         => 'Core meta variant',
+					'category'            => 'compat-cat',
+					'input_schema'        => array( 'type' => 'object' ),
+					'execute_callback'    => static fn() => array( 'ok' => true ),
+					'permission_callback' => '__return_true',
+					'meta'                => array_merge( array( 'annotations' => array( 'readonly' => true ) ), $meta ),
+				)
+			);
+			$this->registered[] = $name;
+		} finally {
+			array_pop( $wp_current_filter );
+			array_pop( $wp_current_filter );
+		}
+	}
+
 	public function test_gate_normalises_schemas_and_sets_aside_in_the_list(): void {
 		$this->register_third_party( 'compat-gate/normalised', array( 'type' => 'object', 'properties' => array( 'title' => array( 'type' => 'string', 'required' => true ) ) ), true );
 		$this->register_third_party( 'compat-gate/broken', array( 'type' => 'object', 'properties' => array( 'a' => array( 'type' => 'strng' ) ) ), true );
@@ -422,5 +503,32 @@ class Test_Adapter_Compat extends TestCase {
 
 		$this->expectException( \RebelCode\McpAiAgent\Safety\GuardException::class );
 		wp_get_ability( 'mcp-ai-agent/get-site-info' )->execute( array() );
+	}
+}
+
+class Meta_Stub_Ability extends \WP_Ability {
+
+	/** @var array<string,mixed> */
+	private array $stub_meta;
+
+	/**
+	 * @param array<string,mixed> $meta
+	 */
+	public function __construct( string $name, array $meta ) {
+		parent::__construct(
+			$name,
+			array(
+				'label'               => $name,
+				'description'         => 'Stub',
+				'category'            => 'compat-cat',
+				'execute_callback'    => static fn() => array(),
+				'permission_callback' => '__return_true',
+			)
+		);
+		$this->stub_meta = $meta;
+	}
+
+	public function get_meta(): array {
+		return $this->stub_meta;
 	}
 }
