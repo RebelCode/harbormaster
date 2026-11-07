@@ -174,7 +174,7 @@ class Test_Abilities_Media extends AbilitiesTestCase {
 
 	public function test_upload_url_expired_or_unknown_is_refused(): void {
 		$made = $this->assertOk( $this->run_ability( 'create-upload-url' ) );
-		delete_transient( 'mcpaa_upl_' . hash( 'sha256', basename( $made['url'] ) ) );
+		delete_option( 'mcpaa_upl_' . hash( 'sha256', basename( $made['url'] ) ) );
 		wp_set_current_user( 0 );
 		$this->assertSame( 403, $this->post_file( $made['url'] )->get_status() );
 		$this->assertSame( 403, $this->post_file( rest_url( 'mcp-ai-agent/v1/upload/' . str_repeat( 'a', 40 ) ) )->get_status() );

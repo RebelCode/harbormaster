@@ -4,6 +4,9 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
+use RebelCode\McpAiAgent\Auth\BearerAuth;
+use RebelCode\McpAiAgent\Auth\RoleCeiling;
+use RebelCode\McpAiAgent\Auth\Store;
 use RebelCode\McpAiAgent\Safety\Context;
 use RebelCode\McpAiAgent\Safety\Journal;
 use RebelCode\McpAiAgent\Settings;
@@ -154,7 +157,7 @@ final class Media {
 	public static function can_upload( $input = null ): bool {
 		$input   = Support::arr( $input );
 		$post_id = (int) ( $input['post_id'] ?? 0 );
-		if ( $post_id > 0 && ( ! get_post( $post_id ) || ! current_user_can( 'edit_post', $post_id ) ) ) {
+		if ( $post_id > 0 && ( null === Posts::allowed_post( $post_id ) || ! current_user_can( 'edit_post', $post_id ) ) ) {
 			return false;
 		}
 		$id = (int) ( $input['media_id'] ?? 0 );
@@ -514,15 +517,20 @@ final class Media {
 		}
 		$token   = wp_generate_password( 40, false, false );
 		$context = Context::current();
-		set_transient(
+		add_option(
 			self::TOKEN_PREFIX . hash( 'sha256', $token ),
 			array(
-				'user_id'    => get_current_user_id(),
-				'session_id' => $context ? $context->session_id() : '',
-				'client_id'  => $context ? $context->client_id() : 'local',
-				'details'    => $input,
+				'user_id'      => get_current_user_id(),
+				'session_id'   => $context ? $context->session_id() : '',
+				'client_id'    => $context ? $context->client_id() : 'local',
+				'ceiling_role' => RoleCeiling::active_user_id() === get_current_user_id() ? RoleCeiling::active_role() : '',
+				'grant_id'     => BearerAuth::family_id(),
+				'app_password' => function_exists( 'rest_get_authenticated_app_password' ) ? (string) rest_get_authenticated_app_password() : '',
+				'expires_at'   => time() + self::TOKEN_TTL,
+				'details'      => $input,
 			),
-			self::TOKEN_TTL
+			'',
+			false
 		);
 		return array(
 			'url'        => rest_url( 'mcp-ai-agent/v1/upload/' . $token ),
@@ -550,11 +558,13 @@ final class Media {
 	 */
 	public static function handle_upload( \WP_REST_Request $request ) {
 		$key  = self::TOKEN_PREFIX . hash( 'sha256', (string) $request['token'] );
-		$data = get_transient( $key );
-		if ( ! is_array( $data ) ) {
+		$data = get_option( $key );
+		if ( ! is_array( $data ) || ! self::spend_token( $key ) || (int) ( $data['expires_at'] ?? 0 ) < time() ) {
 			return Support::error( 'upload_url_invalid', __( 'This upload URL has expired or was already used.', 'mcp-ai-agent' ), 403 );
 		}
-		delete_transient( $key );
+		if ( ! self::credential_still_valid( $data ) ) {
+			return Support::error( 'upload_url_revoked', __( 'The connection that created this upload URL was disconnected.', 'mcp-ai-agent' ), 403 );
+		}
 
 		$files = $request->get_file_params();
 		$file  = isset( $files['file'] ) && is_array( $files['file'] ) ? $files['file'] : null;
@@ -562,9 +572,16 @@ final class Media {
 			return Support::error( 'no_file', __( 'Send the file as multipart/form-data in the "file" field.', 'mcp-ai-agent' ) );
 		}
 
-		$previous = get_current_user_id();
-		wp_set_current_user( (int) $data['user_id'] );
-		Context::set( new Context( (string) $data['session_id'], (string) $data['client_id'], (int) $data['user_id'] ) );
+		$user_id      = (int) $data['user_id'];
+		$previous     = get_current_user_id();
+		$outer_user   = RoleCeiling::active_user_id();
+		$outer_role   = RoleCeiling::active_role();
+		$ceiling_role = (string) ( $data['ceiling_role'] ?? '' );
+		if ( '' !== $ceiling_role ) {
+			RoleCeiling::activate( $user_id, $ceiling_role );
+		}
+		wp_set_current_user( $user_id );
+		Context::set( new Context( (string) $data['session_id'], (string) $data['client_id'], $user_id ) );
 		try {
 			$details = (array) $data['details'];
 			if ( ! self::can_upload( $details ) ) {
@@ -584,9 +601,56 @@ final class Media {
 			);
 		} finally {
 			Context::set( null );
+			if ( $outer_user > 0 ) {
+				RoleCeiling::activate( $outer_user, $outer_role );
+			} else {
+				RoleCeiling::deactivate();
+			}
 			wp_set_current_user( $previous );
 		}
 		return is_wp_error( $result ) ? $result : new \WP_REST_Response( $result, 201 );
+	}
+
+	/**
+	 * Delete the token row and report whether this request was the one that
+	 * deleted it, so two parallel uploads can't both redeem one URL.
+	 */
+	private static function spend_token( string $key ): bool {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- single use needs the affected row count from the database itself.
+		$deleted = $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE option_name = %s', $wpdb->options, $key ) );
+		wp_cache_delete( $key, 'options' );
+		return 1 === $deleted;
+	}
+
+	/**
+	 * The OAuth grant or Application Password the URL was made with must
+	 * still exist when the file arrives.
+	 *
+	 * @param array<string,mixed> $data
+	 */
+	private static function credential_still_valid( array $data ): bool {
+		$grant_id = (string) ( $data['grant_id'] ?? '' );
+		if ( '' !== $grant_id ) {
+			$grant = Store::get_grant( $grant_id );
+			if ( null === $grant || null !== $grant['revoked_at'] || (int) $grant['user_id'] !== (int) $data['user_id'] ) {
+				return false;
+			}
+		}
+		$uuid = (string) ( $data['app_password'] ?? '' );
+		return '' === $uuid || null !== \WP_Application_Passwords::get_user_application_password( (int) $data['user_id'], $uuid );
+	}
+
+	public static function prune_upload_tokens(): void {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$names = $wpdb->get_col( $wpdb->prepare( 'SELECT option_name FROM %i WHERE option_name LIKE %s', $wpdb->options, $wpdb->esc_like( self::TOKEN_PREFIX ) . '%' ) );
+		foreach ( $names as $name ) {
+			$data = get_option( (string) $name );
+			if ( ! is_array( $data ) || (int) ( $data['expires_at'] ?? 0 ) < time() ) {
+				delete_option( (string) $name );
+			}
+		}
 	}
 
 	/**

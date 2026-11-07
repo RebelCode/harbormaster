@@ -38,6 +38,10 @@ final class RoleCeiling {
 		return self::$role;
 	}
 
+	public static function active_user_id(): int {
+		return self::$user_id;
+	}
+
 	/**
 	 * @return array<string,bool>
 	 */

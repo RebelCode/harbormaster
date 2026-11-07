@@ -15,6 +15,7 @@ final class Retention {
 
 	public static function boot(): void {
 		add_action( self::HOOK, array( __CLASS__, 'prune' ) );
+		add_action( self::HOOK, array( \RebelCode\McpAiAgent\Abilities\Media::class, 'prune_upload_tokens' ) );
 		add_action( 'init', array( __CLASS__, 'schedule' ) );
 	}
 
