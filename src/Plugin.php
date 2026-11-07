@@ -1,0 +1,45 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent;
+
+use RebelCode\McpAiAgent\Abilities\Registry;
+use RebelCode\McpAiAgent\Admin\Menu;
+use RebelCode\McpAiAgent\Safety\Audit;
+use RebelCode\McpAiAgent\Safety\Context;
+
+defined( 'ABSPATH' ) || exit;
+
+final class Plugin {
+
+	private static bool $booted = false;
+
+	public static function boot(): void {
+		if ( self::$booted ) {
+			return;
+		}
+		self::$booted = true;
+
+		add_action( 'plugins_loaded', array( Schema::class, 'maybe_upgrade' ) );
+		add_action( 'plugins_loaded', array( Server::class, 'boot' ) );
+
+		Context::boot();
+		Registry::boot();
+
+		add_action( 'wp_before_execute_ability', array( __CLASS__, 'audit_tool_call' ), 10, 1 );
+
+		if ( is_admin() ) {
+			Menu::boot();
+		}
+	}
+
+	/**
+	 * Log every ability executed during an MCP request, ours or bridged.
+	 */
+	public static function audit_tool_call( string $ability ): void {
+		if ( null !== Context::current() ) {
+			Audit::log( 'tool_call', array( 'ability' => $ability ) );
+		}
+	}
+}

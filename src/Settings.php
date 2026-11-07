@@ -1,0 +1,73 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent;
+
+defined( 'ABSPATH' ) || exit;
+
+final class Settings {
+
+	public const OPTION = 'mcpaa_settings';
+
+	/**
+	 * @return array<string,mixed>
+	 */
+	public static function defaults(): array {
+		return array(
+			'kill_switch'                   => false,
+			'destructive_requires_approval' => true,
+			'calls_per_minute'              => 60,
+			'writes_per_session'            => 200,
+			'approval_ttl'                  => DAY_IN_SECONDS,
+			'bridge_public_abilities'       => true,
+			'disabled_abilities'            => array(),
+			'audit_retention_days'          => 90,
+		);
+	}
+
+	/**
+	 * @return array<string,mixed>
+	 */
+	public static function all(): array {
+		$stored = get_option( self::OPTION, array() );
+		if ( ! is_array( $stored ) ) {
+			$stored = array();
+		}
+		return self::sanitize( array_merge( self::defaults(), $stored ) );
+	}
+
+	/**
+	 * @return mixed
+	 */
+	public static function get( string $key ) {
+		$all = self::all();
+		return $all[ $key ] ?? null;
+	}
+
+	/**
+	 * @param array<string,mixed> $values
+	 */
+	public static function update( array $values ): void {
+		update_option( self::OPTION, self::sanitize( array_merge( self::all(), $values ) ), false );
+	}
+
+	/**
+	 * @param array<string,mixed> $values
+	 * @return array<string,mixed>
+	 */
+	public static function sanitize( array $values ): array {
+		$clean = array();
+		foreach ( self::defaults() as $key => $default ) {
+			$value = $values[ $key ] ?? $default;
+			if ( is_bool( $default ) ) {
+				$clean[ $key ] = (bool) $value;
+			} elseif ( is_int( $default ) ) {
+				$clean[ $key ] = max( 0, (int) $value );
+			} else {
+				$clean[ $key ] = array_values( array_unique( array_map( 'sanitize_text_field', array_filter( (array) $value, 'is_string' ) ) ) );
+			}
+		}
+		return $clean;
+	}
+}
