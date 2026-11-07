@@ -1,0 +1,81 @@
+<?php
+
+namespace RebelCode\McpAiAgent\Tests;
+
+use RebelCode\McpAiAgent\Safety\Context;
+use RebelCode\McpAiAgent\Server;
+use RebelCode\McpAiAgent\Settings;
+
+class Test_Server extends TestCase {
+
+	public function test_tools_lists_our_abilities_and_respects_disabled(): void {
+		$tools = Server::tools();
+		$this->assertContains( 'mcp-ai-agent/get-site-info', $tools );
+		$this->assertContains( 'mcp-ai-agent/update-post', $tools );
+
+		Settings::update( array( 'disabled_abilities' => array( 'mcp-ai-agent/update-post' ) ) );
+		$this->assertNotContains( 'mcp-ai-agent/update-post', Server::tools() );
+	}
+
+	public function test_route_registered_and_default_server_suppressed_when_we_boot(): void {
+		$routes = rest_get_server()->get_routes();
+
+		$this->assertArrayHasKey( '/mcp-ai-agent/mcp', $routes );
+		$this->assertTrue( Server::we_booted_adapter() );
+		$this->assertArrayNotHasKey( '/mcp/mcp-adapter-default-server', $routes );
+	}
+
+	public function test_transport_requires_manage_options(): void {
+		$this->assertTrue( Server::transport_permission_check() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertFalse( Server::transport_permission_check() );
+	}
+
+	public function test_is_server_route(): void {
+		$this->assertTrue( Server::is_server_route( '/mcp-ai-agent/mcp' ) );
+		$this->assertTrue( Server::is_server_route( '/mcp-ai-agent/mcp/' ) );
+		$this->assertFalse( Server::is_server_route( '/wp/v2/posts' ) );
+	}
+
+	public function test_context_from_request_prefers_session_header(): void {
+		$request = new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' );
+		$request->set_header( 'Mcp-Session-Id', 'abc-123' );
+		$context = Context::from_request( $request );
+
+		$this->assertSame( 'abc-123', $context->session_id() );
+		$this->assertSame( 'app-password', $context->client_id() );
+		$this->assertSame( $this->admin_id, $context->user_id() );
+	}
+
+	public function test_context_falls_back_to_stable_token_session(): void {
+		$request = new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' );
+		$request->set_header( 'Authorization', 'Basic xyz' );
+
+		$a = Context::from_request( $request )->session_id();
+		$b = Context::from_request( $request )->session_id();
+		$this->assertSame( $a, $b );
+		$this->assertStringStartsWith( 'tok-', $a );
+		$this->assertStringNotContainsString( 'xyz', $a );
+
+		$request->set_header( 'Authorization', 'Basic other' );
+		$this->assertNotSame( $a, Context::from_request( $request )->session_id() );
+	}
+
+	public function test_client_id_filter(): void {
+		add_filter( 'mcpaa_context_client_id', static fn() => 'oauth-client-1' );
+		$context = Context::from_request( new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' ) );
+		$this->assertSame( 'oauth-client-1', $context->client_id() );
+	}
+
+	public function test_context_is_only_set_for_our_route(): void {
+		Context::set( null );
+		Context::on_rest_request( null, array(), new \WP_REST_Request( 'GET', '/wp/v2/posts' ) );
+		$this->assertNull( Context::current() );
+
+		Context::on_rest_request( null, array(), new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' ) );
+		$this->assertNotNull( Context::current() );
+
+		Context::on_rest_response( null, array(), new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' ) );
+		$this->assertNull( Context::current() );
+	}
+}
