@@ -143,6 +143,29 @@ class Test_App_Passwords extends TestCase {
 		$this->assertSame( 'mcpaa_app_password_scope', $external->get_data()['code'] );
 	}
 
+	public function test_a_request_dispatched_from_inside_a_rest_read_route_is_still_refused(): void {
+		$created = $this->connect_page_password();
+		$this->sign_in_with_app_password( $created['password'], '/wp-json/mcp-ai-agent/mcp' );
+		$post_id = self::factory()->post->create( array( 'post_title' => 'Untouched' ) );
+		$nested  = array();
+		$probe   = static function ( $response, $handler, $request ) use ( &$nested, $post_id ) {
+			if ( '/wp/v2/types' === $request->get_route() && empty( $nested ) ) {
+				$write = new \WP_REST_Request( 'POST', '/wp/v2/posts/' . $post_id );
+				$write->set_param( 'title', 'Changed' );
+				$nested['post'] = rest_do_request( $write )->get_status();
+				$nested['get']  = rest_do_request( new \WP_REST_Request( 'GET', '/wp/v2/posts' ) )->get_status();
+			}
+			return $response;
+		};
+		add_filter( 'rest_request_before_callbacks', $probe, 10, 3 );
+		$result = \RebelCode\McpAiAgent\Abilities\RestRead::read( array( 'route' => '/wp/v2/types' ) );
+		remove_filter( 'rest_request_before_callbacks', $probe, 10 );
+
+		$this->assertIsArray( $result );
+		$this->assertSame( array( 'post' => 403, 'get' => 403 ), $nested );
+		$this->assertSame( 'Untouched', get_post( $post_id )->post_title );
+	}
+
 	public function test_the_rest_read_exemption_ends_with_the_call_even_when_it_throws(): void {
 		$created = $this->connect_page_password();
 		$this->sign_in_with_app_password( $created['password'], '/wp-json/mcp-ai-agent/mcp' );
@@ -156,7 +179,7 @@ class Test_App_Passwords extends TestCase {
 			$this->assertSame( 'boom', $e->getMessage() );
 		}
 		remove_filter( 'rest_request_before_callbacks', $throw );
-		$this->assertFalse( \RebelCode\McpAiAgent\Abilities\RestRead::dispatching() );
+		$this->assertFalse( \RebelCode\McpAiAgent\Abilities\RestRead::is_own_dispatch( new \WP_REST_Request( 'GET', '/wp/v2/types' ) ) );
 		$this->assertSame( 403, rest_get_server()->dispatch( new \WP_REST_Request( 'GET', '/wp/v2/posts' ) )->get_status() );
 	}
 

@@ -201,7 +201,7 @@ final class AppPasswordAuth {
 	 */
 	public static function restrict_routes( $result, $server, $request ) {
 		$uuid = self::uuid();
-		if ( '' === $uuid || ! $request instanceof \WP_REST_Request || Server::is_server_route( (string) $request->get_route() ) || RestRead::dispatching() ) {
+		if ( '' === $uuid || ! $request instanceof \WP_REST_Request || Server::is_server_route( (string) $request->get_route() ) || RestRead::is_own_dispatch( $request ) ) {
 			return $result;
 		}
 		if ( self::$ceiling_user > 0 || self::is_ours( get_current_user_id(), $uuid ) ) {

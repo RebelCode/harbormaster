@@ -10,10 +10,13 @@ final class RestRead {
 
 	private const MAX_BYTES = 100000;
 
-	private static int $dispatching = 0;
+	private static ?\WP_REST_Request $dispatching_request = null;
 
-	public static function dispatching(): bool {
-		return self::$dispatching > 0;
+	public static function is_own_dispatch( $request ): bool {
+		return $request instanceof \WP_REST_Request
+			&& $request === self::$dispatching_request
+			&& 'GET' === $request->get_method()
+			&& self::route_allowed( (string) $request->get_route() );
 	}
 
 	private const DENIED = array(
@@ -138,11 +141,11 @@ final class RestRead {
 			$request->set_param( (string) $key, $value );
 		}
 
-		++self::$dispatching;
+		self::$dispatching_request = $request;
 		try {
 			$response = rest_do_request( $request );
 		} finally {
-			--self::$dispatching;
+			self::$dispatching_request = null;
 		}
 		$status   = $response->get_status();
 		$data     = self::strip_links( rest_get_server()->response_to_data( $response, false ) );
