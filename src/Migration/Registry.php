@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace RebelCode\McpAiAgent\Migration;
 
 use RebelCode\McpAiAgent\Migration\Sources\EasyMcpAi;
+use RebelCode\McpAiAgent\Migration\Sources\EnableAbilitiesForMcp;
 use RebelCode\McpAiAgent\Migration\Sources\RoyalMcp;
 
 defined( 'ABSPATH' ) || exit;
@@ -21,7 +22,7 @@ final class Registry {
 		 *
 		 * @param array<int,Source> $sources
 		 */
-		$sources = (array) apply_filters( 'mcpaa_migration_sources', array( new EasyMcpAi(), new RoyalMcp() ) );
+		$sources = (array) apply_filters( 'mcpaa_migration_sources', array( new EasyMcpAi(), new EnableAbilitiesForMcp(), new RoyalMcp() ) );
 
 		$keyed = array();
 		foreach ( $sources as $source ) {
