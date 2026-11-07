@@ -353,7 +353,7 @@ final class Gate {
 		}
 		$connections = self::connections();
 		$id          = $context->session_id();
-		return isset( $connections[ $id ] ) && $connections[ $id ]['fingerprint'] !== self::current_fingerprint();
+		return isset( $connections[ $id ] ) && self::current_fingerprint() !== $connections[ $id ]['fingerprint'];
 	}
 
 	/**
