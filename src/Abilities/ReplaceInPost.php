@@ -93,7 +93,7 @@ final class ReplaceInPost {
 	 */
 	private static function apply( string $pattern, bool $regex, string $replace, string $text ) {
 		$limit = ini_get( 'pcre.backtrack_limit' );
-		// phpcs:ignore WordPress.PHP.IniSet.Risky
+		// phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.IniSet.Risky
 		ini_set( 'pcre.backtrack_limit', '200000' );
 		try {
 			$count = preg_match_all( $pattern, $text, $found, PREG_OFFSET_CAPTURE );
@@ -126,7 +126,7 @@ final class ReplaceInPost {
 			}
 			return array( $new, $count, $snippets );
 		} finally {
-			// phpcs:ignore WordPress.PHP.IniSet.Risky
+			// phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.IniSet.Risky
 			ini_set( 'pcre.backtrack_limit', (string) $limit );
 		}
 	}
