@@ -8,6 +8,7 @@ use RebelCode\McpAiAgent\Abilities\Registry as Abilities;
 use RebelCode\McpAiAgent\Abilities\SiteSettings;
 use RebelCode\McpAiAgent\Migration\Importer;
 use RebelCode\McpAiAgent\Migration\Plan;
+use RebelCode\McpAiAgent\Migration\Release;
 use RebelCode\McpAiAgent\Migration\Report;
 use RebelCode\McpAiAgent\Migration\Scrub;
 use RebelCode\McpAiAgent\Migration\Source;
@@ -110,6 +111,7 @@ final class EasyMcpAi implements Source {
 			'settings'      => $settings['values'],
 			'disable'       => $tools['disable'],
 			'bridge'        => $tools['bridge'],
+			'allow'         => $tools['allow'],
 			'retention'     => $settings['values']['audit_retention_days'] ?? (int) Settings::get( 'audit_retention_days' ),
 		);
 
@@ -266,7 +268,7 @@ final class EasyMcpAi implements Source {
 	 * Which of this plugin's abilities to switch off, and what to do about
 	 * bridged abilities.
 	 *
-	 * @return array{disable:array<int,string>,bridge:?bool,counts:array<string,int>,items:array<int,array<string,string>>,notes:array<int,string>,unmapped_off:array<int,string>}
+	 * @return array{disable:array<int,string>,bridge:?bool,allow:array<int,string>,counts:array<string,int>,items:array<int,array<string,string>>,notes:array<int,string>,unmapped_off:array<int,string>}
 	 */
 	private function plan_tools(): array {
 		$map = self::tool_map();
@@ -337,8 +339,10 @@ final class EasyMcpAi implements Source {
 
 		$notes  = array();
 		$bridge = null;
+		$allowed = array();
 		$allow  = $this->option( 'enabled_abilities' );
 		if ( null !== $allow ) {
+			$allowed     = self::string_list( $allow );
 			$bridge_plan = $this->plan_bridge( self::string_list( $allow ) );
 			$bridge      = $bridge_plan['bridge'];
 			foreach ( $bridge_plan['disable'] as $name ) {
@@ -386,6 +390,7 @@ final class EasyMcpAi implements Source {
 		return array(
 			'disable'      => array_values( array_unique( $disable ) ),
 			'bridge'       => $bridge,
+			'allow'        => $allowed,
 			'counts'       => array(
 				'to_switch_off' => count( $disable ) - $already,
 				'already_off'   => $already,
@@ -667,7 +672,17 @@ final class EasyMcpAi implements Source {
 				Upgrade::migrated( $this->id(), $this->label(), array( 'deny' => $added ) );
 			}
 		}
-		$report->set_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'mcp-ai-agent' ), $changed, count( $disable ) - count( $added ), true );
+
+		$notes = array();
+		if ( ! $report->dry_run && ! empty( $plan->data['allow'] ) ) {
+			$released = Release::allowed( (array) $plan->data['allow'] );
+			if ( $released ) {
+				$changed += count( $released );
+				/* translators: %s: comma-separated ability names */
+				$notes[] = sprintf( __( 'Released from the Schema Gate hold because they were on the source\'s allowlist: %s.', 'mcp-ai-agent' ), implode( ', ', $released ) );
+			}
+		}
+		$report->set_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'mcp-ai-agent' ), $changed, count( $disable ) - count( $added ), true, $notes );
 	}
 
 	/**

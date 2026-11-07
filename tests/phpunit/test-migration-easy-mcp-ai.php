@@ -456,6 +456,25 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 		$this->assertNotContains( 'other-plugin/not-allowed', array_diff( \RebelCode\McpAiAgent\Server::candidate_tools(), Settings::get( 'disabled_abilities' ) ) );
 	}
 
+	public function test_allowlisted_abilities_are_released_from_the_schema_gate(): void {
+		Settings::update( array( 'abilities_baselined' => true, 'known_abilities' => array(), 'held_abilities' => array() ) );
+		\RebelCode\McpAiAgent\ToolGate\Gate::reset();
+		$this->register_bridged();
+		\RebelCode\McpAiAgent\Server::tools();
+		$this->assertContains( 'other-plugin/allowed-one', \RebelCode\McpAiAgent\ToolGate\Gate::held(), 'arrived after the baseline, so held' );
+
+		update_option( 'easy_mcp_ai_enabled_abilities', array( 'other-plugin/allowed-one' ) );
+		$report = $this->source->run( $this->source->plan() );
+
+		$held = \RebelCode\McpAiAgent\ToolGate\Gate::held();
+		$this->assertNotContains( 'other-plugin/allowed-one', $held );
+		$this->assertContains( 'other-plugin/not-allowed', $held, 'not on the allowlist, stays held' );
+		\RebelCode\McpAiAgent\Server::tools();
+		$this->assertNotContains( 'other-plugin/allowed-one', \RebelCode\McpAiAgent\ToolGate\Gate::held(), 'a later sync does not hold it again' );
+		$notes = $report->sections[ Plan::SECTION_TOOLS ]['notes'];
+		$this->assertStringContainsString( 'other-plugin/allowed-one', implode( ' ', $notes ) );
+	}
+
 	public function test_an_empty_allowlist_turns_bridging_off(): void {
 		update_option( 'easy_mcp_ai_enabled_abilities', array() );
 		$this->source->run( $this->source->plan() );

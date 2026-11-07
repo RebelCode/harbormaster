@@ -181,6 +181,7 @@ final class AgentAbilitiesForMcp implements Source {
 			'bridge'  => true,
 			'disable' => $disable,
 			'notes'   => $notes,
+			'allow'   => $allowed,
 		);
 	}
 

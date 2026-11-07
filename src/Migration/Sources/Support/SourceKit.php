@@ -6,6 +6,7 @@ namespace RebelCode\McpAiAgent\Migration\Sources\Support;
 
 use RebelCode\McpAiAgent\Migration\Importer;
 use RebelCode\McpAiAgent\Migration\Plan;
+use RebelCode\McpAiAgent\Migration\Release;
 use RebelCode\McpAiAgent\Migration\Report;
 use RebelCode\McpAiAgent\Migration\Scrub;
 use RebelCode\McpAiAgent\Migration\State;
@@ -66,7 +67,7 @@ trait SourceKit {
 	/**
 	 * For sources that also expose other plugins' abilities.
 	 *
-	 * @return array{bridge:?bool,disable:array<int,string>,notes:array<int,string>}|null
+	 * @return array{bridge:?bool,disable:array<int,string>,notes:array<int,string>,allow?:array<int,string>}|null
 	 */
 	protected function bridge_plan(): ?array {
 		return null;
@@ -149,6 +150,7 @@ trait SourceKit {
 			'settings'  => $settings['values'],
 			'disable'   => $tools['disable'],
 			'bridge'    => $tools['bridge'],
+			'allow'     => $tools['allow'],
 			'retention' => $settings['values']['audit_retention_days'] ?? (int) Settings::get( 'audit_retention_days' ),
 		);
 
@@ -387,9 +389,11 @@ trait SourceKit {
 
 		$notes  = $this->tool_notes();
 		$bridge = null;
+		$allow  = array();
 		$other  = $this->bridge_plan();
 		if ( null !== $other ) {
 			$bridge = $other['bridge'];
+			$allow  = $other['allow'] ?? array();
 			foreach ( $other['disable'] as $name ) {
 				$add( $name, $name );
 			}
@@ -405,6 +409,7 @@ trait SourceKit {
 		return array(
 			'disable' => array_values( array_unique( $disable ) ),
 			'bridge'  => $bridge,
+			'allow'   => $allow,
 			'counts'  => array(
 				'to_switch_off' => count( $disable ) - $already,
 				'already_off'   => $already,
@@ -524,7 +529,17 @@ trait SourceKit {
 			}
 			Settings::update( $values );
 		}
-		$report->set_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'mcp-ai-agent' ), $changed, count( $disable ) - count( $added ), true );
+
+		$notes = array();
+		if ( ! $report->dry_run && ! empty( $plan->data['allow'] ) ) {
+			$released = Release::allowed( (array) $plan->data['allow'] );
+			if ( $released ) {
+				$changed += count( $released );
+				/* translators: %s: comma-separated ability names */
+				$notes[] = sprintf( __( 'Released from the Schema Gate hold because they were on the source\'s allowlist: %s.', 'mcp-ai-agent' ), implode( ', ', $released ) );
+			}
+		}
+		$report->set_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'mcp-ai-agent' ), $changed, count( $disable ) - count( $added ), true, $notes );
 	}
 
 	/**
