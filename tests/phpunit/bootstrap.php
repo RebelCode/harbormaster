@@ -19,3 +19,4 @@ require $mcpaa_tests_dir . '/includes/bootstrap.php';
 \RebelCode\McpAiAgent\Schema::install();
 
 require_once __DIR__ . '/class-testcase.php';
+require_once __DIR__ . '/class-abilities-testcase.php';

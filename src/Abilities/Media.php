@@ -1,0 +1,511 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent\Abilities;
+
+use RebelCode\McpAiAgent\Safety\Context;
+use RebelCode\McpAiAgent\Safety\Journal;
+use RebelCode\McpAiAgent\Settings;
+
+defined( 'ABSPATH' ) || exit;
+
+final class Media {
+
+	private const DEFAULT_FIELDS = array( 'id', 'title', 'mime_type', 'date', 'url' );
+	private const TOKEN_PREFIX   = 'mcpaa_upl_';
+	private const TOKEN_TTL      = 900;
+
+	public static function register(): void {
+		$meta_props = array(
+			'title'   => array( 'type' => 'string' ),
+			'alt'     => array( 'type' => 'string' ),
+			'caption' => array( 'type' => 'string' ),
+		);
+
+		Support::register(
+			'list-media',
+			array(
+				'label'       => __( 'List media', 'mcp-ai-agent' ),
+				'description' => __( 'List files in the media library. Returns id, title, mime_type, date and url by default; pass fields for alt, caption, filename, width, height, filesize, sizes, parent.', 'mcp-ai-agent' ),
+				'category'    => Registry::CATEGORY_MEDIA,
+				'properties'  => Support::with_list_props(
+					array(
+						'mime_type' => array(
+							'type'        => 'string',
+							'description' => __( 'A mime type or prefix such as image.', 'mcp-ai-agent' ),
+						),
+						'search'    => array( 'type' => 'string' ),
+					)
+				),
+				'exec'        => array( __CLASS__, 'list_media' ),
+				'perm'        => static function (): bool {
+					return current_user_can( 'upload_files' );
+				},
+				'ro'          => true,
+				'idempotent'  => true,
+			)
+		);
+
+		Support::register(
+			'get-media',
+			array(
+				'label'       => __( 'Get media', 'mcp-ai-agent' ),
+				'description' => __( 'Get one media item by ID with alt text, caption and image sizes.', 'mcp-ai-agent' ),
+				'category'    => Registry::CATEGORY_MEDIA,
+				'properties'  => array(
+					'media_id' => array(
+						'type'    => 'integer',
+						'minimum' => 1,
+					),
+					'fields'   => Support::list_props()['fields'],
+				),
+				'required'    => array( 'media_id' ),
+				'exec'        => array( __CLASS__, 'get_media' ),
+				'perm'        => array( __CLASS__, 'can_upload' ),
+				'ro'          => true,
+				'idempotent'  => true,
+			)
+		);
+
+		Support::register(
+			'upload-media-from-url',
+			array(
+				'label'       => __( 'Upload media from URL', 'mcp-ai-agent' ),
+				'description' => __( 'Download a file from a public http or https URL into the media library.', 'mcp-ai-agent' ),
+				'category'    => Registry::CATEGORY_MEDIA,
+				'properties'  => array_merge(
+					array(
+						'url'     => array(
+							'type'   => 'string',
+							'format' => 'uri',
+						),
+						'post_id' => array( 'type' => 'integer' ),
+					),
+					$meta_props
+				),
+				'required'    => array( 'url' ),
+				'exec'        => array( __CLASS__, 'upload_from_url' ),
+				'perm'        => array( __CLASS__, 'can_upload' ),
+			)
+		);
+
+		Support::register(
+			'upload-media',
+			array(
+				'label'       => __( 'Upload media', 'mcp-ai-agent' ),
+				'description' => __( 'Upload a small file sent as base64. The size limit is set in the plugin settings; use create-upload-url for larger files.', 'mcp-ai-agent' ),
+				'category'    => Registry::CATEGORY_MEDIA,
+				'properties'  => array_merge(
+					array(
+						'filename' => array( 'type' => 'string' ),
+						'data'     => array(
+							'type'        => 'string',
+							'description' => __( 'Base64-encoded file contents.', 'mcp-ai-agent' ),
+						),
+						'post_id'  => array( 'type' => 'integer' ),
+					),
+					$meta_props
+				),
+				'required'    => array( 'filename', 'data' ),
+				'exec'        => array( __CLASS__, 'upload' ),
+				'perm'        => array( __CLASS__, 'can_upload' ),
+			)
+		);
+
+		Support::register(
+			'create-upload-url',
+			array(
+				'label'       => __( 'Create upload URL', 'mcp-ai-agent' ),
+				'description' => __( 'Get a one-time URL that accepts a single multipart/form-data POST with the file in the "file" field. Use it for files too large for upload-media. The URL expires after 15 minutes.', 'mcp-ai-agent' ),
+				'category'    => Registry::CATEGORY_MEDIA,
+				'properties'  => $meta_props,
+				'exec'        => array( __CLASS__, 'create_upload_url' ),
+				'perm'        => array( __CLASS__, 'can_upload' ),
+			)
+		);
+
+		Support::register(
+			'update-media',
+			array(
+				'label'       => __( 'Update media', 'mcp-ai-agent' ),
+				'description' => __( 'Change the title, alt text or caption of a media item.', 'mcp-ai-agent' ),
+				'category'    => Registry::CATEGORY_MEDIA,
+				'properties'  => array_merge(
+					array(
+						'media_id' => array(
+							'type'    => 'integer',
+							'minimum' => 1,
+						),
+					),
+					$meta_props
+				),
+				'required'    => array( 'media_id' ),
+				'exec'        => array( __CLASS__, 'update_media' ),
+				'perm'        => array( __CLASS__, 'can_edit' ),
+				'idempotent'  => true,
+			)
+		);
+	}
+
+	/**
+	 * @param mixed $input
+	 */
+	public static function can_upload( $input = null ): bool {
+		$id = (int) ( Support::arr( $input )['media_id'] ?? 0 );
+		if ( $id > 0 && 'attachment' === get_post_type( $id ) ) {
+			return current_user_can( 'upload_files' ) && current_user_can( 'edit_post', $id );
+		}
+		return current_user_can( 'upload_files' );
+	}
+
+	/**
+	 * @param mixed $input
+	 */
+	public static function can_edit( $input = null ): bool {
+		$id = (int) ( Support::arr( $input )['media_id'] ?? 0 );
+		return $id > 0 && get_post( $id ) ? current_user_can( 'edit_post', $id ) : current_user_can( 'upload_files' );
+	}
+
+	/**
+	 * @return array<string,mixed>
+	 */
+	public static function row( \WP_Post $post, ?array $fields ): array {
+		$fields = $fields ?: self::DEFAULT_FIELDS;
+		$row    = array();
+		foreach ( $fields as $field ) {
+			switch ( $field ) {
+				case 'id':
+					$row['id'] = $post->ID;
+					break;
+				case 'title':
+					$row['title'] = $post->post_title;
+					break;
+				case 'mime_type':
+					$row['mime_type'] = $post->post_mime_type;
+					break;
+				case 'date':
+					$row['date'] = $post->post_date_gmt;
+					break;
+				case 'url':
+					$row['url'] = (string) wp_get_attachment_url( $post->ID );
+					break;
+				case 'alt':
+					$row['alt'] = (string) get_post_meta( $post->ID, '_wp_attachment_image_alt', true );
+					break;
+				case 'caption':
+					$row['caption'] = $post->post_excerpt;
+					break;
+				case 'parent':
+					$row['parent'] = (int) $post->post_parent;
+					break;
+				case 'filename':
+					$row['filename'] = wp_basename( (string) get_attached_file( $post->ID ) );
+					break;
+				case 'width':
+				case 'height':
+				case 'filesize':
+					$meta         = (array) wp_get_attachment_metadata( $post->ID );
+					$row[ $field ] = isset( $meta[ $field ] ) ? (int) $meta[ $field ] : null;
+					break;
+				case 'sizes':
+					$sizes = array();
+					$meta  = (array) wp_get_attachment_metadata( $post->ID );
+					foreach ( (array) ( $meta['sizes'] ?? array() ) as $name => $size ) {
+						$src = wp_get_attachment_image_src( $post->ID, $name );
+						if ( $src ) {
+							$sizes[ $name ] = array(
+								'url'    => $src[0],
+								'width'  => $src[1],
+								'height' => $src[2],
+							);
+						}
+					}
+					$row['sizes'] = (object) $sizes;
+					break;
+			}
+		}
+		return $row;
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>
+	 */
+	public static function list_media( $input = null ): array {
+		$input = Support::arr( $input );
+		list( $limit, $page ) = Support::paging( $input );
+		$args  = array(
+			'post_type'      => 'attachment',
+			'post_status'    => 'inherit',
+			'posts_per_page' => $limit,
+			'paged'          => $page,
+		);
+		if ( ! empty( $input['mime_type'] ) ) {
+			$args['post_mime_type'] = (string) $input['mime_type'];
+		}
+		if ( ! empty( $input['search'] ) ) {
+			$args['s'] = (string) $input['search'];
+		}
+		$query  = new \WP_Query( $args );
+		$fields = Support::fields( $input );
+		$items  = array();
+		foreach ( $query->posts as $post ) {
+			$items[] = self::row( $post, $fields );
+		}
+		return Support::page_result( $items, (int) $query->found_posts, $limit, $page );
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function get_media( $input = null ) {
+		$input = Support::arr( $input );
+		$post  = get_post( (int) ( $input['media_id'] ?? 0 ) );
+		if ( ! $post instanceof \WP_Post || 'attachment' !== $post->post_type ) {
+			return Support::not_found( 'media item' );
+		}
+		return self::row( $post, Support::fields( $input ) ?: array_merge( self::DEFAULT_FIELDS, array( 'alt', 'caption', 'width', 'height', 'sizes' ) ) );
+	}
+
+	public static function max_bytes(): int {
+		return max( 1, (int) Settings::get( 'max_upload_mb' ) ) * MB_IN_BYTES;
+	}
+
+	/**
+	 * @return array<string,mixed>
+	 */
+	public static function snapshot( int $id ): array {
+		$post = get_post( $id );
+		return array(
+			'title'   => $post ? $post->post_title : '',
+			'caption' => $post ? $post->post_excerpt : '',
+			'alt'     => (string) get_post_meta( $id, '_wp_attachment_image_alt', true ),
+		);
+	}
+
+	/**
+	 * @param array<string,mixed> $input
+	 */
+	private static function apply_details( int $id, array $input ): void {
+		$post = array( 'ID' => $id );
+		if ( isset( $input['title'] ) ) {
+			$post['post_title'] = sanitize_text_field( (string) $input['title'] );
+		}
+		if ( isset( $input['caption'] ) ) {
+			$post['post_excerpt'] = wp_kses_post( (string) $input['caption'] );
+		}
+		if ( count( $post ) > 1 ) {
+			wp_update_post( wp_slash( $post ) );
+		}
+		if ( isset( $input['alt'] ) ) {
+			update_post_meta( $id, '_wp_attachment_image_alt', sanitize_text_field( (string) $input['alt'] ) );
+		}
+	}
+
+	/**
+	 * @param array<string,mixed> $file       Entry for media_handle_sideload.
+	 * @param array<string,mixed> $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function ingest( string $ability, array $file, array $input ) {
+		Support::load_admin();
+		$id = media_handle_sideload( $file, (int) ( $input['post_id'] ?? 0 ), isset( $input['title'] ) ? sanitize_text_field( (string) $input['title'] ) : null );
+		if ( is_wp_error( $id ) ) {
+			if ( ! empty( $file['tmp_name'] ) && file_exists( $file['tmp_name'] ) ) {
+				wp_delete_file( $file['tmp_name'] );
+			}
+			return $id;
+		}
+		self::apply_details( $id, array_diff_key( $input, array( 'title' => 1 ) ) );
+		$change_id = Journal::record( $ability, 'attachment', (string) $id, null, self::snapshot( $id ) );
+		return array_merge( self::row( get_post( $id ), null ), array( 'change_id' => $change_id ) );
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function upload_from_url( $input = null ) {
+		$input = Support::arr( $input );
+		$url   = esc_url_raw( (string) ( $input['url'] ?? '' ), array( 'http', 'https' ) );
+		if ( '' === $url || ! wp_http_validate_url( $url ) ) {
+			return Support::error( 'bad_url', __( 'Pass a public http or https URL.', 'mcp-ai-agent' ) );
+		}
+		$name   = Registry::PREFIX . 'upload-media-from-url';
+		$denied = Support::guard( $name, $input, false );
+		if ( $denied ) {
+			return $denied;
+		}
+		Support::load_admin();
+		$tmp = download_url( $url, 30 );
+		if ( is_wp_error( $tmp ) ) {
+			return $tmp;
+		}
+		if ( filesize( $tmp ) > self::max_bytes() * 4 ) {
+			wp_delete_file( $tmp );
+			return Support::error( 'too_large', __( 'That file is too large to fetch. Upload it through create-upload-url instead.', 'mcp-ai-agent' ), 413 );
+		}
+		$path = (string) wp_parse_url( $url, PHP_URL_PATH );
+		return self::ingest(
+			$name,
+			array(
+				'name'     => sanitize_file_name( wp_basename( $path ) ?: 'download' ),
+				'tmp_name' => $tmp,
+			),
+			$input
+		);
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function upload( $input = null ) {
+		$input = Support::arr( $input );
+		$limit = self::max_bytes();
+		$b64   = (string) ( $input['data'] ?? '' );
+		if ( strlen( $b64 ) > (int) ceil( $limit * 4 / 3 ) + 8 ) {
+			return self::too_big( $limit );
+		}
+		$bytes = base64_decode( $b64, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+		if ( false === $bytes || '' === $bytes ) {
+			return Support::error( 'bad_data', __( 'The data is not valid base64.', 'mcp-ai-agent' ) );
+		}
+		if ( strlen( $bytes ) > $limit ) {
+			return self::too_big( $limit );
+		}
+		$name   = Registry::PREFIX . 'upload-media';
+		$denied = Support::guard( $name, array_diff_key( $input, array( 'data' => 1 ) ), false );
+		if ( $denied ) {
+			return $denied;
+		}
+		Support::load_admin();
+		$tmp = wp_tempnam( (string) $input['filename'] );
+		file_put_contents( $tmp, $bytes ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		return self::ingest(
+			$name,
+			array(
+				'name'     => sanitize_file_name( (string) $input['filename'] ),
+				'tmp_name' => $tmp,
+			),
+			$input
+		);
+	}
+
+	private static function too_big( int $limit ): \WP_Error {
+		return Support::error(
+			'too_large',
+			/* translators: %s: size limit, e.g. 5 MB */
+			sprintf( __( 'That file is over the %s limit for base64 uploads. Use create-upload-url for larger files.', 'mcp-ai-agent' ), size_format( $limit ) ),
+			413
+		);
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function create_upload_url( $input = null ) {
+		$input  = Support::arr( $input );
+		$denied = Support::guard( Registry::PREFIX . 'create-upload-url', $input, false );
+		if ( $denied ) {
+			return $denied;
+		}
+		$token   = wp_generate_password( 40, false, false );
+		$context = Context::current();
+		set_transient(
+			self::TOKEN_PREFIX . hash( 'sha256', $token ),
+			array(
+				'user_id'    => get_current_user_id(),
+				'session_id' => $context ? $context->session_id() : '',
+				'client_id'  => $context ? $context->client_id() : 'local',
+				'details'    => $input,
+			),
+			self::TOKEN_TTL
+		);
+		return array(
+			'url'        => rest_url( 'mcp-ai-agent/v1/upload/' . $token ),
+			'method'     => 'POST',
+			'field'      => 'file',
+			'expires_at' => gmdate( 'c', time() + self::TOKEN_TTL ),
+			'max_bytes'  => (int) wp_max_upload_size(),
+		);
+	}
+
+	public static function register_routes(): void {
+		register_rest_route(
+			'mcp-ai-agent/v1',
+			'/upload/(?P<token>[A-Za-z0-9]{40})',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'handle_upload' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+	}
+
+	/**
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public static function handle_upload( \WP_REST_Request $request ) {
+		$key  = self::TOKEN_PREFIX . hash( 'sha256', (string) $request['token'] );
+		$data = get_transient( $key );
+		if ( ! is_array( $data ) ) {
+			return Support::error( 'upload_url_invalid', __( 'This upload URL has expired or was already used.', 'mcp-ai-agent' ), 403 );
+		}
+		delete_transient( $key );
+
+		$files = $request->get_file_params();
+		$file  = isset( $files['file'] ) && is_array( $files['file'] ) ? $files['file'] : null;
+		if ( ! $file || ! empty( $file['error'] ) || empty( $file['tmp_name'] ) ) {
+			return Support::error( 'no_file', __( 'Send the file as multipart/form-data in the "file" field.', 'mcp-ai-agent' ) );
+		}
+
+		$previous = get_current_user_id();
+		wp_set_current_user( (int) $data['user_id'] );
+		Context::set( new Context( (string) $data['session_id'], (string) $data['client_id'], (int) $data['user_id'] ) );
+		try {
+			if ( ! current_user_can( 'upload_files' ) ) {
+				return Support::error( 'forbidden', __( 'You are not allowed to upload files.', 'mcp-ai-agent' ), 403 );
+			}
+			$result = self::ingest(
+				Registry::PREFIX . 'create-upload-url',
+				array(
+					'name'     => sanitize_file_name( (string) ( $file['name'] ?? 'upload' ) ),
+					'tmp_name' => (string) $file['tmp_name'],
+				),
+				(array) $data['details']
+			);
+		} finally {
+			Context::set( null );
+			wp_set_current_user( $previous );
+		}
+		return is_wp_error( $result ) ? $result : new \WP_REST_Response( $result, 201 );
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function update_media( $input = null ) {
+		$input = Support::arr( $input );
+		$id    = (int) ( $input['media_id'] ?? 0 );
+		$post  = get_post( $id );
+		if ( ! $post instanceof \WP_Post || 'attachment' !== $post->post_type ) {
+			return Support::not_found( 'media item' );
+		}
+		if ( ! array_intersect_key( $input, array_flip( array( 'title', 'alt', 'caption' ) ) ) ) {
+			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'mcp-ai-agent' ) );
+		}
+		$denied = Support::guard( Registry::PREFIX . 'update-media', $input, false );
+		if ( $denied ) {
+			return $denied;
+		}
+		$before = self::snapshot( $id );
+		self::apply_details( $id, $input );
+		$change_id = Journal::record( Registry::PREFIX . 'update-media', 'attachment', (string) $id, $before, self::snapshot( $id ) );
+		return array_merge( self::row( get_post( $id ), array_merge( self::DEFAULT_FIELDS, array( 'alt', 'caption' ) ) ), array( 'change_id' => $change_id ) );
+	}
+}

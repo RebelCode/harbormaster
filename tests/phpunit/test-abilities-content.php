@@ -1,0 +1,321 @@
+<?php
+
+namespace RebelCode\McpAiAgent\Tests;
+
+use RebelCode\McpAiAgent\Safety\Journal;
+use RebelCode\McpAiAgent\Settings;
+
+class Test_Abilities_Content extends AbilitiesTestCase {
+
+	public function test_list_posts_compact_fields_paging_and_denial(): void {
+		self::factory()->post->create_many( 3, array( 'post_status' => 'publish' ) );
+		self::factory()->post->create( array( 'post_type' => 'page', 'post_title' => 'About page' ) );
+
+		$result = $this->assertOk( $this->run_ability( 'list-posts', array( 'limit' => 2 ) ) );
+		$this->assertCount( 2, $result['items'] );
+		$this->assertSame( 3, $result['total'] );
+		$this->assertSame( 2, $result['pages'] );
+		$this->assertSame( array( 'id', 'title', 'status', 'date', 'link' ), array_keys( $result['items'][0] ) );
+
+		$slim = $this->assertOk( $this->run_ability( 'list-posts', array( 'fields' => array( 'id', 'slug' ), 'limit' => 1 ) ) );
+		$this->assertSame( array( 'id', 'slug' ), array_keys( $slim['items'][0] ) );
+
+		$pages = $this->assertOk( $this->run_ability( 'list-posts', array( 'post_type' => 'page' ) ) );
+		$this->assertSame( 'About page', $pages['items'][0]['title'] );
+
+		$this->assertDeniedFor( 'subscriber', 'list-posts' );
+		$this->assertWPError( $this->run_ability( 'list-posts', array( 'limit' => 500 ) ) );
+	}
+
+	public function test_get_post(): void {
+		$id = self::factory()->post->create( array( 'post_title' => 'Hello', 'post_content' => 'Body text' ) );
+		update_post_meta( $id, 'color', 'red' );
+		update_post_meta( $id, '_hidden', 'x' );
+
+		$result = $this->assertOk( $this->run_ability( 'get-post', array( 'post_id' => $id ) ) );
+		$this->assertSame( 'Body text', $result['content'] );
+
+		$meta = $this->assertOk( $this->run_ability( 'get-post', array( 'post_id' => $id, 'fields' => array( 'meta' ) ) ) );
+		$this->assertSame( 'red', $meta['meta']->color );
+		$this->assertFalse( isset( $meta['meta']->_hidden ) );
+
+		$this->assertWPError( $this->run_ability( 'get-post', array( 'post_id' => 999999 ) ) );
+		$this->assertDeniedFor( 'subscriber', 'get-post', array( 'post_id' => $id ) );
+	}
+
+	public function test_create_post_is_a_draft_by_default_and_undo_trashes_it(): void {
+		$cat    = self::factory()->category->create();
+		$result = $this->assertOk(
+			$this->run_ability(
+				'create-post',
+				array(
+					'title' => 'New',
+					'meta'  => array( 'k' => 'v' ),
+					'terms' => array( 'category' => array( $cat ) ),
+				)
+			)
+		);
+		$this->assertSame( 'draft', $result['status'] );
+		$this->assertSame( 'v', get_post_meta( $result['id'], 'k', true ) );
+		$this->assertContains( $cat, wp_get_object_terms( $result['id'], 'category', array( 'fields' => 'ids' ) ) );
+
+		$row = $this->assertJournaled( $result, 'post', 'create-post' );
+		$this->assertNull( json_decode( $row['before'], true ) );
+		$this->assertTrue( Journal::undo_change( $result['change_id'] ) );
+		$this->assertSame( 'trash', get_post_status( $result['id'] ) );
+	}
+
+	public function test_create_page_via_post_type(): void {
+		$result = $this->assertOk( $this->run_ability( 'create-post', array( 'title' => 'Pg', 'post_type' => 'page' ) ) );
+		$this->assertSame( 'page', get_post_type( $result['id'] ) );
+		$this->assertWPError( $this->run_ability( 'create-post', array( 'title' => 'x', 'post_type' => 'nav_menu_item' ) ) );
+	}
+
+	public function test_publishing_is_destructive_and_needs_approval(): void {
+		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$draft = $this->run_ability( 'create-post', array( 'title' => 'Draft ok' ) );
+		$this->assertOk( $draft );
+
+		$blocked = $this->run_ability( 'create-post', array( 'title' => 'Live', 'status' => 'publish' ) );
+		$this->assertWPError( $blocked );
+		$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
+		$this->assertSame( 0, $this->count_rows( 'changes', "ability = 'mcp-ai-agent/create-post' AND object_id <> '{$draft['id']}'" ) );
+		$this->assertTrue( wp_get_ability( 'mcp-ai-agent/create-post' )->get_meta()['annotations']['destructive'] );
+	}
+
+	public function test_create_post_denied(): void {
+		$this->assertDeniedFor( 'subscriber', 'create-post', array( 'title' => 'x' ) );
+		$this->assertDeniedFor( 'contributor', 'create-post', array( 'title' => 'x', 'status' => 'publish' ) );
+	}
+
+	public function test_update_post_meta_and_terms_undo(): void {
+		$id  = self::factory()->post->create( array( 'post_title' => 'T' ) );
+		$cat = self::factory()->category->create();
+		update_post_meta( $id, 'keep', '1' );
+		update_post_meta( $id, 'drop', '1' );
+
+		$result = $this->assertOk(
+			$this->run_ability(
+				'update-post',
+				array(
+					'post_id' => $id,
+					'meta'    => array( 'keep' => '2', 'drop' => null, 'added' => 'a' ),
+					'terms'   => array( 'category' => array( $cat ) ),
+				)
+			)
+		);
+		$this->assertSame( '2', get_post_meta( $id, 'keep', true ) );
+		$this->assertSame( '', get_post_meta( $id, 'drop', true ) );
+		$this->assertContains( $cat, wp_get_object_terms( $id, 'category', array( 'fields' => 'ids' ) ) );
+
+		$this->assertTrue( Journal::undo_change( $result['change_id'] ) );
+		$this->assertSame( '1', get_post_meta( $id, 'keep', true ) );
+		$this->assertSame( '1', get_post_meta( $id, 'drop', true ) );
+		$this->assertSame( '', get_post_meta( $id, 'added', true ) );
+		$this->assertNotContains( $cat, wp_get_object_terms( $id, 'category', array( 'fields' => 'ids' ) ) );
+		$this->assertWPError( $this->run_ability( 'update-post', array( 'post_id' => $id, 'meta' => array( '_edit_lock' => 'x' ) ) ) );
+	}
+
+	public function test_trash_and_restore_post_with_undo(): void {
+		$id = self::factory()->post->create( array( 'post_status' => 'publish', 'post_title' => 'Live' ) );
+
+		$trashed = $this->assertOk( $this->run_ability( 'trash-post', array( 'post_id' => $id ) ) );
+		$this->assertSame( 'trash', get_post_status( $id ) );
+		$this->assertJournaled( $trashed, 'post', 'trash-post' );
+		$this->assertTrue( Journal::undo_change( $trashed['change_id'] ) );
+		$this->assertSame( 'publish', get_post_status( $id ) );
+
+		$this->assertOk( $this->run_ability( 'trash-post', array( 'post_id' => $id ) ) );
+		$restored = $this->assertOk( $this->run_ability( 'restore-post', array( 'post_id' => $id ) ) );
+		$this->assertNotSame( 'trash', get_post_status( $id ) );
+		$this->assertJournaled( $restored, 'post', 'restore-post' );
+		$this->assertTrue( Journal::undo_change( $restored['change_id'] ) );
+		$this->assertSame( 'trash', get_post_status( $id ) );
+
+		$this->assertWPError( $this->run_ability( 'restore-post', array( 'post_id' => self::factory()->post->create() ) ) );
+	}
+
+	public function test_trash_works_for_pages_and_checks_post_type(): void {
+		$page = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$this->assertWPError( $this->run_ability( 'trash-post', array( 'post_id' => $page, 'post_type' => 'post' ) ) );
+		$this->assertOk( $this->run_ability( 'trash-post', array( 'post_id' => $page, 'post_type' => 'page' ) ) );
+		$this->assertSame( 'trash', get_post_status( $page ) );
+	}
+
+	public function test_trash_needs_approval_and_permission(): void {
+		$id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$blocked = $this->run_ability( 'trash-post', array( 'post_id' => $id ) );
+		$this->assertWPError( $blocked );
+		$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
+		$this->assertSame( 'publish', get_post_status( $id ) );
+
+		$this->assertDeniedFor( 'subscriber', 'trash-post', array( 'post_id' => $id ) );
+		$this->assertDeniedFor( 'subscriber', 'restore-post', array( 'post_id' => $id ) );
+		$this->assertTrue( wp_get_ability( 'mcp-ai-agent/trash-post' )->get_meta()['annotations']['destructive'] );
+	}
+
+	public function test_terms_list_create_update_undo(): void {
+		self::factory()->category->create( array( 'name' => 'Alpha' ) );
+
+		$list = $this->assertOk( $this->run_ability( 'list-terms', array( 'taxonomy' => 'category', 'search' => 'Alpha' ) ) );
+		$this->assertSame( 1, $list['total'] );
+		$this->assertSame( array( 'id', 'name', 'slug', 'taxonomy', 'count' ), array_keys( $list['items'][0] ) );
+
+		$created = $this->assertOk( $this->run_ability( 'create-term', array( 'taxonomy' => 'category', 'name' => 'Beta' ) ) );
+		$this->assertTrue( term_exists( 'Beta', 'category' ) > 0 );
+		$this->assertJournaled( $created, 'term', 'create-term' );
+		$this->assertTrue( Journal::undo_change( $created['change_id'] ) );
+		$this->assertEmpty( term_exists( 'Beta', 'category' ) );
+
+		$tag     = self::factory()->tag->create( array( 'name' => 'Old', 'slug' => 'old', 'description' => 'Old description' ) );
+		$updated = $this->assertOk( $this->run_ability( 'update-term', array( 'term_id' => $tag, 'taxonomy' => 'post_tag', 'name' => 'New', 'description' => 'd' ) ) );
+		$this->assertSame( 'New', get_term( $tag )->name );
+		$this->assertJournaled( $updated, 'term', 'update-term' );
+		$this->assertTrue( Journal::undo_change( $updated['change_id'] ) );
+		$this->assertSame( 'Old', get_term( $tag )->name );
+		$this->assertSame( 'Old description', get_term( $tag )->description );
+	}
+
+	public function test_terms_denied(): void {
+		$tag = self::factory()->tag->create();
+		$this->assertDeniedFor( 'subscriber', 'list-terms', array( 'taxonomy' => 'category' ) );
+		$this->assertDeniedFor( 'subscriber', 'create-term', array( 'taxonomy' => 'category', 'name' => 'x' ) );
+		$this->assertDeniedFor( 'author', 'update-term', array( 'term_id' => $tag, 'taxonomy' => 'post_tag', 'name' => 'x' ) );
+		$this->assertWPError( $this->run_ability( 'list-terms', array( 'taxonomy' => 'nope' ) ) );
+	}
+
+	private function menu_with_item(): array {
+		require_once ABSPATH . 'wp-admin/includes/nav-menu.php';
+		$menu = wp_create_nav_menu( 'Main' );
+		$item = wp_update_nav_menu_item(
+			$menu,
+			0,
+			array(
+				'menu-item-title'  => 'Home',
+				'menu-item-url'    => 'https://example.com/',
+				'menu-item-type'   => 'custom',
+				'menu-item-status' => 'publish',
+			)
+		);
+		return array( $menu, $item );
+	}
+
+	public function test_list_menus_and_denial(): void {
+		list( $menu, $item ) = $this->menu_with_item();
+		$result = $this->assertOk( $this->run_ability( 'list-menus' ) );
+		$this->assertSame( 'Main', $result['items'][0]['name'] );
+		$this->assertSame( $item, $result['items'][0]['items'][0]['id'] );
+		$this->assertDeniedFor( 'editor', 'list-menus' );
+	}
+
+	public function test_add_menu_item_undo(): void {
+		list( $menu ) = $this->menu_with_item();
+		$page         = self::factory()->post->create( array( 'post_type' => 'page', 'post_title' => 'Contact' ) );
+
+		$custom = $this->assertOk( $this->run_ability( 'add-menu-item', array( 'menu_id' => $menu, 'title' => 'Blog', 'url' => 'https://example.com/blog' ) ) );
+		$linked = $this->assertOk( $this->run_ability( 'add-menu-item', array( 'menu_id' => $menu, 'object' => 'page', 'object_id' => $page ) ) );
+		$this->assertCount( 3, wp_get_nav_menu_items( $menu ) );
+		$this->assertJournaled( $custom, 'menu_item', 'add-menu-item' );
+
+		$this->assertTrue( Journal::undo_change( $custom['change_id'] ) );
+		$this->assertTrue( Journal::undo_change( $linked['change_id'] ) );
+		$this->assertCount( 1, wp_get_nav_menu_items( $menu ) );
+		$this->assertWPError( $this->run_ability( 'add-menu-item', array( 'menu_id' => $menu ) ) );
+		$this->assertDeniedFor( 'editor', 'add-menu-item', array( 'menu_id' => $menu, 'url' => 'https://x.test' ) );
+	}
+
+	public function test_update_menu_item_undo(): void {
+		list( , $item ) = $this->menu_with_item();
+		$result = $this->assertOk( $this->run_ability( 'update-menu-item', array( 'menu_item_id' => $item, 'title' => 'Start', 'url' => 'https://example.com/start' ) ) );
+		$this->assertSame( 'Start', get_post( $item )->post_title );
+		$this->assertSame( 'https://example.com/start', get_post_meta( $item, '_menu_item_url', true ) );
+		$this->assertJournaled( $result, 'menu_item', 'update-menu-item' );
+
+		$this->assertTrue( Journal::undo_change( $result['change_id'] ) );
+		$this->assertSame( 'Home', get_post( $item )->post_title );
+		$this->assertSame( 'https://example.com/', get_post_meta( $item, '_menu_item_url', true ) );
+		$this->assertDeniedFor( 'editor', 'update-menu-item', array( 'menu_item_id' => $item, 'title' => 'x' ) );
+	}
+
+	public function test_delete_menu_item_undo_restores_item_in_its_menu(): void {
+		list( $menu, $item ) = $this->menu_with_item();
+
+		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$blocked = $this->run_ability( 'delete-menu-item', array( 'menu_item_id' => $item ) );
+		$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
+		$this->assertNotNull( get_post( $item ) );
+		Settings::update( array( 'destructive_requires_approval' => false ) );
+
+		$result = $this->assertOk( $this->run_ability( 'delete-menu-item', array( 'menu_item_id' => $item ) ) );
+		$this->assertNull( get_post( $item ) );
+		$this->assertJournaled( $result, 'menu_item', 'delete-menu-item' );
+
+		$this->assertTrue( Journal::undo_change( $result['change_id'] ) );
+		$items = wp_get_nav_menu_items( $menu );
+		$this->assertCount( 1, $items );
+		$this->assertSame( $item, $items[0]->ID );
+		$this->assertSame( 'Home', $items[0]->title );
+		$this->assertDeniedFor( 'editor', 'delete-menu-item', array( 'menu_item_id' => $item ) );
+	}
+
+	public function test_comments_list_and_denial(): void {
+		$post = self::factory()->post->create();
+		self::factory()->comment->create_many( 2, array( 'comment_post_ID' => $post, 'comment_approved' => '1' ) );
+		self::factory()->comment->create( array( 'comment_post_ID' => $post, 'comment_approved' => '0', 'comment_author_email' => 'a@example.com' ) );
+
+		$all = $this->assertOk( $this->run_ability( 'list-comments' ) );
+		$this->assertSame( 3, $all['total'] );
+		$held = $this->assertOk( $this->run_ability( 'list-comments', array( 'status' => 'hold', 'fields' => array( 'id', 'status', 'author_email' ) ) ) );
+		$this->assertSame( 'hold', $held['items'][0]['status'] );
+		$this->assertSame( 'a@example.com', $held['items'][0]['author_email'] );
+		$this->assertDeniedFor( 'subscriber', 'list-comments' );
+	}
+
+	public function test_moderate_comment_undo_for_each_action(): void {
+		$post    = self::factory()->post->create();
+		$comment = self::factory()->comment->create( array( 'comment_post_ID' => $post, 'comment_approved' => '1' ) );
+
+		foreach ( array( 'hold' => '0', 'spam' => 'spam', 'trash' => 'trash' ) as $action => $stored ) {
+			$result = $this->assertOk( $this->run_ability( 'moderate-comment', array( 'comment_id' => $comment, 'action' => $action ) ) );
+			$this->assertSame( $stored, get_comment( $comment )->comment_approved, $action );
+			$this->assertJournaled( $result, 'comment', 'moderate-comment' );
+			$this->assertTrue( Journal::undo_change( $result['change_id'] ), $action );
+			$this->assertSame( '1', get_comment( $comment )->comment_approved, 'undo ' . $action );
+		}
+
+		$changes  = $this->count_rows( 'changes' );
+		$approved = $this->assertOk( $this->run_ability( 'moderate-comment', array( 'comment_id' => $comment, 'action' => 'approve' ) ) );
+		$this->assertSame( 'approve', $approved['status'] );
+		$this->assertNull( $approved['change_id'], 'approving an approved comment changes nothing' );
+		$this->assertSame( $changes, $this->count_rows( 'changes' ) );
+	}
+
+	public function test_moderate_spam_needs_approval_and_denial(): void {
+		$post    = self::factory()->post->create();
+		$comment = self::factory()->comment->create( array( 'comment_post_ID' => $post, 'comment_approved' => '1' ) );
+
+		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$blocked = $this->run_ability( 'moderate-comment', array( 'comment_id' => $comment, 'action' => 'spam' ) );
+		$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
+		$this->assertSame( '1', get_comment( $comment )->comment_approved );
+		$this->assertOk( $this->run_ability( 'moderate-comment', array( 'comment_id' => $comment, 'action' => 'hold' ) ) );
+
+		$this->assertDeniedFor( 'subscriber', 'moderate-comment', array( 'comment_id' => $comment, 'action' => 'approve' ) );
+		$this->assertTrue( wp_get_ability( 'mcp-ai-agent/moderate-comment' )->get_meta()['annotations']['destructive'] );
+	}
+
+	public function test_search_across_post_types(): void {
+		self::factory()->post->create( array( 'post_title' => 'Zebra crossing', 'post_status' => 'publish' ) );
+		self::factory()->post->create( array( 'post_title' => 'Zebra page', 'post_type' => 'page', 'post_status' => 'publish' ) );
+		self::factory()->post->create( array( 'post_title' => 'Giraffe' ) );
+
+		$result = $this->assertOk( $this->run_ability( 'search', array( 'query' => 'Zebra' ) ) );
+		$this->assertSame( 2, $result['total'] );
+		$this->assertEqualSets( array( 'post', 'page' ), wp_list_pluck( $result['items'], 'type' ) );
+
+		$pages = $this->assertOk( $this->run_ability( 'search', array( 'query' => 'Zebra', 'post_types' => array( 'page' ) ) ) );
+		$this->assertSame( 1, $pages['total'] );
+		$this->assertDeniedFor( 'subscriber', 'search', array( 'query' => 'Zebra' ) );
+	}
+}

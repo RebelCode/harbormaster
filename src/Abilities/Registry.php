@@ -19,6 +19,7 @@ final class Registry {
 	public static function boot(): void {
 		add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'register_categories' ) );
 		add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_abilities' ) );
+		Restore::boot();
 	}
 
 	public static function register_categories(): void {
@@ -56,6 +57,14 @@ final class Registry {
 			array(
 				GetSiteInfo::class,
 				UpdatePost::class,
+				Posts::class,
+				Media::class,
+				Terms::class,
+				Menus::class,
+				Comments::class,
+				Users::class,
+				SiteSettings::class,
+				Inventory::class,
 			)
 		);
 

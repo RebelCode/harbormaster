@@ -48,6 +48,14 @@ final class UpdatePost {
 							'enum' => array( 'draft', 'pending', 'private', 'publish' ),
 						),
 						'slug'    => array( 'type' => 'string' ),
+						'meta'    => array(
+							'type'        => 'object',
+							'description' => __( 'Custom fields to set; a null value deletes the field.', 'mcp-ai-agent' ),
+						),
+						'terms'   => array(
+							'type'        => 'object',
+							'description' => __( 'Taxonomy slug mapped to a list of term IDs. Replaces the post\'s terms in that taxonomy.', 'mcp-ai-agent' ),
+						),
 					),
 					'required'             => array( 'post_id' ),
 					'additionalProperties' => false,
@@ -66,7 +74,7 @@ final class UpdatePost {
 				'execute_callback'    => array( __CLASS__, 'execute' ),
 				'permission_callback' => array( __CLASS__, 'permission' ),
 				'meta'                => array(
-					'annotations'  => Registry::annotations( false, false, true ),
+					'annotations'  => Registry::annotations( false, true, true ),
 					'show_in_rest' => true,
 					'mcp'          => array(
 						'public' => false,
@@ -112,20 +120,28 @@ final class UpdatePost {
 				$postarr[ $field ] = (string) $input[ $key ];
 			}
 		}
-		if ( 1 === count( $postarr ) ) {
+		$has_extra = ! empty( $input['meta'] ) || ! empty( $input['terms'] );
+		if ( 1 === count( $postarr ) && ! $has_extra ) {
 			return new \WP_Error( 'mcpaa_nothing_to_change', __( 'Pass at least one field to change.', 'mcp-ai-agent' ), array( 'status' => 400 ) );
 		}
 
 		try {
-			Guard::check( self::NAME, $input, false );
+			Guard::check( self::NAME, $input, 'publish' === ( $input['status'] ?? '' ) );
 		} catch ( GuardException $e ) {
 			return $e->to_wp_error();
 		}
 
 		$before = Journal::snapshot_post( $post_id );
-		$result = wp_update_post( wp_slash( $postarr ), true );
-		if ( is_wp_error( $result ) ) {
-			return $result;
+		if ( count( $postarr ) > 1 ) {
+			$result = wp_update_post( wp_slash( $postarr ), true );
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+		}
+		$extra = Posts::apply_meta_terms( $post_id, $input );
+		if ( $extra ) {
+			Journal::record( self::NAME, 'post', (string) $post_id, $before, Journal::snapshot_post( $post_id ) );
+			return $extra;
 		}
 		$after     = Journal::snapshot_post( $post_id );
 		$change_id = Journal::record( self::NAME, 'post', (string) $post_id, $before, $after );

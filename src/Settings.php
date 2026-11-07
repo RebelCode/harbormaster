@@ -23,6 +23,7 @@ final class Settings {
 			'bridge_public_abilities'       => true,
 			'disabled_abilities'            => array(),
 			'audit_retention_days'          => 90,
+			'max_upload_mb'                 => 5,
 		);
 	}
 

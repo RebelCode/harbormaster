@@ -1,0 +1,174 @@
+<?php
+
+namespace RebelCode\McpAiAgent\Tests;
+
+use RebelCode\McpAiAgent\Safety\Journal;
+use RebelCode\McpAiAgent\Settings;
+
+class Test_Abilities_Media extends AbilitiesTestCase {
+
+	private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+	private function make_image(): int {
+		return self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+	}
+
+	public function test_list_and_get_media(): void {
+		$id = $this->make_image();
+		update_post_meta( $id, '_wp_attachment_image_alt', 'A field' );
+
+		$list = $this->assertOk( $this->run_ability( 'list-media', array( 'mime_type' => 'image' ) ) );
+		$this->assertSame( 1, $list['total'] );
+		$this->assertSame( array( 'id', 'title', 'mime_type', 'date', 'url' ), array_keys( $list['items'][0] ) );
+
+		$one = $this->assertOk( $this->run_ability( 'get-media', array( 'media_id' => $id ) ) );
+		$this->assertSame( 'A field', $one['alt'] );
+		$this->assertArrayHasKey( 'sizes', $one );
+		$this->assertWPError( $this->run_ability( 'get-media', array( 'media_id' => self::factory()->post->create() ) ) );
+
+		$this->assertDeniedFor( 'subscriber', 'list-media' );
+		$this->assertDeniedFor( 'subscriber', 'get-media', array( 'media_id' => $id ) );
+	}
+
+	public function test_update_media_undo(): void {
+		$id = $this->make_image();
+		update_post_meta( $id, '_wp_attachment_image_alt', 'old alt' );
+		wp_update_post(
+			array(
+				'ID'           => $id,
+				'post_title'   => 'Old title',
+				'post_excerpt' => 'Old caption',
+			)
+		);
+
+		$result = $this->assertOk( $this->run_ability( 'update-media', array( 'media_id' => $id, 'alt' => 'new alt', 'title' => 'New title', 'caption' => 'New caption' ) ) );
+		$this->assertSame( 'new alt', get_post_meta( $id, '_wp_attachment_image_alt', true ) );
+		$this->assertSame( 'New title', get_post( $id )->post_title );
+		$this->assertJournaled( $result, 'attachment', 'update-media' );
+
+		$this->assertTrue( Journal::undo_change( $result['change_id'] ) );
+		$this->assertSame( 'old alt', get_post_meta( $id, '_wp_attachment_image_alt', true ) );
+		$this->assertSame( 'Old title', get_post( $id )->post_title );
+		$this->assertSame( 'Old caption', get_post( $id )->post_excerpt );
+
+		$this->assertDeniedFor( 'subscriber', 'update-media', array( 'media_id' => $id, 'alt' => 'x' ) );
+		$this->assertDeniedFor( 'author', 'update-media', array( 'media_id' => $id, 'alt' => 'x' ) );
+	}
+
+	public function test_upload_media_base64_undo_deletes_it(): void {
+		$result = $this->assertOk( $this->run_ability( 'upload-media', array( 'filename' => 'dot.png', 'data' => self::PNG, 'title' => 'Dot', 'alt' => 'A dot' ) ) );
+		$this->assertSame( 'attachment', get_post_type( $result['id'] ) );
+		$this->assertSame( 'image/png', $result['mime_type'] );
+		$this->assertSame( 'A dot', get_post_meta( $result['id'], '_wp_attachment_image_alt', true ) );
+		$this->assertJournaled( $result, 'attachment', 'upload-media' );
+
+		$this->assertTrue( Journal::undo_change( $result['change_id'] ) );
+		$this->assertNull( get_post( $result['id'] ) );
+	}
+
+	public function test_upload_media_size_cap_and_bad_input(): void {
+		Settings::update( array( 'max_upload_mb' => 1 ) );
+		$big = $this->run_ability( 'upload-media', array( 'filename' => 'big.png', 'data' => base64_encode( str_repeat( 'a', 2 * MB_IN_BYTES ) ) ) );
+		$this->assertWPError( $big );
+		$this->assertSame( 'mcpaa_too_large', $big->get_error_code() );
+
+		$this->assertSame( 'mcpaa_bad_data', $this->run_ability( 'upload-media', array( 'filename' => 'x.png', 'data' => '***' ) )->get_error_code() );
+		$this->assertWPError( $this->run_ability( 'upload-media', array( 'filename' => 'x.php', 'data' => base64_encode( '<?php echo 1;' ) ) ) );
+		$this->assertSame( 0, $this->count_rows( 'changes' ) );
+		$this->assertDeniedFor( 'subscriber', 'upload-media', array( 'filename' => 'dot.png', 'data' => self::PNG ) );
+	}
+
+	public function test_upload_media_from_url_sideload(): void {
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, $args ) {
+				file_put_contents( $args['filename'], base64_decode( self::PNG ) ); // phpcs:ignore
+				return array(
+					'headers'  => array( 'content-type' => 'image/png' ),
+					'body'     => '',
+					'response' => array(
+						'code'    => 200,
+						'message' => 'OK',
+					),
+					'cookies'  => array(),
+					'filename' => $args['filename'],
+				);
+			},
+			10,
+			2
+		);
+
+		$result = $this->assertOk( $this->run_ability( 'upload-media-from-url', array( 'url' => 'https://example.org/img/photo.png', 'alt' => 'Remote' ) ) );
+		$this->assertSame( 'image/png', $result['mime_type'] );
+		$this->assertSame( 'Remote', get_post_meta( $result['id'], '_wp_attachment_image_alt', true ) );
+		$this->assertJournaled( $result, 'attachment', 'upload-media-from-url' );
+		$this->assertTrue( Journal::undo_change( $result['change_id'] ) );
+		$this->assertNull( get_post( $result['id'] ) );
+
+		$this->assertWPError( $this->run_ability( 'upload-media-from-url', array( 'url' => 'ftp://example.org/a.png' ) ) );
+		$this->assertDeniedFor( 'subscriber', 'upload-media-from-url', array( 'url' => 'https://example.org/img/photo.png' ) );
+	}
+
+	private function route_of( string $url ): string {
+		parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+		return isset( $query['rest_route'] ) ? (string) $query['rest_route'] : (string) preg_replace( '#^.*/wp-json#', '', $url );
+	}
+
+	private function post_file( string $url ): \WP_REST_Response {
+		$tmp = wp_tempnam( 'up.png' );
+		file_put_contents( $tmp, base64_decode( self::PNG ) ); // phpcs:ignore
+		$request = new \WP_REST_Request( 'POST', $this->route_of( $url ) );
+		$request->set_file_params(
+			array(
+				'file' => array(
+					'name'     => 'big.png',
+					'type'     => 'image/png',
+					'tmp_name' => $tmp,
+					'error'    => 0,
+					'size'     => filesize( $tmp ),
+				),
+			)
+		);
+		return rest_do_request( $request );
+	}
+
+	public function test_one_time_upload_url_accepts_one_upload_then_expires(): void {
+		$made = $this->assertOk( $this->run_ability( 'create-upload-url', array( 'alt' => 'Large', 'title' => 'Large file' ) ) );
+		$this->assertStringContainsString( '/mcp-ai-agent/v1/upload/', $made['url'] );
+		$this->assertSame( 'file', $made['field'] );
+		$this->assertGreaterThan( time(), strtotime( $made['expires_at'] ) );
+
+		wp_set_current_user( 0 );
+		$response = $this->post_file( $made['url'] );
+		$this->assertSame( 201, $response->get_status() );
+		$data = $response->get_data();
+		$this->assertSame( 'attachment', get_post_type( $data['id'] ) );
+		$this->assertSame( 'Large', get_post_meta( $data['id'], '_wp_attachment_image_alt', true ) );
+		$this->assertSame( 0, get_current_user_id(), 'the upload does not leave the token user logged in' );
+
+		$row = Journal::get_change( $data['change_id'] );
+		$this->assertSame( 'attachment', $row['object_type'] );
+		$this->assertSame( 'test-session', $row['session_id'] );
+		$this->assertSame( $this->admin_id, (int) $row['user_id'] );
+
+		$this->assertSame( 403, $this->post_file( $made['url'] )->get_status(), 'second use is refused' );
+		wp_set_current_user( $this->admin_id );
+		$this->assertTrue( Journal::undo_change( $data['change_id'] ) );
+		$this->assertNull( get_post( $data['id'] ) );
+	}
+
+	public function test_upload_url_expired_or_unknown_is_refused(): void {
+		$made = $this->assertOk( $this->run_ability( 'create-upload-url' ) );
+		delete_transient( 'mcpaa_upl_' . hash( 'sha256', basename( $made['url'] ) ) );
+		wp_set_current_user( 0 );
+		$this->assertSame( 403, $this->post_file( $made['url'] )->get_status() );
+		$this->assertSame( 403, $this->post_file( rest_url( 'mcp-ai-agent/v1/upload/' . str_repeat( 'a', 40 ) ) )->get_status() );
+		wp_set_current_user( $this->admin_id );
+		$this->assertDeniedFor( 'subscriber', 'create-upload-url' );
+	}
+
+	public function test_upload_url_respects_kill_switch(): void {
+		Settings::update( array( 'kill_switch' => true ) );
+		$this->assertSame( 'mcpaa_kill_switch', $this->run_ability( 'create-upload-url' )->get_error_code() );
+	}
+}
