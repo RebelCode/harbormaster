@@ -4,10 +4,6 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
-use RebelCode\McpAiAgent\Safety\Guard;
-use RebelCode\McpAiAgent\Safety\GuardException;
-use RebelCode\McpAiAgent\Safety\Journal;
-
 defined( 'ABSPATH' ) || exit;
 
 final class UpdatePost {
@@ -23,62 +19,61 @@ final class UpdatePost {
 	);
 
 	public static function register(): void {
-		wp_register_ability(
-			self::NAME,
+		Support::register(
+			'update-post',
 			array(
-				'label'               => __( 'Update post', 'mcp-ai-agent' ),
-				'description'         => __( 'Change the title, content, excerpt, status or slug of an existing post or page. Only the fields you pass are changed. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
-				'category'            => Registry::CATEGORY_CONTENT,
-				'input_schema'        => array(
-					'type'                 => 'object',
-					'properties'           => array(
-						'post_id' => array(
-							'type'        => 'integer',
-							'minimum'     => 1,
-							'description' => __( 'ID of the post or page.', 'mcp-ai-agent' ),
-						),
-						'title'   => array( 'type' => 'string' ),
-						'content' => array(
-							'type'        => 'string',
-							'description' => __( 'Full post content (block markup or HTML). Replaces the existing content.', 'mcp-ai-agent' ),
-						),
-						'excerpt' => array( 'type' => 'string' ),
-						'status'  => array(
-							'type' => 'string',
-							'enum' => array( 'draft', 'pending', 'private', 'publish' ),
-						),
-						'slug'    => array( 'type' => 'string' ),
-						'meta'    => array(
-							'type'        => 'object',
-							'description' => __( 'Custom fields to set; a null value deletes the field.', 'mcp-ai-agent' ),
-						),
-						'terms'   => array(
-							'type'        => 'object',
-							'description' => __( 'Taxonomy slug mapped to a list of term IDs. Replaces the post\'s terms in that taxonomy.', 'mcp-ai-agent' ),
-						),
+				'label'       => __( 'Update post', 'mcp-ai-agent' ),
+				'description' => __( 'Change the title, content, excerpt, status or slug of an existing post or page. Only the fields you pass are changed; everything else, including meta and terms, stays as it is. Use term_changes and meta_changes to add or remove list items without replacing the rest. Pass expected (the version from get-post) so the change is refused if someone edited the post since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+				'category'    => Registry::CATEGORY_CONTENT,
+				'properties'  => array(
+					'post_id'         => array(
+						'type'        => 'integer',
+						'minimum'     => 1,
+						'description' => __( 'ID of the post or page.', 'mcp-ai-agent' ),
 					),
-					'required'             => array( 'post_id' ),
-					'additionalProperties' => false,
+					'title'           => array( 'type' => 'string' ),
+					'content'         => array(
+						'type'        => 'string',
+						'description' => __( 'Full post content (block markup or HTML). Replaces the existing content; for a small edit use replace-in-post.', 'mcp-ai-agent' ),
+					),
+					'excerpt'         => array( 'type' => 'string' ),
+					'status'          => array(
+						'type' => 'string',
+						'enum' => array( 'draft', 'pending', 'private', 'publish' ),
+					),
+					'slug'            => array( 'type' => 'string' ),
+					'meta'            => array(
+						'type'        => 'object',
+						'description' => __( 'Custom fields to set; a null value deletes the field. Other fields are left alone.', 'mcp-ai-agent' ),
+					),
+					'meta_changes'    => Write::list_patch_schema( __( 'Custom fields that hold a list: field name mapped to {add, remove} or {set}.', 'mcp-ai-agent' ) ),
+					'terms'           => array(
+						'type'        => 'object',
+						'description' => __( 'Taxonomy slug mapped to a list of term IDs. Replaces the post\'s terms in that taxonomy; to keep the current ones use term_changes.', 'mcp-ai-agent' ),
+					),
+					'term_changes'    => Write::list_patch_schema( __( 'Taxonomy slug mapped to {add, remove} or {set}, each a list of term IDs.', 'mcp-ai-agent' ) ),
+					'confirm_replace' => Write::confirm_replace_schema(),
 				),
-				'output_schema'       => array(
+				'required'    => array( 'post_id' ),
+				'exec'        => array( __CLASS__, 'execute' ),
+				'perm'        => array( __CLASS__, 'permission' ),
+				'destructive' => true,
+				'idempotent'  => true,
+				'versioned'   => true,
+				'output'      => array(
 					'type'       => 'object',
 					'properties' => array(
-						'id'        => array( 'type' => 'integer' ),
-						'title'     => array( 'type' => 'string' ),
-						'status'    => array( 'type' => 'string' ),
-						'link'      => array( 'type' => 'string' ),
-						'modified'  => array( 'type' => 'string' ),
-						'change_id' => array( 'type' => 'integer' ),
-					),
-				),
-				'execute_callback'    => array( __CLASS__, 'execute' ),
-				'permission_callback' => array( __CLASS__, 'permission' ),
-				'meta'                => array(
-					'annotations'  => Registry::annotations( false, true, true ),
-					'show_in_rest' => false,
-					'mcp'          => array(
-						'public' => false,
-						'type'   => 'tool',
+						'id'             => array( 'type' => 'integer' ),
+						'title'          => array( 'type' => 'string' ),
+						'status'         => array( 'type' => 'string' ),
+						'link'           => array( 'type' => 'string' ),
+						'modified'       => array( 'type' => 'string' ),
+						'version'        => array( 'type' => 'string' ),
+						'changed_fields' => array(
+							'type'  => 'array',
+							'items' => array( 'type' => 'string' ),
+						),
+						'change_id'      => array( 'type' => 'integer' ),
 					),
 				),
 			)
@@ -117,54 +112,49 @@ final class UpdatePost {
 	 * @return array<string,mixed>|\WP_Error
 	 */
 	public static function execute( $input = null ) {
-		$input   = is_array( $input ) ? $input : array();
-		$post_id = (int) ( $input['post_id'] ?? 0 );
-		$post    = Posts::allowed_post( $post_id );
+		$input = Support::arr( $input );
+		$post  = Posts::allowed_post( (int) ( $input['post_id'] ?? 0 ) );
 		if ( null === $post ) {
-			return new \WP_Error( 'mcpaa_not_found', __( 'No post with that ID.', 'mcp-ai-agent' ), array( 'status' => 404 ) );
+			return Support::not_found( 'post' );
 		}
 
-		$postarr = array( 'ID' => $post_id );
+		$postarr = array( 'ID' => $post->ID );
 		foreach ( self::FIELD_MAP as $key => $field ) {
 			if ( array_key_exists( $key, $input ) ) {
 				$postarr[ $field ] = (string) $input[ $key ];
 			}
 		}
-		$has_extra = ! empty( $input['meta'] ) || ! empty( $input['terms'] );
-		if ( 1 === count( $postarr ) && ! $has_extra ) {
-			return new \WP_Error( 'mcpaa_nothing_to_change', __( 'Pass at least one field to change.', 'mcp-ai-agent' ), array( 'status' => 400 ) );
+		if ( 1 === count( $postarr ) && ! Write::has_extras( $input ) ) {
+			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'mcp-ai-agent' ) );
+		}
+		$plan = Write::prepare_extras( $post, $input );
+		if ( is_wp_error( $plan ) ) {
+			return $plan;
 		}
 
-		try {
-			Guard::check( self::NAME, $input, self::is_destructive( $post, $input ) );
-		} catch ( GuardException $e ) {
-			return $e->to_wp_error();
-		}
-
-		$before = Journal::snapshot_post( $post_id );
-		if ( count( $postarr ) > 1 ) {
-			$result = wp_update_post( wp_slash( $postarr ), true );
-			if ( is_wp_error( $result ) ) {
-				return $result;
+		return Write::post(
+			'update-post',
+			$input,
+			self::is_destructive( $post, $input ),
+			static function ( \WP_Post $post ) use ( $postarr, $plan ) {
+				if ( count( $postarr ) > 1 ) {
+					$result = wp_update_post( wp_slash( $postarr ), true );
+					if ( is_wp_error( $result ) ) {
+						return $result;
+					}
+				}
+				$error = Write::apply_extras( $post->ID, $plan );
+				if ( $error ) {
+					return $error;
+				}
+				$fresh = get_post( $post->ID );
+				return array(
+					'title'    => $fresh ? $fresh->post_title : '',
+					'status'   => $fresh ? $fresh->post_status : '',
+					'link'     => (string) get_permalink( $post->ID ),
+					'modified' => $fresh ? $fresh->post_modified_gmt : '',
+				);
 			}
-		}
-		$extra = Posts::apply_meta_terms( $post_id, $input );
-		if ( $extra ) {
-			Journal::record( self::NAME, 'post', (string) $post_id, $before, Journal::snapshot_post( $post_id ) );
-			return $extra;
-		}
-		$after     = Journal::snapshot_post( $post_id );
-		$change_id = Journal::record( self::NAME, 'post', (string) $post_id, $before, $after );
-
-		$post = get_post( $post_id );
-
-		return array(
-			'id'        => $post_id,
-			'title'     => $post ? $post->post_title : '',
-			'status'    => $post ? $post->post_status : '',
-			'link'      => (string) get_permalink( $post_id ),
-			'modified'  => $post ? $post->post_modified_gmt : '',
-			'change_id' => $change_id,
 		);
 	}
 }

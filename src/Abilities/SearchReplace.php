@@ -4,9 +4,6 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
-use RebelCode\McpAiAgent\Safety\Guard;
-use RebelCode\McpAiAgent\Safety\GuardException;
-use RebelCode\McpAiAgent\Safety\Journal;
 use RebelCode\McpAiAgent\Schema;
 
 defined( 'ABSPATH' ) || exit;
@@ -268,10 +265,9 @@ final class SearchReplace {
 			return Support::error( 'credential_search', __( 'Searching for text shaped like a credential is not allowed.', 'mcp-ai-agent' ), 403 );
 		}
 		if ( self::needs_approval( $input ) ) {
-			try {
-				Guard::check( 'mcp-ai-agent/search-replace-preview', $input, true, true );
-			} catch ( GuardException $e ) {
-				return $e->to_wp_error();
+			$denied = Write::guard( 'mcp-ai-agent/search-replace-preview', $input, true, true );
+			if ( $denied ) {
+				return $denied;
 			}
 		}
 		$result = self::without_own_tables(
@@ -313,10 +309,9 @@ final class SearchReplace {
 	 */
 	public static function run( $input = null ) {
 		$input = Support::arr( $input );
-		try {
-			Guard::check( self::RUN, $input, true, true );
-		} catch ( GuardException $e ) {
-			return $e->to_wp_error();
+		$denied = Write::guard( self::RUN, $input, true, true );
+		if ( $denied ) {
+			return $denied;
 		}
 
 		$result = self::without_own_tables(
@@ -342,7 +337,7 @@ final class SearchReplace {
 			'replacements' => (int) $run['totals']['replacements'],
 			'tables'       => array_keys( $run['tables'] ),
 		);
-		$change_id = Journal::record(
+		$change_id = Write::record(
 			self::RUN,
 			'search_replace',
 			(string) $result['backup'],

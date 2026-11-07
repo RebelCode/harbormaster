@@ -72,7 +72,7 @@ final class Seo {
 			'update-post-seo',
 			array(
 				'label'       => __( 'Update post SEO', 'mcp-ai-agent' ),
-				'description' => __( 'Set the Yoast SEO fields of a post. Only the fields you pass change; an empty string clears a field. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+				'description' => __( 'Set the Yoast SEO fields of a post. Only the fields you pass change; an empty string clears a field. Pass expected (the version from get-post-seo) to refuse the change if the post was edited since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array_merge( array( 'post_id' => $post_id ), $properties ),
 				'required'    => array( 'post_id' ),
@@ -80,6 +80,7 @@ final class Seo {
 				'perm'        => array( Posts::class, 'can_edit' ),
 				'destructive' => true,
 				'idempotent'  => true,
+				'versioned'   => true,
 			)
 		);
 	}
@@ -101,7 +102,10 @@ final class Seo {
 		if ( null === $post ) {
 			return Support::not_found( 'post' );
 		}
-		$out = array( 'id' => $post->ID );
+		$out = array(
+			'id'      => $post->ID,
+			'version' => Write::post_version( $post->ID ),
+		);
 		foreach ( self::TEXT as $name => $key ) {
 			$out[ $name ] = (string) get_post_meta( $post->ID, self::PREFIX . $key, true );
 		}
@@ -149,7 +153,7 @@ final class Seo {
 			}
 		}
 
-		return PostEdit::run(
+		return Write::post(
 			'update-post-seo',
 			$input,
 			UpdatePost::is_destructive( $post, array() ),

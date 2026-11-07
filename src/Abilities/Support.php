@@ -4,19 +4,27 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
-use RebelCode\McpAiAgent\Safety\Guard;
-use RebelCode\McpAiAgent\Safety\GuardException;
-
 defined( 'ABSPATH' ) || exit;
 
 final class Support {
 
 	/**
-	 * Registers one ability with the plugin's defaults.
+	 * Registers one ability with the plugin's defaults. Anything that is not
+	 * read-only goes through Write: unknown arguments are refused, and
+	 * versioned abilities accept `expected`.
 	 *
-	 * @param array<string,mixed> $def label, description, category, properties, required, exec, perm, ro, destructive, idempotent.
+	 * @param array<string,mixed> $def label, description, category, properties, required, exec, perm, ro, destructive, idempotent, versioned, output.
 	 */
 	public static function register( string $name, array $def ): void {
+		$properties = $def['properties'] ?? array();
+		$exec       = $def['exec'];
+		if ( empty( $def['ro'] ) ) {
+			if ( ! empty( $def['versioned'] ) ) {
+				$properties['expected'] = Write::expected_schema();
+			}
+			Write::track( Registry::PREFIX . $name, array_keys( $properties ) );
+			$exec = Write::wrap( Registry::PREFIX . $name, $exec );
+		}
 		wp_register_ability(
 			Registry::PREFIX . $name,
 			array(
@@ -25,12 +33,12 @@ final class Support {
 				'category'            => $def['category'],
 				'input_schema'        => array(
 					'type'                 => 'object',
-					'properties'           => $def['properties'] ?? array(),
+					'properties'           => $properties,
 					'required'             => $def['required'] ?? array(),
 					'additionalProperties' => false,
 				),
-				'output_schema'       => array( 'type' => 'object' ),
-				'execute_callback'    => $def['exec'],
+				'output_schema'       => $def['output'] ?? array( 'type' => 'object' ),
+				'execute_callback'    => $exec,
 				'permission_callback' => $def['perm'],
 				'meta'                => array(
 					'annotations'  => Registry::annotations( ! empty( $def['ro'] ), ! empty( $def['destructive'] ), ! empty( $def['idempotent'] ) ),
@@ -124,18 +132,6 @@ final class Support {
 	public static function not_found( string $what ): \WP_Error {
 		/* translators: %s: kind of object, e.g. post */
 		return self::error( 'not_found', sprintf( __( 'No %s with that ID.', 'mcp-ai-agent' ), $what ), 404 );
-	}
-
-	/**
-	 * @param array<string,mixed> $input
-	 */
-	public static function guard( string $ability, array $input, bool $destructive ): ?\WP_Error {
-		try {
-			Guard::check( $ability, $input, $destructive );
-		} catch ( GuardException $e ) {
-			return $e->to_wp_error();
-		}
-		return null;
 	}
 
 	public static function load_admin(): void {

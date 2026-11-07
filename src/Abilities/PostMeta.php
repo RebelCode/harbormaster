@@ -50,17 +50,23 @@ final class PostMeta {
 			'update-post-meta',
 			array(
 				'label'       => __( 'Update post meta', 'mcp-ai-agent' ),
-				'description' => __( 'Set custom fields on a post or page. Pass meta as an object of key to value; a null value deletes the field. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+				'description' => __( 'Set custom fields on a post or page. Pass meta as an object of key to value; a null value deletes the field, and fields you leave out are not touched. For a field that holds a list, pass meta_changes with add and remove to change items without replacing the rest. Pass expected (the version from get-post-meta) to refuse the change if the post was edited since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
-					'post_id' => $post_id,
-					'meta'    => array( 'type' => 'object' ),
+					'post_id'         => $post_id,
+					'meta'            => array(
+						'type'        => 'object',
+						'description' => __( 'Field name mapped to its new value; null deletes the field.', 'mcp-ai-agent' ),
+					),
+					'meta_changes'    => Write::list_patch_schema( __( 'Field name mapped to {add, remove} or {set}, for fields that hold a list.', 'mcp-ai-agent' ) ),
+					'confirm_replace' => Write::confirm_replace_schema(),
 				),
-				'required'    => array( 'post_id', 'meta' ),
+				'required'    => array( 'post_id' ),
 				'exec'        => array( __CLASS__, 'update' ),
 				'perm'        => array( __CLASS__, 'can_update' ),
 				'destructive' => true,
 				'idempotent'  => true,
+				'versioned'   => true,
 			)
 		);
 	}
@@ -95,7 +101,7 @@ final class PostMeta {
 		return __( 'is internal to WordPress or another plugin', 'mcp-ai-agent' );
 	}
 
-	private static function filter_allows( string $key, \WP_Post $post ): bool {
+	public static function filter_allows( string $key, \WP_Post $post ): bool {
 		/**
 		 * Internal (underscore) meta keys agents may read and write.
 		 *
@@ -114,11 +120,15 @@ final class PostMeta {
 			return false;
 		}
 		$id = (int) ( $input['post_id'] ?? 0 );
-		if ( $id <= 0 || ! get_post( $id ) || ! is_array( $input['meta'] ?? null ) ) {
+		if ( $id <= 0 || ! get_post( $id ) ) {
 			return true;
 		}
 		$post = get_post( $id );
-		foreach ( array_keys( $input['meta'] ) as $key ) {
+		$keys = array_merge(
+			array_keys( is_array( $input['meta'] ?? null ) ? $input['meta'] : array() ),
+			array_keys( is_array( $input['meta_changes'] ?? null ) ? $input['meta_changes'] : array() )
+		);
+		foreach ( $keys as $key ) {
 			if ( ! self::filter_allows( (string) $key, $post ) && ! current_user_can( 'edit_post_meta', $id, (string) $key ) ) {
 				return false;
 			}
@@ -175,9 +185,10 @@ final class PostMeta {
 		}
 
 		$result = array(
-			'id'    => $post->ID,
-			'meta'  => (object) $meta,
-			'total' => count( $wanted ),
+			'id'      => $post->ID,
+			'meta'    => (object) $meta,
+			'total'   => count( $wanted ),
+			'version' => Write::post_version( $post->ID ),
 		);
 		if ( $truncated ) {
 			$result['truncated'] = $truncated;
@@ -191,44 +202,25 @@ final class PostMeta {
 	 */
 	public static function update( $input = null ) {
 		$input = Support::arr( $input );
-		$meta  = $input['meta'] ?? null;
-		if ( ! is_array( $meta ) || array() === $meta ) {
+		if ( empty( $input['meta'] ) && empty( $input['meta_changes'] ) ) {
 			return Support::error( 'nothing_to_change', __( 'Pass at least one meta key to change.', 'mcp-ai-agent' ) );
 		}
 		$post = Posts::allowed_post( (int) ( $input['post_id'] ?? 0 ) );
 		if ( null === $post ) {
 			return Support::not_found( 'post' );
 		}
-
-		$deleting = false;
-		foreach ( $meta as $key => $value ) {
-			$key     = (string) $key;
-			$problem = self::key_problem( $key, $post );
-			if ( null !== $problem ) {
-				/* translators: 1: meta key, 2: reason */
-				return Support::error( 'meta_forbidden', sprintf( __( 'The meta key "%1$s" cannot be changed: %2$s.', 'mcp-ai-agent' ), $key, $problem ), 403 );
-			}
-			if ( null === $value ) {
-				$deleting = true;
-			}
+		$plan = Write::prepare_extras( $post, array_intersect_key( $input, array_flip( array( 'meta', 'meta_changes', 'confirm_replace' ) ) ) );
+		if ( is_wp_error( $plan ) ) {
+			return $plan;
 		}
 
-		return PostEdit::run(
+		return Write::post(
 			'update-post-meta',
 			$input,
-			$deleting || UpdatePost::is_destructive( $post, array() ),
-			static function ( \WP_Post $post ) use ( $meta ) {
-				$changed = array();
-				foreach ( $meta as $key => $value ) {
-					$key = (string) $key;
-					if ( null === $value ) {
-						delete_post_meta( $post->ID, wp_slash( $key ) );
-					} else {
-						update_post_meta( $post->ID, wp_slash( $key ), wp_slash( $value ) );
-					}
-					$changed[] = $key;
-				}
-				return array( 'changed' => $changed );
+			array() !== $plan['delete'] || UpdatePost::is_destructive( $post, array() ),
+			static function ( \WP_Post $post ) use ( $plan ) {
+				$error = Write::apply_extras( $post->ID, $plan );
+				return $error ?? array( 'changed' => array_merge( array_keys( $plan['meta'] ), $plan['delete'] ) );
 			}
 		);
 	}

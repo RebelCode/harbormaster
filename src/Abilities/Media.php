@@ -8,7 +8,6 @@ use RebelCode\McpAiAgent\Auth\BearerAuth;
 use RebelCode\McpAiAgent\Auth\RoleCeiling;
 use RebelCode\McpAiAgent\Auth\Store;
 use RebelCode\McpAiAgent\Safety\Context;
-use RebelCode\McpAiAgent\Safety\Journal;
 use RebelCode\McpAiAgent\Settings;
 
 defined( 'ABSPATH' ) || exit;
@@ -132,7 +131,7 @@ final class Media {
 			'update-media',
 			array(
 				'label'       => __( 'Update media', 'mcp-ai-agent' ),
-				'description' => __( 'Change the title, alt text or caption of a media item.', 'mcp-ai-agent' ),
+				'description' => __( 'Change the title, alt text or caption of a media item; fields you leave out stay as they are. Pass expected (the version from get-media) to refuse the change if the item was edited since you read it.', 'mcp-ai-agent' ),
 				'category'    => Registry::CATEGORY_MEDIA,
 				'properties'  => array_merge(
 					array(
@@ -147,6 +146,7 @@ final class Media {
 				'exec'        => array( __CLASS__, 'update_media' ),
 				'perm'        => array( __CLASS__, 'can_edit' ),
 				'idempotent'  => true,
+				'versioned'   => true,
 			)
 		);
 	}
@@ -197,6 +197,9 @@ final class Media {
 					break;
 				case 'url':
 					$row['url'] = (string) wp_get_attachment_url( $post->ID );
+					break;
+				case 'version':
+					$row['version'] = Write::hash( self::snapshot( $post->ID ) );
 					break;
 				case 'alt':
 					$row['alt'] = (string) get_post_meta( $post->ID, '_wp_attachment_image_alt', true );
@@ -274,7 +277,7 @@ final class Media {
 		if ( ! $post instanceof \WP_Post || 'attachment' !== $post->post_type ) {
 			return Support::not_found( 'media item' );
 		}
-		return self::row( $post, Support::fields( $input ) ?: array_merge( self::DEFAULT_FIELDS, array( 'alt', 'caption', 'width', 'height', 'sizes' ) ) );
+		return self::row( $post, Support::fields( $input ) ?: array_merge( self::DEFAULT_FIELDS, array( 'alt', 'caption', 'width', 'height', 'sizes', 'version' ) ) );
 	}
 
 	public static function max_bytes(): int {
@@ -327,7 +330,7 @@ final class Media {
 			return $id;
 		}
 		self::apply_details( $id, array_diff_key( $input, array( 'title' => 1 ) ) );
-		$change_id = Journal::record( $ability, 'attachment', (string) $id, null, self::snapshot( $id ) );
+		$change_id = Write::record( $ability, 'attachment', (string) $id, null, self::snapshot( $id ) );
 		return array_merge( self::row( get_post( $id ), null ), array( 'change_id' => $change_id ) );
 	}
 
@@ -345,7 +348,7 @@ final class Media {
 			return Support::error( 'bad_url', __( 'Pass a public http or https URL.', 'mcp-ai-agent' ) );
 		}
 		$name   = Registry::PREFIX . 'upload-media-from-url';
-		$denied = Support::guard( $name, $input, false );
+		$denied = Write::guard( $name, $input, false );
 		if ( $denied ) {
 			return $denied;
 		}
@@ -391,7 +394,7 @@ final class Media {
 			return self::too_big( $limit );
 		}
 		$name   = Registry::PREFIX . 'upload-media';
-		$denied = Support::guard( $name, array_diff_key( $input, array( 'data' => 1 ) ), false );
+		$denied = Write::guard( $name, array_diff_key( $input, array( 'data' => 1 ) ), false );
 		if ( $denied ) {
 			return $denied;
 		}
@@ -511,7 +514,7 @@ final class Media {
 	 */
 	public static function create_upload_url( $input = null ) {
 		$input  = Support::arr( $input );
-		$denied = Support::guard( Registry::PREFIX . 'create-upload-url', $input, false );
+		$denied = Write::guard( Registry::PREFIX . 'create-upload-url', $input, false );
 		if ( $denied ) {
 			return $denied;
 		}
@@ -587,7 +590,7 @@ final class Media {
 			if ( ! self::can_upload( $details ) ) {
 				return Support::error( 'forbidden', __( 'You are not allowed to upload files.', 'mcp-ai-agent' ), 403 );
 			}
-			$denied = Support::guard( Registry::PREFIX . 'create-upload-url', $details, false );
+			$denied = Write::guard( Registry::PREFIX . 'create-upload-url', $details, false );
 			if ( $denied ) {
 				return $denied;
 			}
@@ -667,13 +670,24 @@ final class Media {
 		if ( ! array_intersect_key( $input, array_flip( array( 'title', 'alt', 'caption' ) ) ) ) {
 			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'mcp-ai-agent' ) );
 		}
-		$denied = Support::guard( Registry::PREFIX . 'update-media', $input, false );
-		if ( $denied ) {
-			return $denied;
-		}
-		$before = self::snapshot( $id );
-		self::apply_details( $id, $input );
-		$change_id = Journal::record( Registry::PREFIX . 'update-media', 'attachment', (string) $id, $before, self::snapshot( $id ) );
-		return array_merge( self::row( get_post( $id ), array_merge( self::DEFAULT_FIELDS, array( 'alt', 'caption' ) ) ), array( 'change_id' => $change_id ) );
+		return Write::run(
+			array(
+				'ability'     => 'update-media',
+				'type'        => 'attachment',
+				'id'          => (string) $id,
+				'input'       => $input,
+				'destructive' => false,
+				'snapshot'    => static function () use ( $id ) {
+					return self::snapshot( $id );
+				},
+				'version'     => static function () use ( $id ) {
+					return Write::hash( self::snapshot( $id ) );
+				},
+				'mutate'      => static function () use ( $id, $input ) {
+					self::apply_details( $id, $input );
+					return self::row( get_post( $id ), array_merge( self::DEFAULT_FIELDS, array( 'alt', 'caption' ) ) );
+				},
+			)
+		);
 	}
 }
