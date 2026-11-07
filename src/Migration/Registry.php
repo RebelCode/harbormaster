@@ -4,9 +4,13 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Migration;
 
+use RebelCode\McpAiAgent\Migration\Sources\AgentAbilitiesForMcp;
 use RebelCode\McpAiAgent\Migration\Sources\AiEngine;
 use RebelCode\McpAiAgent\Migration\Sources\EasyMcpAi;
+use RebelCode\McpAiAgent\Migration\Sources\MiniorangeSecureMcpServer;
+use RebelCode\McpAiAgent\Migration\Sources\StifliFlexMcp;
 use RebelCode\McpAiAgent\Migration\Sources\WpVibe;
+use RebelCode\McpAiAgent\Migration\Sources\WspMcpAiAgentsConnector;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -41,6 +45,10 @@ final class Registry {
 			new EasyMcpAi(),
 			new AiEngine(),
 			new WpVibe(),
+			new MiniorangeSecureMcpServer(),
+			new WspMcpAiAgentsConnector(),
+			new AgentAbilitiesForMcp(),
+			new StifliFlexMcp(),
 		);
 	}
 
