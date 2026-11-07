@@ -562,6 +562,7 @@ final class WooCommerce {
 		return array(
 			'id'          => (string) $id,
 			'destructive' => $customer,
+			'always_approve' => $customer,
 			'snapshot'    => static function () use ( $id ) {
 				return self::order_snapshot( $id );
 			},

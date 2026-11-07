@@ -160,7 +160,7 @@ final class Write {
 	/**
 	 * Guard, check the caller's version, snapshot, change, journal.
 	 *
-	 * @param array{ability:string,type:string,id:string,input:array<string,mixed>,destructive:bool,snapshot:callable,mutate:callable,version?:callable,current?:callable} $a
+	 * @param array{ability:string,type:string,id:string,input:array<string,mixed>,destructive:bool,always_approve?:bool,snapshot:callable,mutate:callable,version?:callable,current?:callable} $a
 	 * @return array<string,mixed>|\WP_Error
 	 */
 	public static function run( array $a ) {
@@ -173,7 +173,7 @@ final class Write {
 				return $conflict;
 			}
 		}
-		$denied = self::guard( $name, $input, $a['destructive'] );
+		$denied = self::guard( $name, $input, $a['destructive'], ! empty( $a['always_approve'] ) );
 		if ( $denied ) {
 			return $denied;
 		}

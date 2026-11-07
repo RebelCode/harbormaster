@@ -180,7 +180,7 @@ class Test_Packs_WooCommerce extends AbilitiesTestCase {
 
 	public function test_status_change_is_undoable_and_live_products_wait_for_approval(): void {
 		$id = $this->product( array( 'status' => 'draft' ) )->get_id();
-		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$this->require_approval();
 
 		$first = $this->run_ability( 'update-woo-product-status', array( 'product_id' => $id, 'status' => 'publish' ) );
 		$this->assertWPError( $first, 'publishing waits for approval' );
@@ -276,7 +276,7 @@ class Test_Packs_WooCommerce extends AbilitiesTestCase {
 		$order = wc_create_order();
 		$order->save();
 		$id = $order->get_id();
-		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$this->require_approval();
 		$base = count( wc_get_order_notes( array( 'order_id' => $id ) ) );
 
 		$this->assertOk( $this->run_ability( 'add-woo-order-note', array( 'order_id' => $id, 'note' => 'Private.' ) ) );
@@ -285,6 +285,32 @@ class Test_Packs_WooCommerce extends AbilitiesTestCase {
 		$this->assertWPError( $result );
 		$this->assertSame( 'mcpaa_approval_required', $result->get_error_code() );
 		$this->assertCount( $base + 1, wc_get_order_notes( array( 'order_id' => $id ) ), 'the customer note was not sent' );
+	}
+
+	public function test_a_customer_note_asks_even_inside_an_unattended_run_and_refuses_session_grants(): void {
+		$order = wc_create_order();
+		$order->save();
+		$id = $order->get_id();
+		$this->require_approval();
+		$this->trust_all();
+		\RebelCode\McpAiAgent\Safety\Context::set( new \RebelCode\McpAiAgent\Safety\Context( 'woo-session', 'app-password', $this->admin_id, 'cred' ) );
+		$this->assertSame( 1, count( \RebelCode\McpAiAgent\Safety\Grants::active_runs() ), 'a whole-profile run is live' );
+		$base = count( wc_get_order_notes( array( 'order_id' => $id ) ) );
+
+		$this->assertOk( $this->run_ability( 'add-woo-order-note', array( 'order_id' => $id, 'note' => 'Private.' ) ) );
+
+		$input  = array( 'order_id' => $id, 'note' => 'Your parcel shipped.', 'customer_note' => true );
+		$result = $this->run_ability( 'add-woo-order-note', $input );
+		$this->assertWPError( $result );
+		$this->assertSame( 'mcpaa_approval_required', $result->get_error_code() );
+		$this->assertCount( $base + 1, wc_get_order_notes( array( 'order_id' => $id ) ), 'only the private note was added' );
+
+		$approval = (int) $result->get_error_data()['approval_id'];
+		$this->assertSame( 1, (int) Guard::get_approval( $approval )['forced'] );
+		$this->assertFalse( Guard::decide( $approval, 'approved', $this->admin_id, Guard::SCOPE_SESSION ), 'no session grant' );
+		$this->assertTrue( Guard::decide( $approval, 'approved', $this->admin_id ) );
+		$this->assertOk( $this->run_ability( 'add-woo-order-note', $input ) );
+		$this->assertWPError( $this->run_ability( 'add-woo-order-note', array_merge( $input, array( 'note' => 'Another.' ) ) ), 'the approval was single use' );
 	}
 
 	public function test_customer_details_are_redacted_in_audit_and_the_history_display(): void {

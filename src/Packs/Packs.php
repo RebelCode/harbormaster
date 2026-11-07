@@ -423,6 +423,10 @@ final class Packs {
 		if ( null !== $write && ( ! is_callable( $write ) || self::RISK_READ === $risk ) ) {
 			return $fail( __( 'write must be a callable and the risk must be write or destructive', 'mcp-ai-agent' ) );
 		}
+		$always = $def['always_approve'] ?? false;
+		if ( ! is_bool( $always ) && ! is_callable( $always ) ) {
+			return $fail( __( 'always_approve must be true, false or a callable', 'mcp-ai-agent' ) );
+		}
 		if ( null !== $execute && ! is_callable( $execute ) ) {
 			return $fail( __( 'execute must be a callable', 'mcp-ai-agent' ) );
 		}
@@ -462,6 +466,7 @@ final class Packs {
 			'idempotent'  => ! empty( $def['idempotent'] ),
 			'undo'        => $undo,
 			'destructive' => self::RISK_DESTRUCTIVE === $risk || ( self::RISK_READ !== $risk && ! $undo ),
+			'always_approve' => self::RISK_READ === $risk ? false : $always,
 			'tags'        => array_values( array_unique( $tags ) ),
 			'pii'         => self::name_list( $def['pii'] ?? array() ),
 		);
@@ -574,7 +579,8 @@ final class Packs {
 		$type    = $ability['object_type'];
 		$default = self::RISK_DESTRUCTIVE === $ability['risk'];
 		$no_undo = ! $ability['undo'];
-		return static function ( $input = null ) use ( $short, $write, $type, $default, $no_undo ) {
+		$always  = $ability['always_approve'];
+		return static function ( $input = null ) use ( $short, $write, $type, $default, $no_undo, $always ) {
 			$input = Support::arr( $input );
 			$plan  = call_user_func( $write, $input );
 			if ( is_wp_error( $plan ) ) {
@@ -588,6 +594,7 @@ final class Packs {
 			$plan['type']        = $type;
 			$plan['id']          = (string) $plan['id'];
 			$plan['destructive'] = ( array_key_exists( 'destructive', $plan ) ? (bool) $plan['destructive'] : $default ) || $no_undo;
+			$plan['always_approve'] = self::forced( $always, $input ) || ! empty( $plan['always_approve'] );
 			return Write::run( $plan );
 		};
 	}
@@ -601,10 +608,19 @@ final class Packs {
 		$full    = Registry::PREFIX . $ability['name'];
 		$execute = $ability['execute'];
 		$floor   = $ability['destructive'];
-		return static function ( $input = null ) use ( $full, $execute, $floor ) {
+		$always  = $ability['always_approve'];
+		return static function ( $input = null ) use ( $full, $execute, $floor, $always ) {
 			$input  = Support::arr( $input );
-			$denied = Write::guard( $full, $input, $floor );
+			$denied = Write::guard( $full, $input, $floor, self::forced( $always, $input ) );
 			return $denied ?? call_user_func( $execute, $input );
 		};
+	}
+
+	/**
+	 * @param bool|callable       $always
+	 * @param array<string,mixed> $input
+	 */
+	private static function forced( $always, array $input ): bool {
+		return is_bool( $always ) ? $always : (bool) call_user_func( $always, $input );
 	}
 }

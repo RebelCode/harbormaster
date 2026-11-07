@@ -351,7 +351,7 @@ class Test_Packs extends AbilitiesTestCase {
 
 	public function test_an_execute_write_with_no_undo_waits_for_approval(): void {
 		$this->register_pack();
-		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$this->require_approval();
 
 		$first = $this->run_ability( 'testpack-wipe' );
 		$this->assertWPError( $first );
@@ -363,9 +363,39 @@ class Test_Packs extends AbilitiesTestCase {
 		$this->assertSame( array(), $this->widgets() );
 	}
 
+	public function test_always_approve_asks_in_an_unattended_run_for_both_write_styles(): void {
+		$args = $this->pack_args();
+		$args['abilities']['testpack-set-color']['always_approve'] = true;
+		$args['abilities']['testpack-wipe']['always_approve']      = static function ( $input ) {
+			return ! empty( $input['loud'] );
+		};
+		$args['abilities']['testpack-wipe']['input']               = array( 'loud' => array( 'type' => 'boolean' ) );
+		$this->assertTrue( mcpaa_register_pack( 'testpack', $args ) );
+		$this->register_abilities();
+		$this->require_approval();
+		$this->trust_all();
+
+		$set = $this->run_ability( 'testpack-set-color', array( 'id' => 'w1', 'color' => 'blue' ) );
+		$this->assertWPError( $set, 'a managed write declared always_approve asks in a run' );
+		$this->assertSame( 'mcpaa_approval_required', $set->get_error_code() );
+
+		$this->assertOk( $this->run_ability( 'testpack-wipe' ), 'the callable returns false for this input' );
+		$loud = $this->run_ability( 'testpack-wipe', array( 'loud' => true ) );
+		$this->assertWPError( $loud );
+		$this->assertSame( 'mcpaa_approval_required', $loud->get_error_code() );
+		$this->assertFalse( Guard::decide( (int) $loud->get_error_data()['approval_id'], 'approved', $this->admin_id, Guard::SCOPE_SESSION ) );
+	}
+
+	public function test_always_approve_must_be_a_bool_or_callable(): void {
+		$this->setExpectedIncorrectUsage( 'mcpaa_register_pack' );
+		$args = $this->pack_args();
+		$args['abilities']['testpack-wipe']['always_approve'] = 'yes please';
+		$this->assertWPError( mcpaa_register_pack( 'bad', $args ) );
+	}
+
 	public function test_a_write_with_undo_does_not_need_approval_unless_it_says_destructive(): void {
 		$this->register_pack();
-		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$this->require_approval();
 		$this->assertOk(
 			$this->run_ability(
 				'testpack-set-color',
