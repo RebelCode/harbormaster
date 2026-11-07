@@ -382,6 +382,40 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 		$this->assertTrue( Journal::changed_since( $legacy, json_decode( $legacy['after'], true ) ), 'a record that cannot be checked needs a forced undo' );
 	}
 
+	/**
+	 * A draft without a set date floats: WordPress re-stamps post_date with
+	 * the current time on every save. Created in an earlier second than the
+	 * undo runs, the draft's undo must not see that as a later edit.
+	 */
+	public function test_session_undo_of_a_created_draft_ignores_the_floating_date(): void {
+		$earlier = static function ( array $data ): array {
+			if ( 'draft' === $data['post_status'] && '0000-00-00 00:00:00' === $data['post_date_gmt'] ) {
+				$data['post_date'] = '2020-01-01 10:00:00';
+			}
+			return $data;
+		};
+		add_filter( 'wp_insert_post_data', $earlier );
+		$created = $this->assertOk( $this->run_ability( 'create-post', array( 'title' => 'Agent draft', 'status' => 'draft' ) ) );
+		remove_filter( 'wp_insert_post_data', $earlier );
+		$this->assertSame( '2020-01-01 10:00:00', get_post( $created['id'] )->post_date, 'the draft was saved in an earlier second' );
+
+		$renamed = $this->assertOk( $this->run_ability( 'update-post', array( 'post_id' => $created['id'], 'title' => 'Agent draft, renamed' ) ) );
+		$this->assertSame( array( 'fields.post_title' ), $renamed['changed_fields'] );
+
+		$this->assertSame( array( $renamed['change_id'], $created['change_id'] ), Journal::undo_session( 'test-session' ) );
+		$this->assertSame( array(), Journal::last_skipped() );
+		$this->assertSame( 'trash', get_post_status( $created['id'] ) );
+	}
+
+	public function test_undo_puts_back_a_set_draft_date(): void {
+		$id     = self::factory()->post->create( array( 'post_status' => 'draft', 'post_title' => 'Dated', 'post_date' => '2021-05-05 09:00:00', 'post_date_gmt' => '2021-05-05 09:00:00' ) );
+		$this->assertNotSame( '0000-00-00 00:00:00', get_post( $id )->post_date_gmt );
+		$change = $this->assertOk( $this->run_ability( 'update-post', array( 'post_id' => $id, 'title' => 'Renamed' ) ) );
+		$this->assertTrue( Journal::undo_change( $change['change_id'] ) );
+		$this->assertSame( '2021-05-05 09:00:00', get_post( $id )->post_date );
+		$this->assertSame( 'Dated', get_post( $id )->post_title );
+	}
+
 	public function test_activity_screen_lists_what_the_session_undo_skipped(): void {
 		$id     = $this->article( 1 );
 		$kept   = $this->assertOk( $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'verdict' => 'Agent verdict' ) ) ) );

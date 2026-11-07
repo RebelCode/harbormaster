@@ -37,6 +37,14 @@ final class Journal {
 	 */
 	private const POST_SHAPED = array( 'post', 'menu_item' );
 
+	private const NO_DATE = '0000-00-00 00:00:00';
+
+	/**
+	 * Statuses whose post_date floats while post_date_gmt is unset: WordPress
+	 * stamps the current time on every save, so it isn't an edit.
+	 */
+	private const FLOATING_STATUSES = array( 'draft', 'pending', 'auto-draft' );
+
 	public const ERROR_CHANGED_SINCE = 'changed_since';
 
 	public const ERROR_RESTORE_FAILED = 'restore_failed';
@@ -405,6 +413,9 @@ final class Journal {
 		foreach ( self::POST_FIELDS as $field ) {
 			$fields[ $field ] = $post->$field;
 		}
+		if ( self::NO_DATE === $post->post_date_gmt && in_array( $post->post_status, self::FLOATING_STATUSES, true ) ) {
+			$fields['post_date'] = self::NO_DATE;
+		}
 
 		$meta = array();
 		$ignored = self::ignored_meta();
@@ -478,6 +489,9 @@ final class Journal {
 			}
 		} elseif ( $fields ) {
 			$fields['ID'] = $post_id;
+			if ( isset( $fields['post_date'] ) && self::NO_DATE !== $fields['post_date'] ) {
+				$fields['edit_date'] = true;
+			}
 			$result       = wp_update_post( wp_slash( $fields ), true );
 			if ( is_wp_error( $result ) || (int) $result !== $post_id ) {
 				return false;
