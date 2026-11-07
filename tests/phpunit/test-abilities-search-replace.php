@@ -51,16 +51,24 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 		);
 
 		$result = $this->assertOk( $this->run_ability( 'search-replace-preview', array( 'search' => self::OLD, 'replace' => self::NEW, 'samples' => 3 ) ) );
-		$this->assertGreaterThanOrEqual( 2, $result['rows'] );
-		$this->assertGreaterThanOrEqual( 3, $result['replacements'] );
+		$this->assertGreaterThanOrEqual( 1, $result['rows'] );
+		$this->assertGreaterThanOrEqual( 1, $result['replacements'] );
 		$this->assertTrue( isset( $result['tables']->{ $wpdb->posts } ) );
-		$this->assertTrue( isset( $result['tables']->{ $wpdb->options } ) );
+		$this->assertFalse( isset( $result['tables']->{ $wpdb->options } ), 'an unapproved preview reads content tables only' );
 		foreach ( array_keys( (array) $result['tables'] ) as $table ) {
 			$this->assertStringNotContainsString( 'mcpaa_', $table, 'the plugin\'s own tables are never searched' );
 		}
 		$this->assertNotEmpty( $result['samples'] );
 		$this->assertLessThanOrEqual( 3, count( $result['samples'] ) );
 		$this->assertArrayHasKey( 'after', $result['samples'][0] );
+
+		$with_options = array( 'search' => self::OLD, 'replace' => self::NEW, 'tables' => array( $wpdb->posts, $wpdb->options ) );
+		$held         = $this->run_ability( 'search-replace-preview', $with_options );
+		$this->assertWPError( $held );
+		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code() );
+		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
+		$approved = $this->assertOk( $this->run_ability( 'search-replace-preview', $with_options ) );
+		$this->assertTrue( isset( $approved['tables']->{ $wpdb->options } ) );
 
 		$this->assertStringContainsString( self::OLD, get_post( $post )->post_content );
 		$this->assertSame( $data, $this->stored() );
@@ -79,11 +87,15 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 		update_option( 'harmless_setting', 'prefix sk_live_HARMLESSVALUEBBBBBBBBBB suffix' );
 		update_option( 'mcpaa_own_setting', 'sk_live_OWNSETTINGCCCCCCCCCCCC' );
 
-		$result = $this->assertOk( $this->run_ability( 'search-replace-preview', array( 'search' => 'sk_live', 'replace' => 'x', 'samples' => 20 ) ) );
-		$this->assertFalse( isset( $result['tables']->{ $wpdb->usermeta } ), 'user meta is not searched unless named' );
-		$this->assertFalse( isset( $result['tables']->{ $wpdb->users } ) );
-		$this->assertTrue( isset( $result['tables']->{ $wpdb->options } ) );
-		$text = wp_json_encode( $result );
+		update_option( 'padded_setting', 'start prefix2 ' . str_repeat( 'z', 40 ) . ' sk_live_STRADDLEEEEEEEEEEEEE tail' );
+
+		$input  = array( 'search' => 'prefix', 'replace' => 'x', 'samples' => 20, 'tables' => array( $wpdb->options, $wpdb->usermeta, $wpdb->users ) );
+		$held   = $this->run_ability( 'search-replace-preview', $input );
+		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code() );
+		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
+		$result = $this->assertOk( $this->run_ability( 'search-replace-preview', $input ) );
+		$text   = wp_json_encode( $result );
+		$this->assertStringNotContainsString( 'STRADDLE', $text, 'a credential cut by the sample window is still masked' );
 		foreach ( array( 'USERMETASECRET', 'OPTIONSECRET', 'HARMLESSVALUE', 'OWNSETTING' ) as $secret ) {
 			$this->assertStringNotContainsString( $secret, $text, $secret );
 		}
@@ -93,9 +105,9 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 			$this->assertStringContainsString( '[redacted]', $sample['before'] );
 			$this->assertStringContainsString( 'hidden', $sample['after'] );
 		}
-		$this->assertCount( 1, array_filter( $result['samples'], static function ( $sample ) {
+		$this->assertNotEmpty( array_filter( $result['samples'], static function ( $sample ) {
 			return false !== strpos( $sample['before'], 'prefix' );
-		} ), 'the harmless option is sampled, with the credential masked' );
+		} ), 'harmless options are sampled, with the credential masked' );
 	}
 
 	public function test_preview_with_named_tables_or_regex_needs_approval(): void {
@@ -105,7 +117,7 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 			array( 'tables' => array( $wpdb->usermeta ) ),
 			array( 'regex' => true ),
 		) as $extra ) {
-			$input   = array_merge( array( 'search' => 'sk_live_[A-Z]+', 'replace' => 'x' ), $extra );
+			$input   = array_merge( array( 'search' => 'USERMETA[A-Z]+', 'replace' => 'x' ), $extra );
 			$blocked = $this->run_ability( 'search-replace-preview', $input );
 			$this->assertWPError( $blocked );
 			$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
@@ -114,6 +126,34 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 			$this->assertStringNotContainsString( 'USERMETASECRET', wp_json_encode( $result ) );
 		}
 		$this->assertDeniedFor( 'author', 'search-replace-preview', array( 'search' => 'a', 'replace' => 'b' ) );
+	}
+
+	public function test_credential_probes_are_refused_even_with_approval(): void {
+		foreach ( array( 'sk_live', 'SK_TEST_a', 'ghp_', 'xoxb', 'AKIA', 'AIzaSy', 'eyJhbGci', '-----BEGIN PRIVATE', 'sk_live_[a-z]', 'ghp_0123456789abcdef0123456789abcdef0123' ) as $search ) {
+			$result = $this->run_ability( 'search-replace-preview', array( 'search' => $search, 'replace' => 'x' ) );
+			$this->assertWPError( $result, $search );
+			$this->assertSame( 'mcpaa_credential_search', $result->get_error_code(), $search );
+		}
+		$this->assertSame( 0, $this->count_rows( 'approvals' ), 'refused before any approval is asked for' );
+	}
+
+	public function test_sensitive_table_detection_covers_every_blog_prefix(): void {
+		global $wpdb;
+		$method = new \ReflectionMethod( SearchReplace::class, 'sample_is_sensitive' );
+		$method->setAccessible( true );
+		$p = $wpdb->base_prefix;
+		foreach ( array( 'options', 'postmeta', 'termmeta', 'commentmeta', 'usermeta', 'sitemeta', 'users' ) as $kind ) {
+			foreach ( array( $p . $kind, $p . '7_' . $kind ) as $table ) {
+				$this->assertTrue( $method->invoke( null, array( 'table' => $table, 'row' => array() ) ), $table );
+			}
+		}
+		$this->assertFalse( $method->invoke( null, array( 'table' => $p . '7_posts', 'row' => array( 'ID' => '1' ) ) ) );
+
+		$post = self::factory()->post->create();
+		$mid  = add_post_meta( $post, '_stripe_api_secret', 'x' );
+		$ok   = add_post_meta( $post, 'subtitle', 'x' );
+		$this->assertTrue( $method->invoke( null, array( 'table' => $wpdb->postmeta, 'row' => array( 'meta_id' => (string) $mid ) ) ), 'secret-named post meta is not sampled' );
+		$this->assertFalse( $method->invoke( null, array( 'table' => $wpdb->postmeta, 'row' => array( 'meta_id' => (string) $ok ) ) ) );
 	}
 
 	public function test_every_plugin_table_is_excluded(): void {

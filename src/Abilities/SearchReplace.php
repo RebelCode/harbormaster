@@ -97,28 +97,55 @@ final class SearchReplace {
 		return current_user_can( \Swapline\Plugin::capability() );
 	}
 
+	private const CREDENTIAL_PREFIXES = array( 'sk_live', 'sk_test', 'rk_live', 'rk_test', 'pk_live', 'ghp_', 'gho_', 'ghs_', 'github_pat', 'xox', 'AKIA', 'ASIA', 'AIza', 'eyJ', '-----BEGIN' );
+
 	/**
-	 * Tables that hold credentials or sessions are only searched when named.
-	 *
-	 * @var array<int,string>
+	 * Tables with posts, comments, terms and links, on every site of a network.
 	 */
-	private const SENSITIVE_TABLES = array( 'users', 'usermeta', 'sitemeta', 'signups', 'registration_log' );
+	private static function table_pattern( string $names ): string {
+		global $wpdb;
+		return '/^' . preg_quote( $wpdb->base_prefix, '/' ) . '(\d+_)?(' . $names . ')$/';
+	}
 
 	/**
 	 * @param array<string,mixed> $input
+	 * @param bool                $content_only Search only content tables when none are named.
 	 * @return array<string,mixed>
 	 */
-	private static function swapline_input( array $input ): array {
-		global $wpdb;
+	private static function swapline_input( array $input, bool $content_only ): array {
 		$input = array_intersect_key( $input, array_flip( array( 'search', 'replace', 'tables', 'case_insensitive', 'regex', 'skip_guid', 'samples' ) ) );
 		if ( empty( $input['tables'] ) ) {
-			$sensitive = array();
-			foreach ( self::SENSITIVE_TABLES as $name ) {
-				$sensitive[] = $wpdb->base_prefix . $name;
+			$pattern = $content_only
+				? self::table_pattern( 'posts|comments|terms|term_taxonomy|term_relationships|links' )
+				: null;
+			$skip    = self::table_pattern( 'users|usermeta|sitemeta|signups|registration_log' );
+			$names   = array();
+			foreach ( array_keys( \Swapline\Database\Tables::all() ) as $name ) {
+				if ( $content_only ? 1 === preg_match( $pattern, $name ) : 1 !== preg_match( $skip, $name ) ) {
+					$names[] = $name;
+				}
 			}
-			$input['tables'] = array_values( array_diff( array_keys( \Swapline\Database\Tables::all() ), $sensitive ) );
+			$input['tables'] = $names;
 		}
 		return $input;
+	}
+
+	/**
+	 * Probing for credentials by prefix through match counts or samples is refused.
+	 *
+	 * @param array<string,mixed> $input
+	 */
+	private static function looks_like_probe( array $input ): bool {
+		$search = (string) ( $input['search'] ?? '' );
+		if ( Redact::mask( $search ) !== $search ) {
+			return true;
+		}
+		foreach ( self::CREDENTIAL_PREFIXES as $prefix ) {
+			if ( false !== stripos( $search, $prefix ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -174,45 +201,45 @@ final class SearchReplace {
 	}
 
 	/**
-	 * The before and after text of a change. When either holds anything shaped like a credential, only the masked
-	 * before text is shown, because the leftovers of a partly replaced secret would otherwise show in the after text.
+	 * The before and after text of a change. Both values are masked in full before a window is cut, so a credential
+	 * cannot be split by the window. When either holds anything credential-shaped, only the masked before text is shown,
+	 * because the leftovers of a partly replaced secret would otherwise show in the after text.
 	 *
 	 * @return array{0:string,1:string}
 	 */
 	private static function snippets( string $before, string $after ): array {
-		$at     = strspn( $before ^ $after, "\0" );
-		$before = self::window( $before, $at );
-		$after  = self::window( $after, $at );
-		$masked = Redact::mask( $before );
-		if ( $masked !== $before || Redact::mask( $after ) !== $after ) {
-			return array( mb_substr( $masked, 0, self::SNIPPET ), __( '[hidden: the text contains credential-like values]', 'mcp-ai-agent' ) );
+		$masked_before = Redact::mask( $before );
+		$masked_after  = Redact::mask( $after );
+		if ( $masked_before !== $before || $masked_after !== $after ) {
+			$at = strpos( $masked_before, '[redacted]' );
+			return array( mb_substr( self::window( $masked_before, false === $at ? 0 : $at ), 0, self::SNIPPET ), __( '[hidden: the text contains credential-like values]', 'mcp-ai-agent' ) );
 		}
-		return array( mb_substr( $before, 0, self::SNIPPET ), mb_substr( $after, 0, self::SNIPPET ) );
+		$at = strspn( $before ^ $after, "\0" );
+		return array( mb_substr( self::window( $before, $at ), 0, self::SNIPPET ), mb_substr( self::window( $after, $at ), 0, self::SNIPPET ) );
 	}
 
 	/**
-	 * Options and user meta are shared tables; a row named like a secret is never sampled.
+	 * Options and meta tables exist for every site; a row named like a secret is never sampled.
 	 *
 	 * @param array<string,mixed> $sample
 	 */
 	private static function sample_is_sensitive( array $sample ): bool {
 		global $wpdb;
-		$map = array(
-			$wpdb->options  => array( 'option_name', 'option_id' ),
-			$wpdb->usermeta => array( 'meta_key', 'umeta_id' ),
-			$wpdb->base_prefix . 'sitemeta' => array( 'meta_key', 'meta_id' ),
-		);
 		$table = (string) $sample['table'];
-		if ( ! isset( $map[ $table ] ) ) {
-			return in_array( $table, array( $wpdb->users, $wpdb->base_prefix . 'users' ), true );
+		if ( 1 !== preg_match( self::table_pattern( 'options|postmeta|termmeta|commentmeta|usermeta|sitemeta|users' ), $table, $found ) ) {
+			return false;
 		}
-		list( $name_column, $key_column ) = $map[ $table ];
-		$id = $sample['row'][ $key_column ] ?? null;
+		$kind = $found[2];
+		if ( 'users' === $kind ) {
+			return true;
+		}
+		$columns = 'options' === $kind ? array( 'option_name', 'option_id' ) : array( 'meta_key', 'usermeta' === $kind ? 'umeta_id' : 'meta_id' );
+		$id      = $sample['row'][ $columns[1] ] ?? null;
 		if ( null === $id ) {
 			return true;
 		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$name = $wpdb->get_var( $wpdb->prepare( 'SELECT %i FROM %i WHERE %i = %s', $name_column, $table, $key_column, (string) $id ) );
+		$name = $wpdb->get_var( $wpdb->prepare( 'SELECT %i FROM %i WHERE %i = %s', $columns[0], $table, $columns[1], (string) $id ) );
 		return null === $name || PostMeta::looks_secret( (string) $name ) || 0 === strpos( (string) $name, 'mcpaa_' ) || 'session_tokens' === $name;
 	}
 
@@ -237,6 +264,9 @@ final class SearchReplace {
 	 */
 	public static function preview( $input = null ) {
 		$input = Support::arr( $input );
+		if ( self::looks_like_probe( $input ) ) {
+			return Support::error( 'credential_search', __( 'Searching for text shaped like a credential is not allowed.', 'mcp-ai-agent' ), 403 );
+		}
 		if ( self::needs_approval( $input ) ) {
 			try {
 				Guard::check( 'mcp-ai-agent/search-replace-preview', $input, true, true );
@@ -246,7 +276,7 @@ final class SearchReplace {
 		}
 		$result = self::without_own_tables(
 			static function () use ( $input ) {
-				return \Swapline\Api::preview( self::swapline_input( $input ) );
+				return \Swapline\Api::preview( self::swapline_input( $input, true ) );
 			}
 		);
 		if ( is_wp_error( $result ) ) {
@@ -291,7 +321,7 @@ final class SearchReplace {
 
 		$result = self::without_own_tables(
 			static function () use ( $input ) {
-				return \Swapline\Api::replace( self::swapline_input( $input ), true );
+				return \Swapline\Api::replace( self::swapline_input( $input, false ), true );
 			}
 		);
 		if ( is_wp_error( $result ) ) {
