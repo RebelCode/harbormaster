@@ -134,7 +134,14 @@ final class Restore {
 			'trash' => 'trash',
 		);
 		$status = $map[ (string) $before['comment_approved'] ] ?? null;
-		return $status && (bool) get_comment( (int) $object_id ) && ( wp_set_comment_status( (int) $object_id, $status ) || (string) get_comment( (int) $object_id )->comment_approved === (string) $before['comment_approved'] );
+		if ( ! $status || ! get_comment( (int) $object_id ) ) {
+			return false;
+		}
+		$fields = array_intersect_key( $before, array_flip( array( 'comment_content', 'comment_author', 'comment_author_url' ) ) );
+		if ( $fields && is_wp_error( wp_update_comment( wp_slash( array_merge( array( 'comment_ID' => (int) $object_id ), $fields ) ), true ) ) ) {
+			return false;
+		}
+		return wp_set_comment_status( (int) $object_id, $status ) || (string) get_comment( (int) $object_id )->comment_approved === (string) $before['comment_approved'];
 	}
 
 	/**

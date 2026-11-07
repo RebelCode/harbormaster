@@ -333,7 +333,7 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 	public function test_tool_switches_map_through_the_name_map(): void {
 		update_option(
 			'easy_mcp_ai_disabled_tools',
-			array( 'wp_update_post', 'update_page', 'wp_create_post', 'wp_create_page', 'wp_trash_comment', 'wp_create_user', 'wp_get_post', 'wp_update_user' )
+			array( 'wp_update_post', 'update_page', 'update_cpt_item', 'wp_create_post', 'wp_create_page', 'create_cpt_item', 'wp_trash_comment', 'wp_create_user', 'wp_get_post', 'wp_update_user' )
 		);
 		update_option( 'easy_mcp_ai_disabled_plugin_tools', array( 'wp_acf_update_fields' ) );
 		update_option( 'easy_mcp_ai_enabled_plugin_groups', array( 'woocommerce' ) );
@@ -356,7 +356,7 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 	}
 
 	public function test_an_ability_is_off_only_when_every_tool_behind_it_is_off(): void {
-		update_option( 'easy_mcp_ai_disabled_tools', array( 'get_post', 'wp_get_post_full', 'get_page' ) );
+		update_option( 'easy_mcp_ai_disabled_tools', array( 'get_post', 'wp_get_post_full', 'get_page', 'get_cpt_item' ) );
 		$this->source->run( $this->source->plan() );
 		$this->assertContains( 'mcp-ai-agent/get-post', Settings::get( 'disabled_abilities' ) );
 	}
@@ -397,7 +397,7 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 
 	public function test_tool_switches_merge_with_what_is_already_off(): void {
 		Settings::update( array( 'disabled_abilities' => array( 'mcp-ai-agent/trash-post' ) ) );
-		update_option( 'easy_mcp_ai_disabled_tools', array( 'wp_update_post', 'wp_update_page' ) );
+		update_option( 'easy_mcp_ai_disabled_tools', array( 'wp_update_post', 'wp_update_page', 'wp_update_cpt_item' ) );
 		$this->source->run( $this->source->plan() );
 		$off = Settings::get( 'disabled_abilities' );
 		$this->assertContains( 'mcp-ai-agent/trash-post', $off );
@@ -703,10 +703,11 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 
 	public function test_unmapped_tools_in_the_history_are_listed_with_their_calls(): void {
 		$this->audit( array( 'tool_name' => 'wp_get_post_full' ) );
+		$this->audit( array( 'tool_name' => 'wp_get_revision' ) );
+		$this->audit( array( 'tool_name' => 'get_revision' ) );
 		$this->audit( array( 'tool_name' => 'wp_get_error_log' ) );
-		$this->audit( array( 'tool_name' => 'get_error_log' ) );
 		$plan = $this->source->plan();
-		$this->assertSame( array( 'get_error_log' => 2 ), $plan->unmapped );
+		$this->assertSame( array( 'get_revision' => 2 ), $plan->unmapped );
 	}
 
 	public function test_the_name_map_only_points_at_our_abilities_or_provisional_ones(): void {

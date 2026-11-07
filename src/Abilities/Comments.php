@@ -61,6 +61,34 @@ final class Comments {
 				'versioned'   => true,
 			)
 		);
+
+		Support::register(
+			'update-comment',
+			array(
+				'label'       => __( 'Update comment', 'mcp-ai-agent' ),
+				'description' => __( 'Edit a comment\'s text, author name or author URL, and optionally its status (approve, hold, spam, trash). Only the fields you pass change. Spam and trash are destructive and may wait for the site owner\'s approval. Pass expected (the version from list-comments with fields including version) to refuse the edit if the comment changed since you read it.', 'mcp-ai-agent' ),
+				'category'    => Registry::CATEGORY_CONTENT,
+				'properties'  => array(
+					'comment_id' => array(
+						'type'    => 'integer',
+						'minimum' => 1,
+					),
+					'content'    => array( 'type' => 'string' ),
+					'author'     => array( 'type' => 'string' ),
+					'author_url' => array( 'type' => 'string' ),
+					'status'     => array(
+						'type' => 'string',
+						'enum' => array( 'approve', 'hold', 'spam', 'trash' ),
+					),
+				),
+				'required'    => array( 'comment_id' ),
+				'exec'        => array( __CLASS__, 'update' ),
+				'perm'        => array( __CLASS__, 'can_moderate' ),
+				'destructive' => true,
+				'idempotent'  => true,
+				'versioned'   => true,
+			)
+		);
 	}
 
 	/**
@@ -170,9 +198,68 @@ final class Comments {
 		);
 	}
 
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function update( $input = null ) {
+		$input   = Support::arr( $input );
+		$id      = (int) ( $input['comment_id'] ?? 0 );
+		$comment = get_comment( $id );
+		if ( ! $comment instanceof \WP_Comment ) {
+			return Support::not_found( 'comment' );
+		}
+
+		$fields = array();
+		foreach ( array(
+			'content'    => 'comment_content',
+			'author'     => 'comment_author',
+			'author_url' => 'comment_author_url',
+		) as $key => $column ) {
+			if ( array_key_exists( $key, $input ) ) {
+				$fields[ $column ] = 'author_url' === $key ? esc_url_raw( (string) $input[ $key ] ) : (string) $input[ $key ];
+			}
+		}
+		$status = isset( $input['status'] ) ? (string) $input['status'] : '';
+		if ( ! $fields && '' === $status ) {
+			return Support::error( 'nothing_to_change', __( 'Pass at least one of content, author, author_url or status.', 'mcp-ai-agent' ) );
+		}
+		if ( isset( $fields['comment_content'] ) && '' === trim( $fields['comment_content'] ) ) {
+			return Support::error( 'empty_content', __( 'A comment cannot be empty.', 'mcp-ai-agent' ) );
+		}
+
+		return Write::run(
+			array(
+				'ability'     => 'update-comment',
+				'type'        => 'comment',
+				'id'          => (string) $id,
+				'input'       => $input,
+				'destructive' => in_array( $status, array( 'spam', 'trash' ), true ) && self::row( $comment, array( 'status' ) )['status'] !== $status,
+				'snapshot'    => static function () use ( $id ) {
+					return self::snapshot( $id );
+				},
+				'version'     => static function () use ( $id ) {
+					return self::version( $id );
+				},
+				'mutate'      => static function () use ( $id, $fields, $status ) {
+					if ( $fields ) {
+						$updated = wp_update_comment( wp_slash( array_merge( array( 'comment_ID' => $id ), $fields ) ), true );
+						if ( is_wp_error( $updated ) ) {
+							return $updated;
+						}
+					}
+					if ( '' !== $status && self::row( get_comment( $id ), array( 'status' ) )['status'] !== $status && ! wp_set_comment_status( $id, $status ) ) {
+						return Support::error( 'moderate_failed', __( 'The comment status could not be changed.', 'mcp-ai-agent' ), 500 );
+					}
+					return self::row( get_comment( $id ), null );
+				},
+			)
+		);
+	}
+
 	public static function version( int $id ): string {
 		$comment = get_comment( $id );
-		return $comment instanceof \WP_Comment ? Write::hash( array( $comment->comment_approved, $comment->comment_content, $comment->comment_date_gmt ) ) : '';
+		return $comment instanceof \WP_Comment ? Write::hash( array_values( (array) self::snapshot( $id ) + array( $comment->comment_date_gmt ) ) ) : '';
 	}
 
 	/**
@@ -180,6 +267,14 @@ final class Comments {
 	 */
 	public static function snapshot( int $id ): ?array {
 		$comment = get_comment( $id );
-		return $comment instanceof \WP_Comment ? array( 'comment_approved' => $comment->comment_approved ) : null;
+		if ( ! $comment instanceof \WP_Comment ) {
+			return null;
+		}
+		return array(
+			'comment_approved'   => $comment->comment_approved,
+			'comment_content'    => $comment->comment_content,
+			'comment_author'     => $comment->comment_author,
+			'comment_author_url' => $comment->comment_author_url,
+		);
 	}
 }

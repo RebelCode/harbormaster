@@ -1,0 +1,84 @@
+<?php
+
+namespace RebelCode\McpAiAgent\Tests;
+
+use RebelCode\McpAiAgent\Migration\Sources\AgentAbilitiesForMcp;
+use RebelCode\McpAiAgent\Migration\Sources\AiEngine;
+use RebelCode\McpAiAgent\Migration\Sources\CowboyMcp;
+use RebelCode\McpAiAgent\Migration\Sources\EasyMcpAi;
+use RebelCode\McpAiAgent\Migration\Sources\EnableAbilitiesForMcp;
+use RebelCode\McpAiAgent\Migration\Sources\MiniorangeSecureMcpServer;
+use RebelCode\McpAiAgent\Migration\Sources\RoyalMcp;
+use RebelCode\McpAiAgent\Migration\Sources\StifliFlexMcp;
+use RebelCode\McpAiAgent\Migration\Sources\WpVibe;
+use RebelCode\McpAiAgent\Migration\Sources\WspMcpAiAgentsConnector;
+
+class Test_Migration_Maps extends TestCase {
+
+	/**
+	 * @return array<string,array{0:array<string,string>}> Source => source tool => target ability.
+	 */
+	public static function maps(): array {
+		$tool_maps = array(
+			'easy-mcp-ai'               => EasyMcpAi::tool_map(),
+			'cowboy-mcp'                => CowboyMcp::tool_map(),
+			'ai-engine'                 => AiEngine::tool_map(),
+			'enable-abilities-for-mcp'  => EnableAbilitiesForMcp::tool_map(),
+			'royal-mcp'                 => RoyalMcp::tool_map(),
+			'stifli-flex-mcp'           => StifliFlexMcp::tool_map(),
+			'miniorange'                => MiniorangeSecureMcpServer::tool_map(),
+			'wsp-mcp-ai-agents'         => WspMcpAiAgentsConnector::tool_map(),
+			'agent-abilities-for-mcp'   => AgentAbilitiesForMcp::tool_map(),
+		);
+		$out = array();
+		foreach ( $tool_maps as $source => $map ) {
+			$out[ $source ] = array_map( static fn( $entry ) => $entry['ability'], $map );
+		}
+		$out['wpvibe'] = WpVibe::operation_map();
+		return $out;
+	}
+
+	public function test_every_source_has_a_map_to_check(): void {
+		$maps = self::maps();
+		$this->assertCount( 10, $maps );
+		foreach ( $maps as $source => $map ) {
+			$this->assertGreaterThan( 5, count( $map ), $source . ' map is suspiciously small' );
+		}
+	}
+
+	public function test_every_target_in_every_map_is_a_registered_ability(): void {
+		$checked = 0;
+		$missing = array();
+		foreach ( self::maps() as $source => $map ) {
+			foreach ( $map as $from => $target ) {
+				if ( null === $target ) {
+					continue;
+				}
+				++$checked;
+				if ( ! wp_has_ability( $target ) ) {
+					$missing[] = $source . ': ' . $from . ' -> ' . $target;
+				}
+			}
+		}
+		$this->assertGreaterThan( 300, $checked );
+		$this->assertSame( array(), $missing );
+	}
+
+	public function test_the_check_catches_a_rotted_target(): void {
+		$this->assertFalse( wp_has_ability( 'mcp-ai-agent/no-such-ability' ), 'control' );
+		$this->assertTrue( wp_has_ability( 'mcp-ai-agent/get-site-info' ), 'control' );
+	}
+
+	public function test_easy_mcp_ai_maps_the_tools_wp_mayor_uses(): void {
+		$map = EasyMcpAi::tool_map();
+		foreach ( array( 'get_error_log', 'get_site_info', 'list_cpt_items', 'get_cpt_item', 'create_cpt_item', 'update_cpt_item', 'delete_cpt_item', 'get_site_health' ) as $tool ) {
+			$this->assertArrayHasKey( $tool, $map, $tool );
+		}
+		$this->assertSame( 'mcp-ai-agent/get-error-log', $map['get_error_log']['ability'] );
+		$this->assertSame( 'mcp-ai-agent/get-site-info', $map['get_site_info']['ability'] );
+		$this->assertSame( 'mcp-ai-agent/list-posts', $map['list_cpt_items']['ability'] );
+		$this->assertSame( 'mcp-ai-agent/create-post', $map['create_cpt_item']['ability'] );
+		$this->assertSame( 'mcp-ai-agent/update-post', $map['update_cpt_item']['ability'] );
+		$this->assertSame( 'mcp-ai-agent/trash-post', $map['delete_cpt_item']['ability'] );
+	}
+}

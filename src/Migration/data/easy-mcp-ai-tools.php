@@ -21,6 +21,12 @@ $mcpaa_map = array(
 	'delete_post'           => array( 'trash-post' ),
 	'delete_page'           => array( 'trash-post' ),
 
+	'list_cpt_items'        => array( 'list-posts' ),
+	'get_cpt_item'          => array( 'get-post' ),
+	'create_cpt_item'       => array( 'create-post' ),
+	'update_cpt_item'       => array( 'update-post' ),
+	'delete_cpt_item'       => array( 'trash-post' ),
+
 	'replace_in_post'       => array( 'replace-in-post', null, true ),
 	'get_post_meta'         => array( 'get-post-meta', null, true ),
 	'update_post_meta'      => array( 'update-post-meta', null, true ),
@@ -56,6 +62,7 @@ $mcpaa_map = array(
 	'delete_menu_item'      => array( 'delete-menu-item' ),
 
 	'list_comments'         => array( 'list-comments' ),
+	'update_comment'        => array( 'update-comment' ),
 	'approve_comment'       => array( 'moderate-comment' ),
 	'unapprove_comment'     => array( 'moderate-comment' ),
 	'spam_comment'          => array( 'moderate-comment' ),
@@ -69,6 +76,9 @@ $mcpaa_map = array(
 	'get_site_settings'     => array( 'get-settings' ),
 	'update_site_settings'  => array( 'update-settings' ),
 	'get_site_health'       => array( 'get-site-health' ),
+	'get_site_info'         => array( 'get-site-info' ),
+	'ability_core_get_site_info' => array( 'get-site-info' ),
+	'get_error_log'         => array( 'get-error-log' ),
 	'list_plugins'          => array( 'list-plugins' ),
 	'list_themes'           => array( 'list-themes' ),
 );
