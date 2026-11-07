@@ -127,6 +127,54 @@ class Test_App_Passwords extends TestCase {
 		$this->assertNull( AppPasswordAuth::restrict_routes( null, rest_get_server(), new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' ) ) );
 	}
 
+	public function test_rest_read_dispatches_internally_under_our_password_but_external_requests_stay_refused(): void {
+		$post_id = self::factory()->post->create( array( 'post_title' => 'Readable' ) );
+		$created = $this->connect_page_password();
+		$this->sign_in_with_app_password( $created['password'], '/wp-json/mcp-ai-agent/mcp' );
+		$this->assertTrue( AppPasswordAuth::ceiling_active() );
+
+		$result = \RebelCode\McpAiAgent\Abilities\RestRead::read( array( 'route' => '/wp/v2/posts/' . $post_id, 'params' => array( '_fields' => 'id,title' ) ) );
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_code() : '' );
+		$this->assertSame( 200, $result['status'] );
+		$this->assertSame( $post_id, $result['data']['id'] );
+
+		$external = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', '/wp/v2/posts' ) );
+		$this->assertSame( 403, $external->get_status() );
+		$this->assertSame( 'mcpaa_app_password_scope', $external->get_data()['code'] );
+	}
+
+	public function test_the_rest_read_exemption_ends_with_the_call_even_when_it_throws(): void {
+		$created = $this->connect_page_password();
+		$this->sign_in_with_app_password( $created['password'], '/wp-json/mcp-ai-agent/mcp' );
+		$throw = static function () {
+			throw new \RuntimeException( 'boom' );
+		};
+		add_filter( 'rest_request_before_callbacks', $throw );
+		try {
+			\RebelCode\McpAiAgent\Abilities\RestRead::read( array( 'route' => '/wp/v2/types' ) );
+		} catch ( \RuntimeException $e ) {
+			$this->assertSame( 'boom', $e->getMessage() );
+		}
+		remove_filter( 'rest_request_before_callbacks', $throw );
+		$this->assertFalse( \RebelCode\McpAiAgent\Abilities\RestRead::dispatching() );
+		$this->assertSame( 403, rest_get_server()->dispatch( new \WP_REST_Request( 'GET', '/wp/v2/posts' ) )->get_status() );
+	}
+
+	public function test_tools_list_under_an_editor_ceiling_leaves_out_tools_the_ceiling_refuses(): void {
+		$created = $this->connect_page_password();
+		$this->sign_in_with_app_password( $created['password'], '/wp-json/mcp-ai-agent/mcp' );
+		$this->assertSame( 'editor', \RebelCode\McpAiAgent\Auth\RoleCeiling::active_role() );
+
+		$server  = $this->fresh_rest_server();
+		$init    = $this->mcp( $server, 'initialize', array( 'protocolVersion' => '2025-06-18', 'capabilities' => new \stdClass(), 'clientInfo' => array( 'name' => 't', 'version' => '1' ) ) );
+		$session = (string) ( $init['headers']['Mcp-Session-Id'] ?? '' );
+		$names   = array_column( $this->mcp( $server, 'tools/list', array(), $session )['data']['result']['tools'] ?? array(), 'name' );
+		$this->assertContains( 'mcp-ai-agent-get-site-info', $names );
+		$this->assertContains( 'mcp-ai-agent-update-post', $names );
+		$this->assertNotContains( 'mcp-ai-agent-get-site-health', $names );
+		$this->assertNotContains( 'mcp-ai-agent-list-menus', $names );
+	}
+
 	public function test_a_password_the_user_made_elsewhere_keeps_working_on_other_routes(): void {
 		list( $password ) = \WP_Application_Passwords::create_new_application_password( $this->admin_id, array( 'name' => 'their own' ) );
 		$this->sign_in_with_app_password( $password, '/wp-json/wp/v2/users/me' );
