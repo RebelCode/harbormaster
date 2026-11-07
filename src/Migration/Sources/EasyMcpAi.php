@@ -615,13 +615,12 @@ final class EasyMcpAi implements Source {
 	private function run_settings( Plan $plan, Report $report ): void {
 		$values  = (array) $plan->data['settings'];
 		$section = $plan->sections[ Plan::SECTION_SETTINGS ] ?? array();
-		$notes   = (array) ( $section['notes'] ?? array() );
 		$same    = (int) ( $section['counts']['unchanged'] ?? 0 );
 
 		if ( $values && ! $report->dry_run ) {
 			Settings::update( $values );
 		}
-		$report->set_section( Plan::SECTION_SETTINGS, __( 'Settings', 'mcp-ai-agent' ), count( $values ), $same, true, $notes );
+		$report->set_section( Plan::SECTION_SETTINGS, __( 'Settings', 'mcp-ai-agent' ), count( $values ), $same, true );
 	}
 
 	private function run_tools( Plan $plan, Report $report ): void {
@@ -629,8 +628,6 @@ final class EasyMcpAi implements Source {
 		$bridge  = $plan->data['bridge'];
 		$current = (array) Settings::get( 'disabled_abilities' );
 		$added   = array_values( array_diff( $disable, $current ) );
-		$section = $plan->sections[ Plan::SECTION_TOOLS ] ?? array();
-		$notes   = (array) ( $section['notes'] ?? array() );
 
 		$changed = $added ? count( $added ) : 0;
 		if ( null !== $bridge && (bool) Settings::get( 'bridge_public_abilities' ) !== $bridge ) {
@@ -644,7 +641,7 @@ final class EasyMcpAi implements Source {
 			}
 			Settings::update( $values );
 		}
-		$report->set_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'mcp-ai-agent' ), $changed, count( $disable ) - count( $added ), true, $notes );
+		$report->set_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'mcp-ai-agent' ), $changed, count( $disable ) - count( $added ), true );
 	}
 
 	/**
@@ -653,7 +650,7 @@ final class EasyMcpAi implements Source {
 	private function run_history( Plan $plan, Report $report, array $options ): void {
 		$section = $plan->sections[ Plan::SECTION_HISTORY ] ?? array();
 		$counts  = (array) ( $section['counts'] ?? array() );
-		$notes   = (array) ( $section['notes'] ?? array() );
+		$notes   = array();
 
 		if ( $report->dry_run ) {
 			$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'mcp-ai-agent' ), (int) ( $counts['activity_to_import'] ?? 0 ) + (int) ( $counts['changes_to_import'] ?? 0 ), (int) ( $counts['activity_too_old'] ?? 0 ), false, $notes );

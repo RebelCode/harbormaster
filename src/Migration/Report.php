@@ -64,7 +64,7 @@ final class Report {
 			'dry_run'     => $this->dry_run,
 			'sections'    => $this->sections,
 			'reconnect'   => $this->reconnect,
-			'unmapped'    => $this->unmapped,
+			'unmapped'    => array_slice( $this->unmapped, 0, 100, true ),
 			'complete'    => $this->complete(),
 			'finished_at' => $this->finished_at,
 		);

@@ -73,6 +73,7 @@
 
 .mcpaa-migrate-source { background: #fff; border: 1px solid #c3c4c7; padding: 4px 20px 20px; margin: 16px 0; }
 .mcpaa-migrate-source > h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 1.4em; margin: 16px 0 8px; padding: 0; }
+.mcpaa-migrate-grid { display: grid; gap: 0 32px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); align-items: start; }
 .mcpaa-migrate-section, .mcpaa-migrate-report, .mcpaa-migrate-reconnect, .mcpaa-migrate-deactivate { border-top: 1px solid #dcdcde; margin-top: 16px; padding-top: 4px; }
 .mcpaa-migrate-section h3, .mcpaa-migrate-report h3, .mcpaa-migrate-reconnect h3, .mcpaa-migrate-deactivate h3 { font-size: 1.1em; margin: 12px 0 8px; }
 .mcpaa-counts { margin: 0 0 8px; padding: 0; list-style: none; }
@@ -82,6 +83,8 @@
 .mcpaa-migrate-form { border-top: 1px solid #dcdcde; margin-top: 16px; padding-top: 12px; }
 .mcpaa-migrate-form fieldset { display: flex; flex-wrap: wrap; gap: 8px 20px; border: 0; margin: 0; padding: 0; }
 .mcpaa-steps { margin: 8px 0 12px 20px; }
+.mcpaa-migrate-cols { gap: 0 32px; }
+.mcpaa-migrate-cols .mcpaa-steps { margin-top: 12px; }
 .mcpaa-migrate-notice form { margin: 0; }
 
 @media (max-width: 782px) {

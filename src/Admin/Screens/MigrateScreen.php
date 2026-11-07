@@ -66,17 +66,22 @@ final class MigrateScreen {
 		echo '<span class="mcpaa-badge ' . ( $source->is_active() ? 'mcpaa-badge-write' : 'mcpaa-badge-muted' ) . '">'
 			. esc_html( $source->is_active() ? __( 'Active', 'mcp-ai-agent' ) : __( 'Not active, data left behind', 'mcp-ai-agent' ) ) . '</span></h2>';
 
+		echo '<div class="mcpaa-migrate-grid">';
 		foreach ( $plan->sections as $id => $section ) {
 			self::plan_section( (string) $id, $section );
 		}
+		echo '</div>';
 		foreach ( $plan->notes as $note ) {
 			echo '<p class="description">' . esc_html( $note ) . '</p>';
 		}
 
 		self::run_form( $source, $plan );
+
+		echo '<div class="mcpaa-migrate-grid">';
 		self::last_report( $source );
 		self::reconnect( $plan );
 		self::deactivate( $source );
+		echo '</div>';
 		echo '</section>';
 	}
 
@@ -173,6 +178,7 @@ final class MigrateScreen {
 
 		echo '<div class="mcpaa-migrate-reconnect"><h3>' . esc_html__( 'Reconnect your AI clients', 'mcp-ai-agent' ) . '</h3>';
 		echo '<p>' . esc_html__( 'Connections are not copied, so each client connects to this plugin again.', 'mcp-ai-agent' ) . '</p>';
+		echo '<div class="mcpaa-migrate-grid mcpaa-migrate-cols"><div>';
 		if ( $clients ) {
 			echo '<p><strong>' . esc_html__( 'Clients that were connected', 'mcp-ai-agent' ) . '</strong></p><ul class="mcpaa-counts">';
 			foreach ( $clients as $name ) {
@@ -187,10 +193,10 @@ final class MigrateScreen {
 			}
 			echo '</ul>';
 		}
-		echo '<ol class="mcpaa-steps"><li>' . esc_html__( 'Open the Connect page and copy the endpoint for your client.', 'mcp-ai-agent' ) . '</li>'
+		echo '</div><div><ol class="mcpaa-steps"><li>' . esc_html__( 'Open the Connect page and copy the endpoint for your client.', 'mcp-ai-agent' ) . '</li>'
 			. '<li>' . esc_html__( 'Add it in the client, replacing the old connector.', 'mcp-ai-agent' ) . '</li>'
 			. '<li>' . esc_html__( 'Approve the connection when the client asks.', 'mcp-ai-agent' ) . '</li></ol>';
-		echo '<p><a class="button" href="' . esc_url( Page::url() ) . '">' . esc_html__( 'Go to Connect', 'mcp-ai-agent' ) . '</a></p></div>';
+		echo '<p><a class="button" href="' . esc_url( Page::url() ) . '">' . esc_html__( 'Go to Connect', 'mcp-ai-agent' ) . '</a></p></div></div></div>';
 	}
 
 	private static function deactivate( Source $source ): void {
