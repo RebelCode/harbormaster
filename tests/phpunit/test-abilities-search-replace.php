@@ -71,6 +71,68 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 		$this->assertDeniedFor( 'editor', 'search-replace-preview', array( 'search' => 'a', 'replace' => 'b' ) );
 	}
 
+	public function test_preview_does_not_leak_credentials(): void {
+		global $wpdb;
+		$user = self::factory()->user->create();
+		update_user_meta( $user, 'billing_note', 'sk_live_USERMETASECRET0123456789' );
+		update_option( 'stripe_secret_key', 'sk_live_OPTIONSECRETAAAAAAAAAA' );
+		update_option( 'harmless_setting', 'prefix sk_live_HARMLESSVALUEBBBBBBBBBB suffix' );
+		update_option( 'mcpaa_own_setting', 'sk_live_OWNSETTINGCCCCCCCCCCCC' );
+
+		$result = $this->assertOk( $this->run_ability( 'search-replace-preview', array( 'search' => 'sk_live', 'replace' => 'x', 'samples' => 20 ) ) );
+		$this->assertFalse( isset( $result['tables']->{ $wpdb->usermeta } ), 'user meta is not searched unless named' );
+		$this->assertFalse( isset( $result['tables']->{ $wpdb->users } ) );
+		$this->assertTrue( isset( $result['tables']->{ $wpdb->options } ) );
+		$text = wp_json_encode( $result );
+		foreach ( array( 'USERMETASECRET', 'OPTIONSECRET', 'HARMLESSVALUE', 'OWNSETTING' ) as $secret ) {
+			$this->assertStringNotContainsString( $secret, $text, $secret );
+		}
+		$this->assertNotEmpty( $result['samples'], 'samples still show' );
+		foreach ( $result['samples'] as $sample ) {
+			$this->assertLessThanOrEqual( 160, mb_strlen( $sample['before'] ) );
+			$this->assertStringContainsString( '[redacted]', $sample['before'] );
+			$this->assertStringContainsString( 'hidden', $sample['after'] );
+		}
+		$this->assertCount( 1, array_filter( $result['samples'], static function ( $sample ) {
+			return false !== strpos( $sample['before'], 'prefix' );
+		} ), 'the harmless option is sampled, with the credential masked' );
+	}
+
+	public function test_preview_with_named_tables_or_regex_needs_approval(): void {
+		global $wpdb;
+		update_user_meta( self::factory()->user->create(), 'note', 'sk_live_USERMETASECRET0123456789' );
+		foreach ( array(
+			array( 'tables' => array( $wpdb->usermeta ) ),
+			array( 'regex' => true ),
+		) as $extra ) {
+			$input   = array_merge( array( 'search' => 'sk_live_[A-Z]+', 'replace' => 'x' ), $extra );
+			$blocked = $this->run_ability( 'search-replace-preview', $input );
+			$this->assertWPError( $blocked );
+			$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
+			$this->assertTrue( Guard::decide( (int) $blocked->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
+			$result = $this->assertOk( $this->run_ability( 'search-replace-preview', $input ) );
+			$this->assertStringNotContainsString( 'USERMETASECRET', wp_json_encode( $result ) );
+		}
+		$this->assertDeniedFor( 'author', 'search-replace-preview', array( 'search' => 'a', 'replace' => 'b' ) );
+	}
+
+	public function test_every_plugin_table_is_excluded(): void {
+		global $wpdb;
+		\RebelCode\McpAiAgent\Schema::install();
+		$own = (array) $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->prefix . 'mcpaa_' ) . '%' ) );
+		$this->assertGreaterThanOrEqual( 7, count( $own ), 'changes, approvals, audit and the OAuth tables exist' );
+		$excluded = SearchReplace::exclude_own_tables( array() );
+		foreach ( $own as $table ) {
+			$this->assertContains( $table, $excluded, $table );
+		}
+		$this->assertContains( $wpdb->prefix . 'mcpaa_oauth_tokens', $excluded );
+		$this->assertNotContains( $wpdb->posts, $excluded );
+		$preview = $this->assertOk( $this->run_ability( 'search-replace-preview', array( 'search' => 'a', 'replace' => 'b' ) ) );
+		foreach ( array_keys( (array) $preview['tables'] ) as $table ) {
+			$this->assertStringNotContainsString( 'mcpaa_', $table );
+		}
+	}
+
 	public function test_run_always_needs_approval_then_backs_up_and_replaces(): void {
 		list( $post ) = $this->seed();
 		$this->assertFalse( (bool) Settings::get( 'destructive_requires_approval' ), 'the setting is off, approval is still required' );
