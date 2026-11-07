@@ -351,7 +351,7 @@ class Test_Packs extends AbilitiesTestCase {
 
 	public function test_an_execute_write_with_no_undo_waits_for_approval(): void {
 		$this->register_pack();
-		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$this->require_approval();
 
 		$first = $this->run_ability( 'testpack-wipe' );
 		$this->assertWPError( $first );
@@ -365,7 +365,7 @@ class Test_Packs extends AbilitiesTestCase {
 
 	public function test_a_write_with_undo_does_not_need_approval_unless_it_says_destructive(): void {
 		$this->register_pack();
-		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$this->require_approval();
 		$this->assertOk(
 			$this->run_ability(
 				'testpack-set-color',

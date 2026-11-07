@@ -180,7 +180,7 @@ class Test_Packs_WooCommerce extends AbilitiesTestCase {
 
 	public function test_status_change_is_undoable_and_live_products_wait_for_approval(): void {
 		$id = $this->product( array( 'status' => 'draft' ) )->get_id();
-		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$this->require_approval();
 
 		$first = $this->run_ability( 'update-woo-product-status', array( 'product_id' => $id, 'status' => 'publish' ) );
 		$this->assertWPError( $first, 'publishing waits for approval' );
@@ -276,7 +276,7 @@ class Test_Packs_WooCommerce extends AbilitiesTestCase {
 		$order = wc_create_order();
 		$order->save();
 		$id = $order->get_id();
-		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$this->require_approval();
 		$base = count( wc_get_order_notes( array( 'order_id' => $id ) ) );
 
 		$this->assertOk( $this->run_ability( 'add-woo-order-note', array( 'order_id' => $id, 'note' => 'Private.' ) ) );
