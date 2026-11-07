@@ -60,7 +60,8 @@ class Test_Migration_Registry extends TestCase {
 	}
 
 	public function test_other_plugins_register_sources_through_the_filter(): void {
-		$fake = new Fake_Migration_Source();
+		$fake     = new Fake_Migration_Source();
+		$built_in = count( Registry::sources() );
 		add_filter(
 			'mcpaa_migration_sources',
 			static function ( array $sources ) use ( $fake ): array {
@@ -72,7 +73,7 @@ class Test_Migration_Registry extends TestCase {
 
 		$this->assertArrayHasKey( 'fake-mcp', Registry::sources() );
 		$this->assertArrayHasKey( 'easy-mcp-ai', Registry::sources() );
-		$this->assertCount( 2, Registry::sources(), 'anything that is not a Source is ignored' );
+		$this->assertCount( $built_in + 1, Registry::sources(), 'anything that is not a Source is ignored' );
 		$this->assertSame( $fake, Registry::get( 'fake-mcp' ) );
 		$this->assertNull( Registry::get( 'nope' ) );
 		$this->assertSame( 'Fake MCP', Registry::label_for( 'fake-mcp' ) );

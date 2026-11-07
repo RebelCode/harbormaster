@@ -4,7 +4,11 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Migration;
 
+use RebelCode\McpAiAgent\Migration\Sources\AgentAbilitiesForMcp;
 use RebelCode\McpAiAgent\Migration\Sources\EasyMcpAi;
+use RebelCode\McpAiAgent\Migration\Sources\MiniorangeSecureMcpServer;
+use RebelCode\McpAiAgent\Migration\Sources\StifliFlexMcp;
+use RebelCode\McpAiAgent\Migration\Sources\WspMcpAiAgentsConnector;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -20,7 +24,16 @@ final class Registry {
 		 *
 		 * @param array<int,Source> $sources
 		 */
-		$sources = (array) apply_filters( 'mcpaa_migration_sources', array( new EasyMcpAi() ) );
+		$sources = (array) apply_filters(
+			'mcpaa_migration_sources',
+			array(
+				new EasyMcpAi(),
+				new MiniorangeSecureMcpServer(),
+				new WspMcpAiAgentsConnector(),
+				new AgentAbilitiesForMcp(),
+				new StifliFlexMcp(),
+			)
+		);
 
 		$keyed = array();
 		foreach ( $sources as $source ) {
