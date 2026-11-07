@@ -1,0 +1,213 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent\Admin\Screens;
+
+use RebelCode\McpAiAgent\Admin\Menu;
+use RebelCode\McpAiAgent\Safety\Audit;
+use RebelCode\McpAiAgent\Settings;
+
+defined( 'ABSPATH' ) || exit;
+
+final class Screens {
+
+	public const PAGES = array( 'activity', 'approvals', 'tools', 'audit', 'settings' );
+
+	public static function boot(): void {
+		foreach ( self::PAGES as $page ) {
+			add_action( 'mcpaa_admin_page_' . self::slug( $page ), array( __CLASS__, 'render_' . $page ) );
+		}
+		add_action( 'admin_menu', array( __CLASS__, 'add_pending_badge' ), 99 );
+		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue' ) );
+		Actions::boot();
+	}
+
+	public static function slug( string $page ): string {
+		return Menu::SLUG . '-' . $page;
+	}
+
+	/**
+	 * @param array<string,scalar> $args
+	 */
+	public static function url( string $page, array $args = array() ): string {
+		return add_query_arg( $args, admin_url( 'admin.php?page=' . self::slug( $page ) ) );
+	}
+
+	public static function render_activity(): void {
+		ActivityScreen::render();
+	}
+
+	public static function render_approvals(): void {
+		ApprovalsScreen::render();
+	}
+
+	public static function render_tools(): void {
+		ToolsScreen::render();
+	}
+
+	public static function render_audit(): void {
+		AuditScreen::render();
+	}
+
+	public static function render_settings(): void {
+		SettingsScreen::render();
+	}
+
+	public static function add_pending_badge(): void {
+		global $menu, $submenu;
+		$count = ApprovalsScreen::pending_count();
+		if ( $count < 1 ) {
+			return;
+		}
+		$bubble = ' <span class="awaiting-mod">' . (int) $count . '</span>';
+
+		foreach ( (array) $menu as $key => $item ) {
+			if ( isset( $item[2] ) && Menu::SLUG === $item[2] ) {
+				$menu[ $key ][0] .= $bubble; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+			}
+		}
+		if ( isset( $submenu[ Menu::SLUG ] ) ) {
+			foreach ( $submenu[ Menu::SLUG ] as $key => $item ) {
+				if ( self::slug( 'approvals' ) === $item[2] ) {
+					$submenu[ Menu::SLUG ][ $key ][0] .= $bubble; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+				}
+			}
+		}
+	}
+
+	public static function enqueue( string $hook ): void {
+		if ( false === strpos( $hook, Menu::SLUG ) ) {
+			return;
+		}
+		wp_enqueue_style( 'revisions' );
+		wp_enqueue_style( 'mcpaa-admin', MCPAA_URL . 'assets/admin/admin.css', array(), MCPAA_VERSION );
+		wp_enqueue_script( 'mcpaa-admin', MCPAA_URL . 'assets/admin/admin.js', array(), MCPAA_VERSION, true );
+	}
+
+	public static function header( string $title ): void {
+		echo '<div class="wrap mcpaa-wrap">';
+		echo '<h1 class="wp-heading-inline">' . esc_html( $title ) . '</h1><hr class="wp-header-end">';
+		self::notice();
+		if ( Settings::get( 'kill_switch' ) ) {
+			echo '<div class="notice notice-error inline mcpaa-kill-banner"><p><strong>' . esc_html__( 'Kill switch is on.', 'mcp-ai-agent' ) . '</strong> '
+				. esc_html__( 'Every change by AI agents is refused until you turn it off under Settings.', 'mcp-ai-agent' ) . '</p></div>';
+		}
+		if ( Settings::get( 'read_only_mode' ) ) {
+			echo '<div class="notice notice-warning inline"><p><strong>' . esc_html__( 'Read-only mode is on.', 'mcp-ai-agent' ) . '</strong> '
+				. esc_html__( 'AI agents can read the site, and every tool that changes something is off.', 'mcp-ai-agent' ) . '</p></div>';
+		}
+	}
+
+	public static function footer(): void {
+		echo '</div>';
+	}
+
+	public static function form_open( string $action, string $class = '' ): void {
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"' . ( '' !== $class ? ' class="' . esc_attr( $class ) . '"' : '' ) . '>';
+		echo '<input type="hidden" name="action" value="' . esc_attr( $action ) . '">';
+		wp_nonce_field( $action );
+	}
+
+	public static function notice(): void {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$code = isset( $_GET['mcpaa_notice'] ) ? sanitize_key( wp_unslash( $_GET['mcpaa_notice'] ) ) : '';
+		if ( '' === $code ) {
+			return;
+		}
+		$messages = array(
+			'undone'          => array( 'success', __( 'Change undone.', 'mcp-ai-agent' ) ),
+			'undo_failed'     => array( 'error', __( 'That change could not be undone.', 'mcp-ai-agent' ) ),
+			'session_undone'  => array( 'success', __( 'Session undone.', 'mcp-ai-agent' ) ),
+			'session_nothing' => array( 'warning', __( 'Nothing in that session could be undone.', 'mcp-ai-agent' ) ),
+			'approved'        => array( 'success', __( 'Approved. The agent can now repeat the call.', 'mcp-ai-agent' ) ),
+			'rejected'        => array( 'success', __( 'Rejected.', 'mcp-ai-agent' ) ),
+			'decide_failed'   => array( 'error', __( 'That request is no longer pending.', 'mcp-ai-agent' ) ),
+			'tools_saved'     => array( 'success', __( 'Tools saved.', 'mcp-ai-agent' ) ),
+			'readonly_on'     => array( 'success', __( 'Read-only mode is on.', 'mcp-ai-agent' ) ),
+			'readonly_off'    => array( 'success', __( 'Read-only mode is off.', 'mcp-ai-agent' ) ),
+			'settings_saved'  => array( 'success', __( 'Settings saved.', 'mcp-ai-agent' ) ),
+			'kill_on'         => array( 'success', __( 'Kill switch is on. All AI changes are refused.', 'mcp-ai-agent' ) ),
+			'kill_off'        => array( 'success', __( 'Kill switch is off.', 'mcp-ai-agent' ) ),
+		);
+		if ( ! isset( $messages[ $code ] ) ) {
+			return;
+		}
+		printf(
+			'<div class="notice notice-%1$s is-dismissible"><p>%2$s</p></div>',
+			esc_attr( $messages[ $code ][0] ),
+			esc_html( $messages[ $code ][1] )
+		);
+	}
+
+	public static function timestamp( ?string $mysql_gmt ): int {
+		if ( null === $mysql_gmt || '' === $mysql_gmt || '0000-00-00 00:00:00' === $mysql_gmt ) {
+			return 0;
+		}
+		return (int) strtotime( $mysql_gmt . ' UTC' );
+	}
+
+	public static function time_html( ?string $mysql_gmt ): string {
+		$ts = self::timestamp( $mysql_gmt );
+		if ( ! $ts ) {
+			return '';
+		}
+		return '<time datetime="' . esc_attr( gmdate( 'c', $ts ) ) . '" title="' . esc_attr( wp_date( 'Y-m-d H:i:s', $ts ) ) . '">'
+			. esc_html( wp_date( 'M j, H:i', $ts ) ) . '</time>';
+	}
+
+	public static function age( ?string $mysql_gmt ): string {
+		$ts = self::timestamp( $mysql_gmt );
+		/* translators: %s: time span such as "5 mins" */
+		return $ts ? sprintf( __( '%s ago', 'mcp-ai-agent' ), human_time_diff( $ts ) ) : '';
+	}
+
+	public static function client_label( string $client_id ): string {
+		if ( 'app-password' === $client_id ) {
+			return __( 'Application Password', 'mcp-ai-agent' );
+		}
+		if ( 'local' === $client_id || '' === $client_id ) {
+			return __( 'Local', 'mcp-ai-agent' );
+		}
+		return $client_id;
+	}
+
+	public static function user_label( int $user_id ): string {
+		$user = $user_id > 0 ? get_userdata( $user_id ) : false;
+		return $user ? $user->display_name : ( $user_id > 0 ? '#' . $user_id : '' );
+	}
+
+	/**
+	 * @param mixed $data
+	 */
+	public static function summarize( $data, int $max_len = 60, int $max_items = 4 ): string {
+		if ( is_string( $data ) ) {
+			$decoded = json_decode( $data, true );
+			$data    = null !== $decoded ? $decoded : $data;
+		}
+		if ( ! is_array( $data ) ) {
+			return self::shorten( (string) $data, $max_len * 2 );
+		}
+		$parts = array();
+		foreach ( $data as $key => $value ) {
+			if ( count( $parts ) >= $max_items ) {
+				$parts[] = '…';
+				break;
+			}
+			$parts[] = $key . ': ' . self::shorten( is_scalar( $value ) ? (string) $value : (string) wp_json_encode( $value ), $max_len );
+		}
+		return implode( ' · ', $parts );
+	}
+
+	public static function shorten( string $text, int $max ): string {
+		$text = trim( preg_replace( '/\s+/', ' ', $text ) ?? '' );
+		return mb_strlen( $text ) > $max ? mb_substr( $text, 0, $max - 1 ) . '…' : $text;
+	}
+
+	/**
+	 * @param array<string,mixed> $data
+	 */
+	public static function log( string $event, array $data = array() ): void {
+		Audit::log( $event, $data );
+	}
+}

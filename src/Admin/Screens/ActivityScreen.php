@@ -1,0 +1,187 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent\Admin\Screens;
+
+use RebelCode\McpAiAgent\Schema;
+
+defined( 'ABSPATH' ) || exit;
+
+final class ActivityScreen {
+
+	private const PER_PAGE = 10;
+
+	public static function render(): void {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$paged    = isset( $_GET['paged'] ) ? max( 1, absint( wp_unslash( $_GET['paged'] ) ) ) : 1;
+		$total    = self::session_count();
+		$sessions = self::sessions( $paged );
+
+		Screens::header( __( 'Activity', 'mcp-ai-agent' ) );
+		echo '<p class="description">' . esc_html__( 'Every change an AI agent made, grouped by session. Undo one change or a whole session.', 'mcp-ai-agent' ) . '</p>';
+
+		if ( ! $sessions ) {
+			echo '<div class="mcpaa-empty"><p>' . esc_html__( 'No changes yet. When an AI agent changes something on this site, it shows up here.', 'mcp-ai-agent' ) . '</p></div>';
+			Screens::footer();
+			return;
+		}
+
+		$changes = self::changes_for( wp_list_pluck( $sessions, 'session_id' ) );
+		foreach ( $sessions as $index => $session ) {
+			self::session( $session, $changes[ $session['session_id'] ] ?? array(), 0 === $index && 1 === $paged );
+		}
+
+		$pages = (int) ceil( $total / self::PER_PAGE );
+		if ( $pages > 1 ) {
+			echo '<div class="tablenav"><div class="tablenav-pages">';
+			echo wp_kses_post(
+				(string) paginate_links(
+					array(
+						'base'      => add_query_arg( 'paged', '%#%' ),
+						'format'    => '',
+						'current'   => $paged,
+						'total'     => $pages,
+						'prev_text' => '&lsaquo;',
+						'next_text' => '&rsaquo;',
+					)
+				)
+			);
+			echo '</div></div>';
+		}
+		Screens::footer();
+	}
+
+	/**
+	 * @param array<string,mixed>            $session
+	 * @param array<int,array<string,mixed>> $changes
+	 */
+	private static function session( array $session, array $changes, bool $open ): void {
+		$total  = (int) $session['changes'];
+		$undone = (int) $session['undone'];
+		$sid    = (string) $session['session_id'];
+
+		echo '<details class="mcpaa-session"' . ( $open ? ' open' : '' ) . '>';
+		echo '<summary><span class="mcpaa-session-main">';
+		echo '<strong>' . esc_html( Screens::client_label( (string) $session['client_id'] ) ) . '</strong>';
+		$user = Screens::user_label( (int) $session['user_id'] );
+		if ( '' !== $user ) {
+			echo ' <span class="mcpaa-muted">' . esc_html( $user ) . '</span>';
+		}
+		echo '</span><span class="mcpaa-session-meta">';
+		echo wp_kses_post( Screens::time_html( (string) $session['started'] ) );
+		if ( $session['started'] !== $session['ended'] ) {
+			echo ' &ndash; ' . wp_kses_post( Screens::time_html( (string) $session['ended'] ) );
+		}
+		echo '</span><span class="mcpaa-session-count">';
+		/* translators: %d: number of changes */
+		echo esc_html( sprintf( _n( '%d change', '%d changes', $total, 'mcp-ai-agent' ), $total ) );
+		if ( $undone > 0 ) {
+			/* translators: %d: number of undone changes */
+			echo ' <span class="mcpaa-badge mcpaa-badge-muted">' . esc_html( sprintf( __( '%d undone', 'mcp-ai-agent' ), $undone ) ) . '</span>';
+		}
+		echo '</span></summary>';
+
+		echo '<div class="mcpaa-session-body">';
+		if ( '' !== $sid ) {
+			echo '<div class="mcpaa-session-actions">';
+			echo '<code class="mcpaa-session-id" title="' . esc_attr__( 'Session id', 'mcp-ai-agent' ) . '">' . esc_html( Screens::shorten( $sid, 40 ) ) . '</code>';
+			if ( $undone < $total ) {
+				Screens::form_open( Actions::UNDO_SESSION, 'mcpaa-inline' );
+				echo '<input type="hidden" name="session_id" value="' . esc_attr( $sid ) . '">';
+				echo '<button type="submit" class="button" data-mcpaa-confirm="' . esc_attr__( 'Undo every change in this session? Newest changes are undone first.', 'mcp-ai-agent' ) . '">' . esc_html__( 'Undo whole session', 'mcp-ai-agent' ) . '</button>';
+				echo '</form>';
+			}
+			echo '</div>';
+		}
+
+		foreach ( $changes as $change ) {
+			self::change( $change );
+		}
+		echo '</div></details>';
+	}
+
+	/**
+	 * @param array<string,mixed> $change
+	 */
+	private static function change( array $change ): void {
+		$undone = ! empty( $change['undone_at'] );
+		echo '<div class="mcpaa-change' . ( $undone ? ' is-undone' : '' ) . '">';
+		echo '<div class="mcpaa-change-head"><span class="mcpaa-change-title">';
+		echo '<code>' . esc_html( (string) $change['ability'] ) . '</code> ';
+		echo esc_html( self::object_label( $change ) );
+		echo '</span><span class="mcpaa-muted">' . wp_kses_post( Screens::time_html( (string) $change['created_at'] ) ) . '</span></div>';
+
+		echo '<div class="mcpaa-diff">' . Diff::render( $change ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+
+		echo '<div class="mcpaa-change-foot">';
+		if ( $undone ) {
+			/* translators: %s: how long ago the change was undone */
+			echo '<span class="mcpaa-badge mcpaa-badge-muted">' . esc_html( sprintf( __( 'Undone %s', 'mcp-ai-agent' ), Screens::age( (string) $change['undone_at'] ) ) ) . '</span>';
+		} else {
+			Screens::form_open( Actions::UNDO_CHANGE, 'mcpaa-inline' );
+			echo '<input type="hidden" name="change_id" value="' . (int) $change['id'] . '">';
+			echo '<button type="submit" class="button button-secondary">' . esc_html__( 'Undo this change', 'mcp-ai-agent' ) . '</button></form>';
+		}
+		echo '</div></div>';
+	}
+
+	/**
+	 * @param array<string,mixed> $change
+	 */
+	private static function object_label( array $change ): string {
+		$id = (string) $change['object_id'];
+		if ( 'post' === $change['object_type'] ) {
+			$title = get_the_title( (int) $id );
+			/* translators: 1: post id, 2: post title */
+			return '' !== $title ? sprintf( __( 'on post #%1$s "%2$s"', 'mcp-ai-agent' ), $id, Screens::shorten( $title, 60 ) ) : sprintf( __( 'on post #%s', 'mcp-ai-agent' ), $id );
+		}
+		/* translators: 1: object type, 2: object id */
+		return sprintf( __( 'on %1$s %2$s', 'mcp-ai-agent' ), (string) $change['object_type'], $id );
+	}
+
+	private static function session_count(): int {
+		global $wpdb;
+		$table = Schema::table( 'changes' );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return (int) $wpdb->get_var( "SELECT COUNT(DISTINCT session_id) FROM `{$table}`" );
+	}
+
+	/**
+	 * @return array<int,array<string,mixed>>
+	 */
+	public static function sessions( int $paged ): array {
+		global $wpdb;
+		$table = Schema::table( 'changes' );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT session_id, MIN(client_id) AS client_id, MIN(user_id) AS user_id, MIN(created_at) AS started, MAX(created_at) AS ended, COUNT(*) AS changes, SUM(undone_at IS NOT NULL) AS undone FROM `{$table}` GROUP BY session_id ORDER BY MAX(id) DESC LIMIT %d OFFSET %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				self::PER_PAGE,
+				( $paged - 1 ) * self::PER_PAGE
+			),
+			ARRAY_A
+		);
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
+	 * @param array<int,string> $session_ids
+	 * @return array<string,array<int,array<string,mixed>>>
+	 */
+	public static function changes_for( array $session_ids ): array {
+		global $wpdb;
+		if ( ! $session_ids ) {
+			return array();
+		}
+		$table        = Schema::table( 'changes' );
+		$placeholders = implode( ',', array_fill( 0, count( $session_ids ), '%s' ) );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.UnfinishedPrepare, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM `{$table}` WHERE session_id IN ({$placeholders}) ORDER BY id DESC", $session_ids ), ARRAY_A );
+		$out  = array();
+		foreach ( (array) $rows as $row ) {
+			$out[ $row['session_id'] ][] = $row;
+		}
+		return $out;
+	}
+}

@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent;
 
+use RebelCode\McpAiAgent\Abilities\Catalog;
 use RebelCode\McpAiAgent\Abilities\Registry;
 
 defined( 'ABSPATH' ) || exit;
@@ -117,13 +118,35 @@ final class Server {
 	 * @return array<int,string>
 	 */
 	public static function tools(): array {
+		$disabled  = (array) Settings::get( 'disabled_abilities' );
+		$read_only = (bool) Settings::get( 'read_only_mode' );
+		$names     = array();
+
+		foreach ( self::candidate_tools() as $name ) {
+			if ( in_array( $name, $disabled, true ) ) {
+				continue;
+			}
+			if ( $read_only && ! Catalog::is_readonly( $name ) ) {
+				continue;
+			}
+			$names[] = $name;
+		}
+
+		return $names;
+	}
+
+	/**
+	 * Every ability that could be served, before the owner's on/off choices.
+	 *
+	 * @return array<int,string>
+	 */
+	public static function candidate_tools(): array {
 		if ( ! function_exists( 'wp_get_abilities' ) ) {
 			return array();
 		}
 
-		$disabled = (array) Settings::get( 'disabled_abilities' );
-		$bridge   = (bool) Settings::get( 'bridge_public_abilities' );
-		$names    = array();
+		$bridge = (bool) Settings::get( 'bridge_public_abilities' );
+		$names  = array();
 
 		foreach ( wp_get_abilities() as $ability ) {
 			$name = $ability->get_name();
@@ -141,7 +164,7 @@ final class Server {
 		 */
 		$names = (array) apply_filters( 'mcpaa_server_tools', $names );
 
-		return array_values( array_unique( array_diff( array_filter( $names, 'is_string' ), $disabled ) ) );
+		return array_values( array_unique( array_filter( $names, 'is_string' ) ) );
 	}
 
 	/**
