@@ -118,12 +118,23 @@ final class ActivityScreen {
 		if ( $undone ) {
 			/* translators: %s: how long ago the change was undone */
 			echo '<span class="mcpaa-badge mcpaa-badge-muted">' . esc_html( sprintf( __( 'Undone %s', 'mcp-ai-agent' ), Screens::age( (string) $change['undone_at'] ) ) ) . '</span>';
+		} elseif ( self::conflict_id() === (int) $change['id'] ) {
+			echo '<p class="mcpaa-conflict">' . esc_html__( 'This was changed again after the agent\'s edit, by a person or a later change. Undoing it puts back the version from before the agent\'s edit and overwrites the newer one.', 'mcp-ai-agent' ) . '</p>';
+			Screens::form_open( Actions::UNDO_CHANGE, 'mcpaa-inline' );
+			echo '<input type="hidden" name="change_id" value="' . (int) $change['id'] . '">';
+			echo '<input type="hidden" name="force" value="1">';
+			echo '<button type="submit" class="button button-secondary" data-mcpaa-confirm="' . esc_attr__( 'Overwrite the newer version with the one from before the agent\'s edit?', 'mcp-ai-agent' ) . '">' . esc_html__( 'Force undo', 'mcp-ai-agent' ) . '</button></form>';
 		} else {
 			Screens::form_open( Actions::UNDO_CHANGE, 'mcpaa-inline' );
 			echo '<input type="hidden" name="change_id" value="' . (int) $change['id'] . '">';
 			echo '<button type="submit" class="button button-secondary">' . esc_html__( 'Undo this change', 'mcp-ai-agent' ) . '</button></form>';
 		}
 		echo '</div></div>';
+	}
+
+	private static function conflict_id(): int {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only: picks which change shows the Force undo button, which posts its own nonce.
+		return isset( $_GET['mcpaa_conflict'] ) ? absint( wp_unslash( $_GET['mcpaa_conflict'] ) ) : 0;
 	}
 
 	/**

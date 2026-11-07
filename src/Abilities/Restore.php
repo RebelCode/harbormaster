@@ -14,6 +14,42 @@ final class Restore {
 		add_filter( 'mcpaa_journal_restore_comment', array( __CLASS__, 'comment' ), 10, 4 );
 		add_filter( 'mcpaa_journal_restore_attachment', array( __CLASS__, 'attachment' ), 10, 4 );
 		add_action( 'rest_api_init', array( Media::class, 'register_routes' ) );
+		add_filter( 'mcpaa_journal_snapshot_term', array( __CLASS__, 'current_term' ), 10, 2 );
+		add_filter( 'mcpaa_journal_snapshot_menu_item', array( __CLASS__, 'current_menu_item' ), 10, 2 );
+		add_filter( 'mcpaa_journal_snapshot_comment', array( __CLASS__, 'current_comment' ), 10, 2 );
+		add_filter( 'mcpaa_journal_snapshot_attachment', array( __CLASS__, 'current_attachment' ), 10, 2 );
+	}
+
+	/**
+	 * @param mixed $current
+	 * @return array<string,mixed>|null
+	 */
+	public static function current_term( $current, string $object_id ): ?array {
+		return Terms::snapshot( (int) $object_id );
+	}
+
+	/**
+	 * @param mixed $current
+	 * @return array<string,mixed>|null
+	 */
+	public static function current_menu_item( $current, string $object_id ): ?array {
+		return \RebelCode\McpAiAgent\Safety\Journal::snapshot_post( (int) $object_id );
+	}
+
+	/**
+	 * @param mixed $current
+	 * @return array<string,mixed>|null
+	 */
+	public static function current_comment( $current, string $object_id ): ?array {
+		return Comments::snapshot( (int) $object_id );
+	}
+
+	/**
+	 * @param mixed $current
+	 * @return array<string,mixed>|null
+	 */
+	public static function current_attachment( $current, string $object_id ): ?array {
+		return 'attachment' === get_post_type( (int) $object_id ) ? Media::snapshot( (int) $object_id ) : null;
 	}
 
 	/**

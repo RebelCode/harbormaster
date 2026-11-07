@@ -55,7 +55,18 @@ final class Actions {
 		self::authorize( self::UNDO_CHANGE );
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing
 		$change_id = isset( $_POST['change_id'] ) ? absint( wp_unslash( $_POST['change_id'] ) ) : 0;
-		$ok        = $change_id > 0 && Journal::undo_change( $change_id );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$force = ! empty( $_POST['force'] );
+		$ok    = $change_id > 0 && Journal::undo_change( $change_id, $force );
+		if ( ! $ok && Journal::ERROR_CHANGED_SINCE === Journal::last_error() ) {
+			self::finish(
+				'activity',
+				array(
+					'mcpaa_notice'   => 'undo_conflict',
+					'mcpaa_conflict' => $change_id,
+				)
+			);
+		}
 		self::finish( 'activity', array( 'mcpaa_notice' => $ok ? 'undone' : 'undo_failed' ) );
 	}
 
@@ -64,6 +75,9 @@ final class Actions {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing
 		$session = isset( $_POST['session_id'] ) ? sanitize_text_field( wp_unslash( $_POST['session_id'] ) ) : '';
 		$undone  = Journal::undo_session( $session );
+		if ( Journal::ERROR_CHANGED_SINCE === Journal::last_error() ) {
+			self::finish( 'activity', array( 'mcpaa_notice' => $undone ? 'session_partial' : 'session_conflict' ) );
+		}
 		self::finish( 'activity', array( 'mcpaa_notice' => $undone ? 'session_undone' : 'session_nothing' ) );
 	}
 

@@ -30,6 +30,7 @@
 .mcpaa-change.is-undone .mcpaa-diff { opacity: .65; }
 .mcpaa-change-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-bottom: 8px; }
 .mcpaa-change-foot { margin-top: 10px; }
+.mcpaa-conflict { margin: 0 0 8px; padding: 8px 12px; border-left: 4px solid #dba617; background: #fcf9e8; }
 .mcpaa-field { margin-bottom: 8px; }
 .mcpaa-field-label { font-weight: 600; margin-bottom: 2px; }
 .mcpaa-field-value { overflow-wrap: anywhere; }

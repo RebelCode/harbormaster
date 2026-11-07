@@ -29,6 +29,10 @@ final class Journal {
 
 	private const SKIP_META = array( '_edit_lock', '_edit_last', '_wp_old_slug', '_wp_trash_meta_status', '_wp_trash_meta_time', '_wp_desired_post_slug' );
 
+	public const ERROR_CHANGED_SINCE = 'changed_since';
+
+	private static string $last_error = '';
+
 	/**
 	 * @param mixed $before Snapshot before the change, null when the object was created.
 	 * @param mixed $after  Snapshot after the change, null when the object was deleted.
@@ -68,8 +72,20 @@ final class Journal {
 		return $change_id;
 	}
 
-	public static function undo_change( int $change_id ): bool {
+	/**
+	 * Why the last undo_change() call returned false: ERROR_CHANGED_SINCE when
+	 * the object no longer matches what the agent left, else empty.
+	 */
+	public static function last_error(): string {
+		return self::$last_error;
+	}
+
+	/**
+	 * @param bool $force Undo even when the object changed after this change.
+	 */
+	public static function undo_change( int $change_id, bool $force = false ): bool {
 		global $wpdb;
+		self::$last_error = '';
 		$change = self::get_change( $change_id );
 		if ( null === $change || null !== $change['undone_at'] ) {
 			return false;
@@ -77,6 +93,18 @@ final class Journal {
 
 		$before = json_decode( (string) $change['before'], true );
 		$after  = json_decode( (string) $change['after'], true );
+
+		if ( ! $force && self::changed_since( $change, $after ) ) {
+			self::$last_error = self::ERROR_CHANGED_SINCE;
+			Audit::log(
+				'undo_refused',
+				array(
+					'change_id' => $change_id,
+					'reason'    => self::ERROR_CHANGED_SINCE,
+				)
+			);
+			return false;
+		}
 
 		switch ( $change['object_type'] ) {
 			case 'post':
@@ -122,10 +150,59 @@ final class Journal {
 				'change_id'   => $change_id,
 				'object_type' => $change['object_type'],
 				'object_id'   => $change['object_id'],
+				'forced'      => $force,
 			)
 		);
 
 		return true;
+	}
+
+	/**
+	 * Has the object changed since the agent's change, by a person or a later
+	 * change? Undoing it then would silently overwrite that newer work.
+	 *
+	 * @param array<string,mixed> $change
+	 * @param mixed               $after
+	 */
+	public static function changed_since( array $change, $after ): bool {
+		$id = (string) $change['object_id'];
+		switch ( $change['object_type'] ) {
+			case 'post':
+				$current = self::snapshot_post( (int) $id );
+				break;
+			case 'option':
+				$current = self::snapshot_option( $id );
+				break;
+			default:
+				/**
+				 * The current state of an object type this class doesn't know, in
+				 * the same shape as the snapshots recorded for it. Leave it false
+				 * when the type can't be compared.
+				 *
+				 * @param mixed               $current
+				 * @param string              $object_id
+				 * @param array<string,mixed> $change
+				 */
+				$current = apply_filters( 'mcpaa_journal_snapshot_' . sanitize_key( (string) $change['object_type'] ), false, $id, $change );
+				if ( false === $current ) {
+					return false;
+				}
+		}
+		return self::normalize( $after ) !== self::normalize( json_decode( (string) wp_json_encode( $current ), true ) );
+	}
+
+	/**
+	 * @param mixed $value
+	 * @return mixed
+	 */
+	private static function normalize( $value ) {
+		if ( ! is_array( $value ) ) {
+			return is_int( $value ) || is_float( $value ) ? (string) $value : $value;
+		}
+		if ( array() !== $value && array_keys( $value ) !== range( 0, count( $value ) - 1 ) ) {
+			ksort( $value );
+		}
+		return array_map( array( __CLASS__, 'normalize' ), $value );
 	}
 
 	/**
@@ -146,6 +223,7 @@ final class Journal {
 				$undone[] = (int) $id;
 			}
 		}
+		self::$last_error = count( $undone ) < count( $ids ) ? self::ERROR_CHANGED_SINCE : '';
 		return $undone;
 	}
 
