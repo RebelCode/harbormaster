@@ -1,0 +1,516 @@
+<?php
+
+namespace RebelCode\McpAiAgent\Tests;
+
+use RebelCode\McpAiAgent\Abilities\UpdatePost;
+use RebelCode\McpAiAgent\Auth\AppPasswordAuth;
+use RebelCode\McpAiAgent\Auth\AuthorizationServer;
+use RebelCode\McpAiAgent\Auth\BearerAuth;
+use RebelCode\McpAiAgent\Auth\Endpoints;
+use RebelCode\McpAiAgent\Auth\Store;
+use RebelCode\McpAiAgent\Doctor\AppPassword;
+use RebelCode\McpAiAgent\Profiles\Admin;
+use RebelCode\McpAiAgent\Profiles\Presets;
+use RebelCode\McpAiAgent\Profiles\Profiles;
+use RebelCode\McpAiAgent\Profiles\Repository;
+use RebelCode\McpAiAgent\Profiles\Upgrade;
+use RebelCode\McpAiAgent\Safety\CallGuard;
+use RebelCode\McpAiAgent\Safety\Context;
+use RebelCode\McpAiAgent\Safety\Guard;
+use RebelCode\McpAiAgent\Safety\GuardException;
+use RebelCode\McpAiAgent\Server;
+use RebelCode\McpAiAgent\Settings;
+
+class Test_Profiles extends AbilitiesTestCase {
+
+	/** @var array<string,mixed> */
+	private array $server_backup = array();
+
+	public function set_up(): void {
+		parent::set_up();
+		add_filter( 'application_password_is_api_request', '__return_true' );
+		add_filter( 'wp_is_application_passwords_available', '__return_true' );
+		$this->set_permalink_structure( '/%postname%/' );
+		BearerAuth::reset();
+		$this->server_backup = $_SERVER;
+		global $wpdb;
+		$wpdb->query( 'DELETE FROM `' . \RebelCode\McpAiAgent\Schema::table( 'oauth_grants' ) . '`' );
+		$wpdb->query( 'DELETE FROM `' . \RebelCode\McpAiAgent\Schema::table( 'oauth_tokens' ) . '`' );
+		delete_option( Upgrade::VERSION_OPTION );
+	}
+
+	public function tear_down(): void {
+		$_SERVER = $this->server_backup;
+		$GLOBALS['wp_rest_application_password_uuid']   = null;
+		$GLOBALS['wp_rest_application_password_status'] = null;
+		BearerAuth::reset();
+		parent::tear_down();
+	}
+
+	/**
+	 * @param array<string,mixed> $fields
+	 */
+	private function profile( array $fields = array() ): array {
+		$id = Repository::create( array_merge( array( 'preset' => Presets::DEFAULT_PRESET ), $fields ) );
+		return Repository::get( $id );
+	}
+
+	/**
+	 * A grant and access token for a user, the way the token endpoint makes them.
+	 */
+	private function token_for( int $user_id, int $profile_id, string $role = 'editor' ): string {
+		$family = Store::create_grant(
+			array(
+				'client_id'    => 'c',
+				'user_id'      => $user_id,
+				'ceiling_role' => $role,
+				'profile_id'   => $profile_id,
+				'resource'     => Endpoints::resource(),
+				'scope'        => Endpoints::SCOPE,
+			)
+		);
+		return Store::create_token( Store::TYPE_ACCESS, $family, 600 );
+	}
+
+	/**
+	 * @return int|false
+	 */
+	private function bearer( string $token ) {
+		BearerAuth::reset();
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer ' . $token;
+		$_SERVER['REQUEST_URI']        = '/wp-json/mcp-ai-agent/mcp';
+		unset( $_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW'] );
+		$user_id = BearerAuth::determine_current_user( false );
+		if ( $user_id ) {
+			wp_set_current_user( (int) $user_id );
+		}
+		return $user_id;
+	}
+
+	private function sign_in_with_password( int $user_id, string $password ): int {
+		AppPasswordAuth::reset();
+		$GLOBALS['wp_rest_application_password_uuid'] = null;
+		$_SERVER['PHP_AUTH_USER'] = get_userdata( $user_id )->user_login;
+		$_SERVER['PHP_AUTH_PW']   = $password;
+		$_SERVER['REQUEST_URI']   = '/wp-json/mcp-ai-agent/mcp';
+		unset( $_SERVER['HTTP_AUTHORIZATION'] );
+		$signed_in = (int) apply_filters( 'determine_current_user', false );
+		wp_set_current_user( $signed_in );
+		return $signed_in;
+	}
+
+	private function tool( string $ability ): object {
+		return new class( $ability ) {
+			private string $ability;
+
+			public function __construct( string $ability ) {
+				$this->ability = $ability;
+			}
+
+			/** @return array<string,string> */
+			public function get_observability_context(): array {
+				return array( 'ability_name' => $this->ability );
+			}
+		};
+	}
+
+	public function test_a_profile_narrower_than_the_user_is_enforced(): void {
+		$profile = $this->profile( array( 'preset' => 'read-only', 'ceiling_role' => 'author' ) );
+		$token   = $this->token_for( $this->admin_id, $profile['id'] );
+
+		$this->assertSame( $this->admin_id, $this->bearer( $token ) );
+		$this->assertSame( $profile['id'], Profiles::active_id() );
+
+		$tools = Server::tools();
+		$this->assertContains( 'mcp-ai-agent/get-post', $tools );
+		$this->assertNotContains( 'mcp-ai-agent/update-post', $tools, 'a write tool is hidden from a read-only profile' );
+		$this->assertNotContains( 'mcp-ai-agent/list-users', $tools, 'users are outside the preset' );
+
+		Context::set( new Context( 's', 'c', $this->admin_id ) );
+		$post_id = self::factory()->post->create( array( 'post_title' => 'Before' ) );
+		$result  = UpdatePost::execute( array( 'post_id' => $post_id, 'title' => 'After' ) );
+		$this->assertWPError( $result );
+		$this->assertSame( 'Before', get_post( $post_id )->post_title );
+
+		$refused = CallGuard::before_call( array(), 'mcp-ai-agent-list-users', $this->tool( 'mcp-ai-agent/list-users' ) );
+		$this->assertWPError( $refused, 'a hidden tool is refused if a client calls it by name' );
+		$this->assertSame( array(), CallGuard::before_call( array(), 'mcp-ai-agent-get-post', $this->tool( 'mcp-ai-agent/get-post' ) ) );
+
+		$this->assertFalse( current_user_can( 'manage_options' ), 'the profile ceiling applies' );
+		$this->assertFalse( current_user_can( 'edit_others_posts' ), 'an author ceiling is narrower than the editor default' );
+		$this->assertTrue( current_user_can( 'publish_posts' ) );
+	}
+
+	public function test_a_profile_cannot_exceed_the_site_wide_caps(): void {
+		$full  = $this->profile( array( 'preset' => Presets::FULL, 'ceiling_role' => 'administrator', 'calls_per_minute' => 500, 'writes_per_session' => 900 ) );
+		$token = $this->token_for( $this->admin_id, $full['id'], 'administrator' );
+		$this->bearer( $token );
+		Context::set( new Context( 's', 'c', $this->admin_id ) );
+
+		Settings::update( array( 'calls_per_minute' => 5, 'writes_per_session' => 7 ) );
+		$this->assertSame( 5, Profiles::limit( 'calls_per_minute' ), 'a higher profile limit is capped by the site' );
+		$this->assertSame( 7, Profiles::limit( 'writes_per_session' ) );
+
+		Settings::update( array( 'calls_per_minute' => 100, 'writes_per_session' => 0 ) );
+		$this->assertSame( 100, Profiles::limit( 'calls_per_minute' ) );
+		$this->assertSame( 900, Profiles::limit( 'writes_per_session' ), 'a profile limit applies when the site sets none' );
+
+		Settings::update( array( 'disabled_abilities' => array( 'mcp-ai-agent/trash-post' ) ) );
+		$this->assertNotContains( 'mcp-ai-agent/trash-post', Server::tools(), 'a tool the site turned off stays off for a full profile' );
+		$this->assertContains( 'mcp-ai-agent/update-post', Server::tools() );
+
+		Settings::update( array( 'read_only_mode' => true ) );
+		$this->assertNotContains( 'mcp-ai-agent/update-post', Server::tools() );
+		$post_id = self::factory()->post->create();
+		$this->assertWPError( UpdatePost::execute( array( 'post_id' => $post_id, 'title' => 'x' ) ) );
+
+		Settings::update( array( 'read_only_mode' => false, 'kill_switch' => true ) );
+		$this->assertWPError( UpdatePost::execute( array( 'post_id' => $post_id, 'title' => 'x' ) ) );
+	}
+
+	public function test_limits_are_counted_per_connection(): void {
+		$a = $this->profile( array( 'calls_per_minute' => 2 ) );
+		$b = $this->profile( array( 'calls_per_minute' => 2 ) );
+		Context::set( new Context( 's', 'same-client', $this->admin_id ) );
+
+		Profiles::activate( $a );
+		Guard::count_call();
+		Guard::count_call();
+		try {
+			Guard::count_call();
+			$this->fail( 'The third call in a minute should be refused.' );
+		} catch ( GuardException $e ) {
+			$this->assertSame( GuardException::RATE_LIMITED, $e->reason() );
+		}
+
+		Profiles::activate( $b );
+		Guard::count_call();
+		Guard::count_call();
+
+		Profiles::activate( $a );
+		$this->expectException( GuardException::class );
+		Guard::count_call();
+	}
+
+	public function test_revoking_a_profile_kills_its_tokens_and_passwords(): void {
+		$profile = $this->profile();
+		$token   = $this->token_for( $this->admin_id, $profile['id'] );
+		$this->assertSame( $this->admin_id, $this->bearer( $token ) );
+
+		$user    = get_userdata( $this->admin_id );
+		$created = AppPassword::issue( $user, $profile['id'] );
+		$this->assertIsArray( $created );
+		$this->assertSame( $this->admin_id, $this->sign_in_with_password( $this->admin_id, $created['password'] ) );
+		AppPasswordAuth::reset();
+
+		$counts = Profiles::revoke( $profile['id'] );
+		$this->assertSame( array( 'grants' => 1, 'passwords' => 1 ), $counts );
+		$this->assertSame( Repository::STATUS_REVOKED, Repository::get( $profile['id'] )['status'] );
+
+		$this->assertFalse( $this->bearer( $token ), 'the access token no longer works' );
+		$this->assertNotSame( '', BearerAuth::error() );
+		$this->assertCount( 0, \WP_Application_Passwords::get_user_application_passwords( $this->admin_id ) );
+		$this->assertNotSame( $this->admin_id, $this->sign_in_with_password( $this->admin_id, $created['password'] ) );
+	}
+
+	public function test_revoking_one_profile_leaves_another_connection_working(): void {
+		$one   = $this->profile();
+		$two   = $this->profile();
+		$token = $this->token_for( $this->admin_id, $two['id'] );
+		Profiles::revoke( $one['id'] );
+		$this->assertSame( $this->admin_id, $this->bearer( $token ) );
+	}
+
+	public function test_existing_grants_and_passwords_migrate_to_a_profile_and_keep_working(): void {
+		$token = $this->token_for( $this->admin_id, 0, 'editor' );
+		$admin = $this->token_for( $this->admin_id, 0, 'administrator' );
+
+		list( $password, $item ) = \WP_Application_Passwords::create_new_application_password( $this->admin_id, array( 'name' => 'old' ) );
+		AppPasswordAuth::record( $this->admin_id, $item['uuid'] );
+		$this->assertSame( array(), AppPasswordAuth::profile_map( $this->admin_id ) );
+
+		Upgrade::run();
+
+		global $wpdb;
+		$rows = $wpdb->get_results( 'SELECT ceiling_role, profile_id FROM `' . \RebelCode\McpAiAgent\Schema::table( 'oauth_grants' ) . '`', ARRAY_A );
+		$this->assertCount( 2, $rows );
+		foreach ( $rows as $row ) {
+			$this->assertGreaterThan( 0, (int) $row['profile_id'] );
+			$profile = Repository::get( (int) $row['profile_id'] );
+			$this->assertSame( 'legacy', $profile['origin'] );
+			$this->assertSame( Presets::FULL, $profile['preset'] );
+			$this->assertSame( $row['ceiling_role'], $profile['ceiling_role'] );
+			$this->assertSame( 0, $profile['calls_per_minute'] );
+		}
+		$this->assertNotEmpty( AppPasswordAuth::profile_map( $this->admin_id ) );
+
+		$all_tools = Server::tools();
+		$this->assertSame( $this->admin_id, $this->bearer( $token ) );
+		$this->assertSame( $all_tools, Server::tools(), 'an existing grant keeps every tool' );
+		$this->assertFalse( current_user_can( 'manage_options' ), 'and its role ceiling' );
+		$this->assertSame( $this->admin_id, $this->bearer( $admin ) );
+		$this->assertTrue( current_user_can( 'manage_options' ) );
+
+		BearerAuth::reset();
+		$this->assertSame( $this->admin_id, $this->sign_in_with_password( $this->admin_id, $password ) );
+		$this->assertTrue( AppPasswordAuth::ceiling_active() );
+		$this->assertSame( $all_tools, Server::tools() );
+
+		$count = count( Repository::all() );
+		delete_option( Upgrade::VERSION_OPTION );
+		Upgrade::run();
+		$this->assertCount( $count, Repository::all(), 'running the migration again adds no profiles' );
+	}
+
+	public function test_a_grant_without_a_stored_profile_still_authenticates(): void {
+		$token = $this->token_for( $this->admin_id, 0, 'editor' );
+		$this->assertSame( $this->admin_id, $this->bearer( $token ) );
+		$this->assertSame( 0, Profiles::active_id() );
+	}
+
+	public function test_a_connection_issued_for_an_author_acts_as_an_author(): void {
+		$author  = self::factory()->user->create( array( 'role' => 'author' ) );
+		$profile = $this->profile( array( 'user_id' => $author, 'ceiling_role' => 'editor', 'origin' => 'issued' ) );
+
+		$created = AppPassword::issue( get_userdata( $author ), $profile['id'] );
+		$this->assertIsArray( $created );
+		$this->assertSame( $author, $this->sign_in_with_password( $author, $created['password'] ) );
+
+		$this->assertTrue( AppPasswordAuth::ceiling_active() );
+		$this->assertTrue( Server::transport_permission_check(), 'a non-administrator reaches the endpoint through a profile' );
+		$this->assertFalse( current_user_can( 'edit_others_posts' ), 'still an author' );
+		$this->assertTrue( current_user_can( 'publish_posts' ) );
+		$this->assertContains( 'mcp-ai-agent/create-post', Server::tools() );
+		$this->assertNotContains( 'mcp-ai-agent/update-settings', Server::tools() );
+
+		$other = self::factory()->post->create( array( 'post_author' => $this->admin_id, 'post_title' => 'Not theirs' ) );
+		Context::set( new Context( 's', 'app-password', $author ) );
+		$this->assertWPError( $this->run_ability( 'update-post', array( 'post_id' => $other, 'title' => 'Changed' ) ) );
+		$this->assertSame( 'Not theirs', get_post( $other )->post_title );
+	}
+
+	public function test_an_author_connects_over_oauth_without_being_an_administrator(): void {
+		$author  = self::factory()->user->create( array( 'role' => 'author' ) );
+		$profile = $this->profile( array( 'user_id' => $author, 'origin' => 'issued' ) );
+
+		$this->assertSame( $author, $this->bearer( $this->token_for( $author, $profile['id'] ) ) );
+		$this->assertFalse( current_user_can( 'edit_others_posts' ) );
+		$this->assertSame( $profile['id'], Profiles::active_id() );
+
+		$legacy = Repository::legacy_for_role( 'editor' );
+		$this->assertFalse( $this->bearer( $this->token_for( $author, $legacy ) ), 'an old-style grant still needs the administrator capability' );
+	}
+
+	public function test_a_profile_issued_to_one_user_does_not_work_for_another(): void {
+		$author  = self::factory()->user->create( array( 'role' => 'author' ) );
+		$profile = $this->profile( array( 'user_id' => $author, 'origin' => 'issued' ) );
+		$this->assertFalse( $this->bearer( $this->token_for( $this->admin_id, $profile['id'] ) ) );
+	}
+
+	public function test_a_user_cannot_raise_a_profile_above_their_role(): void {
+		$editor = get_userdata( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+
+		$this->assertSame( array(), Profiles::consent_choices( $editor ), 'nothing to pick until an administrator issues a profile' );
+		$this->assertSame( 0, Profiles::profile_for_choice( 'preset:full-site', $editor, '', 'App' ) );
+		$this->assertSame( 0, Profiles::profile_for_choice( 'profile:' . $this->profile()['id'], $editor, '', 'App' ), 'an unassigned profile is not theirs to use' );
+
+		$issued = $this->profile( array( 'user_id' => $editor->ID, 'preset' => Presets::FULL, 'ceiling_role' => 'administrator', 'origin' => 'issued' ) );
+		$this->assertArrayHasKey( 'profile:' . $issued['id'], Profiles::consent_choices( $editor ) );
+		$this->assertArrayNotHasKey( 'preset:full-site', Profiles::consent_choices( $editor ) );
+
+		$this->assertSame( $editor->ID, $this->bearer( $this->token_for( $editor->ID, $issued['id'], 'administrator' ) ) );
+		$this->assertFalse( current_user_can( 'manage_options' ), 'an administrator ceiling gives an editor nothing extra' );
+		$this->assertTrue( current_user_can( 'edit_others_posts' ) );
+	}
+
+	public function test_an_administrator_cannot_pick_a_ceiling_above_their_own(): void {
+		$admin = get_userdata( $this->admin_id );
+		$id    = Profiles::profile_for_choice( 'preset:content-editor', $admin, 'administrator', 'App' );
+		$this->assertGreaterThan( 0, $id );
+		$this->assertSame( 'administrator', Repository::get( $id )['ceiling_role'] );
+
+		$editor_admin = get_userdata( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$editor_admin->add_cap( 'manage_options' );
+		$this->assertSame( 0, Profiles::profile_for_choice( 'preset:content-editor', $editor_admin, 'administrator', 'App' ) );
+	}
+
+	public function test_admin_actions_need_a_capability_and_a_nonce(): void {
+		$_POST = array(
+			'action'     => 'mcpaa_profile_save',
+			'profile_id' => '0',
+			'name'       => 'Nope',
+			'preset'     => Presets::FULL,
+		);
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		try {
+			Admin::handle_save();
+			$this->fail( 'An editor must not manage profiles.' );
+		} catch ( \WPDieException $e ) {
+			$this->assertSame( 403, $e->getCode() );
+		}
+
+		wp_set_current_user( $this->admin_id );
+		try {
+			Admin::handle_save();
+			$this->fail( 'A request without a nonce must be refused.' );
+		} catch ( \WPDieException $e ) {
+			$this->assertNotSame( 200, $e->getCode() );
+		}
+
+		$existing = $this->profile()['id'];
+		$_POST    = array( 'profile_id' => (string) $existing );
+		try {
+			Admin::handle_revoke();
+			$this->fail( 'Revoking without a nonce must be refused.' );
+		} catch ( \WPDieException $e ) {
+			$this->assertSame( Repository::STATUS_ACTIVE, Repository::get( $existing )['status'] );
+		}
+		$_POST = array();
+		$this->assertSame( 0, $this->count_rows( 'profiles', "name = 'Nope'" ) );
+	}
+
+	public function test_presets_are_data_and_filterable(): void {
+		$presets = Presets::all();
+		foreach ( array( 'content-editor', 'read-only', 'seo', 'full-site' ) as $slug ) {
+			$this->assertArrayHasKey( $slug, $presets );
+		}
+		$this->assertSame( 'content-editor', Presets::DEFAULT_PRESET );
+
+		$seo = $this->profile( array( 'preset' => 'seo' ) );
+		$this->assertTrue( Profiles::allows_tool( $seo, 'mcp-ai-agent/get-post-seo' ) );
+		$this->assertTrue( Profiles::allows_tool( $seo, 'mcp-ai-agent/update-post-meta' ) );
+		$this->assertTrue( Profiles::allows_tool( $seo, 'mcp-ai-agent/update-acf-fields' ) );
+		$this->assertTrue( Profiles::allows_tool( $seo, 'mcp-ai-agent/get-post' ) );
+		$this->assertFalse( Profiles::allows_tool( $seo, 'mcp-ai-agent/update-post' ) );
+		$this->assertFalse( Profiles::allows_tool( $seo, 'mcp-ai-agent/upload-media' ) );
+		$this->assertFalse( Profiles::allows_tool( $seo, 'vireo-analytics/report' ) );
+
+		$content = $this->profile();
+		$this->assertTrue( Profiles::allows_tool( $content, 'mcp-ai-agent/update-post' ) );
+		$this->assertFalse( Profiles::allows_tool( $content, 'mcp-ai-agent/update-settings' ) );
+		$this->assertFalse( Profiles::allows_tool( $content, 'mcp-ai-agent/list-plugins' ) );
+		$this->assertFalse( Profiles::allows_tool( $content, 'mcp-ai-agent/search-replace-run' ) );
+
+		$extra = $this->profile( array( 'deny' => array( 'mcp-ai-agent/trash-post' ) ) );
+		$this->assertFalse( Profiles::allows_tool( $extra, 'mcp-ai-agent/trash-post' ) );
+		$this->assertTrue( Profiles::allows_tool( $extra, 'mcp-ai-agent/create-post' ) );
+
+		add_filter(
+			'mcpaa_profile_presets',
+			static function ( $presets ) {
+				$presets['comments-only'] = array(
+					'label'       => 'Comments only',
+					'ceiling'     => 'editor',
+					'allow'       => array( 'mcp-ai-agent/*-comment*' ),
+					'third_party' => 'none',
+				);
+				return $presets;
+			}
+		);
+		$custom = $this->profile( array( 'preset' => 'comments-only' ) );
+		$this->assertSame( 'comments-only', $custom['preset'] );
+		$this->assertTrue( Profiles::allows_tool( $custom, 'mcp-ai-agent/moderate-comment' ) );
+		$this->assertTrue( Profiles::allows_tool( $custom, 'mcp-ai-agent/list-comments' ) );
+		$this->assertFalse( Profiles::allows_tool( $custom, 'mcp-ai-agent/update-post' ) );
+
+		$vanished = $custom;
+		remove_all_filters( 'mcpaa_profile_presets' );
+		$this->assertFalse( Profiles::allows_tool( $vanished, 'mcp-ai-agent/update-post' ), 'a profile whose preset is gone falls back to read only' );
+		$this->assertTrue( Profiles::allows_tool( $vanished, 'mcp-ai-agent/get-post' ) );
+	}
+
+	public function test_a_held_tool_stays_hidden_from_a_full_profile(): void {
+		$this->bearer( $this->token_for( $this->admin_id, $this->profile( array( 'preset' => Presets::FULL, 'ceiling_role' => 'administrator' ) )['id'], 'administrator' ) );
+		add_filter(
+			'mcpaa_server_tools',
+			static function ( $names ) {
+				return array_diff( $names, array( 'mcp-ai-agent/get-error-log' ) );
+			}
+		);
+		$this->assertNotContains( 'mcp-ai-agent/get-error-log', Server::tools() );
+		$this->assertContains( 'mcp-ai-agent/get-site-info', Server::tools() );
+	}
+
+	public function test_profile_fields_are_sanitized(): void {
+		$id = Repository::create(
+			array(
+				'name'               => '  <b>Bad</b> name  ',
+				'preset'             => 'does-not-exist',
+				'ceiling_role'       => 'no-such-role',
+				'approval_mode'      => 'bypass-everything',
+				'environment'        => 'moon',
+				'calls_per_minute'   => -4,
+				'writes_per_session' => '12',
+			)
+		);
+		$profile = Repository::get( $id );
+		$this->assertSame( 'Bad name', $profile['name'] );
+		$this->assertSame( Presets::DEFAULT_PRESET, $profile['preset'] );
+		$this->assertSame( 'editor', $profile['ceiling_role'] );
+		$this->assertSame( 'default', $profile['approval_mode'], 'the stored approval mode defaults to today\'s behaviour' );
+		$this->assertSame( '', $profile['environment'] );
+		$this->assertSame( 0, $profile['calls_per_minute'] );
+		$this->assertSame( 12, $profile['writes_per_session'] );
+	}
+
+	public function test_audit_and_journal_rows_carry_the_profile(): void {
+		$profile = $this->profile();
+		Profiles::activate( $profile );
+		Context::set( new Context( 's', 'c', $this->admin_id ) );
+		$post_id = self::factory()->post->create( array( 'post_title' => 'Old' ) );
+		$result  = $this->assertOk( UpdatePost::execute( array( 'post_id' => $post_id, 'title' => 'New' ) ) );
+
+		$this->assertSame( 1, $this->count_rows( 'changes', 'id = ' . (int) $result['change_id'] . ' AND profile_id = ' . $profile['id'] ) );
+		$this->assertGreaterThan( 0, $this->count_rows( 'audit', 'profile_id = ' . $profile['id'] ) );
+	}
+
+	public function test_consent_hands_an_approved_profile_to_the_grant(): void {
+		$author  = get_userdata( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$profile = $this->profile( array( 'user_id' => $author->ID, 'origin' => 'issued' ) );
+		$choice  = 'profile:' . $profile['id'];
+		$this->assertSame( $profile['id'], Profiles::profile_for_choice( $choice, $author, '', 'App' ) );
+
+		$client   = Store::create_client( 'App', array( 'http://127.0.0.1:8080/cb' ), array() );
+		$verifier = str_repeat( 'a', 64 );
+		$request  = AuthorizationServer::validate_authorization_request(
+			array(
+				'response_type'         => 'code',
+				'client_id'             => $client,
+				'redirect_uri'          => 'http://127.0.0.1:8080/cb',
+				'code_challenge'        => \RebelCode\McpAiAgent\Auth\Pkce::challenge_for( $verifier ),
+				'code_challenge_method' => 'S256',
+				'state'                 => 'x',
+				'resource'              => Endpoints::resource(),
+			)
+		);
+		$url = AuthorizationServer::approve( $request, $author->ID, 'editor', $profile['id'] );
+		parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+		$tokens = AuthorizationServer::token(
+			array(
+				'grant_type'    => 'authorization_code',
+				'code'          => $query['code'],
+				'client_id'     => $client,
+				'redirect_uri'  => 'http://127.0.0.1:8080/cb',
+				'code_verifier' => $verifier,
+			)
+		);
+		$this->assertSame( $author->ID, $this->bearer( $tokens['access_token'] ) );
+		$this->assertSame( $profile['id'], Profiles::active_id() );
+	}
+
+	public function test_settings_migrated_from_another_plugin_land_in_one_profile(): void {
+		$id = Upgrade::migrated( 'easy-mcp-ai', 'Easy MCP AI', array( 'calls_per_minute' => 120, 'ceiling_role' => 'editor', 'deny' => array( 'mcp-ai-agent/update-settings' ) ) );
+		$this->assertGreaterThan( 0, $id );
+		$profile = Repository::get( $id );
+		$this->assertSame( 'Migrated from Easy MCP AI', $profile['name'] );
+		$this->assertSame( 120, $profile['calls_per_minute'] );
+		$this->assertFalse( Profiles::allows_tool( $profile, 'mcp-ai-agent/update-settings' ) );
+
+		$again = Upgrade::migrated( 'easy-mcp-ai', 'Easy MCP AI', array( 'deny' => array( 'mcp-ai-agent/trash-post' ) ) );
+		$this->assertSame( $id, $again, 'a second run updates the same profile' );
+		$this->assertSame( array( 'mcp-ai-agent/update-settings', 'mcp-ai-agent/trash-post' ), Repository::get( $id )['deny'] );
+		$this->assertSame( 120, Repository::get( $id )['calls_per_minute'] );
+		$this->assertSame( 0, Upgrade::migrated( 'easy-mcp-ai', 'Easy MCP AI', array() ) );
+	}
+}
