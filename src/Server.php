@@ -1,0 +1,223 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent;
+
+use RebelCode\McpAiAgent\Abilities\Registry;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Boots the bundled `wordpress/mcp-adapter` and serves our abilities at
+ * `/wp-json/mcp-ai-agent/mcp`.
+ *
+ * The adapter's default server (`/wp-json/mcp/mcp-adapter-default-server`) is
+ * turned off only when this plugin is the one booting the adapter. Other
+ * plugins (Rank Math, for one) serve their abilities through that default
+ * server, and the filter that disables it is global. Which plugins use the
+ * adapter is only known once they have all loaded, so the decision happens one
+ * priority before the adapter initialises. Servers can only be created during
+ * `mcp_adapter_init`.
+ */
+final class Server {
+
+	public const SERVER_ID = 'mcp-ai-agent';
+	public const NAMESPACE = 'mcp-ai-agent';
+	public const ROUTE     = 'mcp';
+
+	private static bool $we_booted_adapter = false;
+
+	public static function boot(): void {
+		if ( ! self::load_adapter() ) {
+			return;
+		}
+
+		add_action( 'mcp_adapter_init', array( __CLASS__, 'register_server' ) );
+
+		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+			add_action( 'init', array( __CLASS__, 'maybe_boot_adapter' ), 19 );
+		} else {
+			add_action( 'rest_api_init', array( __CLASS__, 'maybe_boot_adapter' ), 14 );
+		}
+	}
+
+	public static function maybe_boot_adapter(): void {
+		if ( self::$we_booted_adapter || self::adapter_booted() ) {
+			return;
+		}
+
+		self::$we_booted_adapter = true;
+		add_filter( 'mcp_adapter_create_default_server', '__return_false' );
+
+		if ( class_exists( '\WP\MCP\Plugin' ) ) {
+			\WP\MCP\Plugin::instance();
+		} else {
+			\WP\MCP\Core\McpAdapter::instance();
+		}
+	}
+
+	public static function we_booted_adapter(): bool {
+		return self::$we_booted_adapter;
+	}
+
+	public static function available(): bool {
+		return class_exists( '\WP\MCP\Core\McpAdapter' ) || is_file( self::autoload_path() );
+	}
+
+	public static function endpoint_url(): string {
+		return rest_url( self::NAMESPACE . '/' . self::ROUTE );
+	}
+
+	public static function is_server_route( string $route ): bool {
+		return '/' . self::NAMESPACE . '/' . self::ROUTE === untrailingslashit( $route );
+	}
+
+	/**
+	 * @param \WP\MCP\Core\McpAdapter $adapter
+	 */
+	public static function register_server( $adapter ): void {
+		$tools = self::tools();
+		if ( empty( $tools ) ) {
+			return;
+		}
+
+		$adapter->create_server(
+			self::SERVER_ID,
+			self::NAMESPACE,
+			self::ROUTE,
+			__( 'MCP AI Agent', 'mcp-ai-agent' ),
+			self::description(),
+			MCPAA_VERSION,
+			array( \WP\MCP\Transport\HttpTransport::class ),
+			\WP\MCP\Infrastructure\ErrorHandling\ErrorLogMcpErrorHandler::class,
+			\WP\MCP\Infrastructure\Observability\NullMcpObservabilityHandler::class,
+			$tools,
+			array(),
+			array(),
+			array( __CLASS__, 'transport_permission_check' )
+		);
+	}
+
+	public static function description(): string {
+		$description = __( 'Work on this WordPress site: read content and settings, and make changes. Every change is recorded and can be undone by the site owner. Some changes wait for the owner\'s approval; when a tool says so, tell the user and repeat the same call once it is approved.', 'mcp-ai-agent' );
+
+		/**
+		 * Filters the instructions an MCP client receives from this server.
+		 *
+		 * @param string $description
+		 */
+		return (string) apply_filters( 'mcpaa_server_description', $description );
+	}
+
+	/**
+	 * Ability names offered as tools: ours, plus other plugins' public
+	 * abilities when bridging is on, minus any the owner turned off.
+	 *
+	 * @return array<int,string>
+	 */
+	public static function tools(): array {
+		if ( ! function_exists( 'wp_get_abilities' ) ) {
+			return array();
+		}
+
+		$disabled = (array) Settings::get( 'disabled_abilities' );
+		$bridge   = (bool) Settings::get( 'bridge_public_abilities' );
+		$names    = array();
+
+		foreach ( wp_get_abilities() as $ability ) {
+			$name = $ability->get_name();
+			if ( 0 === strpos( $name, Registry::PREFIX ) ) {
+				$names[] = $name;
+			} elseif ( $bridge && self::is_bridgeable( $ability ) ) {
+				$names[] = $name;
+			}
+		}
+
+		/**
+		 * Filters the abilities served as MCP tools.
+		 *
+		 * @param array<int,string> $names
+		 */
+		$names = (array) apply_filters( 'mcpaa_server_tools', $names );
+
+		return array_values( array_unique( array_diff( array_filter( $names, 'is_string' ), $disabled ) ) );
+	}
+
+	/**
+	 * The transport only lets in users who can manage the site. Every ability
+	 * re-checks its own permission as well.
+	 */
+	public static function transport_permission_check(): bool {
+		/**
+		 * Filters the capability required to connect to the MCP endpoint.
+		 *
+		 * @param string $capability
+		 */
+		return current_user_can( (string) apply_filters( 'mcpaa_transport_capability', 'manage_options' ) );
+	}
+
+	private static function is_bridgeable( \WP_Ability $ability ): bool {
+		if ( 0 === strpos( $ability->get_name(), 'mcp-adapter/' ) ) {
+			return false;
+		}
+		$meta = $ability->get_meta();
+		if ( isset( $meta['mcp']['type'] ) && 'tool' !== $meta['mcp']['type'] ) {
+			return false;
+		}
+		if ( class_exists( '\WP\MCP\Abilities\McpAbilityExposure' ) ) {
+			return \WP\MCP\Abilities\McpAbilityExposure::is_public( $ability );
+		}
+		return ! empty( $meta['mcp']['public'] );
+	}
+
+	private static function autoload_path(): string {
+		return MCPAA_DIR . 'vendor/autoload.php';
+	}
+
+	/**
+	 * Load the bundled adapter unless another copy is already loaded; two
+	 * copies declaring the same classes would fatal.
+	 */
+	private static function load_adapter(): bool {
+		if ( class_exists( '\WP\MCP\Core\McpAdapter' ) ) {
+			return true;
+		}
+
+		$autoload = self::autoload_path();
+		if ( ! is_file( $autoload ) ) {
+			return false;
+		}
+		require_once $autoload;
+
+		return class_exists( '\WP\MCP\Core\McpAdapter' );
+	}
+
+	/**
+	 * Has another plugin already instantiated the adapter? The adapter plugin
+	 * fires `wp_mcp_init`; a plugin calling `McpAdapter::instance()` directly
+	 * fires nothing, but leaves the adapter's init callback on `rest_api_init`
+	 * (or `init` under WP-CLI).
+	 */
+	private static function adapter_booted(): bool {
+		if ( did_action( 'mcp_adapter_init' ) > 0 || did_action( 'wp_mcp_init' ) > 0 ) {
+			return true;
+		}
+
+		global $wp_filter;
+		foreach ( array( 'rest_api_init', 'init' ) as $hook ) {
+			if ( ! isset( $wp_filter[ $hook ] ) || ! is_object( $wp_filter[ $hook ] ) ) {
+				continue;
+			}
+			foreach ( $wp_filter[ $hook ]->callbacks as $callbacks ) {
+				foreach ( $callbacks as $callback ) {
+					$function = $callback['function'] ?? null;
+					if ( is_array( $function ) && $function[0] instanceof \WP\MCP\Core\McpAdapter ) {
+						return true;
+					}
+				}
+			}
+		}
+		return false;
+	}
+}
