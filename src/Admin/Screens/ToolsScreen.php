@@ -5,6 +5,8 @@ declare( strict_types=1 );
 namespace RebelCode\McpAiAgent\Admin\Screens;
 
 use RebelCode\McpAiAgent\Abilities\Catalog;
+use RebelCode\McpAiAgent\Packs\Pack;
+use RebelCode\McpAiAgent\Packs\Packs;
 use RebelCode\McpAiAgent\Server;
 use RebelCode\McpAiAgent\Settings;
 use RebelCode\McpAiAgent\ToolGate\Gate;
@@ -65,13 +67,39 @@ final class ToolsScreen {
 
 		$groups = array();
 		foreach ( $rows as $row ) {
-			$groups[ $row['category_label'] ][] = $row;
+			$pack = '' !== $row['pack'] ? Packs::get( $row['pack'] ) : null;
+			$key  = $pack ? 'pack:' . $pack->id : 'category:' . $row['category_label'];
+
+			$groups[ $key ]['label']   = $pack ? $pack->label : $row['category_label'];
+			$groups[ $key ]['pack']    = $pack;
+			$groups[ $key ]['tools'][] = $row;
 		}
-		ksort( $groups );
+		foreach ( Packs::all() as $pack ) {
+			if ( Packs::STATE_ACTIVE !== Packs::status( $pack )['state'] ) {
+				$groups[ 'pack:' . $pack->id ] = array(
+					'label' => $pack->label,
+					'pack'  => $pack,
+					'tools' => array(),
+				);
+			}
+		}
+		uasort(
+			$groups,
+			static function ( $a, $b ) {
+				return strcasecmp( $a['label'], $b['label'] );
+			}
+		);
 
 		Screens::form_open( Actions::SAVE_TOOLS );
-		foreach ( $groups as $label => $tools ) {
-			echo '<h2 class="mcpaa-group">' . esc_html( (string) $label ) . '</h2>';
+		foreach ( $groups as $group ) {
+			$tools = $group['tools'];
+			echo '<h2 class="mcpaa-group">' . esc_html( (string) $group['label'] ) . '</h2>';
+			if ( $group['pack'] instanceof Pack ) {
+				self::render_pack_status( $group['pack'] );
+			}
+			if ( ! $tools ) {
+				continue;
+			}
 			echo '<ul class="mcpaa-tools">';
 			foreach ( $tools as $tool ) {
 				$is_held = in_array( $tool['name'], $held, true );
@@ -86,6 +114,9 @@ final class ToolsScreen {
 					echo '<span class="mcpaa-muted mcpaa-tool-desc">' . esc_html( Screens::shorten( $tool['description'], 160 ) ) . '</span>';
 				}
 				echo '</label><span class="mcpaa-tool-tags">';
+				if ( $tool['no_undo'] ) {
+					echo '<span class="mcpaa-badge mcpaa-badge-destructive">' . esc_html__( 'No undo', 'mcp-ai-agent' ) . '</span>';
+				}
 				if ( $tool['readonly'] ) {
 					echo '<span class="mcpaa-badge mcpaa-badge-read">' . esc_html__( 'Read-only', 'mcp-ai-agent' ) . '</span>';
 				} elseif ( $tool['destructive'] ) {
@@ -96,7 +127,7 @@ final class ToolsScreen {
 				if ( $is_held ) {
 					echo '<span class="mcpaa-badge mcpaa-badge-held">' . esc_html__( 'New: tick to enable', 'mcp-ai-agent' ) . '</span>';
 				}
-				if ( ! $tool['ours'] ) {
+				if ( ! $tool['ours'] && '' === $tool['pack'] ) {
 					/* translators: %s: plugin namespace */
 					echo '<span class="mcpaa-badge mcpaa-badge-muted">' . esc_html( sprintf( __( 'From %s', 'mcp-ai-agent' ), $tool['source'] ) ) . '</span>';
 				}
@@ -106,6 +137,30 @@ final class ToolsScreen {
 		}
 		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Save tools', 'mcp-ai-agent' ) . '</button></p></form>';
 		Screens::footer();
+	}
+
+	private static function render_pack_status( Pack $pack ): void {
+		$status = Packs::status( $pack );
+		$labels = array(
+			Packs::STATE_ACTIVE   => __( 'active', 'mcp-ai-agent' ),
+			Packs::STATE_INACTIVE => __( 'installed, not active', 'mcp-ai-agent' ),
+			Packs::STATE_MISSING  => __( 'not installed', 'mcp-ai-agent' ),
+		);
+		$parts  = array();
+		if ( '' !== $pack->version ) {
+			/* translators: %s: pack version */
+			$parts[] = sprintf( __( 'Pack version %s', 'mcp-ai-agent' ), $pack->version );
+		}
+		if ( '' !== $status['name'] ) {
+			/* translators: 1: plugin name, 2: its state, such as active or not installed */
+			$parts[] = sprintf( __( 'Needs %1$s: %2$s', 'mcp-ai-agent' ), $status['name'], $labels[ $status['state'] ] ?? $status['state'] );
+		}
+		if ( $pack->description ) {
+			array_unshift( $parts, $pack->description );
+		}
+		if ( $parts ) {
+			echo '<p class="description">' . esc_html( implode( ' | ', $parts ) ) . '</p>';
+		}
 	}
 
 	/**

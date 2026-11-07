@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace RebelCode\McpAiAgent\Admin\Screens;
 
 use RebelCode\McpAiAgent\Migration\Importer;
+use RebelCode\McpAiAgent\Packs\Packs;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -18,8 +19,8 @@ final class Diff {
 	 * @param array<string,mixed> $change A row from the changes table.
 	 */
 	public static function render( array $change ): string {
-		$before = json_decode( (string) ( $change['before'] ?? 'null' ), true );
-		$after  = json_decode( (string) ( $change['after'] ?? 'null' ), true );
+		$before = Packs::redact( json_decode( (string) ( $change['before'] ?? 'null' ), true ) );
+		$after  = Packs::redact( json_decode( (string) ( $change['after'] ?? 'null' ), true ) );
 
 		switch ( $change['object_type'] ?? '' ) {
 			case 'post':

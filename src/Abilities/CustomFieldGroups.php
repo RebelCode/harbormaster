@@ -13,10 +13,10 @@ final class CustomFieldGroups {
 		return function_exists( 'get_field' ) && function_exists( 'update_field' ) && function_exists( 'acf_get_field_groups' );
 	}
 
-	public static function register(): void {
-		if ( ! self::active() ) {
-			return;
-		}
+	/**
+	 * @return array<string,mixed>
+	 */
+	public static function pack(): array {
 		$target = array(
 			'post_id' => array(
 				'type'    => 'integer',
@@ -32,66 +32,79 @@ final class CustomFieldGroups {
 			),
 		);
 
-		Support::register(
-			'list-acf-field-groups',
-			array(
-				'label'       => __( 'List ACF field groups', 'mcp-ai-agent' ),
-				'description' => __( 'List the Advanced Custom Fields groups with each field\'s name, label and type.', 'mcp-ai-agent' ),
-				'category'    => Registry::CATEGORY_CONTENT,
-				'properties'  => array(
-					'limit' => Support::list_props()['limit'],
+		return array(
+			'api_version' => 1,
+			'label'       => __( 'Advanced Custom Fields', 'mcp-ai-agent' ),
+			'version'     => MCPAA_VERSION,
+			'description' => __( 'Read and change ACF field values on posts, terms and users.', 'mcp-ai-agent' ),
+			'requires'    => array(
+				'plugin' => array( 'advanced-custom-fields/acf.php', 'advanced-custom-fields-pro/acf.php' ),
+				'name'   => 'Advanced Custom Fields',
+				'detect' => array( __CLASS__, 'active' ),
+			),
+			'tags'        => array( 'content' ),
+			'skills'      => array(
+				__( 'List the field groups to learn the field names, read the current values with get-acf-fields, then change only the fields that need it with update-acf-fields, passing the version you read as expected. Use field_changes to add or remove items in repeater and relationship fields instead of replacing them.', 'mcp-ai-agent' ),
+			),
+			'restore'     => array(
+				'acf' => array(
+					'restore'  => static function ( string $selector, $before ): bool {
+						return self::restore( false, $selector, $before );
+					},
+					'snapshot' => static function ( string $selector, array $change ) {
+						return self::current( false, $selector, $change );
+					},
 				),
-				'exec'        => array( __CLASS__, 'list_groups' ),
-				'perm'        => array( __CLASS__, 'can_list' ),
-				'ro'          => true,
-				'idempotent'  => true,
-			)
-		);
-
-		Support::register(
-			'get-acf-fields',
-			array(
-				'label'       => __( 'Get ACF fields', 'mcp-ai-agent' ),
-				'description' => __( 'Read Advanced Custom Fields values for one post, term or user: pass exactly one of post_id, term_id, user_id. Pass fields for specific field names. Values are raw as stored unless format is true.', 'mcp-ai-agent' ),
-				'category'    => Registry::CATEGORY_CONTENT,
-				'properties'  => array_merge(
-					$target,
-					array(
-						'fields' => Support::list_props()['fields'],
-						'format' => array( 'type' => 'boolean' ),
-					)
+			),
+			'abilities'   => array(
+				'list-acf-field-groups' => array(
+					'label'       => __( 'List ACF field groups', 'mcp-ai-agent' ),
+					'description' => __( 'List the Advanced Custom Fields groups with each field\'s name, label and type.', 'mcp-ai-agent' ),
+					'input'       => array(
+						'limit' => Support::list_props()['limit'],
+					),
+					'execute'     => array( __CLASS__, 'list_groups' ),
+					'permission'  => array( __CLASS__, 'can_list' ),
+					'risk'        => 'read',
+					'idempotent'  => true,
 				),
-				'exec'        => array( __CLASS__, 'get' ),
-				'perm'        => array( __CLASS__, 'can_target' ),
-				'ro'          => true,
-				'idempotent'  => true,
-			)
-		);
-
-		Support::register(
-			'update-acf-fields',
-			array(
-				'label'       => __( 'Update ACF fields', 'mcp-ai-agent' ),
-				'description' => __( 'Set Advanced Custom Fields values on one post, term or user: pass exactly one of post_id, term_id, user_id, and values as an object of field name to value. Fields you leave out are not touched. For a repeater or relationship field, pass field_changes with add and remove to change items without replacing the rest. Only fields defined in an ACF field group can be set. Pass expected (the version from get-acf-fields) to refuse the change if any of the item\'s fields changed since you read them. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
-				'category'    => Registry::CATEGORY_CONTENT,
-				'properties'  => array_merge(
-					$target,
-					array(
-						'values'          => array(
-							'type'        => 'object',
-							'description' => __( 'Field name mapped to its new value; null deletes the value.', 'mcp-ai-agent' ),
-						),
-						'field_changes'   => Write::list_patch_schema( __( 'Field name mapped to {add, remove} or {set}, for repeater, relationship and other list fields.', 'mcp-ai-agent' ) ),
-						'confirm_replace' => Write::confirm_replace_schema(),
-					)
+				'get-acf-fields'        => array(
+					'label'       => __( 'Get ACF fields', 'mcp-ai-agent' ),
+					'description' => __( 'Read Advanced Custom Fields values for one post, term or user: pass exactly one of post_id, term_id, user_id. Pass fields for specific field names. Values are raw as stored unless format is true.', 'mcp-ai-agent' ),
+					'input'       => array_merge(
+						$target,
+						array(
+							'fields' => Support::list_props()['fields'],
+							'format' => array( 'type' => 'boolean' ),
+						)
+					),
+					'execute'     => array( __CLASS__, 'get' ),
+					'permission'  => array( __CLASS__, 'can_target' ),
+					'risk'        => 'read',
+					'idempotent'  => true,
 				),
-				'required'    => array(),
-				'exec'        => array( __CLASS__, 'update' ),
-				'perm'        => array( __CLASS__, 'can_target' ),
-				'destructive' => true,
-				'idempotent'  => true,
-				'versioned'   => true,
-			)
+				'update-acf-fields'     => array(
+					'label'       => __( 'Update ACF fields', 'mcp-ai-agent' ),
+					'description' => __( 'Set Advanced Custom Fields values on one post, term or user: pass exactly one of post_id, term_id, user_id, and values as an object of field name to value. Fields you leave out are not touched. For a repeater or relationship field, pass field_changes with add and remove to change items without replacing the rest. Only fields defined in an ACF field group can be set. Pass expected (the version from get-acf-fields) to refuse the change if any of the item\'s fields changed since you read them. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+					'input'       => array_merge(
+						$target,
+						array(
+							'values'          => array(
+								'type'        => 'object',
+								'description' => __( 'Field name mapped to its new value; null deletes the value.', 'mcp-ai-agent' ),
+							),
+							'field_changes'   => Write::list_patch_schema( __( 'Field name mapped to {add, remove} or {set}, for repeater, relationship and other list fields.', 'mcp-ai-agent' ) ),
+							'confirm_replace' => Write::confirm_replace_schema(),
+						)
+					),
+					'write'       => array( __CLASS__, 'plan' ),
+					'permission'  => array( __CLASS__, 'can_target' ),
+					'risk'        => 'destructive',
+					'object_type' => 'acf',
+					'idempotent'  => true,
+					'versioned'   => true,
+				),
+			),
 		);
 	}
 
@@ -294,7 +307,7 @@ final class CustomFieldGroups {
 	 * @param mixed $input
 	 * @return array<string,mixed>|\WP_Error
 	 */
-	public static function update( $input = null ) {
+	public static function plan( $input = null ) {
 		$input    = Support::arr( $input );
 		$selector = self::selector( $input );
 		$values   = $input['values'] ?? array();
@@ -338,33 +351,28 @@ final class CustomFieldGroups {
 
 		list( $kind, $id ) = self::split( $selector );
 		$names             = array_map( 'strval', array_keys( $values ) );
-		return Write::run(
-			array(
-				'ability'     => 'update-acf-fields',
-				'type'        => 'acf',
-				'id'          => $selector,
-				'input'       => $input,
-				'destructive' => $deleting || 'user' === $kind || ( 'post' === $kind && UpdatePost::is_destructive( get_post( $id ), array() ) ),
-				'snapshot'    => static function () use ( $selector, $names ) {
-					return self::snapshot( $selector, $names );
-				},
-				'version'     => static function () use ( $selector ) {
-					return self::version( $selector );
-				},
-				'mutate'      => static function () use ( $values, $defined, $selector, $names ) {
-					foreach ( $values as $name => $value ) {
-						if ( null === $value ) {
-							delete_field( $defined[ $name ]['key'], $selector );
-						} else {
-							update_field( $defined[ $name ]['key'], $value, $selector );
-						}
+		return array(
+			'id'          => $selector,
+			'destructive' => $deleting || 'user' === $kind || ( 'post' === $kind && UpdatePost::is_destructive( get_post( $id ), array() ) ),
+			'snapshot'    => static function () use ( $selector, $names ) {
+				return self::snapshot( $selector, $names );
+			},
+			'version'     => static function () use ( $selector ) {
+				return self::version( $selector );
+			},
+			'mutate'      => static function () use ( $values, $defined, $selector, $names ) {
+				foreach ( $values as $name => $value ) {
+					if ( null === $value ) {
+						delete_field( $defined[ $name ]['key'], $selector );
+					} else {
+						update_field( $defined[ $name ]['key'], $value, $selector );
 					}
-					return array(
-						'target'  => $selector,
-						'changed' => $names,
-					);
-				},
-			)
+				}
+				return array(
+					'target'  => $selector,
+					'changed' => $names,
+				);
+			},
 		);
 	}
 

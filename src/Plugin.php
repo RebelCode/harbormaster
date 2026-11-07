@@ -31,6 +31,8 @@ final class Plugin {
 		add_action( 'plugins_loaded', array( Schema::class, 'maybe_upgrade' ) );
 		add_action( 'plugins_loaded', array( Server::class, 'boot' ) );
 
+		require_once MCPAA_DIR . 'src/Packs/api.php';
+
 		Context::boot();
 		Registry::boot();
 		CallGuard::boot();

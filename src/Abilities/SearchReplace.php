@@ -18,10 +18,10 @@ final class SearchReplace {
 		return class_exists( '\Swapline\Api' ) && class_exists( '\Swapline\Plugin' );
 	}
 
-	public static function register(): void {
-		if ( ! self::active() ) {
-			return;
-		}
+	/**
+	 * @return array<string,mixed>
+	 */
+	public static function pack(): array {
 		$properties = array(
 			'search'           => array(
 				'type'        => 'string',
@@ -47,43 +47,62 @@ final class SearchReplace {
 			),
 		);
 
-		Support::register(
-			'search-replace-preview',
-			array(
-				'label'       => __( 'Preview a site-wide search and replace', 'mcp-ai-agent' ),
-				'description' => __( 'Dry run of a database-wide find and replace, run by Swapline, which rebuilds serialized data and JSON correctly. Reports the matching rows and replacements per table and a few before/after samples. Nothing is changed.', 'mcp-ai-agent' ),
-				'category'    => Registry::CATEGORY_SITE,
-				'properties'  => array_merge(
-					$properties,
-					array(
-						'samples' => array(
-							'type'    => 'integer',
-							'minimum' => 0,
-							'maximum' => 20,
-							'default' => 5,
-						),
-					)
+		return array(
+			'api_version' => 1,
+			'label'       => __( 'Swapline search and replace', 'mcp-ai-agent' ),
+			'version'     => MCPAA_VERSION,
+			'description' => __( 'Preview and run a database-wide find and replace with Swapline.', 'mcp-ai-agent' ),
+			'requires'    => array(
+				'plugin' => array( 'swapline/swapline.php', 'swapline-api/swapline.php' ),
+				'name'   => 'Swapline',
+				'detect' => array( __CLASS__, 'active' ),
+			),
+			'tags'        => array( 'admin' ),
+			'skills'      => array(
+				__( 'Run search-replace-preview first and show the user the matches. search-replace-run always waits for the site owner\'s approval.', 'mcp-ai-agent' ),
+			),
+			'restore'     => array(
+				'search_replace' => array(
+					'restore' => static function ( string $backup, $before ): bool {
+						return self::restore( false, $backup, $before );
+					},
 				),
-				'required'    => array( 'search', 'replace' ),
-				'exec'        => array( __CLASS__, 'preview' ),
-				'perm'        => array( __CLASS__, 'can_use' ),
-				'ro'          => true,
-				'idempotent'  => true,
-			)
-		);
-
-		Support::register(
-			'search-replace-run',
-			array(
-				'label'       => __( 'Run a site-wide search and replace', 'mcp-ai-agent' ),
-				'description' => __( 'Find and replace across the database with Swapline. Always waits for the site owner\'s approval. The tables that contain a match are backed up first, and nothing changes if the backup fails. Undo restores those tables from the backup, which also reverts anything else saved in them since. Use search-replace-preview first.', 'mcp-ai-agent' ),
-				'category'    => Registry::CATEGORY_SITE,
-				'properties'  => $properties,
-				'required'    => array( 'search', 'replace' ),
-				'exec'        => array( __CLASS__, 'run' ),
-				'perm'        => array( __CLASS__, 'can_use' ),
-				'destructive' => true,
-			)
+			),
+			'abilities'   => array(
+				'search-replace-preview' => array(
+					'label'       => __( 'Preview a site-wide search and replace', 'mcp-ai-agent' ),
+					'description' => __( 'Dry run of a database-wide find and replace, run by Swapline, which rebuilds serialized data and JSON correctly. Reports the matching rows and replacements per table and a few before/after samples. Nothing is changed.', 'mcp-ai-agent' ),
+					'category'    => Registry::CATEGORY_SITE,
+					'input'       => array_merge(
+						$properties,
+						array(
+							'samples' => array(
+								'type'    => 'integer',
+								'minimum' => 0,
+								'maximum' => 20,
+								'default' => 5,
+							),
+						)
+					),
+					'required'    => array( 'search', 'replace' ),
+					'execute'     => array( __CLASS__, 'preview' ),
+					'permission'  => array( __CLASS__, 'can_use' ),
+					'risk'        => 'read',
+					'idempotent'  => true,
+				),
+				'search-replace-run'     => array(
+					'label'        => __( 'Run a site-wide search and replace', 'mcp-ai-agent' ),
+					'description'  => __( 'Find and replace across the database with Swapline. Always waits for the site owner\'s approval. The tables that contain a match are backed up first, and nothing changes if the backup fails. Undo restores those tables from the backup, which also reverts anything else saved in them since. Use search-replace-preview first.', 'mcp-ai-agent' ),
+					'category'     => Registry::CATEGORY_SITE,
+					'input'        => $properties,
+					'required'     => array( 'search', 'replace' ),
+					'execute'      => array( __CLASS__, 'run' ),
+					'permission'   => array( __CLASS__, 'can_use' ),
+					'risk'         => 'destructive',
+					'object_type'  => 'search_replace',
+					'self_guarded' => true,
+				),
+			),
 		);
 	}
 

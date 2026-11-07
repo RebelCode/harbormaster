@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Safety;
 
+use RebelCode\McpAiAgent\Packs\Packs;
 use RebelCode\McpAiAgent\Schema;
 
 defined( 'ABSPATH' ) || exit;
@@ -16,6 +17,7 @@ final class Audit {
 	public static function log( string $event, array $data = array() ): void {
 		global $wpdb;
 		$context = Context::current();
+		$data    = Packs::redact( $data );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
 		$wpdb->insert(
