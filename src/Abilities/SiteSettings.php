@@ -12,6 +12,13 @@ final class SiteSettings {
 
 	private const WRITABLE = array( 'blogname', 'blogdescription', 'timezone_string', 'date_format', 'posts_per_page', 'default_comment_status' );
 
+	/**
+	 * @return array<int,string>
+	 */
+	public static function writable(): array {
+		return self::WRITABLE;
+	}
+
 	public static function register(): void {
 		$props = array(
 			'blogname'               => array( 'type' => 'string' ),

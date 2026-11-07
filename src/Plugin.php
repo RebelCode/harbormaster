@@ -39,6 +39,10 @@ final class Plugin {
 
 		add_action( 'wp_before_execute_ability', array( __CLASS__, 'audit_tool_call' ), 10, 1 );
 
+		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+			\WP_CLI::add_command( 'mcp-ai-agent', Migration\Cli::class );
+		}
+
 		if ( is_admin() ) {
 			Menu::boot();
 			Screens::boot();

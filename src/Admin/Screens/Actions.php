@@ -5,6 +5,8 @@ declare( strict_types=1 );
 namespace RebelCode\McpAiAgent\Admin\Screens;
 
 use RebelCode\McpAiAgent\Admin\Menu;
+use RebelCode\McpAiAgent\Migration\Registry;
+use RebelCode\McpAiAgent\Migration\State;
 use RebelCode\McpAiAgent\Safety\Guard;
 use RebelCode\McpAiAgent\Safety\Journal;
 use RebelCode\McpAiAgent\Server;
@@ -22,6 +24,9 @@ final class Actions {
 	public const SAVE_SETTINGS  = 'mcpaa_save_settings';
 	public const KILL_SWITCH    = 'mcpaa_kill_switch';
 	public const EXPORT_AUDIT   = 'mcpaa_export_audit';
+	public const RUN_MIGRATION  = 'mcpaa_run_migration';
+	public const DEACTIVATE_SRC = 'mcpaa_deactivate_source';
+	public const DISMISS_MIGRATE = 'mcpaa_dismiss_migration';
 
 	public static function boot(): void {
 		foreach ( self::all() as $action ) {
@@ -33,7 +38,7 @@ final class Actions {
 	 * @return array<int,string>
 	 */
 	public static function all(): array {
-		return array( self::UNDO_CHANGE, self::UNDO_SESSION, self::DECIDE, self::SAVE_TOOLS, self::READ_ONLY, self::SAVE_SETTINGS, self::KILL_SWITCH, self::EXPORT_AUDIT );
+		return array( self::UNDO_CHANGE, self::UNDO_SESSION, self::DECIDE, self::SAVE_TOOLS, self::READ_ONLY, self::SAVE_SETTINGS, self::KILL_SWITCH, self::EXPORT_AUDIT, self::RUN_MIGRATION, self::DEACTIVATE_SRC, self::DISMISS_MIGRATE );
 	}
 
 	public static function authorize( string $action ): void {
@@ -146,6 +151,55 @@ final class Actions {
 		Settings::update( $values );
 		Screens::log( 'settings_changed', $values );
 		self::finish( 'settings', array( 'mcpaa_notice' => 'settings_saved' ) );
+	}
+
+	public static function handle_run_migration(): void {
+		self::authorize( self::RUN_MIGRATION );
+		// phpcs:disable WordPress.Security.NonceVerification.Missing
+		$source = isset( $_POST['source'] ) ? Registry::get( sanitize_key( wp_unslash( $_POST['source'] ) ) ) : null;
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$only = isset( $_POST['sections'] ) && is_array( $_POST['sections'] ) ? array_map( 'sanitize_key', wp_unslash( $_POST['sections'] ) ) : array();
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+		if ( null === $source || ! $source->detect() ) {
+			self::finish( 'migrate', array( 'mcpaa_notice' => 'migrate_failed' ) );
+		}
+		$plan = $source->plan();
+		$only = array_values( array_intersect( $plan->section_ids(), $only ) );
+		if ( ! $only ) {
+			self::finish( 'migrate', array( 'mcpaa_notice' => 'migrate_nothing' ) );
+		}
+		$report = $source->run(
+			$plan,
+			array(
+				'only'       => $only,
+				'time_limit' => 20,
+			)
+		);
+		self::finish( 'migrate', array( 'mcpaa_notice' => $report->complete() ? 'migrated' : 'migrate_partial' ) );
+	}
+
+	public static function handle_deactivate_source(): void {
+		if ( ! current_user_can( 'activate_plugins' ) ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'mcp-ai-agent' ), '', array( 'response' => 403 ) );
+		}
+		self::authorize( self::DEACTIVATE_SRC );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$source = isset( $_POST['source'] ) ? Registry::get( sanitize_key( wp_unslash( $_POST['source'] ) ) ) : null;
+		$file   = null !== $source ? $source->plugin_file() : '';
+		if ( '' === $file ) {
+			self::finish( 'migrate', array( 'mcpaa_notice' => 'source_off_fail' ) );
+		}
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		deactivate_plugins( $file );
+		Screens::log( 'migration_source_deactivated', array( 'source' => $source->id() ) );
+		self::finish( 'migrate', array( 'mcpaa_notice' => is_plugin_active( $file ) ? 'source_off_fail' : 'source_off' ) );
+	}
+
+	public static function handle_dismiss_migration(): void {
+		self::authorize( self::DISMISS_MIGRATE );
+		State::dismiss( get_current_user_id() );
+		wp_safe_redirect( wp_get_referer() ? (string) wp_get_referer() : Screens::url( 'migrate' ) );
+		exit;
 	}
 
 	public static function handle_export_audit(): void {

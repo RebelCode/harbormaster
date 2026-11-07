@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Admin\Screens;
 
+use RebelCode\McpAiAgent\Migration\Importer;
 use RebelCode\McpAiAgent\Schema;
 
 defined( 'ABSPATH' ) || exit;
@@ -59,6 +60,7 @@ final class ActivityScreen {
 	private static function session( array $session, array $changes, bool $open ): void {
 		$total  = (int) $session['changes'];
 		$undone = (int) $session['undone'];
+		$locked = (int) $session['locked_rows'];
 		$sid    = (string) $session['session_id'];
 
 		echo '<details class="mcpaa-session"' . ( $open ? ' open' : '' ) . '>';
@@ -86,7 +88,7 @@ final class ActivityScreen {
 		if ( '' !== $sid ) {
 			echo '<div class="mcpaa-session-actions">';
 			echo '<code class="mcpaa-session-id" title="' . esc_attr__( 'Session id', 'mcp-ai-agent' ) . '">' . esc_html( Screens::shorten( $sid, 40 ) ) . '</code>';
-			if ( $undone < $total ) {
+			if ( $undone + $locked < $total ) {
 				Screens::form_open( Actions::UNDO_SESSION, 'mcpaa-inline' );
 				echo '<input type="hidden" name="session_id" value="' . esc_attr( $sid ) . '">';
 				echo '<button type="submit" class="button" data-mcpaa-confirm="' . esc_attr__( 'Undo every change in this session? Newest changes are undone first.', 'mcp-ai-agent' ) . '">' . esc_html__( 'Undo whole session', 'mcp-ai-agent' ) . '</button>';
@@ -105,17 +107,23 @@ final class ActivityScreen {
 	 * @param array<string,mixed> $change
 	 */
 	private static function change( array $change ): void {
-		$undone = ! empty( $change['undone_at'] );
+		$undone   = ! empty( $change['undone_at'] );
+		$imported = Importer::is_imported_client( (string) $change['client_id'] );
 		echo '<div class="mcpaa-change' . ( $undone ? ' is-undone' : '' ) . '">';
 		echo '<div class="mcpaa-change-head"><span class="mcpaa-change-title">';
 		echo '<code>' . esc_html( (string) $change['ability'] ) . '</code> ';
 		echo esc_html( self::object_label( $change ) );
+		if ( $imported ) {
+			echo ' <span class="mcpaa-badge mcpaa-badge-muted">' . esc_html__( 'Imported', 'mcp-ai-agent' ) . '</span>';
+		}
 		echo '</span><span class="mcpaa-muted">' . wp_kses_post( Screens::time_html( (string) $change['created_at'] ) ) . '</span></div>';
 
 		echo '<div class="mcpaa-diff">' . Diff::render( $change ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 
 		echo '<div class="mcpaa-change-foot">';
-		if ( $undone ) {
+		if ( Importer::READ_ONLY === $change['object_type'] ) {
+			echo '<span class="mcpaa-badge mcpaa-badge-muted">' . esc_html__( 'Imported, not undoable', 'mcp-ai-agent' ) . '</span>';
+		} elseif ( $undone ) {
 			/* translators: %s: how long ago the change was undone */
 			echo '<span class="mcpaa-badge mcpaa-badge-muted">' . esc_html( sprintf( __( 'Undone %s', 'mcp-ai-agent' ), Screens::age( (string) $change['undone_at'] ) ) ) . '</span>';
 		} elseif ( self::conflict_id() === (int) $change['id'] ) {
@@ -147,6 +155,10 @@ final class ActivityScreen {
 			/* translators: 1: post id, 2: post title */
 			return '' !== $title ? sprintf( __( 'on post #%1$s "%2$s"', 'mcp-ai-agent' ), $id, Screens::shorten( $title, 60 ) ) : sprintf( __( 'on post #%s', 'mcp-ai-agent' ), $id );
 		}
+		if ( Importer::READ_ONLY === $change['object_type'] ) {
+			/* translators: %s: object reference such as post:42 */
+			return sprintf( __( 'on %s', 'mcp-ai-agent' ), $id );
+		}
 		/* translators: 1: object type, 2: object id */
 		return sprintf( __( 'on %1$s %2$s', 'mcp-ai-agent' ), (string) $change['object_type'], $id );
 	}
@@ -167,7 +179,7 @@ final class ActivityScreen {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT session_id, MIN(client_id) AS client_id, MIN(user_id) AS user_id, MIN(created_at) AS started, MAX(created_at) AS ended, COUNT(*) AS changes, SUM(undone_at IS NOT NULL) AS undone FROM %i GROUP BY session_id ORDER BY MAX(id) DESC LIMIT %d OFFSET %d',
+				'SELECT session_id, MIN(client_id) AS client_id, MIN(user_id) AS user_id, MIN(created_at) AS started, MAX(created_at) AS ended, COUNT(*) AS changes, SUM(undone_at IS NOT NULL) AS undone, SUM(object_type = \'imported\') AS locked_rows FROM %i GROUP BY session_id ORDER BY MAX(id) DESC LIMIT %d OFFSET %d',
 				$table,
 				self::PER_PAGE,
 				( $paged - 1 ) * self::PER_PAGE

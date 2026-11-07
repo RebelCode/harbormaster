@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Safety;
 
+use RebelCode\McpAiAgent\Migration\Importer;
 use RebelCode\McpAiAgent\Schema;
 
 defined( 'ABSPATH' ) || exit;
@@ -87,7 +88,7 @@ final class Journal {
 		global $wpdb;
 		self::$last_error = '';
 		$change = self::get_change( $change_id );
-		if ( null === $change || null !== $change['undone_at'] ) {
+		if ( null === $change || null !== $change['undone_at'] || Importer::READ_ONLY === $change['object_type'] ) {
 			return false;
 		}
 
@@ -215,7 +216,7 @@ final class Journal {
 		}
 		$table = Schema::table( 'changes' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM %i WHERE session_id = %s AND undone_at IS NULL ORDER BY id DESC', $table, $session_id ) );
+		$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM %i WHERE session_id = %s AND undone_at IS NULL AND object_type <> %s ORDER BY id DESC', $table, $session_id, Importer::READ_ONLY ) );
 
 		$undone = array();
 		foreach ( $ids as $id ) {
