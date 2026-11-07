@@ -1,0 +1,265 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent\Auth;
+
+use RebelCode\McpAiAgent\Server;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Authenticates MCP requests that carry an OAuth access token. Tokens are
+ * bound to the MCP endpoint (their audience), so a bearer token on any other
+ * route is ignored. Application Passwords and cookies are left alone.
+ */
+final class BearerAuth {
+
+	/** @var array<string,mixed>|null */
+	private static ?array $token = null;
+	private static string $error = '';
+	private static string $checked = '';
+	private static int $checked_user = 0;
+
+	public static function boot(): void {
+		add_filter( 'determine_current_user', array( __CLASS__, 'determine_current_user' ), 30 );
+		add_filter( 'rest_authentication_errors', array( __CLASS__, 'authentication_errors' ), 90 );
+		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'restrict_to_mcp_route' ), 1, 3 );
+		add_filter( 'rest_post_dispatch', array( __CLASS__, 'add_challenge' ), 10, 3 );
+		add_filter( 'rest_exposed_cors_headers', array( __CLASS__, 'expose_headers' ) );
+		add_filter( 'mcpaa_context_client_id', array( __CLASS__, 'context_client_id' ), 10, 1 );
+		add_filter( 'mcpaa_transport_capability', array( __CLASS__, 'transport_capability' ), 999 );
+	}
+
+	/**
+	 * @param int|false $user_id
+	 * @return int|false
+	 */
+	public static function determine_current_user( $user_id ) {
+		$bearer = self::bearer_from_request();
+		if ( '' === $bearer || ! self::is_mcp_request() ) {
+			return $user_id;
+		}
+		$authenticated = self::authenticate( $bearer );
+		return $authenticated > 0 ? $authenticated : $user_id;
+	}
+
+	/**
+	 * Validate an access token for the MCP endpoint and, if valid, switch on
+	 * its role ceiling. Returns the user id, or 0 with an error recorded.
+	 */
+	public static function authenticate( string $bearer ): int {
+		$hash = Store::hash( $bearer );
+		if ( hash_equals( self::$checked, $hash ) ) {
+			return self::$checked_user;
+		}
+		self::reset();
+		self::$checked = $hash;
+
+		$row = Store::find_token( $bearer, Store::TYPE_ACCESS );
+		if ( null === $row || null !== $row['revoked_at'] || null !== $row['grant_revoked_at'] ) {
+			return self::fail( 'The access token is invalid or was revoked.' );
+		}
+		if ( (int) $row['expires_at'] < time() ) {
+			return self::fail( 'The access token has expired.' );
+		}
+		if ( ! AuthorizationServer::is_our_resource( (string) $row['resource'] ) ) {
+			return self::fail( 'The access token was issued for a different resource.' );
+		}
+		$user = get_userdata( (int) $row['user_id'] );
+		if ( ! $user instanceof \WP_User ) {
+			return self::fail( 'The user who authorized this token no longer exists.' );
+		}
+		$capability = (string) apply_filters( 'mcpaa_transport_capability', 'manage_options' );
+		if ( ! user_can( $user, $capability ) ) {
+			return self::fail( 'The user who authorized this token can no longer connect agents.' );
+		}
+
+		self::$token        = $row;
+		self::$checked_user = $user->ID;
+		RoleCeiling::activate( $user->ID, (string) $row['ceiling_role'] );
+		Store::touch_grant( (string) $row['family_id'] );
+		return $user->ID;
+	}
+
+	public static function reset(): void {
+		self::$token        = null;
+		self::$error        = '';
+		self::$checked      = '';
+		self::$checked_user = 0;
+		RoleCeiling::deactivate();
+	}
+
+	public static function is_authenticated(): bool {
+		return null !== self::$token;
+	}
+
+	public static function client_id(): string {
+		return null === self::$token ? '' : (string) self::$token['client_id'];
+	}
+
+	public static function error(): string {
+		return self::$error;
+	}
+
+	/**
+	 * @param \WP_Error|null|true $result
+	 * @return \WP_Error|null|true
+	 */
+	public static function authentication_errors( $result ) {
+		if ( ! empty( $result ) ) {
+			return $result;
+		}
+		if ( null !== self::$token ) {
+			return true;
+		}
+		if ( '' !== self::$error ) {
+			return new \WP_Error( 'mcpaa_invalid_token', self::$error, array( 'status' => 401 ) );
+		}
+		return $result;
+	}
+
+	/**
+	 * Every 401 from the MCP route tells the client where to find the
+	 * protected resource metadata (RFC 9728 section 5.1).
+	 *
+	 * @param \WP_REST_Response $response
+	 * @param \WP_REST_Server   $server
+	 * @param \WP_REST_Request  $request
+	 * @return \WP_REST_Response
+	 */
+	public static function add_challenge( $response, $server, $request ) {
+		if ( ! $response instanceof \WP_REST_Response || ! $request instanceof \WP_REST_Request ) {
+			return $response;
+		}
+		if ( 401 === $response->get_status() && Server::is_server_route( $request->get_route() ) ) {
+			$response->header( 'WWW-Authenticate', self::challenge() );
+		}
+		return $response;
+	}
+
+	public static function challenge(): string {
+		$parts = array(
+			'resource_metadata="' . Endpoints::announced_resource_metadata_url() . '"',
+			'scope="' . Endpoints::SCOPE . '"',
+		);
+		if ( '' !== self::$error ) {
+			$parts[] = 'error="invalid_token"';
+			$parts[] = 'error_description="' . str_replace( '"', '\'', self::$error ) . '"';
+		}
+		return 'Bearer ' . implode( ', ', $parts );
+	}
+
+	/**
+	 * @param array<int,string> $headers
+	 * @return array<int,string>
+	 */
+	public static function expose_headers( $headers ) {
+		$headers   = (array) $headers;
+		$headers[] = 'WWW-Authenticate';
+		return array_values( array_unique( $headers ) );
+	}
+
+	/**
+	 * @param string $client_id
+	 */
+	public static function context_client_id( $client_id ): string {
+		return null === self::$token ? (string) $client_id : (string) self::$token['client_id'];
+	}
+
+	/**
+	 * The transport capability was checked against the user's own role when
+	 * the token was validated. With the ceiling on, the transport only needs
+	 * the user to be signed in; the ceiling limits what each tool can do.
+	 *
+	 * @param string $capability
+	 */
+	public static function transport_capability( $capability ): string {
+		return null === self::$token ? (string) $capability : 'read';
+	}
+
+	/**
+	 * The REST route of the current request, worked out from the URL so it
+	 * also works before WordPress has parsed the request.
+	 */
+	public static function request_route(): string {
+		// phpcs:disable WordPress.Security.NonceVerification
+		// WordPress lets a POSTed rest_route override the URL, so a token
+		// scoped to the MCP route is never honoured when one is present.
+		if ( isset( $_POST['rest_route'] ) ) {
+			return '';
+		}
+		$uri  = isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
+		$path = (string) wp_parse_url( $uri, PHP_URL_PATH );
+		if ( isset( $_GET['rest_route'] ) ) {
+			if ( ! is_string( $_GET['rest_route'] ) || ! self::is_front_controller( $path ) ) {
+				return '';
+			}
+			return '/' . trim( sanitize_text_field( wp_unslash( $_GET['rest_route'] ) ), '/' );
+		}
+		// phpcs:enable
+		$base = empty( $GLOBALS['wp_rewrite'] )
+			? (string) wp_parse_url( home_url( '/' . rest_get_url_prefix() . '/' ), PHP_URL_PATH )
+			: (string) wp_parse_url( rest_url(), PHP_URL_PATH );
+		if ( '' === $base || 0 !== strpos( $path, $base ) ) {
+			return '';
+		}
+		return '/' . trim( substr( $path, strlen( $base ) ), '/' );
+	}
+
+	/**
+	 * A ?rest_route= request only reaches the REST API through the site's
+	 * front controller; anywhere else (admin-ajax.php, wp-login.php) it's
+	 * just a query string, and must not carry a bearer token in.
+	 */
+	private static function is_front_controller( string $path ): bool {
+		$home = trailingslashit( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ) );
+		return in_array( $path, array( $home, $home . 'index.php', rtrim( $home, '/' ) ), true );
+	}
+
+	/**
+	 * Backstop on the route WordPress actually dispatches: a request that
+	 * signed in with an MCP token can only reach the MCP route.
+	 *
+	 * @param mixed            $result
+	 * @param \WP_REST_Server  $server
+	 * @param \WP_REST_Request $request
+	 * @return mixed
+	 */
+	public static function restrict_to_mcp_route( $result, $server, $request ) {
+		if ( null === self::$token || Server::is_server_route( (string) $request->get_route() ) ) {
+			return $result;
+		}
+		return new \WP_Error( 'mcpaa_wrong_audience', __( 'This access token only works on the MCP endpoint.', 'mcp-ai-agent' ), array( 'status' => 401 ) );
+	}
+
+	public static function is_mcp_request(): bool {
+		return Server::is_server_route( self::request_route() );
+	}
+
+	private static function fail( string $message ): int {
+		self::$error = $message;
+		return 0;
+	}
+
+	private static function bearer_from_request(): string {
+		$header = '';
+		foreach ( array( 'HTTP_AUTHORIZATION', 'REDIRECT_HTTP_AUTHORIZATION' ) as $key ) {
+			if ( ! empty( $_SERVER[ $key ] ) && is_string( $_SERVER[ $key ] ) ) {
+				$header = sanitize_text_field( wp_unslash( $_SERVER[ $key ] ) );
+				break;
+			}
+		}
+		if ( '' === $header && function_exists( 'getallheaders' ) ) {
+			foreach ( (array) getallheaders() as $name => $value ) {
+				if ( 'authorization' === strtolower( (string) $name ) && is_string( $value ) ) {
+					$header = sanitize_text_field( $value );
+				}
+			}
+		}
+		if ( 1 !== preg_match( '/^Bearer\s+([A-Za-z0-9._~+\/-]+=*)$/i', $header, $matches ) ) {
+			return '';
+		}
+		return $matches[1];
+	}
+}
