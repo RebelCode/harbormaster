@@ -35,7 +35,6 @@ if ( getenv( 'MCPAA_E2E_STUB_RESTORE' ) ) {
 
 $admins = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );
 wp_set_current_user( (int) $admins[0] );
-Settings::update( array( 'destructive_requires_approval' => false ) );
 
 $suffix = wp_generate_password( 8, false );
 $old    = 'e2e-old-marker-' . $suffix;

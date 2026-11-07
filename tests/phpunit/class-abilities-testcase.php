@@ -9,7 +9,7 @@ abstract class AbilitiesTestCase extends TestCase {
 
 	public function set_up(): void {
 		parent::set_up();
-		Settings::update( array( 'destructive_requires_approval' => false ) );
+		$this->trust_all();
 	}
 
 	/**

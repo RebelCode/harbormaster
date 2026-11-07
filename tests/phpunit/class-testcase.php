@@ -13,7 +13,7 @@ abstract class TestCase extends \WP_UnitTestCase {
 	public function set_up(): void {
 		parent::set_up();
 		global $wpdb;
-		foreach ( array( 'changes', 'approvals', 'audit', 'profiles' ) as $table ) {
+		foreach ( array( 'changes', 'approvals', 'audit', 'profiles', 'grants' ) as $table ) {
 			$wpdb->query( 'DELETE FROM `' . Schema::table( $table ) . '`' );
 		}
 		delete_option( Settings::OPTION );
@@ -28,6 +28,29 @@ abstract class TestCase extends \WP_UnitTestCase {
 		\RebelCode\McpAiAgent\Auth\RoleCeiling::deactivate();
 		\RebelCode\McpAiAgent\Profiles\Profiles::deactivate();
 		parent::tear_down();
+	}
+
+	/**
+	 * Lets destructive calls through the way production does: a trusted
+	 * profile with an unattended run an administrator started.
+	 */
+	protected function trust_all(): void {
+		$id = \RebelCode\McpAiAgent\Profiles\Repository::create(
+			array(
+				'name'          => 'Test trusted',
+				'preset'        => \RebelCode\McpAiAgent\Profiles\Presets::FULL,
+				'approval_mode' => 'trusted-session',
+				'user_id'       => $this->admin_id,
+			)
+		);
+		$profile = \RebelCode\McpAiAgent\Profiles\Repository::get( $id );
+		\RebelCode\McpAiAgent\Safety\Grants::start_run( $id, HOUR_IN_SECONDS, array(), $this->admin_id );
+		\RebelCode\McpAiAgent\Profiles\Profiles::activate( $profile );
+	}
+
+	protected function require_approval(): void {
+		\RebelCode\McpAiAgent\Safety\Grants::end_all_runs( $this->admin_id, 'test' );
+		\RebelCode\McpAiAgent\Profiles\Profiles::deactivate();
 	}
 
 	/**

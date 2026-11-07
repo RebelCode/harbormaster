@@ -32,7 +32,7 @@ final class SettingsScreen {
 		}
 		echo '</select><p class="description">' . esc_html__( 'The most an agent can do, never more than the connecting user can. Agents using an Application Password always get this role; OAuth connections start with it selected.', 'mcp-ai-agent' ) . '</p></td></tr>';
 
-		self::checkbox_row( 'destructive_requires_approval', __( 'Approvals', 'mcp-ai-agent' ), __( 'Require my approval for destructive actions', 'mcp-ai-agent' ), (bool) $s['destructive_requires_approval'] );
+		echo '<tr><th scope="row">' . esc_html__( 'Approvals', 'mcp-ai-agent' ) . '</th><td><p class="description">' . esc_html__( 'Destructive changes always wait for your approval. Choose how each connection asks on the Connections screen.', 'mcp-ai-agent' ) . '</p></td></tr>';
 		self::number_row( 'approval_ttl_hours', __( 'Approval expires after (hours)', 'mcp-ai-agent' ), (int) round( (int) $s['approval_ttl'] / HOUR_IN_SECONDS ), 1, '' );
 		self::number_row( 'calls_per_minute', __( 'Calls per minute', 'mcp-ai-agent' ), (int) $s['calls_per_minute'], 0, __( 'Counts every tool call, reads included. 0 means no limit.', 'mcp-ai-agent' ) );
 		self::number_row( 'writes_per_session', __( 'Changes per session', 'mcp-ai-agent' ), (int) $s['writes_per_session'], 0, __( 'Stops a runaway agent. The same limit applies to each connection per hour, so a new session doesn\'t reset it. 0 means no limit.', 'mcp-ai-agent' ) );

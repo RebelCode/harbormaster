@@ -175,7 +175,7 @@ final class WpVibe implements Source {
 				'state' => 'same',
 			);
 			if ( $bypass ) {
-				$notes[] = __( 'WPVibe was running with approvals bypassed. That is not carried over: approvals here follow your own setting.', 'mcp-ai-agent' );
+				$notes[] = __( 'WPVibe was running with approvals bypassed. That is not carried over: approvals here stay on.', 'mcp-ai-agent' );
 			}
 		}
 

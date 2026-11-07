@@ -302,7 +302,7 @@ class Test_Safety_Ui extends TestCase {
 		$this->assertSame( 1, $s['media_upload_max_mb'] );
 		$this->assertSame( 30, $s['audit_retention_days'] );
 		$this->assertSame( 2 * HOUR_IN_SECONDS, $s['approval_ttl'] );
-		$this->assertFalse( $s['destructive_requires_approval'] );
+		$this->assertTrue( $s['destructive_requires_approval'], 'the saved form cannot switch approvals off' );
 		$this->assertFalse( $s['bridge_public_abilities'] );
 
 		$this->run_action( Actions::SAVE_SETTINGS, array( 'role_ceiling_default' => 'not-a-role', 'destructive_requires_approval' => '1' ) );

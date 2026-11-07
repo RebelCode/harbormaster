@@ -15,6 +15,7 @@ final class GuardException extends \RuntimeException {
 
 	private string $reason;
 	private ?int $approval_id;
+	private string $mode = '';
 
 	public function __construct( string $reason, string $message, ?int $approval_id = null ) {
 		parent::__construct( $message );
@@ -31,10 +32,21 @@ final class GuardException extends \RuntimeException {
 		return $this->approval_id;
 	}
 
+	public function with_mode( string $mode ): self {
+		$this->mode = $mode;
+		return $this;
+	}
+
+	public function mode(): string {
+		return $this->mode;
+	}
+
 	public function to_wp_error(): \WP_Error {
 		$data = array( 'status' => 403 );
 		if ( null !== $this->approval_id ) {
-			$data['approval_id'] = $this->approval_id;
+			$data['approval_id']   = $this->approval_id;
+			$data['approval_mode'] = $this->mode;
+			$data['approvals_url'] = admin_url( 'admin.php?page=mcp-ai-agent-approvals' );
 		}
 		return new \WP_Error( 'mcpaa_' . $this->reason, $this->getMessage(), $data );
 	}

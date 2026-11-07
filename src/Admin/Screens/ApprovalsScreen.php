@@ -4,6 +4,8 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Admin\Screens;
 
+use RebelCode\McpAiAgent\Profiles\Repository;
+use RebelCode\McpAiAgent\Safety\ApprovalMode;
 use RebelCode\McpAiAgent\Safety\Guard;
 use RebelCode\McpAiAgent\Schema;
 use RebelCode\McpAiAgent\Settings;
@@ -32,6 +34,8 @@ final class ApprovalsScreen {
 		$pending = self::pending_count();
 
 		Screens::header( __( 'Approvals', 'mcp-ai-agent' ) );
+
+		RunBanner::panel();
 
 		echo '<nav class="nav-tab-wrapper mcpaa-tabs">';
 		printf(
@@ -70,6 +74,15 @@ final class ApprovalsScreen {
 			echo '<div class="mcpaa-card">';
 			echo '<div class="mcpaa-card-head"><code>' . esc_html( (string) $row['ability'] ) . '</code>';
 			echo '<span class="mcpaa-muted">' . esc_html( Screens::age( (string) $row['created_at'] ) ) . '</span></div>';
+			echo '<p><span class="mcpaa-badge mcpaa-badge-held">' . esc_html( ApprovalMode::label( (string) $row['mode'] ) ) . '</span>';
+			$profile = (int) $row['profile_id'] > 0 ? Repository::get( (int) $row['profile_id'] ) : null;
+			if ( null !== $profile ) {
+				echo ' <span class="mcpaa-muted">' . esc_html( $profile['name'] ) . '</span>';
+			}
+			if ( ! empty( $row['forced'] ) ) {
+				echo ' <span class="mcpaa-badge mcpaa-badge-destructive">' . esc_html__( 'Always asks', 'mcp-ai-agent' ) . '</span>';
+			}
+			echo '</p>';
 			echo '<p class="mcpaa-summary">' . esc_html( Screens::summarize( (string) $row['input'] ) ) . '</p>';
 			echo '<p class="mcpaa-muted">' . esc_html( Screens::client_label( (string) $row['client_id'] ) );
 			$user = Screens::user_label( (int) $row['user_id'] );
@@ -84,18 +97,35 @@ final class ApprovalsScreen {
 			echo '</p>';
 			echo '<details class="mcpaa-raw"><summary>' . esc_html__( 'Full input', 'mcp-ai-agent' ) . '</summary><pre>' . esc_html( Diff::pretty( json_decode( (string) $row['input'], true ) ) ) . '</pre></details>';
 			echo '<div class="mcpaa-card-actions">';
-			self::decide_form( (int) $row['id'], 'approve', __( 'Approve', 'mcp-ai-agent' ), 'button button-primary', __( 'Approve this change? The agent can then repeat the call and it will run.', 'mcp-ai-agent' ) );
-			self::decide_form( (int) $row['id'], 'reject', __( 'Reject', 'mcp-ai-agent' ), 'button', __( 'Reject this request?', 'mcp-ai-agent' ) );
+			self::decide_form( $row );
 			echo '</div></div>';
 		}
 		echo '</div>';
 	}
 
-	private static function decide_form( int $id, string $decision, string $label, string $class, string $confirm ): void {
+	/**
+	 * @param array<string,mixed> $row
+	 */
+	private static function decide_form( array $row ): void {
 		Screens::form_open( Actions::DECIDE, 'mcpaa-inline' );
-		echo '<input type="hidden" name="approval_id" value="' . (int) $id . '">';
-		echo '<input type="hidden" name="decision" value="' . esc_attr( $decision ) . '">';
-		echo '<button type="submit" class="' . esc_attr( $class ) . '" data-mcpaa-confirm="' . esc_attr( $confirm ) . '">' . esc_html( $label ) . '</button></form>';
+		echo '<input type="hidden" name="approval_id" value="' . (int) $row['id'] . '">';
+		printf(
+			'<button type="submit" name="decision" value="approve" class="button button-primary" data-mcpaa-confirm="%s">%s</button> ',
+			esc_attr__( 'Approve this change once? The agent can then repeat the call and it will run one time.', 'mcp-ai-agent' ),
+			esc_html__( 'Approve this once', 'mcp-ai-agent' )
+		);
+		if ( empty( $row['forced'] ) && (int) $row['profile_id'] > 0 && '' !== (string) $row['grant_key'] ) {
+			printf(
+				'<button type="submit" name="decision" value="approve_session" class="button" data-mcpaa-confirm="%s">%s</button> ',
+				esc_attr__( 'Approve this tool for the rest of this agent session? Calls to it in the same session, with any arguments, will run without asking. Everything is still recorded and can be undone.', 'mcp-ai-agent' ),
+				esc_html__( 'Approve for this session', 'mcp-ai-agent' )
+			);
+		}
+		printf(
+			'<button type="submit" name="decision" value="reject" class="button" data-mcpaa-confirm="%s">%s</button></form>',
+			esc_attr__( 'Reject this request?', 'mcp-ai-agent' ),
+			esc_html__( 'Reject', 'mcp-ai-agent' )
+		);
 	}
 
 	private static function history( int $paged ): void {
@@ -122,7 +152,7 @@ final class ApprovalsScreen {
 			echo '<td data-label="' . esc_attr__( 'Tool', 'mcp-ai-agent' ) . '"><code>' . esc_html( (string) $row['ability'] ) . '</code></td>';
 			echo '<td data-label="' . esc_attr__( 'Input', 'mcp-ai-agent' ) . '">' . esc_html( Screens::summarize( (string) $row['input'], 40, 3 ) ) . '</td>';
 			echo '<td data-label="' . esc_attr__( 'Client', 'mcp-ai-agent' ) . '">' . esc_html( Screens::client_label( (string) $row['client_id'] ) ) . '</td>';
-			echo '<td data-label="' . esc_attr__( 'Result', 'mcp-ai-agent' ) . '"><span class="mcpaa-badge mcpaa-badge-' . esc_attr( $status ) . '">' . esc_html( $labels[ $status ] ?? $status ) . '</span></td>';
+			echo '<td data-label="' . esc_attr__( 'Result', 'mcp-ai-agent' ) . '"><span class="mcpaa-badge mcpaa-badge-' . esc_attr( $status ) . '">' . esc_html( $labels[ $status ] ?? $status ) . '</span>' . ( Guard::SCOPE_SESSION === ( $row['scope'] ?? '' ) && Guard::STATUS_REJECTED !== $status ? ' <span class="mcpaa-muted">' . esc_html__( 'for the session', 'mcp-ai-agent' ) . '</span>' : '' ) . '</td>';
 			$by = ! empty( $row['decided_by'] ) ? Screens::user_label( (int) $row['decided_by'] ) : '';
 			echo '<td data-label="' . esc_attr__( 'Decided', 'mcp-ai-agent' ) . '">' . wp_kses_post( Screens::time_html( (string) ( $row['decided_at'] ?? '' ) ) ) . ( '' !== $by ? ' ' . esc_html( $by ) : '' ) . '</td>';
 			echo '</tr>';

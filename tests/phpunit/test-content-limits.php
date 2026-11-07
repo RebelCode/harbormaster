@@ -8,7 +8,7 @@ use RebelCode\McpAiAgent\Settings;
 class Test_Content_Limits extends AbilitiesTestCase {
 
 	private function update_post_needs_approval( int $post_id, array $change ): bool {
-		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$this->require_approval();
 		$result = UpdatePost::execute( array( 'post_id' => $post_id ) + $change );
 		return is_wp_error( $result ) && 'mcpaa_approval_required' === $result->get_error_code();
 	}

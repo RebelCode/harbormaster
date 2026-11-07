@@ -232,7 +232,7 @@ class Test_Write_Contract extends AbilitiesTestCase {
 	public function test_a_conflict_does_not_ask_for_approval(): void {
 		list( $id ) = $this->post_with_everything();
 		wp_update_post( array( 'ID' => $id, 'post_status' => 'publish' ) );
-		Settings::update( array( 'destructive_requires_approval' => true ) );
+		$this->require_approval();
 
 		$result = $this->run_ability( 'update-post', array( 'post_id' => $id, 'title' => 'x', 'expected' => 'stale' ) );
 

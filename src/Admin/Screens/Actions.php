@@ -7,6 +7,7 @@ namespace RebelCode\McpAiAgent\Admin\Screens;
 use RebelCode\McpAiAgent\Admin\Menu;
 use RebelCode\McpAiAgent\Migration\Registry;
 use RebelCode\McpAiAgent\Migration\State;
+use RebelCode\McpAiAgent\Safety\Grants;
 use RebelCode\McpAiAgent\Safety\Guard;
 use RebelCode\McpAiAgent\Safety\Journal;
 use RebelCode\McpAiAgent\Server;
@@ -28,6 +29,8 @@ final class Actions {
 	public const RUN_MIGRATION  = 'mcpaa_run_migration';
 	public const DEACTIVATE_SRC = 'mcpaa_deactivate_source';
 	public const DISMISS_MIGRATE = 'mcpaa_dismiss_migration';
+	public const START_RUN       = 'mcpaa_start_run';
+	public const END_RUN         = 'mcpaa_end_run';
 
 	public static function boot(): void {
 		foreach ( self::all() as $action ) {
@@ -39,7 +42,7 @@ final class Actions {
 	 * @return array<int,string>
 	 */
 	public static function all(): array {
-		return array( self::UNDO_CHANGE, self::UNDO_SESSION, self::DECIDE, self::SAVE_TOOLS, self::READ_ONLY, self::SAVE_SETTINGS, self::KILL_SWITCH, self::EXPORT_AUDIT, self::RUN_MIGRATION, self::DEACTIVATE_SRC, self::DISMISS_MIGRATE );
+		return array( self::UNDO_CHANGE, self::UNDO_SESSION, self::DECIDE, self::SAVE_TOOLS, self::READ_ONLY, self::SAVE_SETTINGS, self::KILL_SWITCH, self::EXPORT_AUDIT, self::RUN_MIGRATION, self::DEACTIVATE_SRC, self::DISMISS_MIGRATE, self::START_RUN, self::END_RUN );
 	}
 
 	public static function authorize( string $action ): void {
@@ -93,10 +96,39 @@ final class Actions {
 		$id       = isset( $_POST['approval_id'] ) ? absint( wp_unslash( $_POST['approval_id'] ) ) : 0;
 		$decision = isset( $_POST['decision'] ) ? sanitize_key( wp_unslash( $_POST['decision'] ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
-		$status = 'approve' === $decision ? Guard::STATUS_APPROVED : ( 'reject' === $decision ? Guard::STATUS_REJECTED : '' );
-		$ok     = $id > 0 && '' !== $status && Guard::decide( $id, $status, get_current_user_id() );
-		$notice = $ok ? ( 'approve' === $decision ? 'approved' : 'rejected' ) : 'decide_failed';
+		$approve = in_array( $decision, array( 'approve', 'approve_session' ), true );
+		$status  = $approve ? Guard::STATUS_APPROVED : ( 'reject' === $decision ? Guard::STATUS_REJECTED : '' );
+		$scope   = 'approve_session' === $decision ? Guard::SCOPE_SESSION : Guard::SCOPE_ONCE;
+		$ok      = $id > 0 && '' !== $status && Guard::decide( $id, $status, get_current_user_id(), $scope );
+		$notice  = $ok ? ( 'approve_session' === $decision ? 'approved_session' : ( $approve ? 'approved' : 'rejected' ) ) : 'decide_failed';
 		self::finish( 'approvals', array( 'mcpaa_notice' => $notice ) );
+	}
+
+	public static function handle_start_run(): void {
+		self::authorize( self::START_RUN );
+		// phpcs:disable WordPress.Security.NonceVerification.Missing
+		$profile_id = isset( $_POST['profile_id'] ) ? absint( wp_unslash( $_POST['profile_id'] ) ) : 0;
+		$hours      = isset( $_POST['hours'] ) ? absint( wp_unslash( $_POST['hours'] ) ) : Grants::DEFAULT_RUN_HOURS;
+		$limited    = isset( $_POST['coverage'] ) && 'list' === sanitize_key( wp_unslash( $_POST['coverage'] ) );
+		$abilities  = isset( $_POST['abilities'] ) && is_array( $_POST['abilities'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['abilities'] ) ) : array();
+		$confirmed  = ! empty( $_POST['confirm_production'] );
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+		if ( $limited && ! $abilities ) {
+			self::finish( 'approvals', array( 'mcpaa_notice' => 'run_no_abilities' ) );
+		}
+		$result = Grants::start_run( $profile_id, max( 1, $hours ) * HOUR_IN_SECONDS, $limited ? $abilities : array(), get_current_user_id(), $confirmed );
+		self::finish( 'approvals', array( 'mcpaa_notice' => is_wp_error( $result ) ? 'run_failed' : 'run_started' ) );
+	}
+
+	public static function handle_end_run(): void {
+		self::authorize( self::END_RUN );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$run_id = isset( $_POST['run_id'] ) ? absint( wp_unslash( $_POST['run_id'] ) ) : 0;
+		Grants::end_run( $run_id, get_current_user_id() );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$back = isset( $_POST['_wp_http_referer'] ) ? esc_url_raw( wp_unslash( $_POST['_wp_http_referer'] ) ) : '';
+		wp_safe_redirect( '' !== $back ? add_query_arg( 'mcpaa_notice', 'run_ended', $back ) : Screens::url( 'approvals', array( 'mcpaa_notice' => 'run_ended' ) ) );
+		exit;
 	}
 
 	public static function handle_save_tools(): void {
@@ -139,6 +171,9 @@ final class Actions {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing
 		$on = ! empty( $_POST['kill_switch'] );
 		Settings::update( array( 'kill_switch' => $on ) );
+		if ( $on ) {
+			Grants::end_all_runs( get_current_user_id(), 'kill_switch' );
+		}
 		Screens::log( $on ? 'kill_switch_on' : 'kill_switch_off' );
 		self::finish( 'settings', array( 'mcpaa_notice' => $on ? 'kill_on' : 'kill_off' ) );
 	}
@@ -154,7 +189,6 @@ final class Actions {
 		};
 		$values = array(
 			'role_ceiling_default'          => in_array( $role, $roles, true ) ? $role : 'editor',
-			'destructive_requires_approval' => ! empty( $_POST['destructive_requires_approval'] ),
 			'bridge_public_abilities'       => ! empty( $_POST['bridge_public_abilities'] ),
 			'calls_per_minute'              => $int( 'calls_per_minute', 60, 100000 ),
 			'writes_per_session'            => $int( 'writes_per_session', 200, 100000 ),

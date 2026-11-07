@@ -102,7 +102,7 @@ class Test_Guard extends TestCase {
 	}
 
 	public function test_destructive_call_passes_when_approval_setting_is_off(): void {
-		Settings::update( array( 'destructive_requires_approval' => false ) );
+		$this->trust_all();
 		Guard::check( 'mcp-ai-agent/delete-post', array( 'post_id' => 7 ), true );
 		$this->assertSame( 0, $this->count_rows( 'approvals' ) );
 	}
