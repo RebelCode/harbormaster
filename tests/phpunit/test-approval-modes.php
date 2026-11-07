@@ -43,6 +43,122 @@ class Test_Approval_Modes extends TestCase {
 		return null;
 	}
 
+	private function ability( string $name, array $input ) {
+		$ability = wp_get_ability( 'mcp-ai-agent/' . $name );
+		$this->assertNotNull( $ability, $name );
+		return $ability->execute( $input );
+	}
+
+	private function approval_needed( $result ): bool {
+		return is_wp_error( $result ) && 'mcpaa_approval_required' === $result->get_error_code();
+	}
+
+	public function test_edits_to_published_content_need_approval_by_default(): void {
+		$this->assertTrue( Repository::get( Repository::create( array( 'name' => 'Fresh' ) ) )['approve_published_edits'] );
+		$this->assertTrue( Profiles::legacy( 'editor' )['approve_published_edits'] );
+		$post = self::factory()->post->create( array( 'post_status' => 'publish', 'post_content' => 'Hello world' ) );
+
+		foreach ( array( null, 'ask' ) as $mode ) {
+			$this->use_profile( null === $mode ? Profiles::legacy( 'administrator' ) : $this->profile( $mode ) );
+			$this->assertTrue( $this->approval_needed( $this->ability( 'update-post', array( 'post_id' => $post, 'title' => 'T' . wp_rand() ) ) ), 'update-post ' . (string) $mode );
+			$this->assertTrue( $this->approval_needed( $this->ability( 'replace-in-post', array( 'post_id' => $post, 'find' => 'Hello', 'replace' => 'Bye' ) ) ), 'replace-in-post ' . (string) $mode );
+			$this->assertTrue( $this->approval_needed( $this->ability( 'update-post-meta', array( 'post_id' => $post, 'meta' => array( 'k' => 'v' ) ) ) ), 'update-post-meta ' . (string) $mode );
+		}
+		$this->assertSame( 'Hello world', get_post( $post )->post_content );
+	}
+
+	public function test_a_profile_without_the_published_edit_approval_edits_live_content_straight_away(): void {
+		$post = self::factory()->post->create( array( 'post_status' => 'publish', 'post_content' => 'Hello world', 'post_title' => 'Before' ) );
+		$this->use_profile( $this->profile( 'default', array( 'approve_published_edits' => false ) ) );
+
+		$this->assertNotWPError( $this->ability( 'update-post', array( 'post_id' => $post, 'title' => 'After' ) ) );
+		$this->assertSame( 'After', get_post( $post )->post_title );
+		$this->assertNotWPError( $this->ability( 'replace-in-post', array( 'post_id' => $post, 'find' => 'Hello', 'replace' => 'Bye' ) ) );
+		$this->assertSame( 'Bye world', get_post( $post )->post_content );
+		$this->assertNotWPError( $this->ability( 'update-post-meta', array( 'post_id' => $post, 'meta' => array( 'k' => 'v' ) ) ) );
+		$this->assertSame( 'v', get_post_meta( $post, 'k', true ) );
+		$this->assertSame( 3, $this->count_rows( 'changes', "object_id = '" . $post . "'" ), 'still journaled, so still undoable' );
+	}
+
+	public function test_without_the_published_edit_approval_the_other_approvals_still_apply(): void {
+		$live  = self::factory()->post->create( array( 'post_status' => 'publish', 'post_content' => '<!-- wp:paragraph --><p>A</p><!-- /wp:paragraph -->' ) );
+		$draft = self::factory()->post->create( array( 'post_status' => 'draft' ) );
+		$other = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		update_post_meta( $live, 'gone', '1' );
+		$comment = self::factory()->comment->create( array( 'comment_post_ID' => $live, 'comment_approved' => '1' ) );
+		$this->use_profile( $this->profile( 'default', array( 'approve_published_edits' => false ) ) );
+
+		$this->assertTrue( $this->approval_needed( $this->ability( 'trash-post', array( 'post_id' => $other ) ) ), 'trash' );
+		$this->assertSame( 'publish', get_post_status( $other ) );
+		$this->assertTrue( $this->approval_needed( $this->ability( 'update-post', array( 'post_id' => $draft, 'status' => 'publish' ) ) ), 'going live' );
+		$this->assertSame( 'draft', get_post_status( $draft ) );
+		$this->assertTrue( $this->approval_needed( $this->ability( 'update-post-meta', array( 'post_id' => $live, 'meta' => array( 'gone' => null ) ) ) ), 'deleting meta' );
+		$this->assertTrue( $this->approval_needed( $this->ability( 'moderate-comment', array( 'comment_id' => $comment, 'action' => 'spam' ) ) ), 'spam' );
+		$this->assertNotNull( $this->asks( 'mcp-ai-agent/search-replace-run', true, true ), 'forced approvals' );
+	}
+
+	public function test_status_changes_into_or_out_of_live_states_always_ask(): void {
+		$this->use_profile( $this->profile( 'default', array( 'approve_published_edits' => false ) ) );
+		$cases = array(
+			'unpublish'        => array( 'publish', 'draft' ),
+			'to pending'       => array( 'publish', 'pending' ),
+			'to private'       => array( 'publish', 'private' ),
+			'future to live'   => array( 'future', 'publish' ),
+			'future to draft'  => array( 'future', 'draft' ),
+			'draft to live'    => array( 'draft', 'publish' ),
+		);
+		foreach ( $cases as $label => list( $from, $to ) ) {
+			$args = array( 'post_status' => $from );
+			if ( 'future' === $from ) {
+				$args['post_date'] = gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS );
+			}
+			$post  = self::factory()->post->create( $args );
+			$input = array( 'post_id' => $post, 'status' => $to );
+			$this->assertTrue( $this->approval_needed( $this->ability( 'update-post', $input ) ), $label );
+			$this->assertSame( $from, get_post_status( $post ), $label . ' did not run' );
+		}
+		$same = self::factory()->post->create( array( 'post_status' => 'publish', 'post_title' => 'Before' ) );
+		$this->assertNotWPError( $this->ability( 'update-post', array( 'post_id' => $same, 'status' => 'publish', 'title' => 'After' ) ), 'an unchanged status is just an edit' );
+	}
+
+	public function test_deletes_and_confirmed_replacements_through_update_post_always_ask(): void {
+		$this->use_profile( $this->profile( 'default', array( 'approve_published_edits' => false ) ) );
+		$post = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		update_post_meta( $post, 'gone', '1' );
+		update_post_meta( $post, 'list_k', array( 'a', 'b' ) );
+		$cat_a = self::factory()->category->create();
+		$cat_b = self::factory()->category->create();
+		wp_set_object_terms( $post, array( $cat_a, $cat_b ), 'category' );
+
+		$this->assertTrue( $this->approval_needed( $this->ability( 'update-post', array( 'post_id' => $post, 'meta' => array( 'gone' => null ) ) ) ), 'meta delete' );
+		$this->assertSame( '1', get_post_meta( $post, 'gone', true ) );
+		$this->assertTrue( $this->approval_needed( $this->ability( 'update-post', array( 'post_id' => $post, 'meta_changes' => array( 'list_k' => array( 'set' => array( 'z' ) ) ), 'confirm_replace' => true ) ) ), 'confirmed meta replace' );
+		$this->assertSame( array( 'a', 'b' ), get_post_meta( $post, 'list_k', true ) );
+		$this->assertTrue( $this->approval_needed( $this->ability( 'update-post', array( 'post_id' => $post, 'term_changes' => array( 'category' => array( 'set' => array( $cat_a ) ) ), 'confirm_replace' => true ) ) ), 'confirmed term replace' );
+		$this->assertTrue( $this->approval_needed( $this->ability( 'update-post', array( 'post_id' => $post, 'terms' => array( 'category' => array( $cat_a ) ) ) ) ), 'term replacement that drops assigned terms' );
+		$this->assertCount( 2, wp_get_object_terms( $post, 'category' ) );
+
+		$this->assertNotWPError( $this->ability( 'update-post', array( 'post_id' => $post, 'meta' => array( 'fresh' => 'x' ), 'meta_changes' => array( 'list_k' => array( 'add' => array( 'c' ) ) ) ) ), 'additions are plain edits' );
+	}
+
+	public function test_the_published_edit_approval_does_not_loosen_ask_all_writes(): void {
+		$post = self::factory()->post->create( array( 'post_status' => 'publish', 'post_title' => 'Before' ) );
+		$this->use_profile( $this->profile( 'ask-all-writes', array( 'approve_published_edits' => false ) ) );
+		$this->assertTrue( $this->approval_needed( $this->ability( 'update-post', array( 'post_id' => $post, 'title' => 'After' ) ) ) );
+		$this->assertSame( 'Before', get_post( $post )->post_title );
+	}
+
+	public function test_the_published_edit_approval_can_be_saved_from_the_profile_form(): void {
+		$id = Repository::create( array( 'name' => 'Form' ) );
+		$this->assertTrue( Repository::get( $id )['approve_published_edits'] );
+		Repository::update( $id, array( 'approve_published_edits' => false ) );
+		$this->assertFalse( Repository::get( $id )['approve_published_edits'] );
+		Repository::update( $id, array( 'name' => 'Renamed' ) );
+		$this->assertFalse( Repository::get( $id )['approve_published_edits'], 'an update that leaves it out keeps it' );
+		Repository::update( $id, array( 'approve_published_edits' => true ) );
+		$this->assertTrue( Repository::get( $id )['approve_published_edits'] );
+	}
+
 	public function test_ask_mode_prompts_for_destructive_only(): void {
 		$this->use_profile( $this->profile( 'ask' ) );
 		$this->assertNull( $this->asks( 'mcp-ai-agent/update-post', false ) );

@@ -4,6 +4,8 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
+use RebelCode\McpAiAgent\Safety\ApprovalMode;
+
 defined( 'ABSPATH' ) || exit;
 
 final class ReplaceInPost {
@@ -203,7 +205,7 @@ final class ReplaceInPost {
 		return Write::post(
 			'replace-in-post',
 			$input,
-			true,
+			ApprovalMode::published_edits_need_approval(),
 			static function ( \WP_Post $post ) use ( $updates, $summary ) {
 				$result = wp_update_post( wp_slash( array_merge( array( 'ID' => $post->ID ), $updates ) ), true );
 				if ( is_wp_error( $result ) ) {

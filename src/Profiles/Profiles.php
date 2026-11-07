@@ -71,6 +71,7 @@ final class Profiles {
 			'calls_per_minute'   => 0,
 			'writes_per_session' => 0,
 			'approval_mode'      => 'default',
+			'approve_published_edits' => true,
 			'environment'        => '',
 			'deny'               => array(),
 			'origin'             => 'legacy',

@@ -23,6 +23,16 @@ final class ApprovalMode {
 		return self::normalize( null === $profile ? '' : (string) $profile['approval_mode'] );
 	}
 
+	/**
+	 * Whether editing content that is already live waits for approval. On for
+	 * every connection unless its profile says otherwise. Going live,
+	 * trashing, deleting and forced approvals ask whatever this says.
+	 */
+	public static function published_edits_need_approval(): bool {
+		$profile = Profiles::active();
+		return null === $profile || ! array_key_exists( 'approve_published_edits', $profile ) || (bool) $profile['approve_published_edits'];
+	}
+
 	public static function normalize( string $stored ): string {
 		return in_array( $stored, array( self::ASK_ALL_WRITES, self::TRUSTED_SESSION ), true ) ? $stored : self::ASK;
 	}

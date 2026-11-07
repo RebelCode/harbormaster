@@ -8,6 +8,7 @@ use RebelCode\McpAiAgent\Abilities\Registry as Abilities;
 use RebelCode\McpAiAgent\Abilities\SiteSettings;
 use RebelCode\McpAiAgent\Migration\Importer;
 use RebelCode\McpAiAgent\Migration\Plan;
+use RebelCode\McpAiAgent\Migration\Release;
 use RebelCode\McpAiAgent\Migration\Report;
 use RebelCode\McpAiAgent\Migration\Scrub;
 use RebelCode\McpAiAgent\Migration\Source;
@@ -108,8 +109,10 @@ final class EasyMcpAi implements Source {
 
 		$plan->data = array(
 			'settings'      => $settings['values'],
+			'holds_edits'   => $settings['edits'],
 			'disable'       => $tools['disable'],
 			'bridge'        => $tools['bridge'],
+			'allow'         => $tools['allow'],
 			'retention'     => $settings['values']['audit_retention_days'] ?? (int) Settings::get( 'audit_retention_days' ),
 		);
 
@@ -189,7 +192,7 @@ final class EasyMcpAi implements Source {
 	}
 
 	/**
-	 * @return array{values:array<string,mixed>,counts:array<string,int>,items:array<int,array<string,string>>,notes:array<int,string>}
+	 * @return array{values:array<string,mixed>,edits:bool,counts:array<string,int>,items:array<int,array<string,string>>,notes:array<int,string>}
 	 */
 	private function plan_settings(): array {
 		$current = Settings::all();
@@ -235,6 +238,17 @@ final class EasyMcpAi implements Source {
 			$notes[] = __( 'Easy MCP AI\'s minimum capability for connecting is mapped to the nearest role ceiling. Review it under Settings.', 'mcp-ai-agent' );
 		}
 
+		$holds_edits = self::truthy( $this->option( 'approval_required' ) );
+		if ( ! $holds_edits ) {
+			$items[] = array(
+				'label' => __( 'Edits to published content need approval', 'mcp-ai-agent' ),
+				'from'  => __( 'on', 'mcp-ai-agent' ),
+				'to'    => __( 'off', 'mcp-ai-agent' ),
+				'state' => 'change',
+			);
+			$notes[] = __( 'Easy MCP AI never held edits for approval, so the "Migrated from Easy MCP AI" profile edits published content without waiting. Publishing a draft, trashing, deleting and the tools that always ask still wait.', 'mcp-ai-agent' );
+		}
+
 		if ( null !== $this->option( 'force_draft_on_create' ) && self::truthy( $this->option( 'force_draft_on_create' ) ) ) {
 			$notes[] = __( 'Force draft on create needs no setting here: new posts are saved as drafts unless the agent asks otherwise, and publishing waits for approval.', 'mcp-ai-agent' );
 		}
@@ -253,6 +267,7 @@ final class EasyMcpAi implements Source {
 
 		return array(
 			'values' => $values,
+			'edits'  => $holds_edits,
 			'counts' => array(
 				'to_change' => count( $values ),
 				'unchanged' => $same,
@@ -266,7 +281,7 @@ final class EasyMcpAi implements Source {
 	 * Which of this plugin's abilities to switch off, and what to do about
 	 * bridged abilities.
 	 *
-	 * @return array{disable:array<int,string>,bridge:?bool,counts:array<string,int>,items:array<int,array<string,string>>,notes:array<int,string>,unmapped_off:array<int,string>}
+	 * @return array{disable:array<int,string>,bridge:?bool,allow:array<int,string>,counts:array<string,int>,items:array<int,array<string,string>>,notes:array<int,string>,unmapped_off:array<int,string>}
 	 */
 	private function plan_tools(): array {
 		$map = self::tool_map();
@@ -337,8 +352,10 @@ final class EasyMcpAi implements Source {
 
 		$notes  = array();
 		$bridge = null;
+		$allowed = array();
 		$allow  = $this->option( 'enabled_abilities' );
 		if ( null !== $allow ) {
+			$allowed     = self::string_list( $allow );
 			$bridge_plan = $this->plan_bridge( self::string_list( $allow ) );
 			$bridge      = $bridge_plan['bridge'];
 			foreach ( $bridge_plan['disable'] as $name ) {
@@ -386,6 +403,7 @@ final class EasyMcpAi implements Source {
 		return array(
 			'disable'      => array_values( array_unique( $disable ) ),
 			'bridge'       => $bridge,
+			'allow'        => $allowed,
 			'counts'       => array(
 				'to_switch_off' => count( $disable ) - $already,
 				'already_off'   => $already,
@@ -630,18 +648,22 @@ final class EasyMcpAi implements Source {
 		$section = $plan->sections[ Plan::SECTION_SETTINGS ] ?? array();
 		$same    = (int) ( $section['counts']['unchanged'] ?? 0 );
 
-		if ( $values && ! $report->dry_run ) {
-			Settings::update( $values );
-			Upgrade::migrated(
-				$this->id(),
-				$this->label(),
-				array_filter(
-					array(
-						'calls_per_minute' => $values['calls_per_minute'] ?? null,
-						'ceiling_role'     => $values['role_ceiling_default'] ?? null,
-					)
+		if ( ! $report->dry_run ) {
+			if ( $values ) {
+				Settings::update( $values );
+			}
+			$fields = array_filter(
+				array(
+					'calls_per_minute' => $values['calls_per_minute'] ?? null,
+					'ceiling_role'     => $values['role_ceiling_default'] ?? null,
 				)
 			);
+			if ( empty( $plan->data['holds_edits'] ) ) {
+				$fields['approve_published_edits'] = false;
+			}
+			if ( $fields ) {
+				Upgrade::migrated( $this->id(), $this->label(), $fields );
+			}
 		}
 		$report->set_section( Plan::SECTION_SETTINGS, __( 'Settings', 'mcp-ai-agent' ), count( $values ), $same, true );
 	}
@@ -667,7 +689,17 @@ final class EasyMcpAi implements Source {
 				Upgrade::migrated( $this->id(), $this->label(), array( 'deny' => $added ) );
 			}
 		}
-		$report->set_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'mcp-ai-agent' ), $changed, count( $disable ) - count( $added ), true );
+
+		$notes = array();
+		if ( ! $report->dry_run && ! empty( $plan->data['allow'] ) ) {
+			$released = Release::allowed( (array) $plan->data['allow'] );
+			if ( $released ) {
+				$changed += count( $released );
+				/* translators: %s: comma-separated ability names */
+				$notes[] = sprintf( __( 'Released from the Schema Gate hold because they were on the source\'s allowlist: %s.', 'mcp-ai-agent' ), implode( ', ', $released ) );
+			}
+		}
+		$report->set_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'mcp-ai-agent' ), $changed, count( $disable ) - count( $added ), true, $notes );
 	}
 
 	/**

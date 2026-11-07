@@ -43,7 +43,11 @@
 
 	create.addEventListener( 'click', function () {
 		var error = document.getElementById( 'mcpaa-apppass-error' );
+		var picker = document.getElementById( 'mcpaa-apppass-profile' );
 		var body = new URLSearchParams( { action: 'mcpaa_app_password', nonce: cfg.nonce } );
+		if ( picker ) {
+			body.set( 'profile', picker.value );
+		}
 		error.hidden = true;
 		create.disabled = true;
 

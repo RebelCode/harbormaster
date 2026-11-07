@@ -4,6 +4,8 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
+use RebelCode\McpAiAgent\Safety\ApprovalMode;
+
 defined( 'ABSPATH' ) || exit;
 
 final class UpdatePost {
@@ -103,8 +105,16 @@ final class UpdatePost {
 	 *
 	 * @param array<string,mixed> $input
 	 */
-	public static function is_destructive( \WP_Post $post, array $input ): bool {
-		return in_array( $post->post_status, Posts::PUBLISHING, true ) || in_array( $input['status'] ?? '', Posts::PUBLISHING, true );
+	public static function is_destructive( \WP_Post $post, array $input, ?array $plan = null ): bool {
+		if ( ! empty( $plan['destructive'] ) ) {
+			return true;
+		}
+		$new  = (string) ( $input['status'] ?? $post->post_status );
+		$live = Posts::PUBLISHING;
+		if ( $new !== $post->post_status && ( in_array( $new, $live, true ) || in_array( $post->post_status, $live, true ) ) ) {
+			return true;
+		}
+		return ApprovalMode::published_edits_need_approval() && ( in_array( $post->post_status, $live, true ) || in_array( $new, $live, true ) );
 	}
 
 	/**
@@ -135,7 +145,7 @@ final class UpdatePost {
 		return Write::post(
 			'update-post',
 			$input,
-			self::is_destructive( $post, $input ),
+			self::is_destructive( $post, $input, $plan ),
 			static function ( \WP_Post $post ) use ( $postarr, $plan ) {
 				if ( count( $postarr ) > 1 ) {
 					$result = wp_update_post( wp_slash( $postarr ), true );

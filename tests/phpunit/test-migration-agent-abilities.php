@@ -241,6 +241,21 @@ class Test_Migration_Agent_Abilities extends Migration_Source_Testcase {
 		$this->assertFalse( Settings::get( 'bridge_public_abilities' ) );
 	}
 
+	public function test_allowlisted_bridged_abilities_are_released_from_the_schema_gate(): void {
+		Settings::update( array( 'abilities_baselined' => true, 'known_abilities' => array(), 'held_abilities' => array() ) );
+		\RebelCode\McpAiAgent\ToolGate\Gate::reset();
+		$this->register_other_plugin_abilities( array( 'other-plugin/allowed-one', 'other-plugin/not-allowed' ) );
+		\RebelCode\McpAiAgent\Server::tools();
+		$this->assertContains( 'other-plugin/allowed-one', \RebelCode\McpAiAgent\ToolGate\Gate::held() );
+
+		update_option( 'aafm_enabled_bridged_abilities', array( 'other-plugin/allowed-one' ) );
+		$this->source->run( $this->source->plan() );
+
+		$held = \RebelCode\McpAiAgent\ToolGate\Gate::held();
+		$this->assertNotContains( 'other-plugin/allowed-one', $held );
+		$this->assertContains( 'other-plugin/not-allowed', $held );
+	}
+
 	public function test_bridging_is_untouched_when_the_plugin_stored_nothing_about_it(): void {
 		$this->assertNull( $this->source->plan()->data['bridge'] );
 		$this->source->run( $this->source->plan() );

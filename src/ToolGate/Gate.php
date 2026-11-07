@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\ToolGate;
 
+use RebelCode\McpAiAgent\Abilities\Catalog;
 use RebelCode\McpAiAgent\Abilities\Registry;
 use RebelCode\McpAiAgent\Compat;
 use RebelCode\McpAiAgent\Packs\Packs;
@@ -111,9 +112,10 @@ final class Gate {
 	}
 
 	/**
-	 * Record which third-party abilities exist. The first run treats everything
-	 * present as already allowed; later arrivals are held until enabled. Names
-	 * whose plugin has gone are dropped.
+	 * Record which third-party abilities exist. The first run lets read-only
+	 * abilities start enabled and holds every other one until the owner enables
+	 * it or a migration's allowlist releases it; later arrivals are held the
+	 * same way. Names whose plugin has gone are dropped.
 	 *
 	 * @param array<int,string> $third_party Every non-ours ability that could be bridged.
 	 */
@@ -131,7 +133,7 @@ final class Gate {
 				array(
 					'abilities_baselined' => true,
 					'known_abilities'     => array_values( $third_party ),
-					'held_abilities'      => array(),
+					'held_abilities'      => array_values( array_filter( $third_party, static fn( $name ) => ! Catalog::is_readonly( $name ) ) ),
 				)
 			);
 			return;

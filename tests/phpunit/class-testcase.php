@@ -126,4 +126,21 @@ abstract class TestCase extends \WP_UnitTestCase {
 		global $wpdb;
 		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM `' . Schema::table( $table ) . '` WHERE ' . $where );
 	}
+
+	/**
+	 * Treat every third-party ability registered right now as already allowed
+	 * by the owner, so a test of what a tool does is not stopped by the Schema
+	 * Gate hold that write abilities start with.
+	 */
+	protected function trust_third_party_abilities(): void {
+		$names = array_values( array_filter( array_keys( wp_get_abilities() ), array( \RebelCode\McpAiAgent\ToolGate\Gate::class, 'is_third_party' ) ) );
+		\RebelCode\McpAiAgent\Settings::update(
+			array(
+				'abilities_baselined' => true,
+				'known_abilities'     => $names,
+				'held_abilities'      => array(),
+			)
+		);
+		\RebelCode\McpAiAgent\ToolGate\Gate::reset();
+	}
 }

@@ -16,9 +16,10 @@ final class AppPassword {
 	public const NONCE = 'mcpaa_app_password';
 
 	/**
+	 * @param string $choice `preset:<slug>` for a new profile from a preset, or `profile:<id>` for one that exists. Only what Profiles::consent_choices() offers this user is accepted.
 	 * @return array{username:string,password:string,basic:string}|\WP_Error
 	 */
-	public static function create( string $nonce, string $preset = '' ) {
+	public static function create( string $nonce, string $choice = '' ) {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return new \WP_Error( 'mcpaa_forbidden', __( 'You do not have permission to do that.', 'mcp-ai-agent' ), array( 'status' => 403 ) );
 		}
@@ -31,15 +32,25 @@ final class AppPassword {
 			return self::unavailable();
 		}
 
-		$slug       = Presets::exists( $preset ) ? $preset : Presets::DEFAULT_PRESET;
-		$profile_id = Profiles::profile_for_choice( 'preset:' . $slug, $user, '', __( 'Application Password', 'mcp-ai-agent' ) );
+		if ( '' === $choice ) {
+			$choice = 'preset:' . Presets::DEFAULT_PRESET;
+		} elseif ( false === strpos( $choice, ':' ) ) {
+			$choice = 'preset:' . $choice;
+		}
+		$profile_id = Profiles::profile_for_choice( $choice, $user, '', __( 'Application Password', 'mcp-ai-agent' ) );
 		if ( $profile_id < 1 ) {
 			return new \WP_Error( 'mcpaa_forbidden', __( 'You do not have permission to do that.', 'mcp-ai-agent' ), array( 'status' => 403 ) );
 		}
 
 		$created = self::issue( $user, $profile_id );
 		if ( ! is_wp_error( $created ) ) {
-			Audit::log( 'app_password_created', array( 'via' => 'connect_page' ) );
+			Audit::log(
+				'app_password_created',
+				array(
+					'via'        => 'connect_page',
+					'profile_id' => $profile_id,
+				)
+			);
 		}
 		return $created;
 	}

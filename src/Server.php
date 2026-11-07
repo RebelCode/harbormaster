@@ -212,17 +212,39 @@ final class Server {
 	}
 
 	public static function is_bridgeable( \WP_Ability $ability ): bool {
-		if ( 0 === strpos( $ability->get_name(), 'mcp-adapter/' ) ) {
+		$name = $ability->get_name();
+		if ( 0 === strpos( $name, 'mcp-adapter/' ) ) {
 			return false;
 		}
 		$meta = $ability->get_meta();
 		if ( isset( $meta['mcp']['type'] ) && 'tool' !== $meta['mcp']['type'] ) {
 			return false;
 		}
-		if ( class_exists( '\WP\MCP\Abilities\McpAbilityExposure' ) ) {
-			return \WP\MCP\Abilities\McpAbilityExposure::is_public( $ability );
+		if ( class_exists( '\WP\MCP\Abilities\McpAbilityExposure' ) ? \WP\MCP\Abilities\McpAbilityExposure::is_public( $ability ) : self::declares_public( $meta ) ) {
+			return true;
 		}
-		return ! empty( $meta['mcp']['public'] );
+		return 0 === strpos( $name, 'core/' ) && self::core_leaves_exposure_open( $meta ) && ! empty( $meta['show_in_rest'] );
+	}
+
+	/**
+	 * @param array<string,mixed> $meta
+	 */
+	private static function declares_public( array $meta ): bool {
+		$mcp = $meta['mcp'] ?? array();
+		if ( ! is_array( $mcp ) ) {
+			return false;
+		}
+		return isset( $mcp['public'] ) ? (bool) $mcp['public'] : true === ( $meta['public'] ?? false );
+	}
+
+	/**
+	 * WordPress 6.9 registers its core abilities with `show_in_rest` and no
+	 * public flag at all. An explicit `public` value, either way, is final.
+	 *
+	 * @param array<string,mixed> $meta
+	 */
+	private static function core_leaves_exposure_open( array $meta ): bool {
+		return ! isset( $meta['public'] ) && ! ( is_array( $meta['mcp'] ?? null ) && isset( $meta['mcp']['public'] ) );
 	}
 
 	private static function autoload_path(): string {

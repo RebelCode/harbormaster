@@ -305,6 +305,90 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		$this->assertTrue( wp_get_ability( 'mcp-ai-agent/moderate-comment' )->get_meta()['annotations']['destructive'] );
 	}
 
+	public function test_update_comment_edits_content_author_and_status_with_undo(): void {
+		$post    = self::factory()->post->create();
+		$comment = self::factory()->comment->create(
+			array(
+				'comment_post_ID'      => $post,
+				'comment_approved'     => '1',
+				'comment_content'      => 'Original text',
+				'comment_author'       => 'Old Name',
+				'comment_author_url'   => 'https://old.example.com',
+				'comment_author_email' => 'keep@example.com',
+			)
+		);
+
+		$result = $this->assertOk(
+			$this->run_ability(
+				'update-comment',
+				array(
+					'comment_id' => $comment,
+					'content'    => 'Fixed text',
+					'author'     => 'New Name',
+					'author_url' => 'https://new.example.com',
+					'status'     => 'hold',
+				)
+			)
+		);
+		$fresh = get_comment( $comment );
+		$this->assertSame( 'Fixed text', $fresh->comment_content );
+		$this->assertSame( 'New Name', $fresh->comment_author );
+		$this->assertSame( 'https://new.example.com', $fresh->comment_author_url );
+		$this->assertSame( '0', $fresh->comment_approved );
+		$this->assertSame( 'keep@example.com', $fresh->comment_author_email, 'fields that were not passed stay' );
+		$this->assertJournaled( $result, 'comment', 'update-comment' );
+		$this->assertEqualSets( array( 'comment_content', 'comment_author', 'comment_author_url', 'comment_approved' ), $result['changed_fields'] );
+
+		$this->assertTrue( Journal::undo_change( $result['change_id'] ) );
+		$back = get_comment( $comment );
+		$this->assertSame( 'Original text', $back->comment_content );
+		$this->assertSame( 'Old Name', $back->comment_author );
+		$this->assertSame( 'https://old.example.com', $back->comment_author_url );
+		$this->assertSame( '1', $back->comment_approved );
+	}
+
+	public function test_update_comment_expected_version_and_input_checks(): void {
+		$post    = self::factory()->post->create();
+		$comment = self::factory()->comment->create( array( 'comment_post_ID' => $post, 'comment_content' => 'One' ) );
+		$version = $this->assertOk( $this->run_ability( 'list-comments', array( 'fields' => array( 'id', 'version' ) ) ) )['items'][0]['version'];
+
+		wp_update_comment( array( 'comment_ID' => $comment, 'comment_content' => 'Changed meanwhile' ) );
+		$stale = $this->run_ability( 'update-comment', array( 'comment_id' => $comment, 'content' => 'Mine', 'expected' => $version ) );
+		$this->assertSame( 'mcpaa_conflict', $stale->get_error_code() );
+		$this->assertSame( 'Changed meanwhile', get_comment( $comment )->comment_content );
+
+		$this->assertWPError( $this->run_ability( 'update-comment', array( 'comment_id' => $comment ) ), 'nothing to change' );
+		$this->assertWPError( $this->run_ability( 'update-comment', array( 'comment_id' => 999999, 'content' => 'x' ) ) );
+		$this->assertWPError( $this->run_ability( 'update-comment', array( 'comment_id' => $comment, 'content' => 'x', 'author_email' => 'a@b.example' ) ), 'email is not editable' );
+	}
+
+	public function test_update_comment_is_denied_to_users_who_cannot_edit_it_and_spam_needs_approval(): void {
+		$post    = self::factory()->post->create();
+		$comment = self::factory()->comment->create( array( 'comment_post_ID' => $post, 'comment_approved' => '1', 'comment_content' => 'Stay' ) );
+
+		$this->require_approval();
+		$edit = $this->assertOk( $this->run_ability( 'update-comment', array( 'comment_id' => $comment, 'content' => 'Edited' ) ) );
+		$this->assertSame( 'Edited', get_comment( $comment )->comment_content, 'an edit alone does not wait' );
+		$this->assertNotNull( $edit['change_id'] );
+
+		$blocked = $this->run_ability( 'update-comment', array( 'comment_id' => $comment, 'status' => 'spam' ) );
+		$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
+		$this->assertSame( '1', get_comment( $comment )->comment_approved );
+
+		$this->assertDeniedFor( 'subscriber', 'update-comment', array( 'comment_id' => $comment, 'content' => 'Nope' ) );
+		$this->assertSame( 'Edited', get_comment( $comment )->comment_content );
+	}
+
+	public function test_undoing_a_moderation_is_refused_after_a_later_text_edit(): void {
+		$post    = self::factory()->post->create();
+		$comment = self::factory()->comment->create( array( 'comment_post_ID' => $post, 'comment_approved' => '1', 'comment_content' => 'Text' ) );
+		$mod     = $this->assertOk( $this->run_ability( 'moderate-comment', array( 'comment_id' => $comment, 'action' => 'hold' ) ) );
+		wp_update_comment( array( 'comment_ID' => $comment, 'comment_content' => 'Edited by a human' ) );
+
+		$this->assertFalse( Journal::undo_change( $mod['change_id'] ), 'the comment changed after this action' );
+		$this->assertSame( '0', get_comment( $comment )->comment_approved );
+	}
+
 	public function test_search_across_post_types(): void {
 		self::factory()->post->create( array( 'post_title' => 'Zebra crossing', 'post_status' => 'publish' ) );
 		self::factory()->post->create( array( 'post_title' => 'Zebra page', 'post_type' => 'page', 'post_status' => 'publish' ) );

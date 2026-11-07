@@ -6,6 +6,7 @@ namespace RebelCode\McpAiAgent\Admin\Screens;
 
 use RebelCode\McpAiAgent\Admin\Connect\Page;
 use RebelCode\McpAiAgent\Admin\Menu;
+use RebelCode\McpAiAgent\Doctor\WellKnownConflicts;
 use RebelCode\McpAiAgent\Migration\DeactivateWarning;
 use RebelCode\McpAiAgent\Migration\Plan;
 use RebelCode\McpAiAgent\Migration\Registry;
@@ -19,6 +20,8 @@ final class MigrateScreen {
 	public static function render(): void {
 		Screens::header( __( 'Migrate', 'mcp-ai-agent' ) );
 		echo '<p class="description">' . esc_html__( 'Switch to MCP AI Agent from another MCP plugin. Settings, tool switches and history come across. The other plugin\'s data is only read, never changed or deleted.', 'mcp-ai-agent' ) . '</p>';
+
+		WellKnownConflicts::render_notice( true );
 
 		$sources = Registry::detected();
 		if ( ! $sources ) {

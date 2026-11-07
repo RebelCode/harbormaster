@@ -17,6 +17,7 @@
 .mcpaa-kv dt { font-weight: 600; }
 .mcpaa-kv dd { margin: 0; min-width: 0; }
 .mcpaa-kv code { overflow-wrap: anywhere; }
+.mcpaa-profile-pick select { max-width: 100%; }
 .mcpaa-inline { display: inline-block; margin: 0 8px 8px 0; }
 .mcpaa-summary { font-weight: 600; }
 .mcpaa-results { list-style: none; margin: 12px 0 0; padding: 0; }

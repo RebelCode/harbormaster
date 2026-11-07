@@ -175,13 +175,16 @@ class Test_Tool_Gate extends TestCase {
 		$this->assertStringNotContainsString( 'value="gate-ui/broken"', $html );
 	}
 
-	public function test_abilities_present_at_first_run_are_not_held(): void {
+	public function test_read_only_abilities_present_at_first_run_are_not_held(): void {
 		$this->register_third_party( 'gate-old/existing' );
 		Server::tools();
 		Gate::reset();
 
 		$this->assertContains( 'gate-old/existing', Server::tools() );
-		$this->assertSame( array(), Gate::held() );
+		$this->assertNotContains( 'gate-old/existing', Gate::held() );
+		foreach ( Gate::held() as $name ) {
+			$this->assertFalse( \RebelCode\McpAiAgent\Abilities\Catalog::is_readonly( $name ), $name . ' is held only because it is not read-only' );
+		}
 	}
 
 	public function test_a_new_third_party_ability_is_held_until_enabled(): void {
@@ -337,6 +340,7 @@ class Test_Tool_Gate extends TestCase {
 
 	public function test_site_health_reports_set_aside_and_held_tools(): void {
 		$this->baseline();
+		$this->trust_third_party_abilities();
 		$this->assertSame( 'good', SiteHealth::test()['status'] );
 
 		$this->register_third_party( 'gate-health/broken', array( 'type' => 'object', 'properties' => array( 'a' => array( 'type' => 'strng' ) ) ) );

@@ -217,7 +217,7 @@ final class PostMeta {
 		return Write::post(
 			'update-post-meta',
 			$input,
-			array() !== $plan['delete'] || UpdatePost::is_destructive( $post, array() ),
+			UpdatePost::is_destructive( $post, array(), $plan ),
 			static function ( \WP_Post $post ) use ( $plan ) {
 				$error = Write::apply_extras( $post->ID, $plan );
 				return $error ?? array( 'changed' => array_merge( array_keys( $plan['meta'] ), $plan['delete'] ) );

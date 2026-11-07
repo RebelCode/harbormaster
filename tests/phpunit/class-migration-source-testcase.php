@@ -63,6 +63,41 @@ abstract class Migration_Source_Testcase extends TestCase {
 		$this->source = new $class();
 	}
 
+	/** @param array<int,string> $names */
+	protected function register_other_plugin_abilities( array $names ): void {
+		global $wp_current_filter;
+		$wp_current_filter[] = 'wp_abilities_api_init';
+		$wp_current_filter[] = 'wp_abilities_api_categories_init';
+		try {
+			if ( ! wp_has_ability_category( 'other-cat' ) ) {
+				wp_register_ability_category( 'other-cat', array( 'label' => 'Other plugin', 'description' => 'Test' ) );
+			}
+			foreach ( $names as $name ) {
+				if ( wp_has_ability( $name ) ) {
+					continue;
+				}
+				wp_register_ability(
+					$name,
+					array(
+						'label'               => $name,
+						'description'         => 'Bridged test ability',
+						'category'            => 'other-cat',
+						'input_schema'        => array( 'type' => 'object' ),
+						'execute_callback'    => static fn() => array( 'ok' => true ),
+						'permission_callback' => '__return_true',
+						'meta'                => array(
+							'annotations' => array( 'readonly' => true ),
+							'mcp'         => array( 'public' => true, 'type' => 'tool' ),
+						),
+					)
+				);
+			}
+		} finally {
+			array_pop( $wp_current_filter );
+			array_pop( $wp_current_filter );
+		}
+	}
+
 	protected function tbl( string $name ): string {
 		global $wpdb;
 		return $wpdb->prefix . $name;
