@@ -4,6 +4,8 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Admin\Screens;
 
+use RebelCode\McpAiAgent\Migration\Importer;
+
 defined( 'ABSPATH' ) || exit;
 
 final class Diff {
@@ -24,6 +26,8 @@ final class Diff {
 				return self::post( $before, $after );
 			case 'option':
 				return self::option( (string) $change['object_id'], $before, $after );
+			case Importer::READ_ONLY:
+				return self::imported( $before, $after );
 			default:
 				return self::field_row( __( 'Data', 'mcp-ai-agent' ), self::pretty( $before ), self::pretty( $after ) );
 		}
@@ -90,6 +94,25 @@ final class Diff {
 			$html .= self::note( __( 'Option did not exist before.', 'mcp-ai-agent' ) );
 		}
 		return $html . self::field_row( $name, $old, $new );
+	}
+
+	/**
+	 * @param mixed $before
+	 * @param mixed $after
+	 */
+	private static function imported( $before, $after ): string {
+		$html = self::note( __( 'History imported from another plugin. Kept for reference; it cannot be undone from here.', 'mcp-ai-agent' ) );
+		if ( is_array( $before ) && is_array( $after ) ) {
+			foreach ( array_unique( array_merge( array_keys( $before ), array_keys( $after ) ) ) as $key ) {
+				$old = $before[ $key ] ?? '';
+				$new = $after[ $key ] ?? '';
+				if ( $old !== $new ) {
+					$html .= self::field_row( (string) $key, self::flat( $old ), self::flat( $new ) );
+				}
+			}
+			return $html;
+		}
+		return $html . self::field_row( __( 'Data', 'mcp-ai-agent' ), self::pretty( $before ), self::pretty( $after ) );
 	}
 
 	private static function field_row( string $label, string $old, string $new ): string {

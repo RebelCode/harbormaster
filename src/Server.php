@@ -190,7 +190,7 @@ final class Server {
 		return current_user_can( (string) apply_filters( 'mcpaa_transport_capability', 'manage_options' ) );
 	}
 
-	private static function is_bridgeable( \WP_Ability $ability ): bool {
+	public static function is_bridgeable( \WP_Ability $ability ): bool {
 		if ( 0 === strpos( $ability->get_name(), 'mcp-adapter/' ) ) {
 			return false;
 		}

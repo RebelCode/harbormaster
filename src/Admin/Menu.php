@@ -32,6 +32,7 @@ final class Menu {
 			self::SLUG . '-connections' => __( 'Connections', 'mcp-ai-agent' ),
 			self::SLUG . '-audit'       => __( 'Audit log', 'mcp-ai-agent' ),
 			self::SLUG . '-settings'    => __( 'Settings', 'mcp-ai-agent' ),
+			self::SLUG . '-migrate'     => __( 'Migrate', 'mcp-ai-agent' ),
 		);
 	}
 

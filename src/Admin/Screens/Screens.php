@@ -5,6 +5,8 @@ declare( strict_types=1 );
 namespace RebelCode\McpAiAgent\Admin\Screens;
 
 use RebelCode\McpAiAgent\Admin\Menu;
+use RebelCode\McpAiAgent\Migration\Importer;
+use RebelCode\McpAiAgent\Migration\Registry as MigrationRegistry;
 use RebelCode\McpAiAgent\Safety\Audit;
 use RebelCode\McpAiAgent\Settings;
 
@@ -12,7 +14,7 @@ defined( 'ABSPATH' ) || exit;
 
 final class Screens {
 
-	public const PAGES = array( 'activity', 'approvals', 'tools', 'audit', 'settings' );
+	public const PAGES = array( 'activity', 'approvals', 'tools', 'audit', 'settings', 'migrate' );
 
 	public static function boot(): void {
 		foreach ( self::PAGES as $page ) {
@@ -20,6 +22,7 @@ final class Screens {
 		}
 		add_action( 'admin_menu', array( __CLASS__, 'add_pending_badge' ), 99 );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue' ) );
+		add_action( 'admin_notices', array( MigrateScreen::class, 'maybe_notice' ) );
 		Actions::boot();
 	}
 
@@ -52,6 +55,10 @@ final class Screens {
 
 	public static function render_settings(): void {
 		SettingsScreen::render();
+	}
+
+	public static function render_migrate(): void {
+		MigrateScreen::render();
 	}
 
 	public static function add_pending_badge(): void {
@@ -132,6 +139,12 @@ final class Screens {
 			'settings_saved'  => array( 'success', __( 'Settings saved.', 'mcp-ai-agent' ) ),
 			'kill_on'         => array( 'success', __( 'Kill switch is on. All AI changes are refused.', 'mcp-ai-agent' ) ),
 			'kill_off'        => array( 'success', __( 'Kill switch is off.', 'mcp-ai-agent' ) ),
+			'migrated'        => array( 'success', __( 'Import finished. The report is below.', 'mcp-ai-agent' ) ),
+			'migrate_partial' => array( 'warning', __( 'Import stopped at the time limit. Run it again to continue where it left off.', 'mcp-ai-agent' ) ),
+			'migrate_failed'  => array( 'error', __( 'That plugin was not found, so nothing was imported.', 'mcp-ai-agent' ) ),
+			'migrate_nothing' => array( 'warning', __( 'Pick at least one thing to import.', 'mcp-ai-agent' ) ),
+			'source_off'      => array( 'success', __( 'The plugin is deactivated. Its data is still in the database.', 'mcp-ai-agent' ) ),
+			'source_off_fail' => array( 'error', __( 'The plugin could not be deactivated.', 'mcp-ai-agent' ) ),
 		);
 		if ( ! isset( $messages[ $code ] ) ) {
 			return;
@@ -171,6 +184,10 @@ final class Screens {
 		}
 		if ( 'local' === $client_id || '' === $client_id ) {
 			return __( 'Local', 'mcp-ai-agent' );
+		}
+		if ( Importer::is_imported_client( $client_id ) ) {
+			/* translators: %s: name of the plugin the entry was imported from */
+			return sprintf( __( 'Imported from %s', 'mcp-ai-agent' ), MigrationRegistry::label_for( Importer::source_of_client( $client_id ) ) );
 		}
 		return $client_id;
 	}

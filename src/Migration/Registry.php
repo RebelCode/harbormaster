@@ -1,0 +1,55 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent\Migration;
+
+use RebelCode\McpAiAgent\Migration\Sources\EasyMcpAi;
+
+defined( 'ABSPATH' ) || exit;
+
+final class Registry {
+
+	/**
+	 * @return array<string,Source> Keyed by source id.
+	 */
+	public static function sources(): array {
+		/**
+		 * Filters the plugins this site can migrate from. Add a `Source`
+		 * instance for each.
+		 *
+		 * @param array<int,Source> $sources
+		 */
+		$sources = (array) apply_filters( 'mcpaa_migration_sources', array( new EasyMcpAi() ) );
+
+		$keyed = array();
+		foreach ( $sources as $source ) {
+			if ( $source instanceof Source ) {
+				$keyed[ $source->id() ] = $source;
+			}
+		}
+		return $keyed;
+	}
+
+	public static function get( string $id ): ?Source {
+		$sources = self::sources();
+		return $sources[ $id ] ?? null;
+	}
+
+	/**
+	 * @return array<string,Source>
+	 */
+	public static function detected(): array {
+		return array_filter(
+			self::sources(),
+			static function ( Source $source ): bool {
+				return $source->detect();
+			}
+		);
+	}
+
+	public static function label_for( string $id ): string {
+		$source = self::get( $id );
+		return null !== $source ? $source->label() : $id;
+	}
+}
