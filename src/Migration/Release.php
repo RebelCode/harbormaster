@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Migration;
 
+use RebelCode\McpAiAgent\Server;
 use RebelCode\McpAiAgent\Settings;
 
 defined( 'ABSPATH' ) || exit;
@@ -23,6 +24,7 @@ final class Release {
 		if ( ! $names ) {
 			return array();
 		}
+		Server::candidate_tools();
 		$settings = Settings::all();
 		$released = array_values( array_intersect( $settings['held_abilities'], $names ) );
 		Settings::update(

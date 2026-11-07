@@ -65,6 +65,9 @@ class Test_Adapter_Compat extends TestCase {
 			array_pop( $wp_current_filter );
 			array_pop( $wp_current_filter );
 		}
+		if ( ! $readonly ) {
+			$this->trust_third_party_abilities();
+		}
 	}
 
 	/**
@@ -143,6 +146,74 @@ class Test_Adapter_Compat extends TestCase {
 		$response                 = $this->call( $server, $session, 'mcp-ai-agent-get-site-info' );
 		$this->assertFalse( $this->refused( $response ), wp_json_encode( $response ) );
 		$this->assertStringContainsString( 'Compat Site', (string) wp_json_encode( $response['result'] ) );
+	}
+
+	private function first_run(): void {
+		Settings::update( array( 'abilities_baselined' => false, 'known_abilities' => array(), 'held_abilities' => array() ) );
+		Gate::reset();
+	}
+
+	public function test_first_run_holds_third_party_abilities_that_are_not_read_only(): void {
+		$this->register_third_party( 'compat-first/reader', array( 'type' => 'object' ), true );
+		$this->register_third_party( 'compat-first/deleter', array( 'type' => 'object' ), false );
+		$this->register_third_party( 'compat-first/writer', array( 'type' => 'object' ), false );
+		$this->first_run();
+
+		$tools = Server::tools();
+		$this->assertContains( 'compat-first/reader', $tools, 'read-only starts enabled' );
+		$this->assertNotContains( 'compat-first/deleter', $tools );
+		$this->assertNotContains( 'compat-first/writer', $tools );
+		$held = Gate::held();
+		$this->assertContains( 'compat-first/deleter', $held );
+		$this->assertContains( 'compat-first/writer', $held );
+		$this->assertNotContains( 'compat-first/reader', $held );
+		$this->assertTrue( Settings::get( 'abilities_baselined' ) );
+
+		Gate::reset();
+		Server::tools();
+		$this->assertContains( 'compat-first/deleter', Gate::held(), 'a second sync keeps them held' );
+	}
+
+	public function test_legacy_and_unbound_credentials_never_see_or_run_held_tools(): void {
+		$ran = false;
+		$this->register_third_party( 'compat-first/deleter', array( 'type' => 'object' ), false, static function () use ( &$ran ) {
+			$ran = true;
+			return array( 'ok' => true );
+		} );
+		$this->first_run();
+		Server::tools();
+
+		foreach ( array( 'legacy' => Profiles::legacy( 'administrator' ), 'none' => null ) as $label => $profile ) {
+			Profiles::deactivate();
+			if ( $profile ) {
+				Profiles::activate( $profile );
+			}
+			list( $server, $session ) = $this->connect();
+			$names                    = array_column( $this->listed( $server, $session ), 'name' );
+			$this->assertNotContains( 'compat-first-deleter', $names, $label );
+			$this->assertContains( 'mcp-ai-agent-get-site-info', $names, $label );
+
+			$response = $this->call( $server, $session, 'compat-first-deleter' );
+			$this->assertTrue( $this->refused( $response ), $label . ' ' . wp_json_encode( $response ) );
+			$this->assertFalse( $ran, $label . ': the held ability did not run' );
+		}
+	}
+
+	public function test_a_migration_allowlist_releases_what_the_source_had_enabled_at_first_run(): void {
+		$this->register_third_party( 'compat-first/deleter', array( 'type' => 'object' ), false );
+		$this->register_third_party( 'compat-first/other', array( 'type' => 'object' ), false );
+		$this->first_run();
+		update_option( 'easy_mcp_ai_enabled_abilities', array( 'compat-first/deleter' ) );
+
+		$source = new \RebelCode\McpAiAgent\Migration\Sources\EasyMcpAi();
+		$source->run( $source->plan() );
+		Gate::reset();
+
+		$tools = Server::tools();
+		$this->assertContains( 'compat-first/deleter', $tools );
+		$this->assertNotContains( 'compat-first/other', $tools );
+		$this->assertContains( 'compat-first/other', Gate::held() );
+		delete_option( 'easy_mcp_ai_enabled_abilities' );
 	}
 
 	public function test_core_abilities_are_offered_and_callable(): void {

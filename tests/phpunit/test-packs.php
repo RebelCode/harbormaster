@@ -172,6 +172,8 @@ class Test_Packs extends AbilitiesTestCase {
 		);
 	}
 
+	private bool $trust_new_abilities = true;
+
 	private function register_pack( array $override = array() ): void {
 		$result = mcpaa_register_pack( 'testpack', array_merge( $this->pack_args(), $override ) );
 		$this->assertTrue( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
@@ -187,6 +189,9 @@ class Test_Packs extends AbilitiesTestCase {
 		} finally {
 			array_pop( $wp_current_filter );
 			array_pop( $wp_current_filter );
+		}
+		if ( $this->trust_new_abilities ) {
+			$this->trust_third_party_abilities();
 		}
 		foreach ( array_keys( wp_get_abilities() ) as $name ) {
 			if ( false !== strpos( $name, 'mcp-ai-agent/testpack-' ) || false !== strpos( $name, 'mcp-ai-agent/gated-' ) ) {
@@ -542,6 +547,7 @@ class Test_Packs extends AbilitiesTestCase {
 	}
 
 	public function test_third_party_pack_tools_are_held_until_enabled_but_bundled_ones_are_not(): void {
+		$this->trust_new_abilities = false;
 		Server::tools();
 		Gate::reset();
 		$this->register_pack();
