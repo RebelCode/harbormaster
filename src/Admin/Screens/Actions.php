@@ -84,7 +84,9 @@ final class Actions {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing
 		$session = isset( $_POST['session_id'] ) ? sanitize_text_field( wp_unslash( $_POST['session_id'] ) ) : '';
 		$undone  = Journal::undo_session( $session );
-		if ( Journal::ERROR_CHANGED_SINCE === Journal::last_error() ) {
+		$skipped = Journal::last_skipped();
+		if ( $skipped ) {
+			set_transient( ActivityScreen::REPORT_TRANSIENT . get_current_user_id(), $skipped, 10 * MINUTE_IN_SECONDS );
 			self::finish( 'activity', array( 'mcpaa_notice' => $undone ? 'session_partial' : 'session_conflict' ) );
 		}
 		self::finish( 'activity', array( 'mcpaa_notice' => $undone ? 'session_undone' : 'session_nothing' ) );

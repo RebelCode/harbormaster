@@ -91,31 +91,10 @@ final class Restore {
 		if ( null === $before ) {
 			return ! get_post( $id ) || (bool) wp_delete_post( $id, true );
 		}
-		if ( ! is_array( $before ) || ! isset( $before['fields'] ) ) {
+		if ( ! is_array( $before ) || ! isset( $before['fields'] ) || ! is_array( $before['fields'] ) ) {
 			return false;
 		}
-		$postarr = $before['fields'];
-		if ( get_post( $id ) ) {
-			$postarr['ID'] = $id;
-			$result        = wp_update_post( wp_slash( $postarr ), true );
-		} else {
-			$postarr['import_id'] = $id;
-			$result               = wp_insert_post( wp_slash( $postarr ), true );
-		}
-		if ( is_wp_error( $result ) || (int) $result !== $id ) {
-			return false;
-		}
-		foreach ( (array) ( $before['meta'] ?? array() ) as $key => $values ) {
-			delete_post_meta( $id, $key );
-			foreach ( (array) $values as $value ) {
-				add_post_meta( $id, $key, wp_slash( $value ) );
-			}
-		}
-		foreach ( (array) ( $before['terms'] ?? array() ) as $taxonomy => $ids ) {
-			wp_set_object_terms( $id, array_map( 'intval', (array) $ids ), (string) $taxonomy );
-		}
-		clean_post_cache( $id );
-		return true;
+		return \RebelCode\McpAiAgent\Safety\Journal::restore_post_parts( $id, $before );
 	}
 
 	/**
