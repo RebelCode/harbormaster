@@ -40,6 +40,7 @@ final class Server {
 
 		add_action( 'mcp_adapter_init', array( __CLASS__, 'register_server' ) );
 		add_filter( 'mcp_adapter_create_default_server', array( __CLASS__, 'filter_default_server' ) );
+		add_filter( 'mcp_adapter_default_server_config', array( __CLASS__, 'filter_default_server_config' ), 99 );
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			add_action( 'init', array( __CLASS__, 'maybe_boot_adapter' ), 19 );
@@ -48,8 +49,56 @@ final class Server {
 		}
 	}
 
+	/**
+	 * The adapter registers the default server's three abilities from a hook
+	 * it adds when first instantiated. A plugin that instantiates it after
+	 * the abilities registry has initialised (WooCommerce does, on
+	 * rest_api_init) misses that hook, and the default server then logs a
+	 * missing-ability error per tool. The server stays; only tools that don't
+	 * exist are left out of it.
+	 *
+	 * @param mixed $config
+	 * @return mixed
+	 */
+	public static function filter_default_server_config( $config ) {
+		if ( ! is_array( $config ) || ! isset( $config['tools'] ) || ! is_array( $config['tools'] ) ) {
+			return $config;
+		}
+		$config['tools'] = array_values(
+			array_filter(
+				$config['tools'],
+				static function ( $name ) {
+					return is_string( $name ) && wp_has_ability( $name );
+				}
+			)
+		);
+		return $config;
+	}
+
+	/**
+	 * When another plugin instantiated our adapter copy directly, the adapter
+	 * logs a deprecation because WP_MCP_VERSION, which only its own plugin
+	 * class defines, is missing. It defines the constant itself right after
+	 * logging, so defining it first, at the same point, only skips the log line.
+	 * Left alone when the loaded copy isn't ours. The path where we boot the
+	 * adapter through its plugin class defines the constant there.
+	 */
+	private static function declare_bundled_adapter(): void {
+		if ( defined( 'WP_MCP_VERSION' ) || ! class_exists( '\WP\MCP\Core\McpAdapter', false ) ) {
+			return;
+		}
+		$adapter = new \ReflectionClass( '\WP\MCP\Core\McpAdapter' );
+		if ( 0 === strpos( wp_normalize_path( (string) $adapter->getFileName() ), wp_normalize_path( MCPAA_DIR ) ) && $adapter->hasConstant( 'VERSION' ) ) {
+			define( 'WP_MCP_VERSION', (string) $adapter->getConstant( 'VERSION' ) );
+		}
+	}
+
 	public static function maybe_boot_adapter(): void {
-		if ( self::$we_booted_adapter || self::adapter_booted() ) {
+		if ( self::$we_booted_adapter ) {
+			return;
+		}
+		if ( self::adapter_booted() ) {
+			self::declare_bundled_adapter();
 			return;
 		}
 

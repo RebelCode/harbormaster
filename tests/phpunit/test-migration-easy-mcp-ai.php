@@ -746,6 +746,21 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 		$this->assertSame( array( 'get_revision' => 2 ), $plan->unmapped );
 	}
 
+	public function test_history_tools_for_registered_bridged_abilities_are_carried_over_not_unmapped(): void {
+		$this->register_bridged();
+		$this->audit( array( 'tool_name' => 'ability_other_plugin_allowed_one' ) );
+		$this->audit( array( 'tool_name' => 'ability_other_plugin_allowed_one' ) );
+		$this->audit( array( 'tool_name' => 'ability_other_plugin_never_registered' ) );
+		$this->audit( array( 'tool_name' => 'get_revision' ) );
+		$plan = $this->source->plan();
+
+		$this->assertSame( array( 'ability_other_plugin_never_registered' => 1, 'get_revision' => 1 ), $plan->unmapped );
+		$this->assertSame( array( 'ability_other_plugin_allowed_one' => 'other-plugin/allowed-one' ), $plan->data['carried'] );
+		$tools = $plan->sections[ Plan::SECTION_TOOLS ];
+		$this->assertSame( 1, $tools['counts']['carried_over'] );
+		$this->assertStringContainsString( 'other-plugin/allowed-one', implode( ' ', $tools['notes'] ) );
+	}
+
 	public function test_the_name_map_only_points_at_our_abilities_or_provisional_ones(): void {
 		foreach ( EasyMcpAi::tool_map() as $tool => $entry ) {
 			$this->assertStringStartsWith( 'mcp-ai-agent/', $entry['ability'] );
