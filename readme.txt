@@ -80,6 +80,15 @@ What the role ceiling allows. Set it to Author and the agent can only do what an
 
 Run the connection doctor under MCP AI Agent → Connect. It tests the path a client takes, fixes what it can with one click, and shows the exact setting to change for the rest.
 
+== Screenshots ==
+
+1. The Connect screen: the endpoint URL and step-by-step setup for Claude, ChatGPT, Cursor and other MCP clients.
+2. Activity groups every change an agent made by session, with a before and after diff and an undo button for each change or the whole session.
+3. Approvals lists the destructive actions an agent asked for, so you can approve or reject each one before it runs.
+4. Tools shows every action offered to agents, marked read-only or destructive, with a switch to turn off any you don't want.
+5. Settings holds the kill switch, the role ceiling, approval expiry and rate limits.
+6. The connection doctor tests the path an AI client takes to your site and explains anything that would block it.
+
 == Changelog ==
 
 = 0.1.0 =
