@@ -152,6 +152,40 @@ class Test_App_Passwords extends TestCase {
 		$this->assertTrue( current_user_can( 'manage_options' ) );
 	}
 
+	public function test_a_plugin_that_reads_the_current_user_inside_map_meta_cap_does_not_loop(): void {
+		$created = $this->connect_page_password();
+		$depth   = 0;
+		$max     = 0;
+		// Yoast SEO's seo-manager filter does this on every capability check.
+		$filter = static function ( $caps ) use ( &$depth, &$max ) {
+			++$depth;
+			$max = max( $max, $depth );
+			if ( $depth > 5 ) {
+				throw new \RuntimeException( 'determine_current_user re-entered without end' );
+			}
+			wp_get_current_user();
+			--$depth;
+			return $caps;
+		};
+		add_filter( 'map_meta_cap', $filter );
+
+		AppPasswordAuth::reset();
+		$GLOBALS['wp_rest_application_password_uuid'] = null;
+		$_SERVER['PHP_AUTH_USER'] = get_userdata( $this->admin_id )->user_login;
+		$_SERVER['PHP_AUTH_PW']   = $created['password'];
+		$_SERVER['REQUEST_URI']   = '/wp-json/mcp-ai-agent/mcp';
+		unset( $_SERVER['HTTP_AUTHORIZATION'] );
+		$GLOBALS['current_user'] = null;
+
+		$user = wp_get_current_user();
+		remove_filter( 'map_meta_cap', $filter );
+
+		$this->assertSame( $this->admin_id, $user->ID );
+		$this->assertTrue( AppPasswordAuth::ceiling_active(), 'the ceiling still goes on' );
+		$this->assertFalse( current_user_can( 'manage_options' ) );
+		$this->assertGreaterThan( 0, $max, 'control: the filter really ran during sign-in' );
+	}
+
 	public function test_ceiling_never_exceeds_the_users_own_role(): void {
 		add_filter( 'mcpaa_transport_capability', static fn() => 'edit_posts' );
 		$editor = self::factory()->user->create( array( 'role' => 'editor' ) );

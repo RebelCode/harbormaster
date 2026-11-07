@@ -22,6 +22,8 @@ final class AppPasswordAuth {
 
 	private static int $ceiling_user = 0;
 
+	private static bool $resolving = false;
+
 	public static function boot(): void {
 		add_filter( 'determine_current_user', array( __CLASS__, 'determine_current_user' ), 25 );
 		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'restrict_routes' ), 1, 3 );
@@ -137,9 +139,23 @@ final class AppPasswordAuth {
 	 * @return int|false
 	 */
 	public static function determine_current_user( $user_id ) {
-		if ( empty( $user_id ) || self::$ceiling_user > 0 || BearerAuth::is_authenticated() || '' === self::uuid() || ! BearerAuth::is_mcp_request() ) {
+		if ( self::$resolving || empty( $user_id ) || self::$ceiling_user > 0 || BearerAuth::is_authenticated() || '' === self::uuid() || ! BearerAuth::is_mcp_request() ) {
 			return $user_id;
 		}
+		// Capability checks below can call wp_get_current_user() again through other plugins' map_meta_cap filters.
+		self::$resolving = true;
+		try {
+			return self::resolve_user( $user_id );
+		} finally {
+			self::$resolving = false;
+		}
+	}
+
+	/**
+	 * @param int|false $user_id
+	 * @return int|false
+	 */
+	private static function resolve_user( $user_id ) {
 		$user = get_userdata( (int) $user_id );
 		if ( ! $user instanceof \WP_User ) {
 			return $user_id;
