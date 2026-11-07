@@ -374,6 +374,83 @@ class Test_Profiles extends AbilitiesTestCase {
 		$this->assertStringContainsString( 'Edits to published content need approval', $html );
 	}
 
+	public function test_connect_page_password_can_use_a_migrated_profile(): void {
+		$migrated = Upgrade::migrated( 'easy-mcp-ai', 'Easy MCP AI', array( 'calls_per_minute' => 120, 'approve_published_edits' => false ) );
+		$this->assertGreaterThan( 0, $migrated );
+		$before = $this->count_rows( 'profiles' );
+
+		$created = AppPassword::create( wp_create_nonce( AppPassword::NONCE ), 'profile:' . $migrated );
+		$this->assertIsArray( $created );
+		$this->assertSame( $before, $this->count_rows( 'profiles' ), 'no new profile is made for an existing one' );
+
+		$map = AppPasswordAuth::profile_map( $this->admin_id );
+		$this->assertSame( array( $migrated ), array_values( $map ) );
+
+		$this->assertSame( $this->admin_id, $this->sign_in_with_password( $this->admin_id, $created['password'] ) );
+		$active = Profiles::active();
+		$this->assertNotNull( $active );
+		$this->assertSame( $migrated, $active['id'] );
+		$this->assertSame( 120, $active['calls_per_minute'] );
+		$this->assertFalse( $active['approve_published_edits'] );
+	}
+
+	public function test_connect_page_password_defaults_to_a_new_content_editor_profile_and_accepts_other_presets(): void {
+		$first = AppPassword::create( wp_create_nonce( AppPassword::NONCE ) );
+		$this->assertIsArray( $first );
+		$second = AppPassword::create( wp_create_nonce( AppPassword::NONCE ), 'preset:read-only' );
+		$this->assertIsArray( $second );
+		$plain = AppPassword::create( wp_create_nonce( AppPassword::NONCE ), 'seo' );
+		$this->assertIsArray( $plain, 'a bare preset slug still works' );
+
+		$presets = array();
+		foreach ( AppPasswordAuth::profile_map( $this->admin_id ) as $profile_id ) {
+			$presets[] = Repository::get( $profile_id )['preset'];
+		}
+		$this->assertSame( array( Presets::DEFAULT_PRESET, 'read-only', 'seo' ), $presets );
+	}
+
+	public function test_connect_page_password_refuses_profiles_the_user_may_not_bind_to(): void {
+		$other   = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$theirs  = $this->profile( array( 'user_id' => $other ) );
+		$revoked = $this->profile();
+		Profiles::revoke( $revoked['id'] );
+		$legacy = Repository::legacy_for_role( 'editor' );
+
+		foreach ( array( 'profile:' . $theirs['id'], 'profile:' . $revoked['id'], 'profile:' . $legacy, 'profile:999999', 'preset:no-such-preset', 'profile:abc' ) as $choice ) {
+			$result = AppPassword::create( wp_create_nonce( AppPassword::NONCE ), $choice );
+			$this->assertWPError( $result, $choice );
+			$this->assertSame( 'mcpaa_forbidden', $result->get_error_code(), $choice );
+		}
+		$this->assertSame( array(), \WP_Application_Passwords::get_user_application_passwords( $this->admin_id ), 'nothing was issued' );
+
+		$mine = $this->profile( array( 'user_id' => $this->admin_id ) );
+		$this->assertIsArray( AppPassword::create( wp_create_nonce( AppPassword::NONCE ), 'profile:' . $mine['id'] ), 'a profile issued to this user is fine' );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$denied = AppPassword::create( wp_create_nonce( AppPassword::NONCE ), 'profile:' . $mine['id'] );
+		$this->assertSame( 'mcpaa_forbidden', $denied->get_error_code(), 'only an administrator can use the Connect page' );
+
+		wp_set_current_user( $this->admin_id );
+		$this->assertSame( 'mcpaa_bad_nonce', AppPassword::create( 'nope', 'profile:' . $mine['id'] )->get_error_code() );
+	}
+
+	public function test_the_connect_page_offers_a_profile_picker(): void {
+		$migrated = Upgrade::migrated( 'easy-mcp-ai', 'Easy MCP AI', array( 'calls_per_minute' => 120 ) );
+		$other    = $this->profile( array( 'name' => 'Someone elses', 'user_id' => self::factory()->user->create( array( 'role' => 'editor' ) ) ) );
+
+		ob_start();
+		\RebelCode\McpAiAgent\Admin\Connect\Page::render();
+		$html = (string) ob_get_clean();
+
+		$this->assertStringContainsString( 'id="mcpaa-apppass-profile"', $html );
+		$this->assertStringContainsString( 'value="profile:' . $migrated . '"', $html );
+		$this->assertStringContainsString( 'Migrated from Easy MCP AI', $html );
+		$this->assertMatchesRegularExpression( '/<option value="preset:content-editor" selected/', $html, 'Content editor is preselected' );
+		$this->assertStringContainsString( 'value="preset:read-only"', $html );
+		$this->assertStringNotContainsString( 'value="profile:' . $other['id'] . '"', $html );
+		$this->assertStringNotContainsString( 'Someone elses', $html );
+	}
+
 	public function test_admin_actions_need_a_capability_and_a_nonce(): void {
 		$_POST = array(
 			'action'     => 'mcpaa_profile_save',

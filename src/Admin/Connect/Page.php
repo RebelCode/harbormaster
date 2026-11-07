@@ -5,10 +5,11 @@ declare( strict_types=1 );
 namespace RebelCode\McpAiAgent\Admin\Connect;
 
 use RebelCode\McpAiAgent\Admin\Menu;
-use RebelCode\McpAiAgent\Auth\RoleCeiling;
 use RebelCode\McpAiAgent\Doctor\AppPassword;
 use RebelCode\McpAiAgent\Doctor\Doctor;
 use RebelCode\McpAiAgent\Doctor\Fixes;
+use RebelCode\McpAiAgent\Profiles\Presets;
+use RebelCode\McpAiAgent\Profiles\Profiles;
 use RebelCode\McpAiAgent\Server;
 use RebelCode\McpAiAgent\ToolGate\Notice;
 
@@ -72,8 +73,8 @@ final class Page {
 
 	public static function handle_app_password(): void {
 		$nonce  = isset( $_POST['nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['nonce'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- AppPassword::create() verifies this nonce.
-		$preset = isset( $_POST['preset'] ) ? sanitize_key( wp_unslash( $_POST['preset'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- AppPassword::create() verifies the nonce.
-		$result = AppPassword::create( $nonce, $preset );
+		$choice = isset( $_POST['profile'] ) ? sanitize_text_field( wp_unslash( $_POST['profile'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- AppPassword::create() verifies the nonce.
+		$result = AppPassword::create( $nonce, $choice );
 		if ( is_wp_error( $result ) ) {
 			wp_send_json_error( array( 'message' => $result->get_error_message() ), (int) ( $result->get_error_data()['status'] ?? 400 ) );
 		}
@@ -168,15 +169,8 @@ final class Page {
 		echo '<section class="mcpaa-card" id="mcpaa-apppass">';
 		echo '<h2>' . esc_html__( 'Application Password', 'mcp-ai-agent' ) . '</h2>';
 		echo '<p>' . esc_html__( 'Clients that cannot sign in with OAuth use a username and an Application Password instead. Create one here, and the snippets above fill in the Authorization header for you.', 'mcp-ai-agent' ) . '</p>';
-		$role  = RoleCeiling::default_role( wp_get_current_user() );
-		$names = wp_roles()->get_names();
-		echo '<p>' . esc_html(
-			sprintf(
-				/* translators: %s: role name, e.g. Editor */
-				__( 'It works only on the MCP endpoint, and the agent acts with the capabilities of the %s role, set as the default role ceiling under Settings.', 'mcp-ai-agent' ),
-				isset( $names[ $role ] ) ? translate_user_role( $names[ $role ] ) : $role
-			)
-		) . '</p>';
+		echo '<p>' . esc_html__( 'It works only on the MCP endpoint. The agent acts as you, with the tools, role ceiling and limits of the profile you pick.', 'mcp-ai-agent' ) . '</p>';
+		self::render_profile_picker();
 		echo '<p><button type="button" class="button button-primary" id="mcpaa-create-apppass">' . esc_html__( 'Create one for me', 'mcp-ai-agent' ) . '</button></p>';
 		echo '<div id="mcpaa-apppass-result" hidden>';
 		echo '<p>' . esc_html__( 'Shown once. Copy it now; WordPress cannot show it again.', 'mcp-ai-agent' ) . '</p>';
@@ -186,6 +180,30 @@ final class Page {
 		echo '</div><p class="description" id="mcpaa-apppass-error" hidden></p>';
 		echo '<p class="description">' . esc_html__( 'You can revoke it any time under Users, then Profile, in the Application Passwords list.', 'mcp-ai-agent' ) . '</p>';
 		echo '</section>';
+	}
+
+	private static function render_profile_picker(): void {
+		$choices   = Profiles::consent_choices( wp_get_current_user() );
+		$existing  = '';
+		$presets   = '';
+		$preferred = 'preset:' . Presets::DEFAULT_PRESET;
+		foreach ( $choices as $key => $choice ) {
+			$option = '<option value="' . esc_attr( (string) $key ) . '"' . selected( $key, $preferred, false ) . '>' . esc_html( (string) $choice['label'] ) . '</option>';
+			if ( 0 === strpos( (string) $key, 'profile:' ) ) {
+				$existing .= $option;
+			} else {
+				$presets .= $option;
+			}
+		}
+		echo '<p class="mcpaa-profile-pick"><label for="mcpaa-apppass-profile"><strong>' . esc_html__( 'Profile', 'mcp-ai-agent' ) . '</strong></label> ';
+		echo '<select id="mcpaa-apppass-profile">';
+		if ( '' !== $presets ) {
+			echo '<optgroup label="' . esc_attr__( 'New profile from a preset', 'mcp-ai-agent' ) . '">' . wp_kses( $presets, array( 'option' => array( 'value' => true, 'selected' => true ) ) ) . '</optgroup>';
+		}
+		if ( '' !== $existing ) {
+			echo '<optgroup label="' . esc_attr__( 'Existing profile', 'mcp-ai-agent' ) . '">' . wp_kses( $existing, array( 'option' => array( 'value' => true, 'selected' => true ) ) ) . '</optgroup>';
+		}
+		echo '</select></p>';
 	}
 
 	private static function render_doctor(): void {
