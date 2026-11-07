@@ -42,6 +42,7 @@ final class Plugin {
 		OAuth::boot();
 		Doctor::boot();
 		Gate::boot();
+		LegacyBridge::boot();
 
 		add_action( 'wp_before_execute_ability', array( __CLASS__, 'audit_tool_call' ), 10, 1 );
 

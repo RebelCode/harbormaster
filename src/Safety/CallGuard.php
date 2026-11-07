@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace RebelCode\McpAiAgent\Safety;
 
 use RebelCode\McpAiAgent\Abilities\Catalog;
+use RebelCode\McpAiAgent\Compat;
 use RebelCode\McpAiAgent\Profiles\Profiles;
 
 defined( 'ABSPATH' ) || exit;
@@ -30,11 +31,7 @@ final class CallGuard {
 			return $args;
 		}
 
-		$ability = '';
-		if ( is_object( $tool ) && method_exists( $tool, 'get_observability_context' ) ) {
-			$context = $tool->get_observability_context();
-			$ability = isset( $context['ability_name'] ) ? (string) $context['ability_name'] : '';
-		}
+		$ability = Compat::ability_of( $tool );
 
 		try {
 			Guard::count_call( $ability );

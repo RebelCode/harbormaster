@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace RebelCode\McpAiAgent\ToolGate;
 
 use RebelCode\McpAiAgent\Admin\Screens\Screens;
+use RebelCode\McpAiAgent\Compat;
 use RebelCode\McpAiAgent\Server;
 
 defined( 'ABSPATH' ) || exit;
@@ -67,6 +68,24 @@ final class SiteHealth {
 			$result['actions']     = '<p><a href="' . esc_url( Screens::url( 'tools' ) ) . '">' . esc_html__( 'Open the Tools screen', 'mcp-ai-agent' ) . '</a></p>';
 		}
 
+		$result['description'] .= '<p>' . esc_html( self::adapter_line() ) . '</p>';
+
 		return $result;
+	}
+
+	public static function adapter_line(): string {
+		$info = Compat::info();
+		if ( '' === $info['source'] ) {
+			return __( 'MCP adapter: not loaded.', 'mcp-ai-agent' );
+		}
+		return sprintf(
+			/* translators: 1: plugin that supplied the adapter, 2: adapter version, 3: how requests are handled */
+			__( 'MCP adapter: the copy from %1$s, version %2$s. %3$s', 'mcp-ai-agent' ),
+			$info['source'],
+			'' !== $info['version'] ? $info['version'] : __( 'unknown', 'mcp-ai-agent' ),
+			$info['modern']
+				? __( 'Tool lists and calls are handled through the adapter\'s own filters.', 'mcp-ai-agent' )
+				: __( 'This older copy has no list or call filters, so profiles, limits and the tool-list gate are applied to the request directly.', 'mcp-ai-agent' )
+		);
 	}
 }
