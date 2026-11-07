@@ -27,6 +27,8 @@ final class Seo {
 		'index'   => '2',
 	);
 
+	private const ADVANCED = array( 'canonical', 'meta-robots-noindex', 'meta-robots-nofollow' );
+
 	public static function active(): bool {
 		return defined( 'WPSEO_VERSION' ) && class_exists( 'WPSEO_Meta' );
 	}
@@ -83,6 +85,14 @@ final class Seo {
 	}
 
 	/**
+	 * Yoast shows the advanced tab to users with its capability, or to everyone
+	 * when the site owner has not switched the advanced settings off.
+	 */
+	private static function advanced_allowed(): bool {
+		return current_user_can( 'wpseo_edit_advanced_metadata' ) || current_user_can( 'wpseo_manage_options' ) || ! \WPSEO_Options::get( 'disableadvanced_meta' );
+	}
+
+	/**
 	 * @param mixed $input
 	 * @return array<string,mixed>|\WP_Error
 	 */
@@ -128,6 +138,15 @@ final class Seo {
 		}
 		if ( array() === $changes ) {
 			return Support::error( 'nothing_to_change', __( 'Pass at least one SEO field to change.', 'mcp-ai-agent' ) );
+		}
+
+		foreach ( array_keys( $changes ) as $key ) {
+			if ( in_array( $key, self::ADVANCED, true ) && ! self::advanced_allowed() ) {
+				return Support::error( 'seo_advanced_forbidden', __( 'Your role cannot change the canonical URL or robots settings.', 'mcp-ai-agent' ), 403 );
+			}
+			if ( ! current_user_can( 'edit_post_meta', $post->ID, self::PREFIX . $key ) ) {
+				return Support::error( 'meta_forbidden', __( 'You cannot change those SEO fields on this post.', 'mcp-ai-agent' ), 403 );
+			}
 		}
 
 		return PostEdit::run(

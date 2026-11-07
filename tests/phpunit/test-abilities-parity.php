@@ -434,7 +434,7 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		$read = $this->assertOk( $this->run_ability( 'get-acf-fields', array( 'post_id' => $id ) ) );
 		$this->assertSame( 'Before', $read['values']->subtitle );
 		$named = $this->assertOk( $this->run_ability( 'get-acf-fields', array( 'post_id' => $id, 'fields' => array( 'rating' ) ) ) );
-		$this->assertNull( $named['values']->rating );
+		$this->assertEmpty( $named['values']->rating );
 
 		$result = $this->assertOk( $this->run_ability( 'update-acf-fields', array( 'post_id' => $id, 'values' => array( 'subtitle' => 'After', 'rating' => 4, 'flavours' => array( 'a', 'b' ) ) ) ) );
 		$this->assertSame( 'After', get_field( 'subtitle', $id ) );
@@ -477,8 +477,77 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		$this->assertDeniedFor( 'editor', 'update-acf-fields', array( 'user_id' => $this->admin_id, 'values' => array( 'subtitle' => 'x' ) ) );
 	}
 
+	public function test_acf_only_reaches_fields_of_groups_that_apply_to_the_target(): void {
+		acf_add_local_field_group(
+			array(
+				'key'      => 'group_mcpaa_post',
+				'title'    => 'Posts only',
+				'fields'   => array(
+					array( 'key' => 'field_mcpaa_p_sub', 'label' => 'P', 'name' => 'post_sub', 'type' => 'text' ),
+					array( 'key' => 'field_mcpaa_p_tok', 'label' => 'T', 'name' => 'service_token', 'type' => 'text' ),
+				),
+				'location' => array( array( array( 'param' => 'post_type', 'operator' => '==', 'value' => 'post' ) ) ),
+			)
+		);
+		acf_add_local_field_group(
+			array(
+				'key'      => 'group_mcpaa_page',
+				'title'    => 'Pages only',
+				'fields'   => array( array( 'key' => 'field_mcpaa_pg', 'label' => 'Pg', 'name' => 'page_only', 'type' => 'text' ) ),
+				'location' => array( array( array( 'param' => 'post_type', 'operator' => '==', 'value' => 'page' ) ) ),
+			)
+		);
+		$post = self::factory()->post->create();
+		$page = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		update_post_meta( $post, 'rogue_meta', 'private value' );
+		update_post_meta( $post, 'service_token', 'abc123' );
+		update_post_meta( $page, 'page_only', 'p' );
+
+		foreach ( array( 'rogue_meta', '_edit_lock', 'page_only', 'service_token' ) as $name ) {
+			$this->assertWPError( $this->run_ability( 'get-acf-fields', array( 'post_id' => $post, 'fields' => array( $name ) ) ), 'read ' . $name );
+		}
+		$all = $this->assertOk( $this->run_ability( 'get-acf-fields', array( 'post_id' => $post ) ) );
+		$this->assertFalse( isset( $all['values']->rogue_meta ) );
+		$this->assertFalse( isset( $all['values']->service_token ) );
+
+		$this->assertWPError( $this->run_ability( 'update-acf-fields', array( 'post_id' => $post, 'values' => array( 'page_only' => 'x' ) ) ), 'group for pages only' );
+		$this->assertWPError( $this->run_ability( 'update-acf-fields', array( 'post_id' => $post, 'values' => array( 'service_token' => 'x' ) ) ) );
+		$this->assertWPError( $this->run_ability( 'update-acf-fields', array( 'post_id' => $post, 'values' => array( 'rogue_meta' => 'x' ) ) ) );
+		$this->assertFalse( metadata_exists( 'post', $post, '_page_only' ) );
+		$this->assertSame( 'abc123', get_post_meta( $post, 'service_token', true ) );
+		$this->assertOk( $this->run_ability( 'update-acf-fields', array( 'post_id' => $page, 'values' => array( 'page_only' => 'ok' ) ) ) );
+		$this->assertSame( 'ok', get_field( 'page_only', $page ) );
+		$this->assertOk( $this->run_ability( 'update-acf-fields', array( 'post_id' => $post, 'values' => array( 'post_sub' => 'ok' ) ) ) );
+
+		$term = self::factory()->category->create();
+		acf_add_local_field_group(
+			array(
+				'key'      => 'group_mcpaa_term',
+				'title'    => 'Terms',
+				'fields'   => array( array( 'key' => 'field_mcpaa_t', 'label' => 'T', 'name' => 'term_note', 'type' => 'text' ) ),
+				'location' => array( array( array( 'param' => 'taxonomy', 'operator' => '==', 'value' => 'category' ) ) ),
+			)
+		);
+		$this->assertOk( $this->run_ability( 'update-acf-fields', array( 'term_id' => $term, 'values' => array( 'term_note' => 'ok' ) ) ) );
+		add_filter(
+			'map_meta_cap',
+			static function ( $caps, $cap, $user_id, $args ) {
+				return 'edit_term_meta' === $cap && isset( $args[1] ) && 'term_note' === $args[1] ? array( 'do_not_allow' ) : $caps;
+			},
+			10,
+			4
+		);
+		$blocked = $this->run_ability( 'update-acf-fields', array( 'term_id' => $term, 'values' => array( 'term_note' => 'blocked' ) ) );
+		$this->assertWPError( $blocked );
+		$this->assertSame( 'mcpaa_meta_forbidden', $blocked->get_error_code() );
+		$this->assertSame( 'ok', get_field( 'term_note', 'term_' . $term ) );
+		$this->assertWPError( $this->run_ability( 'update-acf-fields', array( 'term_id' => $term, 'values' => array( 'post_sub' => 'x' ) ) ), 'a post group does not apply to a term' );
+	}
+
 	public function test_yoast_seo_read_write_undo(): void {
 		$this->assertTrue( class_exists( 'WPSEO_Meta' ), 'Yoast SEO is installed in the test site' );
+		get_role( 'administrator' )->add_cap( 'wpseo_manage_options' );
+		wp_get_current_user()->get_role_caps();
 		$id = self::factory()->post->create();
 
 		$empty = $this->assertOk( $this->run_ability( 'get-post-seo', array( 'post_id' => $id ) ) );
@@ -529,5 +598,32 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		$this->assertWPError( $this->run_ability( 'update-post-seo', array( 'post_id' => $id ) ) );
 		$this->assertDeniedFor( 'subscriber', 'get-post-seo', array( 'post_id' => $id ) );
 		$this->assertDeniedFor( 'subscriber', 'update-post-seo', array( 'post_id' => $id, 'title' => 'x' ) );
+		get_role( 'administrator' )->remove_cap( 'wpseo_manage_options' );
+	}
+
+	public function test_yoast_advanced_fields_need_the_advanced_capability(): void {
+		$author = $this->as_role( 'author' );
+		$id     = self::factory()->post->create( array( 'post_author' => $author, 'post_status' => 'draft' ) );
+
+		$this->assertTrue( (bool) \WPSEO_Options::get( 'disableadvanced_meta' ), 'Yoast turns advanced settings off by default' );
+		$this->assertOk( $this->run_ability( 'update-post-seo', array( 'post_id' => $id, 'title' => 'Mine', 'description' => 'Desc' ) ) );
+		foreach ( array( array( 'noindex' => 'noindex' ), array( 'nofollow' => true ), array( 'canonical' => 'https://example.com/x/' ) ) as $advanced ) {
+			$result = $this->run_ability( 'update-post-seo', array_merge( array( 'post_id' => $id ), $advanced ) );
+			$this->assertWPError( $result, key( $advanced ) );
+			$this->assertSame( 'mcpaa_seo_advanced_forbidden', $result->get_error_code() );
+		}
+		$this->assertFalse( metadata_exists( 'post', $id, '_yoast_wpseo_meta-robots-noindex' ) );
+		$this->assertFalse( metadata_exists( 'post', $id, '_yoast_wpseo_canonical' ) );
+
+		\WPSEO_Options::set( 'disableadvanced_meta', false );
+		$this->assertOk( $this->run_ability( 'update-post-seo', array( 'post_id' => $id, 'noindex' => 'noindex' ) ) );
+		\WPSEO_Options::set( 'disableadvanced_meta', true );
+		$this->assertOk( $this->run_ability( 'update-post-seo', array( 'post_id' => $id, 'title' => 'Still fine' ) ) );
+		$this->assertWPError( $this->run_ability( 'update-post-seo', array( 'post_id' => $id, 'nofollow' => true ) ) );
+
+		get_role( 'author' )->add_cap( 'wpseo_edit_advanced_metadata' );
+		wp_get_current_user()->get_role_caps();
+		$this->assertOk( $this->run_ability( 'update-post-seo', array( 'post_id' => $id, 'nofollow' => true ) ) );
+		get_role( 'author' )->remove_cap( 'wpseo_edit_advanced_metadata' );
 	}
 }

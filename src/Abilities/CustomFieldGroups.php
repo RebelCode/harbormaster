@@ -145,16 +145,44 @@ final class CustomFieldGroups {
 	}
 
 	/**
-	 * @return array<string,array<string,mixed>> Field name to the ACF field definition.
+	 * Fields from the groups that apply to this target, by name. Only these
+	 * can be read or written, so arbitrary meta stays out of reach.
+	 *
+	 * @return array<string,array<string,mixed>>
 	 */
-	private static function defined_fields(): array {
+	private static function target_fields( string $selector ): array {
+		list( $kind, $id ) = self::split( $selector );
+		switch ( $kind ) {
+			case 'term':
+				$term   = get_term( $id );
+				$screen = array( 'taxonomy' => $term instanceof \WP_Term ? $term->taxonomy : '' );
+				break;
+			case 'user':
+				$screen = array( 'user_id' => $id, 'user_form' => 'edit' );
+				break;
+			default:
+				$screen = array( 'post_id' => $id );
+		}
 		$out = array();
-		foreach ( acf_get_field_groups() as $group ) {
+		foreach ( acf_get_field_groups( $screen ) as $group ) {
 			foreach ( (array) acf_get_fields( $group ) as $field ) {
-				$out[ (string) $field['name'] ] = $field;
+				$name = (string) $field['name'];
+				if ( '' === $name || '_' === $name[0] || PostMeta::looks_secret( $name ) ) {
+					continue;
+				}
+				$out[ $name ] = $field;
 			}
 		}
 		return $out;
+	}
+
+	private static function can_edit_field( string $selector, string $name ): bool {
+		list( $kind, $id ) = self::split( $selector );
+		if ( 'post' === $kind ) {
+			// ACF denies edit_post_meta for its own fields so they are only written through its API; edit_post is already checked.
+			return true;
+		}
+		return current_user_can( 'edit_' . $kind . '_meta', $id, $name );
 	}
 
 	/**
@@ -199,17 +227,23 @@ final class CustomFieldGroups {
 		if ( ! self::can_access( $selector ) ) {
 			return Support::not_found( 'target' );
 		}
-		$format = ! empty( $input['format'] );
-		$names  = Support::fields( $input );
-		$values = array();
-		if ( null !== $names ) {
-			foreach ( (array) $input['fields'] as $name ) {
-				$name            = (string) $name;
-				$values[ $name ] = get_field( $name, $selector, $format );
+		$format  = ! empty( $input['format'] );
+		$allowed = self::target_fields( $selector );
+		$values  = array();
+		if ( ! empty( $input['fields'] ) && is_array( $input['fields'] ) ) {
+			foreach ( $input['fields'] as $name ) {
+				$name = (string) $name;
+				if ( ! isset( $allowed[ $name ] ) ) {
+					/* translators: %s: field name */
+					return Support::error( 'unknown_field', sprintf( __( '"%s" is not an ACF field on this item.', 'mcp-ai-agent' ), $name ), 403 );
+				}
+				$values[ $name ] = get_field( $allowed[ $name ]['key'], $selector, $format );
 			}
 		} else {
 			foreach ( (array) get_field_objects( $selector, $format ) as $name => $field ) {
-				$values[ $name ] = $field['value'] ?? null;
+				if ( isset( $allowed[ $name ] ) ) {
+					$values[ $name ] = $field['value'] ?? null;
+				}
 			}
 		}
 		return array(
@@ -259,11 +293,17 @@ final class CustomFieldGroups {
 			return Support::not_found( 'target' );
 		}
 
-		$defined = self::defined_fields();
+		$defined = self::target_fields( $selector );
 		$unknown = array_diff( array_map( 'strval', array_keys( $values ) ), array_keys( $defined ) );
 		if ( $unknown ) {
 			/* translators: %s: comma separated field names */
-			return Support::error( 'unknown_field', sprintf( __( 'Not ACF fields: %s.', 'mcp-ai-agent' ), implode( ', ', $unknown ) ) );
+			return Support::error( 'unknown_field', sprintf( __( 'Not ACF fields on this item: %s.', 'mcp-ai-agent' ), implode( ', ', $unknown ) ), 403 );
+		}
+		foreach ( array_keys( $values ) as $name ) {
+			if ( ! self::can_edit_field( $selector, (string) $name ) ) {
+				/* translators: %s: field name */
+				return Support::error( 'meta_forbidden', sprintf( __( 'You cannot change the field "%s".', 'mcp-ai-agent' ), (string) $name ), 403 );
+			}
 		}
 
 		list( $kind, $id ) = self::split( $selector );
@@ -314,7 +354,7 @@ final class CustomFieldGroups {
 		if ( ! self::active() || ! is_array( $before ) ) {
 			return false;
 		}
-		$defined = self::defined_fields();
+		$defined = self::target_fields( $selector );
 		foreach ( $before as $name => $state ) {
 			$ref = $defined[ $name ]['key'] ?? (string) $name;
 			if ( ! empty( $state['exists'] ) ) {
