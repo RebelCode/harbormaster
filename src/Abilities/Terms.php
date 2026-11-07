@@ -4,7 +4,6 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
-use RebelCode\McpAiAgent\Safety\Journal;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -62,7 +61,7 @@ final class Terms {
 			'update-term',
 			array(
 				'label'       => __( 'Update term', 'mcp-ai-agent' ),
-				'description' => __( 'Change the name, slug, description or parent of a term.', 'mcp-ai-agent' ),
+				'description' => __( 'Change the name, slug, description or parent of a term; fields you leave out stay as they are. Pass expected (the version from list-terms with fields including version) to refuse the change if the term was edited since you read it.', 'mcp-ai-agent' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array_merge(
 					array(
@@ -78,6 +77,7 @@ final class Terms {
 				'exec'        => array( __CLASS__, 'update_term' ),
 				'perm'        => array( __CLASS__, 'can_edit' ),
 				'idempotent'  => true,
+				'versioned'   => true,
 			)
 		);
 	}
@@ -128,6 +128,7 @@ final class Terms {
 			'count'       => (int) $term->count,
 			'description' => $term->description,
 			'parent'      => (int) $term->parent,
+			'version'     => Write::hash( self::snapshot( $term->term_id ) ),
 		);
 		return array_intersect_key( $all, array_flip( $fields ?: self::DEFAULT_FIELDS ) );
 	}
@@ -201,7 +202,7 @@ final class Terms {
 		if ( ! $tax ) {
 			return Support::error( 'bad_taxonomy', __( 'That taxonomy is not available.', 'mcp-ai-agent' ) );
 		}
-		$denied = Support::guard( Registry::PREFIX . 'create-term', $input, false );
+		$denied = Write::guard( Registry::PREFIX . 'create-term', $input, false );
 		if ( $denied ) {
 			return $denied;
 		}
@@ -216,7 +217,7 @@ final class Terms {
 			return $created;
 		}
 		$id        = (int) $created['term_id'];
-		$change_id = Journal::record( Registry::PREFIX . 'create-term', 'term', (string) $id, null, self::snapshot( $id ) );
+		$change_id = Write::record( Registry::PREFIX . 'create-term', 'term', (string) $id, null, self::snapshot( $id ) );
 		return array_merge( self::row( get_term( $id ), null ), array( 'change_id' => $change_id ) );
 	}
 
@@ -240,16 +241,24 @@ final class Terms {
 		if ( ! $args ) {
 			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'mcp-ai-agent' ) );
 		}
-		$denied = Support::guard( Registry::PREFIX . 'update-term', $input, false );
-		if ( $denied ) {
-			return $denied;
-		}
-		$before  = self::snapshot( $id );
-		$updated = wp_update_term( $id, $term->taxonomy, $args );
-		if ( is_wp_error( $updated ) ) {
-			return $updated;
-		}
-		$change_id = Journal::record( Registry::PREFIX . 'update-term', 'term', (string) $id, $before, self::snapshot( $id ) );
-		return array_merge( self::row( get_term( $id ), null ), array( 'change_id' => $change_id ) );
+		return Write::run(
+			array(
+				'ability'     => 'update-term',
+				'type'        => 'term',
+				'id'          => (string) $id,
+				'input'       => $input,
+				'destructive' => false,
+				'snapshot'    => static function () use ( $id ) {
+					return self::snapshot( $id );
+				},
+				'version'     => static function () use ( $id ) {
+					return Write::hash( self::snapshot( $id ) );
+				},
+				'mutate'      => static function () use ( $id, $term, $args ) {
+					$updated = wp_update_term( $id, $term->taxonomy, $args );
+					return is_wp_error( $updated ) ? $updated : self::row( get_term( $id ), null );
+				},
+			)
+		);
 	}
 }

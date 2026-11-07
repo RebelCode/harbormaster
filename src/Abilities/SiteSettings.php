@@ -56,13 +56,14 @@ final class SiteSettings {
 			'update-settings',
 			array(
 				'label'       => __( 'Update settings', 'mcp-ai-agent' ),
-				'description' => __( 'Change the site title, tagline, timezone, date format, posts per page or default comment status. The permalink structure is read-only. May wait for the site owner\'s approval.', 'mcp-ai-agent' ),
+				'description' => __( 'Change the site title, tagline, timezone, date format, posts per page or default comment status. Settings you leave out stay as they are. The permalink structure is read-only. Pass expected (the version from get-settings) to refuse the change if the settings were edited since you read them. May wait for the site owner\'s approval.', 'mcp-ai-agent' ),
 				'category'    => Registry::CATEGORY_SITE,
 				'properties'  => $props,
 				'exec'        => array( __CLASS__, 'update_settings' ),
 				'perm'        => array( __CLASS__, 'can_manage' ),
 				'destructive' => true,
 				'idempotent'  => true,
+				'versioned'   => true,
 			)
 		);
 	}
@@ -77,7 +78,7 @@ final class SiteSettings {
 	/**
 	 * @return array<string,mixed>
 	 */
-	private static function values(): array {
+	public static function values(): array {
 		$out = array();
 		foreach ( array_merge( self::WRITABLE, array( 'permalink_structure' ) ) as $name ) {
 			$value        = Journal::snapshot_option( $name )['value'];
@@ -91,7 +92,13 @@ final class SiteSettings {
 	 * @return array<string,mixed>
 	 */
 	public static function get_settings( $input = null ): array {
-		return array_merge( self::values(), array( 'read_only' => array( 'permalink_structure' ) ) );
+		return array_merge(
+			self::values(),
+			array(
+				'read_only' => array( 'permalink_structure' ),
+				'version'   => self::version(),
+			)
+		);
 	}
 
 	/**
@@ -127,7 +134,11 @@ final class SiteSettings {
 		if ( ! $clean ) {
 			return Support::error( 'nothing_to_change', __( 'Pass at least one setting to change.', 'mcp-ai-agent' ) );
 		}
-		$denied = Support::guard( Registry::PREFIX . 'update-settings', $input, true );
+		$conflict = Write::check_expected( $input, array( __CLASS__, 'version' ), array( __CLASS__, 'values' ) );
+		if ( $conflict ) {
+			return $conflict;
+		}
+		$denied = Write::guard( Registry::PREFIX . 'update-settings', $input, true );
 		if ( $denied ) {
 			return $denied;
 		}
@@ -135,8 +146,19 @@ final class SiteSettings {
 		foreach ( $clean as $name => $value ) {
 			$before = Journal::snapshot_option( $name );
 			update_option( $name, $value );
-			$change_ids[] = Journal::record( Registry::PREFIX . 'update-settings', 'option', $name, $before, Journal::snapshot_option( $name ) );
+			$change_ids[] = Write::record( Registry::PREFIX . 'update-settings', 'option', $name, $before, Journal::snapshot_option( $name ) );
 		}
-		return array_merge( self::values(), array( 'change_ids' => $change_ids ) );
+		return array_merge(
+			self::values(),
+			array(
+				'change_ids'     => $change_ids,
+				'changed_fields' => array_keys( $clean ),
+				'version'        => self::version(),
+			)
+		);
+	}
+
+	public static function version(): string {
+		return Write::hash( self::values() );
 	}
 }

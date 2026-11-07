@@ -24,7 +24,7 @@ final class Posts {
 			'list-posts',
 			array(
 				'label'       => __( 'List posts', 'mcp-ai-agent' ),
-				'description' => __( 'List posts, pages or any public post type. Returns id, title, status, date and link by default; pass fields for more (slug, excerpt, content, author, modified, parent, meta, terms).', 'mcp-ai-agent' ),
+				'description' => __( 'List posts, pages or any public post type. Returns id, title, status, date and link by default; pass fields for more (slug, excerpt, content, author, modified, version, parent, meta, terms).', 'mcp-ai-agent' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => Support::with_list_props(
 					array(
@@ -56,7 +56,7 @@ final class Posts {
 			'get-post',
 			array(
 				'label'       => __( 'Get post', 'mcp-ai-agent' ),
-				'description' => __( 'Get one post or page by ID. Returns the compact fields plus content unless you pass fields.', 'mcp-ai-agent' ),
+				'description' => __( 'Get one post or page by ID. Returns the compact fields plus content and version unless you pass fields. Pass the version back as expected when you update the post.', 'mcp-ai-agent' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'post_id' => array(
@@ -121,6 +121,7 @@ final class Posts {
 				'perm'        => array( __CLASS__, 'can_delete' ),
 				'destructive' => true,
 				'idempotent'  => true,
+				'versioned'   => true,
 			)
 		);
 
@@ -141,6 +142,7 @@ final class Posts {
 				'exec'        => array( __CLASS__, 'restore_post' ),
 				'perm'        => array( __CLASS__, 'can_delete' ),
 				'idempotent'  => true,
+				'versioned'   => true,
 			)
 		);
 	}
@@ -265,6 +267,9 @@ final class Posts {
 				case 'modified':
 					$row['modified'] = $post->post_modified_gmt;
 					break;
+				case 'version':
+					$row['version'] = Write::post_version( $post->ID );
+					break;
 				case 'parent':
 					$row['parent'] = (int) $post->post_parent;
 					break;
@@ -348,42 +353,7 @@ final class Posts {
 		if ( null === $post ) {
 			return Support::not_found( 'post' );
 		}
-		return self::row( $post, Support::fields( $input ) ?: array_merge( self::DEFAULT_FIELDS, array( 'type', 'content' ) ) );
-	}
-
-	/**
-	 * @param array<string,mixed> $input
-	 */
-	public static function apply_meta_terms( int $post_id, array $input ): ?\WP_Error {
-		if ( ! empty( $input['meta'] ) && is_array( $input['meta'] ) ) {
-			foreach ( $input['meta'] as $key => $value ) {
-				$key = (string) $key;
-				if ( '' === $key || is_protected_meta( $key, 'post' ) || ! current_user_can( 'edit_post_meta', $post_id, $key ) ) {
-					/* translators: %s: meta key */
-					return Support::error( 'meta_forbidden', sprintf( __( 'The meta key "%s" cannot be changed.', 'mcp-ai-agent' ), $key ), 403 );
-				}
-				if ( null === $value ) {
-					delete_post_meta( $post_id, wp_slash( $key ) );
-				} else {
-					update_post_meta( $post_id, wp_slash( $key ), wp_slash( $value ) );
-				}
-			}
-		}
-		if ( ! empty( $input['terms'] ) && is_array( $input['terms'] ) ) {
-			$post_type = get_post_type( $post_id );
-			foreach ( $input['terms'] as $taxonomy => $ids ) {
-				$tax = get_taxonomy( sanitize_key( (string) $taxonomy ) );
-				if ( ! $tax || ! in_array( $post_type, $tax->object_type, true ) || ! current_user_can( $tax->cap->assign_terms ) ) {
-					/* translators: %s: taxonomy slug */
-					return Support::error( 'terms_forbidden', sprintf( __( 'Terms in "%s" cannot be assigned to this post.', 'mcp-ai-agent' ), (string) $taxonomy ), 403 );
-				}
-				$result = wp_set_object_terms( $post_id, array_map( 'intval', (array) $ids ), $tax->name );
-				if ( is_wp_error( $result ) ) {
-					return $result;
-				}
-			}
-		}
-		return null;
+		return self::row( $post, Support::fields( $input ) ?: array_merge( self::DEFAULT_FIELDS, array( 'type', 'content', 'version' ) ) );
 	}
 
 	/**
@@ -397,7 +367,7 @@ final class Posts {
 		if ( is_wp_error( $type ) ) {
 			return $type;
 		}
-		$denied = Support::guard( Registry::PREFIX . 'create-post', $input, in_array( $status, self::PUBLISHING, true ) );
+		$denied = Write::guard( Registry::PREFIX . 'create-post', $input, in_array( $status, self::PUBLISHING, true ) );
 		if ( $denied ) {
 			return $denied;
 		}
@@ -416,13 +386,14 @@ final class Posts {
 		if ( is_wp_error( $id ) ) {
 			return $id;
 		}
-		$extra = self::apply_meta_terms( $id, $input );
+		$plan  = Write::prepare_extras( get_post( $id ), $input );
+		$extra = is_wp_error( $plan ) ? $plan : Write::apply_extras( $id, $plan );
 		if ( $extra ) {
 			wp_delete_post( $id, true );
 			return $extra;
 		}
 
-		$change_id = Journal::record( Registry::PREFIX . 'create-post', 'post', (string) $id, null, Journal::snapshot_post( $id ) );
+		$change_id = Write::record( Registry::PREFIX . 'create-post', 'post', (string) $id, null, Journal::snapshot_post( $id ) );
 		$post      = get_post( $id );
 		return array_merge( self::row( $post, null ), array( 'change_id' => $change_id ) );
 	}
@@ -455,16 +426,7 @@ final class Posts {
 		if ( 'trash' === $post->post_status ) {
 			return Support::error( 'already_trashed', __( 'That post is already in the trash.', 'mcp-ai-agent' ), 409 );
 		}
-		$denied = Support::guard( Registry::PREFIX . 'trash-post', $input, true );
-		if ( $denied ) {
-			return $denied;
-		}
-		$before = Journal::snapshot_post( $post->ID );
-		if ( ! wp_trash_post( $post->ID ) ) {
-			return Support::error( 'trash_failed', __( 'The post could not be trashed.', 'mcp-ai-agent' ), 500 );
-		}
-		$change_id = Journal::record( Registry::PREFIX . 'trash-post', 'post', (string) $post->ID, $before, Journal::snapshot_post( $post->ID ) );
-		return array_merge( self::row( get_post( $post->ID ), null ), array( 'change_id' => $change_id ) );
+		return self::move( $post, 'trash-post', $input, true, 'wp_trash_post', 'trash_failed', __( 'The post could not be trashed.', 'mcp-ai-agent' ) );
 	}
 
 	/**
@@ -480,15 +442,32 @@ final class Posts {
 		if ( 'trash' !== $post->post_status ) {
 			return Support::error( 'not_trashed', __( 'That post is not in the trash.', 'mcp-ai-agent' ), 409 );
 		}
-		$denied = Support::guard( Registry::PREFIX . 'restore-post', $input, false );
-		if ( $denied ) {
-			return $denied;
-		}
-		$before = Journal::snapshot_post( $post->ID );
-		if ( ! wp_untrash_post( $post->ID ) ) {
-			return Support::error( 'restore_failed', __( 'The post could not be restored.', 'mcp-ai-agent' ), 500 );
-		}
-		$change_id = Journal::record( Registry::PREFIX . 'restore-post', 'post', (string) $post->ID, $before, Journal::snapshot_post( $post->ID ) );
-		return array_merge( self::row( get_post( $post->ID ), null ), array( 'change_id' => $change_id ) );
+		return self::move( $post, 'restore-post', $input, false, 'wp_untrash_post', 'restore_failed', __( 'The post could not be restored.', 'mcp-ai-agent' ) );
+	}
+
+	/**
+	 * @param array<string,mixed> $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	private static function move( \WP_Post $post, string $ability, array $input, bool $destructive, callable $action, string $code, string $message ) {
+		$id = $post->ID;
+		return Write::run(
+			array(
+				'ability'     => $ability,
+				'type'        => 'post',
+				'id'          => (string) $id,
+				'input'       => $input,
+				'destructive' => $destructive,
+				'snapshot'    => static function () use ( $id ) {
+					return Journal::snapshot_post( $id );
+				},
+				'version'     => static function () use ( $id ) {
+					return Write::post_version( $id );
+				},
+				'mutate'      => static function () use ( $action, $id, $code, $message ) {
+					return $action( $id ) ? self::row( get_post( $id ), null ) : Support::error( $code, $message, 500 );
+				},
+			)
+		);
 	}
 }

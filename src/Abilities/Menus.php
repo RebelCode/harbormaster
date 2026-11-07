@@ -79,7 +79,7 @@ final class Menus {
 			'update-menu-item',
 			array(
 				'label'       => __( 'Update menu item', 'mcp-ai-agent' ),
-				'description' => __( 'Change the title, link, parent, position or target of a menu item.', 'mcp-ai-agent' ),
+				'description' => __( 'Change the title, link, parent, position or target of a menu item; fields you leave out stay as they are. Pass expected (the version from list-menus with fields including version) to refuse the change if the item was edited since you read it.', 'mcp-ai-agent' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array_merge(
 					array(
@@ -94,6 +94,7 @@ final class Menus {
 				'exec'        => array( __CLASS__, 'update_item' ),
 				'perm'        => array( __CLASS__, 'can_edit' ),
 				'idempotent'  => true,
+				'versioned'   => true,
 			)
 		);
 
@@ -101,7 +102,7 @@ final class Menus {
 			'delete-menu-item',
 			array(
 				'label'       => __( 'Delete menu item', 'mcp-ai-agent' ),
-				'description' => __( 'Remove an item from a navigation menu. The site owner can undo it.', 'mcp-ai-agent' ),
+				'description' => __( 'Remove an item from a navigation menu. Pass expected (the version from list-menus with fields including version) to refuse the removal if the item changed since you read it. The site owner can undo it.', 'mcp-ai-agent' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'menu_item_id' => array(
@@ -114,6 +115,7 @@ final class Menus {
 				'perm'        => array( __CLASS__, 'can_edit' ),
 				'destructive' => true,
 				'idempotent'  => true,
+				'versioned'   => true,
 			)
 		);
 	}
@@ -139,6 +141,9 @@ final class Menus {
 			'object'    => $item->object,
 			'object_id' => (int) $item->object_id,
 		);
+		if ( $fields && in_array( 'version', $fields, true ) ) {
+			$all['version'] = Write::post_version( (int) $item->ID );
+		}
 		return $fields ? array_intersect_key( $all, array_flip( $fields ) ) : $all;
 	}
 
@@ -221,7 +226,7 @@ final class Menus {
 		} else {
 			return Support::error( 'bad_menu_item', __( 'Pass a url, or an object and object_id.', 'mcp-ai-agent' ) );
 		}
-		$denied = Support::guard( Registry::PREFIX . 'add-menu-item', $input, false );
+		$denied = Write::guard( Registry::PREFIX . 'add-menu-item', $input, false );
 		if ( $denied ) {
 			return $denied;
 		}
@@ -230,7 +235,7 @@ final class Menus {
 		if ( is_wp_error( $id ) ) {
 			return $id;
 		}
-		$change_id = Journal::record( Registry::PREFIX . 'add-menu-item', 'menu_item', (string) $id, null, Journal::snapshot_post( $id ) );
+		$change_id = Write::record( Registry::PREFIX . 'add-menu-item', 'menu_item', (string) $id, null, Journal::snapshot_post( $id ) );
 		return array(
 			'id'        => $id,
 			'menu_id'   => $menu_id,
@@ -267,36 +272,43 @@ final class Menus {
 			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'mcp-ai-agent' ) );
 		}
 		unset( $args['menu-item-status'] );
-		$denied = Support::guard( Registry::PREFIX . 'update-menu-item', $input, false );
-		if ( $denied ) {
-			return $denied;
-		}
-		Support::load_admin();
-		$current = wp_setup_nav_menu_item( get_post( $id ) );
-		$args    = array_merge(
+		return Write::run(
 			array(
-				'menu-item-type'      => $current->type,
-				'menu-item-object'    => $current->object,
-				'menu-item-object-id' => $current->object_id,
-				'menu-item-title'     => $current->title,
-				'menu-item-url'       => $current->url,
-				'menu-item-parent-id' => $current->menu_item_parent,
-				'menu-item-position'  => $current->menu_order,
-				'menu-item-target'    => $current->target,
-				'menu-item-status'    => 'publish',
-			),
-			$args
-		);
-		$before  = Journal::snapshot_post( $id );
-		$result  = wp_update_nav_menu_item( $menu_id, $id, $args );
-		if ( is_wp_error( $result ) ) {
-			return $result;
-		}
-		$change_id = Journal::record( Registry::PREFIX . 'update-menu-item', 'menu_item', (string) $id, $before, Journal::snapshot_post( $id ) );
-		return array(
-			'id'        => $id,
-			'menu_id'   => $menu_id,
-			'change_id' => $change_id,
+				'ability'     => 'update-menu-item',
+				'type'        => 'menu_item',
+				'id'          => (string) $id,
+				'input'       => $input,
+				'destructive' => false,
+				'snapshot'    => static function () use ( $id ) {
+					return Journal::snapshot_post( $id );
+				},
+				'version'     => static function () use ( $id ) {
+					return Write::post_version( $id );
+				},
+				'mutate'      => static function () use ( $id, $menu_id, $args ) {
+					Support::load_admin();
+					$current = wp_setup_nav_menu_item( get_post( $id ) );
+					$args    = array_merge(
+						array(
+							'menu-item-type'      => $current->type,
+							'menu-item-object'    => $current->object,
+							'menu-item-object-id' => $current->object_id,
+							'menu-item-title'     => $current->title,
+							'menu-item-url'       => $current->url,
+							'menu-item-parent-id' => $current->menu_item_parent,
+							'menu-item-position'  => $current->menu_order,
+							'menu-item-target'    => $current->target,
+							'menu-item-status'    => 'publish',
+						),
+						$args
+					);
+					$result  = wp_update_nav_menu_item( $menu_id, $id, $args );
+					return is_wp_error( $result ) ? $result : array(
+						'id'      => $id,
+						'menu_id' => $menu_id,
+					);
+				},
+			)
 		);
 	}
 
@@ -311,19 +323,26 @@ final class Menus {
 			return $found;
 		}
 		list( $menu_id, $id ) = $found;
-		$denied               = Support::guard( Registry::PREFIX . 'delete-menu-item', $input, true );
-		if ( $denied ) {
-			return $denied;
-		}
-		$before = Journal::snapshot_post( $id );
-		if ( ! wp_delete_post( $id, true ) ) {
-			return Support::error( 'delete_failed', __( 'The menu item could not be deleted.', 'mcp-ai-agent' ), 500 );
-		}
-		$change_id = Journal::record( Registry::PREFIX . 'delete-menu-item', 'menu_item', (string) $id, $before, null );
-		return array(
-			'deleted'   => $id,
-			'menu_id'   => $menu_id,
-			'change_id' => $change_id,
+		return Write::run(
+			array(
+				'ability'     => 'delete-menu-item',
+				'type'        => 'menu_item',
+				'id'          => (string) $id,
+				'input'       => $input,
+				'destructive' => true,
+				'snapshot'    => static function () use ( $id ) {
+					return Journal::snapshot_post( $id );
+				},
+				'version'     => static function () use ( $id ) {
+					return Write::post_version( $id );
+				},
+				'mutate'      => static function () use ( $id, $menu_id ) {
+					return wp_delete_post( $id, true ) ? array(
+						'deleted' => $id,
+						'menu_id' => $menu_id,
+					) : Support::error( 'delete_failed', __( 'The menu item could not be deleted.', 'mcp-ai-agent' ), 500 );
+				},
+			)
 		);
 	}
 }

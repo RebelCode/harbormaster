@@ -52,7 +52,7 @@ final class Blocks {
 			'update-post-blocks',
 			array(
 				'label'       => __( 'Update post blocks', 'mcp-ai-agent' ),
-				'description' => __( 'Replace one block (pass path and block) or the whole block list (pass blocks). A block is {blockName, attrs, innerHTML, innerBlocks}; a block with innerBlocks also needs innerContent, as returned by get-post-blocks. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+				'description' => __( 'Replace one block (pass path and block) or the whole block list (pass blocks). A block is {blockName, attrs, innerHTML, innerBlocks}; a block with innerBlocks also needs innerContent, as returned by get-post-blocks. Pass expected (the version from get-post-blocks) to refuse the change if the post was edited since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'post_id' => $post_id,
@@ -68,6 +68,7 @@ final class Blocks {
 				'exec'        => array( __CLASS__, 'update' ),
 				'perm'        => array( Posts::class, 'can_edit' ),
 				'destructive' => true,
+				'versioned'   => true,
 			)
 		);
 	}
@@ -136,9 +137,10 @@ final class Blocks {
 
 		if ( null === $path ) {
 			return array(
-				'id'     => $post->ID,
-				'total'  => count( $blocks ),
-				'blocks' => self::compact( $blocks, $depth ),
+				'id'      => $post->ID,
+				'version' => Write::post_version( $post->ID ),
+				'total'   => count( $blocks ),
+				'blocks'  => self::compact( $blocks, $depth ),
 			);
 		}
 		$block = self::at( $blocks, $path );
@@ -147,8 +149,9 @@ final class Blocks {
 		}
 		$rows = self::compact( array( end( $path ) => $block ), $depth );
 		return array(
-			'id'    => $post->ID,
-			'block' => $rows ? $rows[0] : array( 'index' => end( $path ) ),
+			'id'      => $post->ID,
+			'version' => Write::post_version( $post->ID ),
+			'block'   => $rows ? $rows[0] : array( 'index' => end( $path ) ),
 		);
 	}
 
@@ -278,7 +281,7 @@ final class Blocks {
 			return Support::error( 'breaks_blocks', __( 'That would break the block markup, so nothing was changed.', 'mcp-ai-agent' ) );
 		}
 
-		return PostEdit::run(
+		return Write::post(
 			'update-post-blocks',
 			$input,
 			$replace_all || UpdatePost::is_destructive( $post, array() ),

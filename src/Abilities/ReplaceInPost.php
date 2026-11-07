@@ -22,7 +22,7 @@ final class ReplaceInPost {
 			'replace-in-post',
 			array(
 				'label'       => __( 'Replace text in a post', 'mcp-ai-agent' ),
-				'description' => __( 'Find and replace text in one post\'s content, and optionally its title or excerpt. The match is literal unless regex is true. Pass expected_count to refuse the change when the number of matches differs, and dry_run to preview without saving. Block markup must stay valid. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+				'description' => __( 'Find and replace text in one post\'s content, and optionally its title or excerpt. The match is literal unless regex is true. Pass expected_count to refuse the change when the number of matches differs, and dry_run to preview without saving. Block markup must stay valid. Pass expected (the version from get-post) to refuse the change if the post was edited since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'post_id'        => array(
@@ -61,6 +61,7 @@ final class ReplaceInPost {
 				'exec'        => array( __CLASS__, 'execute' ),
 				'perm'        => array( Posts::class, 'can_edit' ),
 				'destructive' => true,
+				'versioned'   => true,
 			)
 		);
 	}
@@ -199,7 +200,7 @@ final class ReplaceInPost {
 			return $summary;
 		}
 
-		return PostEdit::run(
+		return Write::post(
 			'replace-in-post',
 			$input,
 			true,

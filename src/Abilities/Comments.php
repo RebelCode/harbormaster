@@ -4,7 +4,6 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
-use RebelCode\McpAiAgent\Safety\Journal;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -42,7 +41,7 @@ final class Comments {
 			'moderate-comment',
 			array(
 				'label'       => __( 'Moderate comment', 'mcp-ai-agent' ),
-				'description' => __( 'Approve a comment, put it on hold, or mark it as spam or trash. Spam and trash are destructive and may wait for the site owner\'s approval.', 'mcp-ai-agent' ),
+				'description' => __( 'Approve a comment, put it on hold, or mark it as spam or trash. Spam and trash are destructive and may wait for the site owner\'s approval. Pass expected (the version from list-comments with fields including version) to refuse the action if the comment changed since you read it.', 'mcp-ai-agent' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'comment_id' => array(
@@ -59,6 +58,7 @@ final class Comments {
 				'perm'        => array( __CLASS__, 'can_moderate' ),
 				'destructive' => true,
 				'idempotent'  => true,
+				'versioned'   => true,
 			)
 		);
 	}
@@ -91,6 +91,7 @@ final class Comments {
 			'content'    => $comment->comment_content,
 			'parent'     => (int) $comment->comment_parent,
 			'author_url' => $comment->comment_author_url,
+			'version'    => self::version( (int) $comment->comment_ID ),
 		);
 		if ( current_user_can( 'list_users' ) ) {
 			$all['author_email'] = $comment->comment_author_email;
@@ -149,16 +150,29 @@ final class Comments {
 		if ( self::row( $comment, array( 'status' ) )['status'] === $action ) {
 			return array_merge( self::row( $comment, null ), array( 'change_id' => null ) );
 		}
-		$denied = Support::guard( Registry::PREFIX . 'moderate-comment', $input, in_array( $action, array( 'spam', 'trash' ), true ) );
-		if ( $denied ) {
-			return $denied;
-		}
-		$before = self::snapshot( $id );
-		if ( ! wp_set_comment_status( $id, $action ) ) {
-			return Support::error( 'moderate_failed', __( 'The comment status could not be changed.', 'mcp-ai-agent' ), 500 );
-		}
-		$change_id = Journal::record( Registry::PREFIX . 'moderate-comment', 'comment', (string) $id, $before, self::snapshot( $id ) );
-		return array_merge( self::row( get_comment( $id ), null ), array( 'change_id' => $change_id ) );
+		return Write::run(
+			array(
+				'ability'     => 'moderate-comment',
+				'type'        => 'comment',
+				'id'          => (string) $id,
+				'input'       => $input,
+				'destructive' => in_array( $action, array( 'spam', 'trash' ), true ),
+				'snapshot'    => static function () use ( $id ) {
+					return self::snapshot( $id );
+				},
+				'version'     => static function () use ( $id ) {
+					return self::version( $id );
+				},
+				'mutate'      => static function () use ( $id, $action ) {
+					return wp_set_comment_status( $id, $action ) ? self::row( get_comment( $id ), null ) : Support::error( 'moderate_failed', __( 'The comment status could not be changed.', 'mcp-ai-agent' ), 500 );
+				},
+			)
+		);
+	}
+
+	public static function version( int $id ): string {
+		$comment = get_comment( $id );
+		return $comment instanceof \WP_Comment ? Write::hash( array( $comment->comment_approved, $comment->comment_content, $comment->comment_date_gmt ) ) : '';
 	}
 
 	/**
