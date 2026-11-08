@@ -8,6 +8,7 @@ use RebelCode\McpAiAgent\Abilities\Registry;
 use RebelCode\McpAiAgent\Admin\Connect\Page;
 use RebelCode\McpAiAgent\Admin\Menu;
 use RebelCode\McpAiAgent\Admin\Screens\Screens;
+use RebelCode\McpAiAgent\Auth\DiscoveryProbe;
 use RebelCode\McpAiAgent\Auth\OAuth;
 use RebelCode\McpAiAgent\Doctor\Doctor;
 use RebelCode\McpAiAgent\Profiles\Profiles;
@@ -40,6 +41,7 @@ final class Plugin {
 		ExecutionGate::boot();
 		Retention::boot();
 		OAuth::boot();
+		DiscoveryProbe::boot();
 		Doctor::boot();
 		Gate::boot();
 		LegacyBridge::boot();

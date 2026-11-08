@@ -454,6 +454,9 @@ final class Checks {
 		$responses = self::wellknown_responses();
 		$foreign   = WellKnownConflicts::foreign_json( $responses );
 		WellKnownConflicts::remember( $foreign );
+		if ( isset( $responses['resource'] ) && class_exists( '\RebelCode\McpAiAgent\Auth\DiscoveryProbe' ) ) {
+			\RebelCode\McpAiAgent\Auth\DiscoveryProbe::record( $responses['resource'] );
+		}
 		return self::wellknown( $responses, $fallback_on, $structure, $foreign ? array_values( WellKnownConflicts::detected() ) : array() );
 	}
 

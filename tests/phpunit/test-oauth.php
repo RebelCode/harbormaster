@@ -5,6 +5,7 @@ namespace RebelCode\McpAiAgent\Tests;
 use RebelCode\McpAiAgent\Auth\AuthorizationServer;
 use RebelCode\McpAiAgent\Auth\BearerAuth;
 use RebelCode\McpAiAgent\Auth\ConsentScreen;
+use RebelCode\McpAiAgent\Auth\DiscoveryProbe;
 use RebelCode\McpAiAgent\Auth\Endpoints;
 use RebelCode\McpAiAgent\Auth\OAuthError;
 use RebelCode\McpAiAgent\Auth\Pkce;
@@ -44,6 +45,7 @@ class Test_OAuth extends TestCase {
 	}
 
 	public function test_metadata_documents_describe_the_flow_clients_need(): void {
+		DiscoveryProbe::record( array( 'error' => '', 'code' => 200, 'json' => array( 'resource' => Endpoints::resource() ) ) );
 		$prm = Endpoints::protected_resource_metadata();
 		$asm = Endpoints::authorization_server_metadata();
 

@@ -18,8 +18,9 @@ defined( 'ABSPATH' ) || exit;
  * base, so the third URL MCP clients try (OIDC path appending,
  * `{issuer}/.well-known/openid-configuration`) is a REST route, and the
  * `WWW-Authenticate` header points at the REST copy of the resource metadata.
- * `auto` picks `rest` for subdirectory installs and `well-known` otherwise;
- * the connection doctor can pin either after testing them.
+ * `auto` picks `rest` for subdirectory installs, and for root installs until
+ * a loopback probe has confirmed that /.well-known/ reaches WordPress; the
+ * connection doctor can pin either after testing them.
  */
 final class Endpoints {
 
@@ -57,7 +58,10 @@ final class Endpoints {
 		if ( self::MODE_AUTO !== $mode ) {
 			return $mode;
 		}
-		return '' === self::home_path() ? self::MODE_WELL_KNOWN : self::MODE_REST;
+		if ( '' !== self::home_path() ) {
+			return self::MODE_REST;
+		}
+		return self::MODE_WELL_KNOWN === DiscoveryProbe::verdict() ? self::MODE_WELL_KNOWN : self::MODE_REST;
 	}
 
 	/**

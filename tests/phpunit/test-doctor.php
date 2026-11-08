@@ -102,8 +102,11 @@ class Test_Doctor extends TestCase {
 			if ( false !== strpos( $url, 'mcp-ai-agent/mcp' ) ) {
 				return array( 200, array(), wp_json_encode( array( 'jsonrpc' => '2.0', 'id' => 1, 'result' => array( 'protocolVersion' => '2025-06-18' ) ) ) );
 			}
+			if ( false !== strpos( $url, '.well-known/oauth-protected-resource' ) ) {
+				return array( 200, array(), wp_json_encode( array( 'resource' => \RebelCode\McpAiAgent\Auth\Endpoints::resource() ) ) );
+			}
 			if ( false !== strpos( $url, '.well-known' ) ) {
-				return array( 200, array(), wp_json_encode( array( 'issuer' => home_url() ) ) );
+				return array( 200, array(), wp_json_encode( array( 'issuer' => \RebelCode\McpAiAgent\Auth\Endpoints::issuer() ) ) );
 			}
 			if ( false !== strpos( $url, 'wp-json' ) || false !== strpos( $url, 'rest_route' ) ) {
 				return array( 200, array(), wp_json_encode( array( 'namespaces' => array( 'wp/v2' ) ) ) );
