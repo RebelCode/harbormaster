@@ -302,7 +302,7 @@ final class Admin {
 		echo '<input type="hidden" name="action" value="mcpaa_profile_revoke">';
 		echo '<input type="hidden" name="profile_id" value="' . esc_attr( (string) $id ) . '">';
 		wp_nonce_field( 'mcpaa_profile_revoke_' . $id );
-		echo '<button type="submit" class="button button-small button-link-delete">' . esc_html__( 'Revoke', 'mcp-ai-agent' ) . '</button>';
+		echo '<button type="submit" class="button button-small button-link-delete" data-mcpaa-confirm="' . esc_attr__( 'Revoke every connection that uses this profile? Each app has to be approved again to reconnect.', 'mcp-ai-agent' ) . '">' . esc_html__( 'Revoke', 'mcp-ai-agent' ) . '</button>';
 		echo '</form>';
 	}
 

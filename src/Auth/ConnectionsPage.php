@@ -95,7 +95,7 @@ final class ConnectionsPage {
 			echo '<td data-label="' . esc_attr__( 'Last used', 'mcp-ai-agent' ) . '">' . esc_html( empty( $grant['last_used_at'] ) ? __( 'Not yet', 'mcp-ai-agent' ) : self::date( (int) $grant['last_used_at'] ) ) . '</td>';
 			echo '<td data-label="' . esc_attr__( 'Stays signed in until', 'mcp-ai-agent' ) . '">' . esc_html( self::date( (int) $grant['expires_at'] ) ) . '</td>';
 			echo '<td>';
-			self::button( 'mcpaa_oauth_revoke', 'family_id', (string) $grant['family_id'], __( 'Revoke', 'mcp-ai-agent' ) );
+			self::button( 'mcpaa_oauth_revoke', 'family_id', (string) $grant['family_id'], __( 'Revoke', 'mcp-ai-agent' ), __( 'Revoke this connection? The app is signed out and has to be approved again to reconnect.', 'mcp-ai-agent' ) );
 			echo '</td></tr>';
 		}
 		echo '</tbody></table></div>';
@@ -125,7 +125,7 @@ final class ConnectionsPage {
 			echo '<td data-label="' . esc_attr__( 'Registered', 'mcp-ai-agent' ) . '">' . esc_html( self::date( (int) $client['created_at'] ) ) . '</td>';
 			echo '<td data-label="' . esc_attr__( 'Active connections', 'mcp-ai-agent' ) . '">' . esc_html( number_format_i18n( (int) $client['active'] ) ) . '</td>';
 			echo '<td>';
-			self::button( 'mcpaa_oauth_delete_client', 'client_id', (string) $client['client_id'], __( 'Remove', 'mcp-ai-agent' ) );
+			self::button( 'mcpaa_oauth_delete_client', 'client_id', (string) $client['client_id'], __( 'Remove', 'mcp-ai-agent' ), __( 'Remove this app? Its connections are signed out too.', 'mcp-ai-agent' ) );
 			echo '</td></tr>';
 		}
 		echo '</tbody></table></div>';
@@ -134,12 +134,12 @@ final class ConnectionsPage {
 		echo '</div>';
 	}
 
-	private static function button( string $action, string $field, string $value, string $label ): void {
+	private static function button( string $action, string $field, string $value, string $label, string $confirm ): void {
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="margin:0">';
 		echo '<input type="hidden" name="action" value="' . esc_attr( $action ) . '">';
 		echo '<input type="hidden" name="' . esc_attr( $field ) . '" value="' . esc_attr( $value ) . '">';
 		wp_nonce_field( $action . '_' . $value );
-		echo '<button type="submit" class="button button-link-delete">' . esc_html( $label ) . '</button>';
+		echo '<button type="submit" class="button button-link-delete" data-mcpaa-confirm="' . esc_attr( $confirm ) . '">' . esc_html( $label ) . '</button>';
 		echo '</form>';
 	}
 
