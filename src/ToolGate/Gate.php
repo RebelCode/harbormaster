@@ -8,7 +8,6 @@ use RebelCode\McpAiAgent\Abilities\Catalog;
 use RebelCode\McpAiAgent\Abilities\Registry;
 use RebelCode\McpAiAgent\Compat;
 use RebelCode\McpAiAgent\Packs\Packs;
-use RebelCode\McpAiAgent\Profiles\Profiles;
 use RebelCode\McpAiAgent\Profiles\Repository;
 use RebelCode\McpAiAgent\Safety\Audit;
 use RebelCode\McpAiAgent\Safety\Context;
@@ -215,9 +214,8 @@ final class Gate {
 	 * @return array{tokens:int,budget:int,over:bool,count:int,heaviest:array<int,array{name:string,tokens:int}>}
 	 */
 	public static function exposed_budget(): array {
-		$previous = Profiles::active();
-		$worst    = null;
-		$seen     = array();
+		$worst = null;
+		$seen  = array();
 		foreach ( Repository::all() as $profile ) {
 			if ( Repository::STATUS_ACTIVE !== $profile['status'] ) {
 				continue;
@@ -227,16 +225,10 @@ final class Gate {
 				continue;
 			}
 			$seen[ $key ] = true;
-			Profiles::activate( $profile );
-			$budget = self::budget( Server::tools() );
+			$budget       = self::budget( Server::tools_for( $profile ) );
 			if ( null === $worst || $budget['tokens'] > $worst['tokens'] ) {
 				$worst = $budget;
 			}
-		}
-		if ( null === $previous ) {
-			Profiles::deactivate();
-		} else {
-			Profiles::activate( $previous );
 		}
 		return $worst ?? self::budget( Server::tools() );
 	}

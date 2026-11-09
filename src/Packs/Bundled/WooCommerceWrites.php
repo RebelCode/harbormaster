@@ -330,7 +330,7 @@ final class WooCommerceWrites {
 			return current_user_can( 'edit_products' );
 		}
 		$parent = (int) wp_get_post_parent_id( $id );
-		if ( ! ( $parent > 0 ? current_user_can( 'edit_post', $parent ) : current_user_can( 'edit_products' ) ) ) {
+		if ( 'product_variation' !== get_post_type( $id ) || $parent <= 0 || ! current_user_can( 'edit_post', $id ) || ! current_user_can( 'edit_post', $parent ) ) {
 			return false;
 		}
 		return 'publish' !== ( $input['status'] ?? '' ) || current_user_can( 'publish_products' );

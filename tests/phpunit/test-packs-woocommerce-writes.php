@@ -384,7 +384,7 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 		$this->assertSame( 4, $v->get_stock_quantity() );
 		$this->assertSame( 'publish', $v->get_status() );
 
-		$this->assertSame( 'mcpaa_not_found', $this->run_ability( 'update-woo-product-variation', array( 'variation_id' => $parent, 'regular_price' => '1' ) )->get_error_code(), 'a parent is not a variation' );
+		$this->assertSame( 'ability_invalid_permissions', $this->run_ability( 'update-woo-product-variation', array( 'variation_id' => $parent, 'regular_price' => '1' ) )->get_error_code(), 'a parent is not a variation' );
 		$this->assertSame( 'mcpaa_bad_price', $this->run_ability( 'update-woo-product-variation', array( 'variation_id' => $variation, 'sale_price' => '99' ) )->get_error_code() );
 		$this->assertSame( 'mcpaa_nothing_to_change', $this->run_ability( 'update-woo-product-variation', array( 'variation_id' => $variation ) )->get_error_code() );
 	}
@@ -692,6 +692,7 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 			array(
 				'read'                       => true,
 				'edit_products'              => true,
+				'edit_product'               => true,
 				'edit_others_products'       => true,
 				'edit_published_products'    => true,
 				'edit_private_products'      => true,
@@ -733,6 +734,21 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 		$this->assertSame( 'ability_invalid_permissions', $this->run_ability( 'update-woo-product-variation', array( 'variation_id' => $variation, 'regular_price' => '14' ) )->get_error_code(), 'the parent product must be editable too' );
 		$this->assertSame( '13', $this->stored( $variation )->get_regular_price() );
 		$this->assertGreaterThan( 0, $parent );
+	}
+
+	public function test_a_variation_id_must_be_a_variation_with_a_parent(): void {
+		list( , $variation ) = $this->variation();
+		$product             = $this->product()->get_id();
+		$post                = self::factory()->post->create();
+		$orphan              = (int) wp_insert_post( array( 'post_type' => 'product_variation', 'post_status' => 'publish', 'post_title' => 'Orphan', 'post_parent' => 0 ) );
+
+		foreach ( array( $product, $post, $orphan ) as $bad ) {
+			$result = $this->run_ability( 'update-woo-product-variation', array( 'variation_id' => $bad, 'regular_price' => '9' ) );
+			$this->assertWPError( $result, (string) $bad );
+			$this->assertSame( 'ability_invalid_permissions', $result->get_error_code(), (string) $bad );
+		}
+		$this->as_role( 'shop_manager' );
+		$this->assertOk( $this->run_ability( 'update-woo-product-variation', array( 'variation_id' => $variation, 'regular_price' => '9' ) ) );
 	}
 
 	public function test_nothing_here_deletes_or_touches_customers(): void {
