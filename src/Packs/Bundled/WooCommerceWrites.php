@@ -1,0 +1,1241 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent\Packs\Bundled;
+
+use RebelCode\McpAiAgent\Abilities\Posts;
+use RebelCode\McpAiAgent\Abilities\Registry;
+use RebelCode\McpAiAgent\Abilities\Support;
+use RebelCode\McpAiAgent\Abilities\Write;
+use RebelCode\McpAiAgent\Safety\ApprovalMode;
+
+defined( 'ABSPATH' ) || exit;
+
+final class WooCommerceWrites {
+
+	private const PRODUCT_STATUSES = array( 'publish', 'draft', 'pending', 'private' );
+	private const COUPON_STATUSES  = array( 'publish', 'draft' );
+	private const COUPON_LISTS     = array( 'product_ids', 'excluded_product_ids', 'product_categories', 'excluded_product_categories' );
+	private const COUPON_LIVE      = array( 'publish', 'private', 'future' );
+	private const DATE_PATTERN     = '^[0-9]{4}-[0-9]{2}-[0-9]{2}';
+
+	public static function skill(): string {
+		return __( 'Changing products: update-woo-product edits name, descriptions, SKU, prices, sale dates, categories, tags and images (attachment IDs; categories, tags and gallery take add, remove or set, and a set that drops items needs confirm_replace). create-woo-product makes a simple draft; publishing it, or editing a live product, waits for approval. update-woo-product-variation changes one variation. Orders and money: update-woo-order-status and create-woo-refund always wait for the site owner, whatever the session; a refund only records the refund in WooCommerce unless api_refund and confirm_api_refund are both true, and it cannot be undone. Coupons: create-woo-coupon starts as a draft; a published coupon is live to shoppers. Pass expected (the version from the read tool) on every change. Nothing here deletes.', 'mcp-ai-agent' );
+	}
+
+	/**
+	 * @return array<string,array<string,mixed>>
+	 */
+	public static function abilities(): array {
+		$id       = array(
+			'type'    => 'integer',
+			'minimum' => 1,
+		);
+		$ids      = array(
+			'type'  => 'array',
+			'items' => $id,
+		);
+		$patch    = array(
+			'type'       => 'object',
+			'properties' => array(
+				'add'    => $ids,
+				'remove' => $ids,
+				'set'    => $ids,
+			),
+		);
+		$emails   = array(
+			'type'  => 'array',
+			'items' => array( 'type' => 'string' ),
+		);
+		$mail_set = array(
+			'type'       => 'object',
+			'properties' => array(
+				'add'    => $emails,
+				'remove' => $emails,
+				'set'    => $emails,
+			),
+		);
+		$price    = array( 'type' => 'string' );
+		$date     = array(
+			'type'        => 'string',
+			'description' => __( 'YYYY-MM-DD or a full date and time in the site timezone. Empty clears it.', 'mcp-ai-agent' ),
+		);
+		$stock    = array(
+			'manage_stock'   => array( 'type' => 'boolean' ),
+			'stock_quantity' => array(
+				'type'    => 'integer',
+				'minimum' => 0,
+			),
+			'stock_status'   => array(
+				'type' => 'string',
+				'enum' => array( 'instock', 'outofstock', 'onbackorder' ),
+			),
+			'backorders'     => array(
+				'type' => 'string',
+				'enum' => array( 'no', 'notify', 'yes' ),
+			),
+		);
+		$limit    = array(
+			'type'    => 'integer',
+			'minimum' => 0,
+		);
+		$status   = array(
+			'type' => 'string',
+			'enum' => self::PRODUCT_STATUSES,
+		);
+
+		$coupon_fields = array(
+			'discount_type'        => array(
+				'type' => 'string',
+				'enum' => array( 'percent', 'fixed_cart', 'fixed_product' ),
+			),
+			'amount'               => $price,
+			'expires'              => $date,
+			'usage_limit'          => $limit,
+			'usage_limit_per_user' => $limit,
+		);
+
+		$create_product = array(
+			'name'              => array(
+				'type'      => 'string',
+				'minLength' => 1,
+				'maxLength' => 200,
+			),
+			'description'       => array( 'type' => 'string' ),
+			'short_description' => array( 'type' => 'string' ),
+			'sku'               => array(
+				'type'      => 'string',
+				'maxLength' => 100,
+			),
+			'regular_price'     => $price,
+			'sale_price'        => $price,
+			'category_ids'      => $ids,
+			'tag_ids'           => $ids,
+			'image_id'          => $id,
+			'status'            => $status,
+		);
+
+		return array(
+			'update-woo-product'           => array(
+				'label'       => __( 'Update a WooCommerce product', 'mcp-ai-agent' ),
+				'description' => __( 'Change a product\'s name, description, short_description, sku, regular_price, sale_price, sale_from, sale_to, categories, tags (term IDs), image_id (attachment ID, 0 removes the image), gallery (attachment IDs) and status. categories, tags and gallery take {add, remove, set}; a set that drops items needs confirm_replace. Pass only what changes. Editing a live product waits for the site owner\'s approval. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it, field by field.', 'mcp-ai-agent' ),
+				'input'       => array(
+					'product_id'        => $id,
+					'name'              => $create_product['name'],
+					'description'       => $create_product['description'],
+					'short_description' => $create_product['short_description'],
+					'sku'               => $create_product['sku'],
+					'regular_price'     => $price,
+					'sale_price'        => $price,
+					'sale_from'         => $date,
+					'sale_to'           => $date,
+					'categories'        => $patch,
+					'tags'              => $patch,
+					'image_id'          => array(
+						'type'    => 'integer',
+						'minimum' => 0,
+					),
+					'gallery'           => $patch,
+					'status'            => $status,
+					'confirm_replace'   => Write::confirm_replace_schema(),
+				),
+				'required'    => array( 'product_id' ),
+				'write'       => array( __CLASS__, 'plan_update' ),
+				'permission'  => array( __CLASS__, 'can_update_product' ),
+				'risk'        => 'write',
+				'object_type' => 'woo_product',
+				'idempotent'  => true,
+				'versioned'   => true,
+			),
+			'create-woo-product'           => array(
+				'label'        => __( 'Create a WooCommerce product', 'mcp-ai-agent' ),
+				'description'  => __( 'Create a simple product. It starts as a draft; publishing it waits for the site owner\'s approval. Prices are decimal strings in the store currency. Stock is set afterwards with update-woo-product-stock. The change is recorded and undoing it moves the product to the trash.', 'mcp-ai-agent' ),
+				'input'        => $create_product,
+				'required'     => array( 'name' ),
+				'execute'      => array( __CLASS__, 'create_product' ),
+				'permission'   => array( __CLASS__, 'can_create_product' ),
+				'risk'         => 'write',
+				'object_type'  => 'woo_product',
+				'self_guarded' => true,
+			),
+			'update-woo-product-variation' => array(
+				'label'       => __( 'Update a WooCommerce product variation', 'mcp-ai-agent' ),
+				'description' => __( 'Change one variation: regular_price, sale_price, manage_stock, stock_quantity, stock_status, backorders, sku and status (private disables it). Prices are decimal strings; an empty sale_price ends the sale. Changing a variation of a live product waits for the site owner\'s approval. Pass expected (the version from get-woo-product-variation). The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+				'input'       => array_merge(
+					array(
+						'variation_id'  => $id,
+						'regular_price' => $price,
+						'sale_price'    => $price,
+						'sku'           => $create_product['sku'],
+						'status'        => array(
+							'type' => 'string',
+							'enum' => array( 'publish', 'private' ),
+						),
+					),
+					$stock
+				),
+				'required'    => array( 'variation_id' ),
+				'write'       => array( __CLASS__, 'plan_variation' ),
+				'permission'  => array( __CLASS__, 'can_edit_variation' ),
+				'risk'        => 'write',
+				'object_type' => 'woo_product',
+				'idempotent'  => true,
+				'versioned'   => true,
+			),
+			'update-woo-order-status'      => array(
+				'label'          => __( 'Update a WooCommerce order status', 'mcp-ai-agent' ),
+				'description'    => __( 'Move an order to another status, such as processing, completed, on-hold or cancelled (without the wc- prefix). WooCommerce sends its emails for the new status, so this always waits for the site owner\'s approval, in every approval mode. To refund, use create-woo-refund. Pass expected (the version from get-woo-order). The change is recorded. Undoing it puts the previous status back without sending WooCommerce emails; emails already sent cannot be recalled.', 'mcp-ai-agent' ),
+				'input'          => array(
+					'order_id' => array(
+						'type'    => 'integer',
+						'minimum' => 1,
+					),
+					'status'   => array(
+						'type'      => 'string',
+						'minLength' => 1,
+					),
+				),
+				'required'       => array( 'order_id', 'status' ),
+				'write'          => array( __CLASS__, 'plan_order_status' ),
+				'permission'     => array( WooCommerce::class, 'can_use_orders' ),
+				'risk'           => 'write',
+				'object_type'    => 'woo_order',
+				'always_approve' => true,
+				'idempotent'     => true,
+				'versioned'      => true,
+			),
+			'create-woo-refund'            => array(
+				'label'          => __( 'Create a WooCommerce refund', 'mcp-ai-agent' ),
+				'description'    => __( 'Refund part or all of an order\'s remaining refundable total (amount, a decimal string; reason is optional). Always waits for the site owner\'s approval, in every approval mode. The refund is recorded in WooCommerce only; to also send the money back through the payment gateway set api_refund and confirm_api_refund to true. Refunding the full remaining total sets the order to Refunded and WooCommerce emails the customer. A refund cannot be undone. It is recorded in the change history. Pass expected (the version from get-woo-order).', 'mcp-ai-agent' ),
+				'input'          => array(
+					'order_id'           => array(
+						'type'    => 'integer',
+						'minimum' => 1,
+					),
+					'amount'             => $price,
+					'reason'             => array(
+						'type'      => 'string',
+						'maxLength' => 500,
+					),
+					'api_refund'         => array( 'type' => 'boolean' ),
+					'confirm_api_refund' => array( 'type' => 'boolean' ),
+				),
+				'required'       => array( 'order_id', 'amount' ),
+				'write'          => array( __CLASS__, 'plan_refund' ),
+				'permission'     => array( WooCommerce::class, 'can_use_orders' ),
+				'risk'           => 'write',
+				'object_type'    => 'woo_refund',
+				'always_approve' => true,
+				'versioned'      => true,
+			),
+			'create-woo-coupon'            => array(
+				'label'        => __( 'Create a WooCommerce coupon', 'mcp-ai-agent' ),
+				'description'  => __( 'Create a coupon with a code, discount_type (percent, fixed_cart or fixed_product) and amount, and optionally expires, usage limits (0 means unlimited), product_ids, excluded_product_ids, product_categories, excluded_product_categories (term IDs) and email_restrictions (personal data). It starts as a draft; publishing it makes it usable by shoppers and waits for the site owner\'s approval. The change is recorded and undoing it moves the coupon to the trash.', 'mcp-ai-agent' ),
+				'input'        => array_merge(
+					array(
+						'code'   => array(
+							'type'      => 'string',
+							'minLength' => 1,
+							'maxLength' => 100,
+						),
+						'status' => array(
+							'type' => 'string',
+							'enum' => self::COUPON_STATUSES,
+						),
+					),
+					$coupon_fields,
+					array(
+						'product_ids'                 => $ids,
+						'excluded_product_ids'        => $ids,
+						'product_categories'          => $ids,
+						'excluded_product_categories' => $ids,
+						'email_restrictions'          => $emails,
+					)
+				),
+				'required'     => array( 'code', 'discount_type', 'amount' ),
+				'execute'      => array( __CLASS__, 'create_coupon' ),
+				'permission'   => array( __CLASS__, 'can_create_coupon' ),
+				'risk'         => 'write',
+				'object_type'  => 'woo_coupon',
+				'self_guarded' => true,
+			),
+			'update-woo-coupon'            => array(
+				'label'       => __( 'Update a WooCommerce coupon', 'mcp-ai-agent' ),
+				'description' => __( 'Change a coupon\'s code, discount_type, amount, expires, usage limits, status (draft or publish) and its restrictions: product_ids, excluded_product_ids, product_categories, excluded_product_categories and email_restrictions (personal data), each {add, remove, set}. A set that drops items needs confirm_replace. Editing a published coupon waits for the site owner\'s approval. Pass expected (the version from get-woo-coupon). The change is recorded and the site owner can undo it, field by field.', 'mcp-ai-agent' ),
+				'input'       => array_merge(
+					array(
+						'coupon_id' => $id,
+						'code'      => array(
+							'type'      => 'string',
+							'minLength' => 1,
+							'maxLength' => 100,
+						),
+						'status'    => array(
+							'type' => 'string',
+							'enum' => self::COUPON_STATUSES,
+						),
+					),
+					$coupon_fields,
+					array(
+						'product_ids'                 => $patch,
+						'excluded_product_ids'        => $patch,
+						'product_categories'          => $patch,
+						'excluded_product_categories' => $patch,
+						'email_restrictions'          => $mail_set,
+						'confirm_replace'             => Write::confirm_replace_schema(),
+					)
+				),
+				'required'    => array( 'coupon_id' ),
+				'write'       => array( __CLASS__, 'plan_coupon' ),
+				'permission'  => array( __CLASS__, 'can_edit_coupon' ),
+				'risk'        => 'write',
+				'object_type' => 'woo_coupon',
+				'idempotent'  => true,
+				'versioned'   => true,
+			),
+		);
+	}
+
+	/**
+	 * @param mixed $input
+	 */
+	public static function can_update_product( $input = null ): bool {
+		$input = Support::arr( $input );
+		$id    = (int) ( $input['product_id'] ?? 0 );
+		if ( $id <= 0 || ! WooCommerce::product( $id ) ) {
+			return current_user_can( 'edit_products' );
+		}
+		if ( ! current_user_can( 'edit_post', $id ) ) {
+			return false;
+		}
+		return ! isset( $input['status'] ) || ! in_array( $input['status'], Posts::PUBLISHING, true ) || current_user_can( 'publish_post', $id );
+	}
+
+	/**
+	 * @param mixed $input
+	 */
+	public static function can_create_product( $input = null ): bool {
+		$input = Support::arr( $input );
+		return current_user_can( 'edit_products' ) && ( ! in_array( $input['status'] ?? 'draft', Posts::PUBLISHING, true ) || current_user_can( 'publish_products' ) );
+	}
+
+	/**
+	 * @param mixed $input
+	 */
+	public static function can_edit_variation( $input = null ): bool {
+		$id = (int) ( Support::arr( $input )['variation_id'] ?? 0 );
+		return $id > 0 ? current_user_can( 'edit_post', $id ) : current_user_can( 'edit_products' );
+	}
+
+	/**
+	 * @param mixed $input
+	 */
+	public static function can_create_coupon( $input = null ): bool {
+		$input = Support::arr( $input );
+		return current_user_can( 'edit_shop_coupons' ) && ( 'publish' !== ( $input['status'] ?? 'draft' ) || current_user_can( 'publish_shop_coupons' ) );
+	}
+
+	/**
+	 * @param mixed $input
+	 */
+	public static function can_edit_coupon( $input = null ): bool {
+		$id = (int) ( Support::arr( $input )['coupon_id'] ?? 0 );
+		return $id > 0 && post_type_exists( 'shop_coupon' ) ? current_user_can( 'edit_post', $id ) : current_user_can( 'edit_shop_coupons' );
+	}
+
+	/**
+	 * Any change that drops items, goes live, takes something down or, when the
+	 * connection asks for it, edits something already live waits for approval.
+	 *
+	 */
+	private static function needs_approval( string $old, string $next, bool $drops, array $live ): bool {
+		if ( $drops ) {
+			return true;
+		}
+		$goes_or_leaves = $next !== $old && ( in_array( $next, $live, true ) || in_array( $old, $live, true ) );
+		return $goes_or_leaves || ( ApprovalMode::published_edits_need_approval() && ( in_array( $old, $live, true ) || in_array( $next, $live, true ) ) );
+	}
+
+	/**
+	 * @param mixed $value
+	 * @return array<int,int>
+	 */
+	private static function ints( $value ): array {
+		return array_values(
+			array_filter(
+				array_map( 'intval', (array) $value ),
+				static function ( $item ) {
+					return $item > 0;
+				}
+			)
+		);
+	}
+
+	/**
+	 * @param mixed $spec
+	 * @return mixed
+	 */
+	private static function int_spec( $spec ) {
+		if ( ! is_array( $spec ) ) {
+			return $spec;
+		}
+		foreach ( $spec as $op => $items ) {
+			if ( is_array( $items ) ) {
+				$spec[ $op ] = self::ints( $items );
+			}
+		}
+		return $spec;
+	}
+
+	/**
+	 * @param array<int,mixed> $current
+	 * @param mixed            $spec
+	 * @return array{list:array<int,mixed>,drops:bool}|\WP_Error
+	 */
+	private static function patch( array $current, $spec, bool $confirm, string $label ) {
+		$new = Write::list_patch( $current, $spec, $confirm, $label );
+		if ( is_wp_error( $new ) ) {
+			return $new;
+		}
+		$new  = array_values( array_unique( $new, SORT_REGULAR ) );
+		$keys = array_map( array( Write::class, 'item_key' ), $new );
+		$drop = false;
+		foreach ( $current as $item ) {
+			if ( ! in_array( Write::item_key( $item ), $keys, true ) ) {
+				$drop = true;
+				break;
+			}
+		}
+		return array(
+			'list'  => $new,
+			'drops' => $drop,
+		);
+	}
+
+	/**
+	 * @param mixed $value
+	 * @return string|null|\WP_Error Null clears the date.
+	 */
+	private static function date( $value, string $name, string $time ) {
+		$value = trim( (string) $value );
+		if ( '' === $value ) {
+			return null;
+		}
+		if ( ! preg_match( '/' . self::DATE_PATTERN . '/', $value ) || false === strtotime( $value ) ) {
+			/* translators: %s: field name */
+			return Support::error( 'bad_date', sprintf( __( '%s needs a date such as 2026-12-31.', 'mcp-ai-agent' ), $name ) );
+		}
+		return 10 === strlen( $value ) ? $value . ' ' . $time : $value;
+	}
+
+	private static function slash( string $value ): string {
+		return wp_slash( $value );
+	}
+
+	/**
+	 * Checks every field of a product change and returns what applies it. The
+	 * product is left alone until the callable runs.
+	 *
+	 * @param array<string,mixed> $input
+	 * @return array{apply:callable,drops:bool,status:string}|\WP_Error
+	 */
+	private static function product_changes( \WC_Product $product, array $input ) {
+		$apply   = array();
+		$drops   = false;
+		$confirm = ! empty( $input['confirm_replace'] );
+		$status  = (string) $product->get_status( 'edit' );
+		$simple  = ! ( $product->is_type( 'variable' ) || $product->is_type( 'grouped' ) );
+		$id      = $product->get_id();
+
+		foreach ( array(
+			'name'              => 'set_name',
+			'description'       => 'set_description',
+			'short_description' => 'set_short_description',
+		) as $key => $setter ) {
+			if ( ! array_key_exists( $key, $input ) ) {
+				continue;
+			}
+			$value = 'name' === $key ? sanitize_text_field( (string) $input[ $key ] ) : wp_kses_post( (string) $input[ $key ] );
+			if ( 'name' === $key && '' === $value ) {
+				return Support::error( 'bad_value', __( 'The name cannot be empty.', 'mcp-ai-agent' ) );
+			}
+			$apply[] = static function ( \WC_Product $product ) use ( $setter, $value ): void {
+				$product->$setter( self::slash( $value ) );
+			};
+		}
+
+		if ( array_key_exists( 'sku', $input ) ) {
+			$sku = sanitize_text_field( (string) $input['sku'] );
+			if ( '' !== $sku && ! wc_product_has_unique_sku( $id, $sku ) ) {
+				return Support::error( 'duplicate_sku', __( 'Another product already uses this SKU.', 'mcp-ai-agent' ), 409 );
+			}
+			$apply[] = static function ( \WC_Product $product ) use ( $sku ): void {
+				$product->set_sku( $sku );
+			};
+		}
+
+		if ( array_key_exists( 'regular_price', $input ) || array_key_exists( 'sale_price', $input ) ) {
+			$setter = WooCommerce::price_setter( $product, $input );
+			if ( is_wp_error( $setter ) ) {
+				return $setter;
+			}
+			$apply[] = $setter;
+		}
+
+		if ( array_key_exists( 'sale_from', $input ) || array_key_exists( 'sale_to', $input ) ) {
+			if ( ! $simple ) {
+				return Support::error( 'price_on_variations', __( 'This product takes its price from its variations or children. Change the sale dates on those.', 'mcp-ai-agent' ), 409 );
+			}
+			$from = $product->get_date_on_sale_from( 'edit' ) ? $product->get_date_on_sale_from( 'edit' )->date( 'c' ) : null;
+			$to   = $product->get_date_on_sale_to( 'edit' ) ? $product->get_date_on_sale_to( 'edit' )->date( 'c' ) : null;
+			if ( array_key_exists( 'sale_from', $input ) ) {
+				$from = self::date( $input['sale_from'], 'sale_from', '00:00:00' );
+				if ( is_wp_error( $from ) ) {
+					return $from;
+				}
+			}
+			if ( array_key_exists( 'sale_to', $input ) ) {
+				$to = self::date( $input['sale_to'], 'sale_to', '23:59:59' );
+				if ( is_wp_error( $to ) ) {
+					return $to;
+				}
+			}
+			if ( null !== $from && null !== $to && strtotime( $to ) < strtotime( $from ) ) {
+				return Support::error( 'bad_date', __( 'sale_to is before sale_from.', 'mcp-ai-agent' ) );
+			}
+			$apply[] = static function ( \WC_Product $product ) use ( $input, $from, $to ): void {
+				if ( array_key_exists( 'sale_from', $input ) ) {
+					$product->set_date_on_sale_from( $from );
+				}
+				if ( array_key_exists( 'sale_to', $input ) ) {
+					$product->set_date_on_sale_to( $to );
+				}
+			};
+		}
+
+		$terms = array(
+			'categories' => array( 'product_cat', 'set_category_ids', $product->get_category_ids( 'edit' ) ),
+			'tags'       => array( 'product_tag', 'set_tag_ids', $product->get_tag_ids( 'edit' ) ),
+		);
+		foreach ( $terms as $key => $def ) {
+			if ( ! array_key_exists( $key, $input ) ) {
+				continue;
+			}
+			$current = WooCommerce::sorted_ids( $def[2] );
+			$result  = self::patch( $current, self::int_spec( $input[ $key ] ), $confirm, $key );
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+			foreach ( array_diff( self::ints( $result['list'] ), $current ) as $term_id ) {
+				$term = get_term( $term_id, $def[0] );
+				if ( ! $term || is_wp_error( $term ) ) {
+					/* translators: 1: term ID, 2: field name */
+					return Support::error( 'bad_term', sprintf( __( 'Term %1$d does not exist in %2$s.', 'mcp-ai-agent' ), $term_id, $key ) );
+				}
+			}
+			$drops   = $drops || $result['drops'];
+			$list    = self::ints( $result['list'] );
+			$setter  = $def[1];
+			$apply[] = static function ( \WC_Product $product ) use ( $setter, $list ): void {
+				$product->$setter( $list );
+			};
+		}
+
+		if ( array_key_exists( 'image_id', $input ) ) {
+			$image = (int) $input['image_id'];
+			if ( $image > 0 && ! self::is_attachment( $image ) ) {
+				/* translators: %d: attachment ID */
+				return Support::error( 'bad_attachment', sprintf( __( 'Attachment %d does not exist.', 'mcp-ai-agent' ), $image ) );
+			}
+			$drops   = $drops || ( 0 === $image && $product->get_image_id( 'edit' ) );
+			$apply[] = static function ( \WC_Product $product ) use ( $image ): void {
+				$product->set_image_id( $image > 0 ? $image : '' );
+			};
+		}
+
+		if ( array_key_exists( 'gallery', $input ) ) {
+			$current = self::ints( $product->get_gallery_image_ids( 'edit' ) );
+			$result  = self::patch( $current, self::int_spec( $input['gallery'] ), $confirm, 'gallery' );
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+			$list = self::ints( $result['list'] );
+			foreach ( array_diff( $list, $current ) as $attachment ) {
+				if ( ! self::is_attachment( $attachment ) ) {
+					/* translators: %d: attachment ID */
+					return Support::error( 'bad_attachment', sprintf( __( 'Attachment %d does not exist.', 'mcp-ai-agent' ), $attachment ) );
+				}
+			}
+			$drops   = $drops || $result['drops'];
+			$apply[] = static function ( \WC_Product $product ) use ( $list ): void {
+				$product->set_gallery_image_ids( $list );
+			};
+		}
+
+		if ( array_key_exists( 'status', $input ) ) {
+			$new = (string) $input['status'];
+			if ( ! in_array( $new, self::PRODUCT_STATUSES, true ) ) {
+				return Support::error( 'bad_value', __( 'status must be publish, draft, pending or private.', 'mcp-ai-agent' ) );
+			}
+			$status  = $new;
+			$apply[] = static function ( \WC_Product $product ) use ( $new ): void {
+				$product->set_status( $new );
+			};
+		}
+
+		if ( ! $apply ) {
+			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'mcp-ai-agent' ) );
+		}
+
+		return array(
+			'apply'  => static function ( \WC_Product $product ) use ( $apply ): bool {
+				foreach ( $apply as $step ) {
+					$step( $product );
+				}
+				return true;
+			},
+			'drops'  => $drops,
+			'status' => $status,
+		);
+	}
+
+	private static function is_attachment( int $id ): bool {
+		return 'attachment' === get_post_type( $id );
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function plan_update( $input = null ) {
+		$input   = Support::arr( $input );
+		$product = WooCommerce::product( (int) ( $input['product_id'] ?? 0 ) );
+		if ( null === $product ) {
+			return Support::not_found( 'product' );
+		}
+		if ( $product->is_type( 'variation' ) ) {
+			return Support::error( 'is_variation', __( 'This is a variation. Use update-woo-product-variation.', 'mcp-ai-agent' ), 409 );
+		}
+		$changes = self::product_changes( $product, $input );
+		if ( is_wp_error( $changes ) ) {
+			return $changes;
+		}
+		return WooCommerce::product_plan(
+			$input,
+			$changes['apply'],
+			self::needs_approval( (string) $product->get_status( 'edit' ), $changes['status'], $changes['drops'], Posts::PUBLISHING )
+		);
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function create_product( $input = null ) {
+		$input  = Support::arr( $input );
+		$status = (string) ( $input['status'] ?? 'draft' );
+		if ( ! in_array( $status, self::PRODUCT_STATUSES, true ) ) {
+			return Support::error( 'bad_value', __( 'status must be publish, draft, pending or private.', 'mcp-ai-agent' ) );
+		}
+		$fields = array_intersect_key( $input, array_flip( array( 'name', 'description', 'short_description', 'sku', 'regular_price', 'sale_price', 'image_id', 'status' ) ) );
+		foreach ( array(
+			'category_ids' => 'categories',
+			'tag_ids'      => 'tags',
+		) as $from => $to ) {
+			if ( ! empty( $input[ $from ] ) ) {
+				$fields[ $to ] = array( 'set' => self::ints( $input[ $from ] ) );
+			}
+		}
+		if ( empty( $fields['name'] ) ) {
+			return Support::error( 'bad_value', __( 'A product needs a name.', 'mcp-ai-agent' ) );
+		}
+		$fields['status'] = $status;
+
+		$product = new \WC_Product_Simple();
+		$changes = self::product_changes( $product, $fields );
+		if ( is_wp_error( $changes ) ) {
+			return $changes;
+		}
+		$denied = Write::guard( Registry::PREFIX . 'create-woo-product', $input, self::needs_approval( 'draft', $status, false, Posts::PUBLISHING ) );
+		if ( $denied ) {
+			return $denied;
+		}
+
+		try {
+			$changes['apply']( $product );
+			$product->save();
+		} catch ( \WC_Data_Exception $e ) {
+			return Support::error( 'woo_rejected', $e->getMessage() );
+		}
+		$id = $product->get_id();
+		if ( $id <= 0 ) {
+			return Support::error( 'create_failed', __( 'WooCommerce did not save the product.', 'mcp-ai-agent' ), 500 );
+		}
+		$change_id = Write::record( Registry::PREFIX . 'create-woo-product', 'woo_product', (string) $id, null, WooCommerce::product_snapshot( $id ) );
+		return array_merge( WooCommerce::product_row( WooCommerce::product( $id ), true ), array( 'change_id' => $change_id ) );
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function plan_variation( $input = null ) {
+		$input     = Support::arr( $input );
+		$variation = WooCommerce::product( (int) ( $input['variation_id'] ?? 0 ) );
+		if ( null === $variation || ! $variation->is_type( 'variation' ) ) {
+			return Support::not_found( 'variation' );
+		}
+
+		$steps = array();
+		if ( array_key_exists( 'regular_price', $input ) || array_key_exists( 'sale_price', $input ) ) {
+			$setter = WooCommerce::price_setter( $variation, $input );
+			if ( is_wp_error( $setter ) ) {
+				return $setter;
+			}
+			$steps[] = $setter;
+		}
+		if ( array_intersect( array( 'manage_stock', 'stock_quantity', 'stock_status', 'backorders' ), array_keys( $input ) ) ) {
+			$setter = WooCommerce::stock_setter( $variation, $input );
+			if ( is_wp_error( $setter ) ) {
+				return $setter;
+			}
+			$steps[] = $setter;
+		}
+		if ( array_key_exists( 'sku', $input ) ) {
+			$sku = sanitize_text_field( (string) $input['sku'] );
+			if ( '' !== $sku && ! wc_product_has_unique_sku( $variation->get_id(), $sku ) ) {
+				return Support::error( 'duplicate_sku', __( 'Another product already uses this SKU.', 'mcp-ai-agent' ), 409 );
+			}
+			$steps[] = static function ( \WC_Product $variation ) use ( $sku ): void {
+				$variation->set_sku( $sku );
+			};
+		}
+		$status_change = false;
+		if ( array_key_exists( 'status', $input ) ) {
+			$new = (string) $input['status'];
+			if ( ! in_array( $new, array( 'publish', 'private' ), true ) ) {
+				return Support::error( 'bad_value', __( 'status must be publish or private.', 'mcp-ai-agent' ) );
+			}
+			$status_change = $new !== $variation->get_status( 'edit' );
+			$steps[]       = static function ( \WC_Product $variation ) use ( $new ): void {
+				$variation->set_status( $new );
+			};
+		}
+		if ( ! $steps ) {
+			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'mcp-ai-agent' ) );
+		}
+
+		$parent = WooCommerce::product( (int) $variation->get_parent_id() );
+		$live   = $parent && in_array( $parent->get_status( 'edit' ), Posts::PUBLISHING, true );
+		return WooCommerce::product_plan(
+			$input,
+			static function ( \WC_Product $variation ) use ( $steps ) {
+				foreach ( $steps as $step ) {
+					$step( $variation );
+				}
+				return true;
+			},
+			$live && ( $status_change || ApprovalMode::published_edits_need_approval() )
+		);
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function plan_order_status( $input = null ) {
+		$input = Support::arr( $input );
+		$id    = (int) ( $input['order_id'] ?? 0 );
+		$order = WooCommerce::order( $id );
+		if ( null === $order ) {
+			return Support::not_found( 'order' );
+		}
+		$status   = sanitize_key( (string) preg_replace( '/^wc-/', '', (string) ( $input['status'] ?? '' ) ) );
+		$statuses = array_map(
+			static function ( $key ) {
+				return (string) preg_replace( '/^wc-/', '', (string) $key );
+			},
+			array_keys( wc_get_order_statuses() )
+		);
+		if ( ! in_array( $status, $statuses, true ) ) {
+			return Support::error(
+				'bad_status',
+				sprintf(
+				/* translators: %s: comma-separated order statuses */
+					__( 'Unknown order status. Use one of: %s.', 'mcp-ai-agent' ),
+					implode( ', ', $statuses )
+				)
+			);
+		}
+		if ( 'refunded' === $status ) {
+			return Support::error( 'use_refund', __( 'Refunded is set by creating a refund. Use create-woo-refund.', 'mcp-ai-agent' ) );
+		}
+		if ( $status === $order->get_status( 'edit' ) ) {
+			return Support::error( 'nothing_to_change', __( 'The order already has this status.', 'mcp-ai-agent' ) );
+		}
+
+		return array(
+			'id'             => (string) $id,
+			'destructive'    => true,
+			'always_approve' => true,
+			'snapshot'       => static function () use ( $id ) {
+				$order = WooCommerce::order( $id );
+				return $order ? array( 'status' => (string) $order->get_status( 'edit' ) ) : null;
+			},
+			'version'        => static function () use ( $id ) {
+				return WooCommerce::order_version( $id );
+			},
+			'current'        => static function () use ( $id ) {
+				return WooCommerce::order_row( WooCommerce::order( $id ) );
+			},
+			'mutate'         => static function () use ( $id, $status ) {
+				$order = WooCommerce::order( $id );
+				if ( ! $order || ! $order->update_status( $status, '', true ) ) {
+					return Support::error( 'status_failed', __( 'WooCommerce did not change the status.', 'mcp-ai-agent' ), 500 );
+				}
+				return WooCommerce::order_row( WooCommerce::order( $id ) );
+			},
+		);
+	}
+
+	/**
+	 * @return array<string,mixed>|null
+	 */
+	private static function refund_snapshot( int $order_id ): ?array {
+		$order = WooCommerce::order( $order_id );
+		if ( null === $order ) {
+			return null;
+		}
+		$ids = array();
+		foreach ( $order->get_refunds() as $refund ) {
+			$ids[] = (int) $refund->get_id();
+		}
+		sort( $ids );
+		return array(
+			'total_refunded' => (string) wc_format_decimal( $order->get_total_refunded(), wc_get_price_decimals() ),
+			'refund_ids'     => $ids,
+			'status'         => (string) $order->get_status( 'edit' ),
+		);
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function plan_refund( $input = null ) {
+		$input = Support::arr( $input );
+		$id    = (int) ( $input['order_id'] ?? 0 );
+		$order = WooCommerce::order( $id );
+		if ( null === $order ) {
+			return Support::not_found( 'order' );
+		}
+		$raw = trim( (string) ( $input['amount'] ?? '' ) );
+		if ( ! is_numeric( $raw ) || (float) $raw <= 0 ) {
+			return Support::error( 'bad_amount', __( 'amount must be a positive number such as 10.00.', 'mcp-ai-agent' ) );
+		}
+		$amount    = (string) wc_format_decimal( $raw, wc_get_price_decimals() );
+		$remaining = (float) $order->get_remaining_refund_amount();
+		if ( (float) $amount > $remaining ) {
+			return Support::error(
+				'refund_too_large',
+				sprintf(
+					/* translators: 1: requested amount, 2: remaining refundable amount */
+					__( 'The refund of %1$s is more than the %2$s still refundable on this order.', 'mcp-ai-agent' ),
+					$amount,
+					(string) wc_format_decimal( $remaining, wc_get_price_decimals() )
+				),
+				409
+			);
+		}
+		$api = ! empty( $input['api_refund'] );
+		if ( $api ) {
+			if ( empty( $input['confirm_api_refund'] ) ) {
+				return Support::error( 'confirm_api_refund', __( 'api_refund sends the money back through the payment gateway. Repeat the call with confirm_api_refund set to true to do that.', 'mcp-ai-agent' ) );
+			}
+			$gateways = WC()->payment_gateways()->payment_gateways();
+			$gateway  = $gateways[ $order->get_payment_method() ] ?? null;
+			if ( ! $gateway || ! $gateway->supports( 'refunds' ) ) {
+				return Support::error( 'gateway_cannot_refund', __( 'The payment gateway of this order does not support refunds through its API.', 'mcp-ai-agent' ), 409 );
+			}
+		}
+		$reason = sanitize_text_field( (string) ( $input['reason'] ?? '' ) );
+
+		return array(
+			'id'             => (string) $id,
+			'destructive'    => true,
+			'always_approve' => true,
+			'snapshot'       => static function () use ( $id ) {
+				return self::refund_snapshot( $id );
+			},
+			'version'        => static function () use ( $id ) {
+				return WooCommerce::order_version( $id );
+			},
+			'current'        => static function () use ( $id ) {
+				return WooCommerce::order_row( WooCommerce::order( $id ) );
+			},
+			'mutate'         => static function () use ( $id, $amount, $reason, $api ) {
+				$refund = wc_create_refund(
+					array(
+						'order_id'       => $id,
+						'amount'         => $amount,
+						'reason'         => '' === $reason ? null : $reason,
+						'refund_payment' => $api,
+					)
+				);
+				if ( is_wp_error( $refund ) ) {
+					return Support::error( 'refund_failed', $refund->get_error_message(), 409 );
+				}
+				return array(
+					'order_id'   => $id,
+					'refund_id'  => (int) $refund->get_id(),
+					'amount'     => $amount,
+					'api_refund' => $api,
+					'status'     => (string) WooCommerce::order( $id )->get_status( 'edit' ),
+				);
+			},
+		);
+	}
+
+	/**
+	 * @return array<string,mixed>|null
+	 */
+	public static function coupon_snapshot( int $id ): ?array {
+		if ( $id <= 0 || 'shop_coupon' !== get_post_type( $id ) ) {
+			return null;
+		}
+		$coupon  = new \WC_Coupon( $id );
+		$expires = $coupon->get_date_expires( 'edit' );
+		$emails  = array_values( array_map( 'strval', $coupon->get_email_restrictions( 'edit' ) ) );
+		sort( $emails );
+		return array(
+			'code'                        => (string) $coupon->get_code( 'edit' ),
+			'status'                      => (string) $coupon->get_status( 'edit' ),
+			'discount_type'               => (string) $coupon->get_discount_type( 'edit' ),
+			'amount'                      => (string) $coupon->get_amount( 'edit' ),
+			'expires'                     => $expires ? $expires->date( 'c' ) : '',
+			'usage_limit'                 => (int) $coupon->get_usage_limit( 'edit' ),
+			'usage_limit_per_user'        => (int) $coupon->get_usage_limit_per_user( 'edit' ),
+			'product_ids'                 => WooCommerce::sorted_ids( $coupon->get_product_ids( 'edit' ) ),
+			'excluded_product_ids'        => WooCommerce::sorted_ids( $coupon->get_excluded_product_ids( 'edit' ) ),
+			'product_categories'          => WooCommerce::sorted_ids( $coupon->get_product_categories( 'edit' ) ),
+			'excluded_product_categories' => WooCommerce::sorted_ids( $coupon->get_excluded_product_categories( 'edit' ) ),
+			'email_restrictions'          => $emails,
+		);
+	}
+
+	public static function coupon_version( int $id ): string {
+		$modified = 0;
+		if ( 'shop_coupon' === get_post_type( $id ) ) {
+			$date     = ( new \WC_Coupon( $id ) )->get_date_modified( 'edit' );
+			$modified = $date ? $date->getTimestamp() : 0;
+		}
+		return Write::hash( array( $modified, self::coupon_snapshot( $id ) ) );
+	}
+
+	/**
+	 * @return array<string,mixed>
+	 */
+	private static function coupon_row( int $id ): array {
+		$snapshot = self::coupon_snapshot( $id );
+		if ( null === $snapshot ) {
+			return array();
+		}
+		return array_merge(
+			array( 'id' => $id ),
+			$snapshot,
+			array(
+				'usage_count' => (int) ( new \WC_Coupon( $id ) )->get_usage_count( 'edit' ),
+				'version'     => self::coupon_version( $id ),
+			)
+		);
+	}
+
+	/**
+	 * @param mixed $before
+	 */
+	public static function restore_coupon( string $object_id, $before ): bool {
+		$id = (int) $object_id;
+		if ( $id <= 0 || 'shop_coupon' !== get_post_type( $id ) ) {
+			return false;
+		}
+		$coupon = new \WC_Coupon( $id );
+		if ( null === $before ) {
+			return false !== $coupon->delete( false );
+		}
+		if ( ! is_array( $before ) ) {
+			return false;
+		}
+		try {
+			foreach ( array(
+				'code'                 => 'set_code',
+				'status'               => 'set_status',
+				'discount_type'        => 'set_discount_type',
+				'amount'               => 'set_amount',
+				'usage_limit'          => 'set_usage_limit',
+				'usage_limit_per_user' => 'set_usage_limit_per_user',
+			) as $key => $setter ) {
+				if ( array_key_exists( $key, $before ) ) {
+					$coupon->$setter( $before[ $key ] );
+				}
+			}
+			if ( array_key_exists( 'expires', $before ) ) {
+				$coupon->set_date_expires( '' === (string) $before['expires'] ? null : (string) $before['expires'] );
+			}
+			foreach ( array(
+				'product_ids'                 => 'set_product_ids',
+				'excluded_product_ids'        => 'set_excluded_product_ids',
+				'product_categories'          => 'set_product_categories',
+				'excluded_product_categories' => 'set_excluded_product_categories',
+				'email_restrictions'          => 'set_email_restrictions',
+			) as $key => $setter ) {
+				if ( array_key_exists( $key, $before ) ) {
+					$coupon->$setter( (array) $before[ $key ] );
+				}
+			}
+			$coupon->save();
+		} catch ( \WC_Data_Exception $e ) {
+			return false;
+		}
+		return true;
+	}
+
+	/**
+	 * @param array<string,mixed> $input
+	 * @return array{apply:callable,drops:bool,status:string}|\WP_Error
+	 */
+	private static function coupon_changes( \WC_Coupon $coupon, array $input ) {
+		$apply   = array();
+		$drops   = false;
+		$confirm = ! empty( $input['confirm_replace'] );
+		$status  = (string) $coupon->get_status( 'edit' );
+		$type    = (string) $coupon->get_discount_type( 'edit' );
+
+		if ( array_key_exists( 'code', $input ) ) {
+			$code = wc_format_coupon_code( sanitize_text_field( (string) $input['code'] ) );
+			if ( '' === $code ) {
+				return Support::error( 'bad_value', __( 'The code cannot be empty.', 'mcp-ai-agent' ) );
+			}
+			if ( wc_get_coupon_id_by_code( $code, $coupon->get_id() ) ) {
+				return Support::error( 'duplicate_code', __( 'Another coupon already uses this code.', 'mcp-ai-agent' ), 409 );
+			}
+			$apply[] = static function ( \WC_Coupon $coupon ) use ( $code ): void {
+				$coupon->set_code( $code );
+			};
+		}
+
+		if ( array_key_exists( 'discount_type', $input ) ) {
+			$type = (string) $input['discount_type'];
+			if ( ! array_key_exists( $type, wc_get_coupon_types() ) ) {
+				return Support::error( 'bad_value', __( 'Unknown discount_type.', 'mcp-ai-agent' ) );
+			}
+		}
+		$amount = array_key_exists( 'amount', $input ) ? trim( (string) $input['amount'] ) : (string) $coupon->get_amount( 'edit' );
+		if ( array_key_exists( 'discount_type', $input ) || array_key_exists( 'amount', $input ) ) {
+			if ( ! is_numeric( $amount ) || (float) $amount < 0 || ( 'percent' === $type && (float) $amount > 100 ) ) {
+				return Support::error( 'bad_amount', __( 'amount must be a number of 0 or more, and 100 or less for a percentage.', 'mcp-ai-agent' ) );
+			}
+			$apply[] = static function ( \WC_Coupon $coupon ) use ( $type, $amount ): void {
+				$coupon->set_discount_type( $type );
+				$coupon->set_amount( $amount );
+			};
+		}
+
+		if ( array_key_exists( 'expires', $input ) ) {
+			$expires = self::date( $input['expires'], 'expires', '00:00:00' );
+			if ( is_wp_error( $expires ) ) {
+				return $expires;
+			}
+			$apply[] = static function ( \WC_Coupon $coupon ) use ( $expires ): void {
+				$coupon->set_date_expires( $expires );
+			};
+		}
+
+		foreach ( array(
+			'usage_limit'          => 'set_usage_limit',
+			'usage_limit_per_user' => 'set_usage_limit_per_user',
+		) as $key => $setter ) {
+			if ( array_key_exists( $key, $input ) ) {
+				$value   = max( 0, (int) $input[ $key ] );
+				$apply[] = static function ( \WC_Coupon $coupon ) use ( $setter, $value ): void {
+					$coupon->$setter( $value );
+				};
+			}
+		}
+
+		$lists = array(
+			'product_ids'                 => array( 'set_product_ids', 'get_product_ids', null ),
+			'excluded_product_ids'        => array( 'set_excluded_product_ids', 'get_excluded_product_ids', null ),
+			'product_categories'          => array( 'set_product_categories', 'get_product_categories', 'product_cat' ),
+			'excluded_product_categories' => array( 'set_excluded_product_categories', 'get_excluded_product_categories', 'product_cat' ),
+		);
+		foreach ( $lists as $key => $def ) {
+			if ( ! array_key_exists( $key, $input ) ) {
+				continue;
+			}
+			$current = WooCommerce::sorted_ids( $coupon->{$def[1]}( 'edit' ) );
+			$result  = self::patch( $current, self::int_spec( $input[ $key ] ), $confirm, $key );
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+			$list = self::ints( $result['list'] );
+			foreach ( array_diff( $list, $current ) as $item ) {
+				$exists = null === $def[2] ? in_array( get_post_type( $item ), array( 'product', 'product_variation' ), true ) : ( get_term( $item, $def[2] ) && ! is_wp_error( get_term( $item, $def[2] ) ) );
+				if ( ! $exists ) {
+					/* translators: 1: ID, 2: field name */
+					return Support::error( 'bad_id', sprintf( __( '%1$d is not a valid entry for %2$s.', 'mcp-ai-agent' ), $item, $key ) );
+				}
+			}
+			$drops   = $drops || $result['drops'];
+			$setter  = $def[0];
+			$apply[] = static function ( \WC_Coupon $coupon ) use ( $setter, $list ): void {
+				$coupon->$setter( $list );
+			};
+		}
+
+		if ( array_key_exists( 'email_restrictions', $input ) ) {
+			$current = array_values( array_map( 'strval', $coupon->get_email_restrictions( 'edit' ) ) );
+			$spec    = $input['email_restrictions'];
+			if ( is_array( $spec ) ) {
+				foreach ( $spec as $op => $items ) {
+					if ( is_array( $items ) ) {
+						$spec[ $op ] = array_map( 'strtolower', array_map( 'strval', $items ) );
+						foreach ( $spec[ $op ] as $email ) {
+							if ( ! is_email( $email ) ) {
+								return Support::error( 'bad_email', __( 'email_restrictions holds an address that is not valid.', 'mcp-ai-agent' ) );
+							}
+						}
+					}
+				}
+			}
+			$result = self::patch( $current, $spec, $confirm, 'email_restrictions' );
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+			$drops   = $drops || $result['drops'];
+			$list    = array_map( 'strval', $result['list'] );
+			$apply[] = static function ( \WC_Coupon $coupon ) use ( $list ): void {
+				$coupon->set_email_restrictions( $list );
+			};
+		}
+
+		if ( array_key_exists( 'status', $input ) ) {
+			$new = (string) $input['status'];
+			if ( ! in_array( $new, self::COUPON_STATUSES, true ) ) {
+				return Support::error( 'bad_value', __( 'status must be publish or draft.', 'mcp-ai-agent' ) );
+			}
+			$status  = $new;
+			$apply[] = static function ( \WC_Coupon $coupon ) use ( $new ): void {
+				$coupon->set_status( $new );
+			};
+		}
+
+		if ( ! $apply ) {
+			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'mcp-ai-agent' ) );
+		}
+
+		return array(
+			'apply'  => static function ( \WC_Coupon $coupon ) use ( $apply ): void {
+				foreach ( $apply as $step ) {
+					$step( $coupon );
+				}
+			},
+			'drops'  => $drops,
+			'status' => $status,
+		);
+	}
+
+	private static function coupons_off(): \WP_Error {
+		return Support::error( 'coupons_disabled', __( 'Coupons are turned off in the WooCommerce settings, so they cannot be created or changed here.', 'mcp-ai-agent' ), 409 );
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function plan_coupon( $input = null ) {
+		$input = Support::arr( $input );
+		$id    = (int) ( $input['coupon_id'] ?? 0 );
+		if ( ! wc_coupons_enabled() ) {
+			return self::coupons_off();
+		}
+		if ( null === self::coupon_snapshot( $id ) ) {
+			return Support::not_found( 'coupon' );
+		}
+		$coupon  = new \WC_Coupon( $id );
+		$changes = self::coupon_changes( $coupon, $input );
+		if ( is_wp_error( $changes ) ) {
+			return $changes;
+		}
+		$current_status = (string) $coupon->get_status( 'edit' );
+
+		return array(
+			'id'          => (string) $id,
+			'destructive' => self::needs_approval( $current_status, $changes['status'], $changes['drops'], self::COUPON_LIVE ),
+			'snapshot'    => static function () use ( $id ) {
+				return self::coupon_snapshot( $id );
+			},
+			'version'     => static function () use ( $id ) {
+				return self::coupon_version( $id );
+			},
+			'current'     => static function () use ( $id ) {
+				return self::coupon_row( $id );
+			},
+			'mutate'      => static function () use ( $id, $changes ) {
+				$coupon = new \WC_Coupon( $id );
+				try {
+					$changes['apply']( $coupon );
+					$coupon->save();
+				} catch ( \WC_Data_Exception $e ) {
+					return Support::error( 'woo_rejected', $e->getMessage() );
+				}
+				return self::coupon_row( $id );
+			},
+		);
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function create_coupon( $input = null ) {
+		$input = Support::arr( $input );
+		if ( ! wc_coupons_enabled() ) {
+			return self::coupons_off();
+		}
+		$status = (string) ( $input['status'] ?? 'draft' );
+		$fields = array_intersect_key( $input, array_flip( array( 'code', 'discount_type', 'amount', 'expires', 'usage_limit', 'usage_limit_per_user' ) ) );
+		foreach ( self::COUPON_LISTS as $key ) {
+			if ( ! empty( $input[ $key ] ) ) {
+				$fields[ $key ] = array( 'set' => self::ints( $input[ $key ] ) );
+			}
+		}
+		if ( ! empty( $input['email_restrictions'] ) ) {
+			$fields['email_restrictions'] = array( 'set' => array_map( 'strval', (array) $input['email_restrictions'] ) );
+		}
+		$fields['status'] = $status;
+
+		$coupon  = new \WC_Coupon();
+		$changes = self::coupon_changes( $coupon, $fields );
+		if ( is_wp_error( $changes ) ) {
+			return $changes;
+		}
+		$denied = Write::guard( Registry::PREFIX . 'create-woo-coupon', $input, self::needs_approval( 'draft', $status, false, self::COUPON_LIVE ) );
+		if ( $denied ) {
+			return $denied;
+		}
+
+		try {
+			$changes['apply']( $coupon );
+			$coupon->save();
+		} catch ( \WC_Data_Exception $e ) {
+			return Support::error( 'woo_rejected', $e->getMessage() );
+		}
+		$id = $coupon->get_id();
+		if ( $id <= 0 ) {
+			return Support::error( 'create_failed', __( 'WooCommerce did not save the coupon.', 'mcp-ai-agent' ), 500 );
+		}
+		$change_id = Write::record( Registry::PREFIX . 'create-woo-coupon', 'woo_coupon', (string) $id, null, self::coupon_snapshot( $id ) );
+		return array_merge( self::coupon_row( $id ), array( 'change_id' => $change_id ) );
+	}
+}

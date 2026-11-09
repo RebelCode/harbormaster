@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace RebelCode\McpAiAgent\Admin\Screens;
 
 use RebelCode\McpAiAgent\Migration\Importer;
+use RebelCode\McpAiAgent\Packs\Packs;
 use RebelCode\McpAiAgent\Safety\Journal;
 use RebelCode\McpAiAgent\Schema;
 
@@ -131,6 +132,8 @@ final class ActivityScreen {
 		echo '<div class="mcpaa-change-foot">';
 		if ( Importer::READ_ONLY === $change['object_type'] ) {
 			echo '<span class="mcpaa-badge mcpaa-badge-muted">' . esc_html__( 'Imported, not undoable', 'mcp-ai-agent' ) . '</span>';
+		} elseif ( ! $undone && ! Packs::can_undo( (string) $change['object_type'] ) ) {
+			echo '<span class="mcpaa-badge mcpaa-badge-muted">' . esc_html__( 'Recorded, not undoable', 'mcp-ai-agent' ) . '</span>';
 		} elseif ( $undone ) {
 			/* translators: %s: how long ago the change was undone */
 			echo '<span class="mcpaa-badge mcpaa-badge-muted">' . esc_html( sprintf( __( 'Undone %s', 'mcp-ai-agent' ), Screens::age( (string) $change['undone_at'] ) ) ) . '</span>';
