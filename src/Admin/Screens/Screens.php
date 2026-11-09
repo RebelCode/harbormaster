@@ -89,8 +89,9 @@ final class Screens {
 			return;
 		}
 		wp_enqueue_style( 'revisions' );
-		wp_enqueue_style( 'mcpaa-admin', MCPAA_URL . 'assets/admin/admin.css', array(), MCPAA_VERSION );
-		wp_enqueue_script( 'mcpaa-admin', MCPAA_URL . 'assets/admin/admin.js', array(), MCPAA_VERSION, true );
+		wp_enqueue_style( 'mcpaa-admin', MCPAA_URL . 'assets/admin/admin.css', array(), MCPAA_VERSION . '.' . filemtime( MCPAA_DIR . 'assets/admin/admin.css' ) );
+		wp_enqueue_script( 'mcpaa-admin', MCPAA_URL . 'assets/admin/admin.js', array(), MCPAA_VERSION . '.' . filemtime( MCPAA_DIR . 'assets/admin/admin.js' ), true );
+		wp_localize_script( 'mcpaa-admin', 'mcpaaAdmin', array( 'confirmLabel' => __( 'Click again to confirm', 'mcp-ai-agent' ) ) );
 	}
 
 	public static function header( string $title ): void {
