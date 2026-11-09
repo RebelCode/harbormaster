@@ -420,4 +420,43 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		$this->assertSame( 'mcpaa_approval_required', $updated->get_error_code() );
 		$this->assertSame( 'draft', get_post_status( $own ) );
 	}
+
+	public function test_literal_replace_ignores_block_delimiter_comments(): void {
+		$content = "<!-- wp:paragraph -->\n<p>A paragraph about a paragraph.</p>\n<!-- /wp:paragraph -->";
+		$id      = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => $content ) );
+
+		$dry = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'paragraph', 'replace' => 'text', 'dry_run' => true ) ) );
+		$this->assertSame( 2, $dry['replaced'] );
+
+		$this->assertWPError( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'paragraph', 'replace' => 'text', 'expected_count' => 4 ) ) );
+		$result = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'paragraph', 'replace' => 'text', 'expected_count' => 2 ) ) );
+		$this->assertSame( "<!-- wp:paragraph -->\n<p>A text about a text.</p>\n<!-- /wp:paragraph -->", get_post( $id )->post_content );
+
+		$this->assertTrue( Journal::undo_change( $result['change_id'] ) );
+		$this->assertSame( $content, get_post( $id )->post_content );
+	}
+
+	public function test_literal_replace_keeps_comments_with_attributes_and_matches_case_insensitively(): void {
+		$content = '<!-- wp:heading {"level":2,"className":"paragraph"} --><h2>Paragraph</h2><!-- /wp:heading --><!-- wp:acme/box /-->';
+		$id      = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => $content ) );
+
+		$result = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'paragraph', 'replace' => 'Intro', 'case_sensitive' => false ) ) );
+		$this->assertSame( 1, $result['replaced'] );
+		$this->assertSame( '<!-- wp:heading {"level":2,"className":"paragraph"} --><h2>Intro</h2><!-- /wp:heading --><!-- wp:acme/box /-->', get_post( $id )->post_content );
+	}
+
+	public function test_a_find_that_contains_a_delimiter_targets_the_markup(): void {
+		$id = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => "<!-- wp:paragraph -->\n<p>Text</p>\n<!-- /wp:paragraph -->" ) );
+
+		$dry = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '<!-- wp:paragraph -->', 'replace' => '<!-- wp:paragraph {"className":"x"} -->' ) ) );
+		$this->assertSame( 1, $dry['replaced'] );
+		$this->assertStringContainsString( '{"className":"x"}', get_post( $id )->post_content );
+	}
+
+	public function test_regex_replace_can_still_target_block_markup(): void {
+		$id = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => "<!-- wp:paragraph -->\n<p>Text</p>\n<!-- /wp:paragraph -->" ) );
+
+		$dry = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'paragraph', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) ) );
+		$this->assertSame( 2, $dry['replaced'] );
+	}
 }
