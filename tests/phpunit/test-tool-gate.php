@@ -341,6 +341,7 @@ class Test_Tool_Gate extends TestCase {
 	public function test_site_health_reports_set_aside_and_held_tools(): void {
 		$this->baseline();
 		$this->trust_third_party_abilities();
+		Settings::update( array( 'tool_token_budget' => 0 ) );
 		$this->assertSame( 'good', SiteHealth::test()['status'] );
 
 		$this->register_third_party( 'gate-health/broken', array( 'type' => 'object', 'properties' => array( 'a' => array( 'type' => 'strng' ) ) ) );
