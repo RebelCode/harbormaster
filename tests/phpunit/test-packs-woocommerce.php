@@ -51,11 +51,28 @@ class Test_Packs_WooCommerce extends AbilitiesTestCase {
 				'list-woo-orders',
 				'get-woo-order',
 				'add-woo-order-note',
+				'list-woo-product-variations',
+				'get-woo-product-variation',
+				'list-woo-product-categories',
+				'list-woo-product-attributes',
+				'list-woo-customers',
+				'get-woo-customer',
+				'list-woo-coupons',
+				'get-woo-coupon',
+				'list-woo-order-refunds',
+				'get-woo-sales-report',
+				'get-woo-store-settings',
+				'list-woo-shipping-zones',
+				'list-woo-tax-rates',
+				'list-woo-payment-gateways',
 			),
 			array_keys( $pack->abilities )
 		);
 		foreach ( array_keys( $pack->abilities ) as $name ) {
-			$this->assertDoesNotMatchRegularExpression( '/delete|refund|trash|cancel/', $name );
+			$this->assertDoesNotMatchRegularExpression( '/delete|trash|cancel/', $name );
+			if ( 'list-woo-order-refunds' !== $name ) {
+				$this->assertDoesNotMatchRegularExpression( '/refund/', $name );
+			}
 			$this->assertTrue( wp_has_ability( 'mcp-ai-agent/' . $name ), $name );
 		}
 		foreach ( array( 'update-woo-product-price', 'update-woo-product-stock', 'update-woo-product-status', 'add-woo-order-note' ) as $name ) {
