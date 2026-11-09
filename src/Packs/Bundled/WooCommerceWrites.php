@@ -324,8 +324,16 @@ final class WooCommerceWrites {
 	 * @param mixed $input
 	 */
 	public static function can_edit_variation( $input = null ): bool {
-		$id = (int) ( Support::arr( $input )['variation_id'] ?? 0 );
-		return $id > 0 ? current_user_can( 'edit_post', $id ) : current_user_can( 'edit_products' );
+		$input = Support::arr( $input );
+		$id    = (int) ( $input['variation_id'] ?? 0 );
+		if ( $id <= 0 ) {
+			return current_user_can( 'edit_products' );
+		}
+		$parent = (int) wp_get_post_parent_id( $id );
+		if ( ! ( $parent > 0 ? current_user_can( 'edit_post', $parent ) : current_user_can( 'edit_products' ) ) ) {
+			return false;
+		}
+		return 'publish' !== ( $input['status'] ?? '' ) || current_user_can( 'publish_products' );
 	}
 
 	/**
@@ -340,8 +348,16 @@ final class WooCommerceWrites {
 	 * @param mixed $input
 	 */
 	public static function can_edit_coupon( $input = null ): bool {
-		$id = (int) ( Support::arr( $input )['coupon_id'] ?? 0 );
-		return $id > 0 && post_type_exists( 'shop_coupon' ) ? current_user_can( 'edit_post', $id ) : current_user_can( 'edit_shop_coupons' );
+		$input = Support::arr( $input );
+		$id    = (int) ( $input['coupon_id'] ?? 0 );
+		if ( $id <= 0 || ! post_type_exists( 'shop_coupon' ) ) {
+			return current_user_can( 'edit_shop_coupons' );
+		}
+		if ( ! current_user_can( 'edit_post', $id ) ) {
+			return false;
+		}
+		$touches_live = isset( $input['status'] ) && ( 'publish' === $input['status'] || 'publish' === get_post_status( $id ) );
+		return ! $touches_live || current_user_can( 'publish_shop_coupons' );
 	}
 
 	/**

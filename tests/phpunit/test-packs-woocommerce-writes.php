@@ -685,6 +685,56 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 		$this->assertOk( $this->run_ability( 'create-woo-coupon', array( 'code' => 'mgr', 'discount_type' => 'percent', 'amount' => '1' ) ) );
 	}
 
+	private function as_non_publisher(): void {
+		add_role(
+			'woo_nopublish',
+			'Woo no publish',
+			array(
+				'read'                       => true,
+				'edit_products'              => true,
+				'edit_others_products'       => true,
+				'edit_published_products'    => true,
+				'edit_private_products'      => true,
+				'edit_shop_coupons'          => true,
+				'edit_others_shop_coupons'   => true,
+				'edit_published_shop_coupons' => true,
+				'edit_private_shop_coupons'  => true,
+			)
+		);
+		$this->as_role( 'woo_nopublish' );
+	}
+
+	public function test_a_user_who_cannot_publish_cannot_publish_or_unpublish_coupons(): void {
+		$draft = $this->assertOk( $this->run_ability( 'create-woo-coupon', array( 'code' => 'np1', 'discount_type' => 'percent', 'amount' => '5' ) ) )['id'];
+		$live  = $this->assertOk( $this->run_ability( 'create-woo-coupon', array( 'code' => 'np2', 'discount_type' => 'percent', 'amount' => '5', 'status' => 'publish' ) ) )['id'];
+		$this->as_non_publisher();
+
+		$this->assertOk( $this->run_ability( 'update-woo-coupon', array( 'coupon_id' => $draft, 'amount' => '6' ) ) );
+		$this->assertSame( 'ability_invalid_permissions', $this->run_ability( 'update-woo-coupon', array( 'coupon_id' => $draft, 'status' => 'publish' ) )->get_error_code() );
+		$this->assertSame( 'ability_invalid_permissions', $this->run_ability( 'update-woo-coupon', array( 'coupon_id' => $live, 'status' => 'draft' ) )->get_error_code() );
+		$this->assertSame( 'draft', get_post_status( $draft ) );
+		$this->assertSame( 'publish', get_post_status( $live ) );
+		$this->assertSame( 'ability_invalid_permissions', $this->run_ability( 'create-woo-coupon', array( 'code' => 'np3', 'discount_type' => 'percent', 'amount' => '5', 'status' => 'publish' ) )->get_error_code() );
+	}
+
+	public function test_a_user_who_cannot_publish_cannot_publish_a_variation_and_needs_the_parent(): void {
+		list( $parent, $variation ) = $this->variation();
+		$this->as_non_publisher();
+
+		$this->assertOk( $this->run_ability( 'update-woo-product-variation', array( 'variation_id' => $variation, 'regular_price' => '13' ) ) );
+		$this->assertSame( 'ability_invalid_permissions', $this->run_ability( 'update-woo-product-variation', array( 'variation_id' => $variation, 'status' => 'publish' ) )->get_error_code() );
+
+		$role = get_role( 'woo_nopublish' );
+		$role->remove_cap( 'edit_others_products' );
+		$role->remove_cap( 'edit_published_products' );
+		$uid = get_current_user_id();
+		wp_set_current_user( 0 );
+		wp_set_current_user( $uid );
+		$this->assertSame( 'ability_invalid_permissions', $this->run_ability( 'update-woo-product-variation', array( 'variation_id' => $variation, 'regular_price' => '14' ) )->get_error_code(), 'the parent product must be editable too' );
+		$this->assertSame( '13', $this->stored( $variation )->get_regular_price() );
+		$this->assertGreaterThan( 0, $parent );
+	}
+
 	public function test_nothing_here_deletes_or_touches_customers(): void {
 		foreach ( array_keys( Packs::get( 'woocommerce' )->abilities ) as $name ) {
 			$this->assertDoesNotMatchRegularExpression( '/delete|trash|remove|customer.*(update|create)|(update|create).*customer/', $name );
