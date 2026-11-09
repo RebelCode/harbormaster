@@ -4,7 +4,6 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
-use RebelCode\McpAiAgent\Safety\ApprovalMode;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -18,13 +17,14 @@ final class ReplaceInPost {
 	private const DELIM       = "\x1f";
 	private const MAX_SNIPPET = 5;
 	private const CONTEXT     = 40;
+	private const DELIMITERS  = '/<!--\s*\/?wp:[a-z][a-z0-9_-]*(?:\/[a-z][a-z0-9_-]*)?(?:\s.*?)?-->/s';
 
 	public static function register(): void {
 		Support::register(
 			'replace-in-post',
 			array(
 				'label'       => __( 'Replace text in a post', 'mcp-ai-agent' ),
-				'description' => __( 'Find and replace text in one post\'s content, and optionally its title or excerpt. The match is literal unless regex is true. Pass expected_count to refuse the change when the number of matches differs, and dry_run to preview without saving. Block markup must stay valid. Pass expected (the version from get-post) to refuse the change if the post was edited since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+				'description' => __( 'Find and replace text in one post\'s content, and optionally its title or excerpt. The match is literal unless regex is true. A literal match ignores block delimiter comments such as <!-- wp:paragraph -->, so counts reflect visible content; a find that itself contains <!-- or a regex targets block markup on purpose. Pass expected_count to refuse the change when the number of matches differs, and dry_run to preview without saving. Block markup must stay valid. Pass expected (the version from get-post) to refuse the change if the post was edited since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'post_id'        => array(
@@ -94,7 +94,7 @@ final class ReplaceInPost {
 	/**
 	 * @return array{0:string,1:int,2:array<int,string>}|\WP_Error
 	 */
-	private static function apply( string $pattern, bool $regex, string $replace, string $text ) {
+	private static function apply( string $pattern, bool $regex, string $replace, string $text, bool $skip_delimiters = false ) {
 		$limit = ini_get( 'pcre.backtrack_limit' );
 		// phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.IniSet.Risky
 		ini_set( 'pcre.backtrack_limit', '200000' );
@@ -103,11 +103,16 @@ final class ReplaceInPost {
 			if ( false === $count || PREG_NO_ERROR !== preg_last_error() ) {
 				return Support::error( 'pattern_failed', __( 'The pattern could not be run on this text.', 'mcp-ai-agent' ) );
 			}
+			$hits = $found[0];
+			if ( $skip_delimiters && $count > 0 ) {
+				$hits  = self::outside_delimiters( $hits, $text );
+				$count = count( $hits );
+			}
 			if ( 0 === $count ) {
 				return array( $text, 0, array() );
 			}
 			$snippets = array();
-			foreach ( array_slice( $found[0], 0, self::MAX_SNIPPET ) as $hit ) {
+			foreach ( array_slice( $hits, 0, self::MAX_SNIPPET ) as $hit ) {
 				$start = mb_strlen( substr( $text, 0, $hit[1] ) );
 				$from  = max( 0, $start - self::CONTEXT );
 				$len   = mb_strlen( $hit[0] ) + ( $start - $from ) + self::CONTEXT;
@@ -115,15 +120,25 @@ final class ReplaceInPost {
 
 				$snippets[] = ( $from > 0 ? '...' : '' ) . $piece . ( $from + $len < mb_strlen( $text ) ? '...' : '' );
 			}
-			$new = $regex
-				? preg_replace( $pattern, $replace, $text )
-				: preg_replace_callback(
+			if ( $skip_delimiters ) {
+				$new    = '';
+				$cursor = 0;
+				foreach ( $hits as $hit ) {
+					$new   .= substr( $text, $cursor, $hit[1] - $cursor ) . $replace;
+					$cursor = $hit[1] + strlen( $hit[0] );
+				}
+				$new .= substr( $text, $cursor );
+			} elseif ( $regex ) {
+				$new = preg_replace( $pattern, $replace, $text );
+			} else {
+				$new = preg_replace_callback(
 					$pattern,
 					static function () use ( $replace ) {
 						return $replace;
 					},
 					$text
 				);
+			}
 			if ( null === $new || PREG_NO_ERROR !== preg_last_error() ) {
 				return Support::error( 'pattern_failed', __( 'The pattern could not be run on this text.', 'mcp-ai-agent' ) );
 			}
@@ -132,6 +147,30 @@ final class ReplaceInPost {
 			// phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.IniSet.Risky
 			ini_set( 'pcre.backtrack_limit', (string) $limit );
 		}
+	}
+
+	/**
+	 * @param array<int,array{0:string,1:int}> $hits
+	 * @return array<int,array{0:string,1:int}>
+	 */
+	private static function outside_delimiters( array $hits, string $text ): array {
+		if ( 0 === preg_match_all( self::DELIMITERS, $text, $comments, PREG_OFFSET_CAPTURE ) ) {
+			return $hits;
+		}
+		return array_values(
+			array_filter(
+				$hits,
+				static function ( array $hit ) use ( $comments ): bool {
+					$end = $hit[1] + strlen( $hit[0] );
+					foreach ( $comments[0] as $comment ) {
+						if ( $hit[1] < $comment[1] + strlen( $comment[0] ) && $end > $comment[1] ) {
+							return false;
+						}
+					}
+					return true;
+				}
+			)
+		);
 	}
 
 	/**
@@ -161,7 +200,7 @@ final class ReplaceInPost {
 		$report  = array();
 		foreach ( $chosen as $name ) {
 			$column = self::FIELDS[ $name ];
-			$result = self::apply( $pattern, $regex, $replace, (string) $post->$column );
+			$result = self::apply( $pattern, $regex, $replace, (string) $post->$column, ! $regex && 'content' === $name && false === strpos( $find, '<!--' ) );
 			if ( is_wp_error( $result ) ) {
 				return $result;
 			}
@@ -205,7 +244,7 @@ final class ReplaceInPost {
 		return Write::post(
 			'replace-in-post',
 			$input,
-			ApprovalMode::published_edits_need_approval(),
+			UpdatePost::is_destructive( $post, array() ),
 			static function ( \WP_Post $post ) use ( $updates, $summary ) {
 				$result = wp_update_post( wp_slash( array_merge( array( 'ID' => $post->ID ), $updates ) ), true );
 				if ( is_wp_error( $result ) ) {

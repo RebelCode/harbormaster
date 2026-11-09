@@ -429,4 +429,25 @@ class Test_Approval_Modes extends TestCase {
 		RunBanner::render();
 		$this->assertSame( '', (string) ob_get_clean(), 'only administrators see it' );
 	}
+
+	public function test_replace_in_post_asks_by_the_same_rule_for_plain_and_regex(): void {
+		$this->use_profile( $this->profile( 'ask' ) );
+		$draft = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => 'Hello world Hello' ) );
+		$live  = self::factory()->post->create( array( 'post_status' => 'publish', 'post_content' => 'Hello world' ) );
+
+		$this->assertNotWPError( $this->ability( 'replace-in-post', array( 'post_id' => $draft, 'find' => 'world', 'replace' => 'there' ) ), 'plain on a draft' );
+		$this->assertNotWPError( $this->ability( 'replace-in-post', array( 'post_id' => $draft, 'find' => 'Hel+o', 'replace' => 'Bye', 'regex' => true ) ), 'regex on a draft' );
+		$this->assertSame( 'Bye there Bye', get_post( $draft )->post_content );
+
+		$this->assertTrue( $this->approval_needed( $this->ability( 'replace-in-post', array( 'post_id' => $live, 'find' => 'world', 'replace' => 'there' ) ) ), 'plain on a live post' );
+		$this->assertTrue( $this->approval_needed( $this->ability( 'replace-in-post', array( 'post_id' => $live, 'find' => 'Hel+o', 'replace' => 'Bye', 'regex' => true ) ) ), 'regex on a live post' );
+		$this->assertSame( 'Hello world', get_post( $live )->post_content );
+	}
+
+	public function test_replace_in_post_on_a_draft_still_asks_when_every_write_asks(): void {
+		$this->use_profile( $this->profile( 'ask-all-writes' ) );
+		$draft = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => 'Hello' ) );
+		$this->assertTrue( $this->approval_needed( $this->ability( 'replace-in-post', array( 'post_id' => $draft, 'find' => 'Hello', 'replace' => 'Bye' ) ) ) );
+		$this->assertTrue( $this->approval_needed( $this->ability( 'replace-in-post', array( 'post_id' => $draft, 'find' => 'Hel+o', 'replace' => 'Bye', 'regex' => true ) ) ) );
+	}
 }

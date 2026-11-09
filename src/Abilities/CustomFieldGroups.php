@@ -282,21 +282,39 @@ final class CustomFieldGroups {
 	}
 
 	/**
-	 * What the named fields hold now, in the shape the journal restores from.
+	 * What the named fields hold now, as field name to value. A field with
+	 * no stored value is null, which undo turns back into a delete.
 	 *
 	 * @param array<int,string> $names
-	 * @return array<string,array{exists:bool,value:mixed}>
+	 * @return array<string,mixed>
 	 */
 	public static function snapshot( string $selector, array $names ): array {
 		$out = array();
 		foreach ( $names as $name ) {
-			$exists        = self::has_value( $selector, $name );
-			$out[ $name ] = array(
-				'exists' => $exists,
-				'value'  => $exists ? get_field( $name, $selector, false ) : null,
-			);
+			$out[ $name ] = self::has_value( $selector, $name ) ? ( get_field( $name, $selector, false ) ?? '' ) : null;
 		}
 		return $out;
+	}
+
+	/**
+	 * Journal rows written before the value-only shape hold
+	 * `{exists, value}` per field.
+	 *
+	 * @param mixed $state
+	 */
+	private static function is_legacy_state( $state ): bool {
+		return is_array( $state ) && 2 === count( $state ) && array_key_exists( 'value', $state ) && isset( $state['exists'] ) && is_bool( $state['exists'] );
+	}
+
+	/**
+	 * @param mixed $state
+	 * @return mixed
+	 */
+	private static function state_value( $state ) {
+		if ( self::is_legacy_state( $state ) ) {
+			return $state['exists'] ? $state['value'] : null;
+		}
+		return $state;
 	}
 
 	public static function version( string $selector ): string {
@@ -386,7 +404,22 @@ final class CustomFieldGroups {
 			return false;
 		}
 		$after = json_decode( (string) ( $change['after'] ?? '' ), true );
-		return is_array( $after ) ? self::snapshot( $selector, array_map( 'strval', array_keys( $after ) ) ) : false;
+		if ( ! is_array( $after ) ) {
+			return false;
+		}
+		$now = self::snapshot( $selector, array_map( 'strval', array_keys( $after ) ) );
+		if ( ! self::is_legacy_state( reset( $after ) ) ) {
+			return $now;
+		}
+		return array_map(
+			static function ( $value ) {
+				return array(
+					'exists' => null !== $value,
+					'value'  => $value,
+				);
+			},
+			$now
+		);
 	}
 
 	/**
@@ -400,10 +433,11 @@ final class CustomFieldGroups {
 		$defined = self::target_fields( $selector );
 		foreach ( $before as $name => $state ) {
 			$ref = $defined[ $name ]['key'] ?? (string) $name;
-			if ( ! empty( $state['exists'] ) ) {
-				update_field( $ref, $state['value'], $selector );
-			} else {
+			$value = self::state_value( $state );
+			if ( null === $value ) {
 				delete_field( $ref, $selector );
+			} else {
+				update_field( $ref, $value, $selector );
 			}
 		}
 		return true;

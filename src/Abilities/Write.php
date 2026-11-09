@@ -295,7 +295,7 @@ final class Write {
 			$out = array();
 			foreach ( array_unique( array_merge( array_keys( $before ), array_keys( $after ) ) ) as $key ) {
 				$out = array_merge( $out, self::changed_fields( $before[ $key ] ?? null, $after[ $key ] ?? null, '' === $path ? (string) $key : $path . '.' . $key, $depth + 1 ) );
-				if ( ! array_key_exists( $key, $before ) || ! array_key_exists( $key, $after ) ) {
+				if ( ! array_key_exists( $key, $before ) || ! array_key_exists( $key, $after ) || ( null === $before[ $key ] ) !== ( null === $after[ $key ] ) ) {
 					$out[] = '' === $path ? (string) $key : $path . '.' . $key;
 				}
 			}

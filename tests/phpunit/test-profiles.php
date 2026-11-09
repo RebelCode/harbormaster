@@ -633,4 +633,47 @@ class Test_Profiles extends AbilitiesTestCase {
 		$this->assertSame( 120, Repository::get( $id )['calls_per_minute'] );
 		$this->assertSame( 0, Upgrade::migrated( 'easy-mcp-ai', 'Easy MCP AI', array() ) );
 	}
+
+	public function test_editorial_preset_covers_editing_tools_and_nothing_administrative(): void {
+		$preset = Presets::get( Presets::EDITORIAL );
+		$this->assertNotNull( $preset );
+		$this->assertSame( 'editor', $preset['ceiling'] );
+		$this->assertFalse( $preset['readonly'] );
+
+		$profile = $this->profile( array( 'preset' => Presets::EDITORIAL ) );
+		$content = $this->profile();
+		foreach ( array( 'get-post', 'create-post', 'update-post', 'replace-in-post', 'upload-media', 'update-term', 'update-menu-item', 'moderate-comment', 'update-post-seo', 'get-acf-fields', 'update-acf-fields', 'get-post-meta', 'update-post-meta', 'list-revisions', 'restore-revision', 'list-redirects', 'create-redirect' ) as $tool ) {
+			$this->assertTrue( Profiles::allows_tool( $profile, 'mcp-ai-agent/' . $tool ), $tool );
+			$this->assertTrue( Profiles::allows_tool( $content, 'mcp-ai-agent/' . $tool ), $tool . ' is in Content editor too' );
+		}
+		foreach ( array( 'list-users', 'get-user', 'get-settings', 'update-settings', 'list-plugins', 'list-themes', 'get-site-health', 'rest-read', 'get-error-log', 'search-replace-run' ) as $tool ) {
+			$this->assertFalse( Profiles::allows_tool( $profile, 'mcp-ai-agent/' . $tool ), $tool );
+		}
+	}
+
+	public function test_editorial_is_offered_on_the_consent_screen_to_administrators_only(): void {
+		$admin = Profiles::consent_choices( get_userdata( $this->admin_id ) );
+		$this->assertArrayHasKey( 'preset:editorial', $admin );
+		$this->assertSame( 'Editorial', $admin['preset:editorial']['label'] );
+		$this->assertSame( 'editor', $admin['preset:editorial']['profile']['ceiling_role'] );
+
+		$editor = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$this->assertArrayNotHasKey( 'preset:editorial', Profiles::consent_choices( get_userdata( $editor ) ) );
+	}
+
+	public function test_editorial_redirects_still_need_the_redirect_capability(): void {
+		$plain = self::factory()->user->create( array( 'role' => 'editor' ) );
+		wp_set_current_user( $plain );
+		Profiles::activate( Profiles::from_preset( Presets::EDITORIAL, get_userdata( $plain ), '' ) );
+		foreach ( array( 'list-redirects', 'create-redirect' ) as $name ) {
+			$this->assertWPError( wp_get_ability( 'mcp-ai-agent/' . $name )->execute( array( 'origin' => '/a', 'target' => '/b' ) ), $name . ' for a plain editor' );
+		}
+
+		get_role( 'editor' )->add_cap( 'wpseo_manage_redirects' );
+		$manager = self::factory()->user->create( array( 'role' => 'editor' ) );
+		wp_set_current_user( $manager );
+		$result = wp_get_ability( 'mcp-ai-agent/list-redirects' )->execute( array() );
+		get_role( 'editor' )->remove_cap( 'wpseo_manage_redirects' );
+		$this->assertNotWPError( $result );
+	}
 }
