@@ -626,4 +626,64 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		$this->assertOk( $this->run_ability( 'update-post-seo', array( 'post_id' => $id, 'nofollow' => true ) ) );
 		get_role( 'author' )->remove_cap( 'wpseo_edit_advanced_metadata' );
 	}
+
+	private function acf_text_group( string $key ): void {
+		acf_add_local_field_group(
+			array(
+				'key'      => 'group_' . $key,
+				'title'    => 'Journal fields',
+				'fields'   => array(
+					array( 'key' => 'field_' . $key . '_a', 'label' => 'Alpha', 'name' => $key . '_alpha', 'type' => 'text' ),
+					array( 'key' => 'field_' . $key . '_b', 'label' => 'Beta', 'name' => $key . '_beta', 'type' => 'text' ),
+				),
+				'location' => array( array( array( 'param' => 'post_type', 'operator' => '==', 'value' => 'post' ) ) ),
+			)
+		);
+	}
+
+	public function test_acf_journal_holds_field_name_to_value_and_undo_deletes_new_fields(): void {
+		$this->acf_text_group( 'jrn' );
+		$id = self::factory()->post->create();
+		update_field( 'field_jrn_a', 'Old', $id );
+
+		$result = $this->assertOk( $this->run_ability( 'update-acf-fields', array( 'post_id' => $id, 'values' => array( 'jrn_alpha' => 'New', 'jrn_beta' => 'Fresh' ) ) ) );
+		$row    = $this->assertJournaled( $result, 'acf', 'update-acf-fields' );
+		$this->assertSame( array( 'jrn_alpha' => 'Old', 'jrn_beta' => null ), json_decode( $row['before'], true ) );
+		$this->assertSame( array( 'jrn_alpha' => 'New', 'jrn_beta' => 'Fresh' ), json_decode( $row['after'], true ) );
+		$this->assertSame( array( 'jrn_alpha', 'jrn_beta' ), $result['changed_fields'] );
+
+		$this->assertTrue( Journal::undo_change( $result['change_id'] ) );
+		$this->assertSame( 'Old', get_post_meta( $id, 'jrn_alpha', true ) );
+		$this->assertFalse( metadata_exists( 'post', $id, 'jrn_beta' ) );
+	}
+
+	public function test_acf_undo_restores_a_field_that_was_empty_and_deleted_back_to_empty(): void {
+		$this->acf_text_group( 'jrm' );
+		$id = self::factory()->post->create();
+		update_field( 'field_jrm_a', '', $id );
+
+		$result = $this->assertOk( $this->run_ability( 'update-acf-fields', array( 'post_id' => $id, 'values' => array( 'jrm_alpha' => 'Filled' ) ) ) );
+		$this->assertSame( '', json_decode( $this->assertJournaled( $result, 'acf', 'update-acf-fields' )['before'], true )['jrm_alpha'] );
+		$this->assertTrue( Journal::undo_change( $result['change_id'] ) );
+		$this->assertTrue( metadata_exists( 'post', $id, 'jrm_alpha' ), 'an empty value is not a missing field' );
+		$this->assertSame( '', get_post_meta( $id, 'jrm_alpha', true ) );
+	}
+
+	public function test_acf_undo_still_reads_journal_rows_in_the_old_exists_value_shape(): void {
+		$this->acf_text_group( 'jrl' );
+		$id = self::factory()->post->create();
+		update_field( 'field_jrl_a', 'Changed', $id );
+		update_field( 'field_jrl_b', 'Added', $id );
+		$change = Journal::record(
+			'mcp-ai-agent/update-acf-fields',
+			'acf',
+			(string) $id,
+			array( 'jrl_alpha' => array( 'exists' => true, 'value' => 'Was' ), 'jrl_beta' => array( 'exists' => false, 'value' => null ) ),
+			array( 'jrl_alpha' => array( 'exists' => true, 'value' => 'Changed' ), 'jrl_beta' => array( 'exists' => true, 'value' => 'Added' ) )
+		);
+
+		$this->assertTrue( Journal::undo_change( $change ) );
+		$this->assertSame( 'Was', get_post_meta( $id, 'jrl_alpha', true ) );
+		$this->assertFalse( metadata_exists( 'post', $id, 'jrl_beta' ) );
+	}
 }
