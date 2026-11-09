@@ -37,6 +37,13 @@ final class Journal {
 	 */
 	private const POST_SHAPED = array( 'post', 'menu_item' );
 
+	/**
+	 * Object types whose snapshots are flat maps of field => value. A change
+	 * keeps only the fields it altered, so undoing it puts back those fields and
+	 * nothing a person changed in the meantime.
+	 */
+	private const FIELD_MAPS = array( 'woo_product', 'woo_order', 'woo_coupon' );
+
 	private const NO_DATE = '0000-00-00 00:00:00';
 
 	/**
@@ -79,6 +86,8 @@ final class Journal {
 		$context = Context::current();
 		if ( in_array( $object_type, self::POST_SHAPED, true ) ) {
 			list( $before, $after ) = self::touched( $before, $after );
+		} elseif ( in_array( $object_type, self::FIELD_MAPS, true ) ) {
+			list( $before, $after ) = self::touched_fields( $before, $after );
 		}
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
@@ -239,6 +248,9 @@ final class Journal {
 				}
 		}
 		$current = json_decode( (string) wp_json_encode( $current ), true );
+		if ( in_array( $change['object_type'], self::FIELD_MAPS, true ) && is_array( $after ) && is_array( $current ) && null !== json_decode( (string) $change['before'], true ) ) {
+			$current = array_intersect_key( $current, $after );
+		}
 		if ( $shaped && is_array( $after ) && is_array( $current ) && null !== json_decode( (string) $change['before'], true ) ) {
 			$current = self::project( $current, $after );
 		}
@@ -297,6 +309,32 @@ final class Journal {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * The fields whose value differs between two flat snapshots. A creation or
+	 * a deletion is kept whole.
+	 *
+	 * @param mixed $before
+	 * @param mixed $after
+	 * @return array{0:mixed,1:mixed}
+	 */
+	public static function touched_fields( $before, $after ): array {
+		if ( ! is_array( $before ) || ! is_array( $after ) ) {
+			return array( $before, $after );
+		}
+		$was = array();
+		$now = array();
+		foreach ( array_unique( array_merge( array_keys( $before ), array_keys( $after ) ) ) as $key ) {
+			$old = $before[ $key ] ?? null;
+			$new = $after[ $key ] ?? null;
+			if ( self::normalize( $old ) === self::normalize( $new ) ) {
+				continue;
+			}
+			$was[ $key ] = $old;
+			$now[ $key ] = $new;
+		}
+		return array( $was, $now );
 	}
 
 	/**

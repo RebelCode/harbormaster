@@ -20,7 +20,7 @@ final class ToolsScreen {
 		$candidates = Server::candidate_tools();
 		$set_aside  = Gate::evaluate( $candidates )['quarantined'];
 		$held       = Gate::held();
-		$budget     = Gate::budget( Server::tools() );
+		$budget     = Gate::exposed_budget();
 		$rows       = Catalog::describe( array_values( array_diff( $candidates, array_keys( $set_aside ) ) ) );
 		$disabled  = (array) Settings::get( 'disabled_abilities' );
 		$read_only = (bool) Settings::get( 'read_only_mode' );

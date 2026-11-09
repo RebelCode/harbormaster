@@ -184,6 +184,17 @@ final class Server {
 	 * @return array<int,string>
 	 */
 	public static function tools(): array {
+		return self::tools_for( Profiles::active() );
+	}
+
+	/**
+	 * The tools a connection with this profile receives, without touching the
+	 * active profile. Null means no profile narrows the list.
+	 *
+	 * @param array<string,mixed>|null $profile
+	 * @return array<int,string>
+	 */
+	public static function tools_for( ?array $profile ): array {
 		$disabled   = (array) Settings::get( 'disabled_abilities' );
 		$read_only  = (bool) Settings::get( 'read_only_mode' );
 		$candidates = self::candidate_tools();
@@ -198,7 +209,7 @@ final class Server {
 			if ( $read_only && ! Catalog::is_readonly( $name ) ) {
 				continue;
 			}
-			if ( ! Profiles::allows( $name ) ) {
+			if ( null !== $profile && ! Profiles::allows_tool( $profile, $name ) ) {
 				continue;
 			}
 			if ( RoleCeiling::active_user_id() > 0 && Catalog::is_ours( $name ) && ! Support::listable( $name ) ) {

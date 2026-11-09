@@ -75,7 +75,7 @@ final class WooCommerce {
 			'api_version' => 1,
 			'label'       => __( 'WooCommerce', 'mcp-ai-agent' ),
 			'version'     => MCPAA_VERSION,
-			'description' => __( 'Products and variations, stock and prices, orders and refunds, customers, coupons, sales reports and store settings. Prices, stock, product status and order notes can be changed; nothing is deleted or refunded.', 'mcp-ai-agent' ),
+			'description' => __( 'Products and variations, stock and prices, orders and refunds, customers, coupons, sales reports and store settings. Products, variations, prices, stock, order status, order notes and coupons can be changed; refunds always wait for the site owner\'s approval. Nothing is deleted.', 'mcp-ai-agent' ),
 			'requires'    => array(
 				'plugin' => array( 'woocommerce/woocommerce.php' ),
 				'name'   => 'WooCommerce',
@@ -84,6 +84,7 @@ final class WooCommerce {
 			'tags'        => array( 'commerce' ),
 			'pii'         => self::PII,
 			'skills'      => array(
+				WooCommerceWrites::skill(),
 				__( 'Read a product with get-woo-product and pass its version as expected when you change its price, stock or status, so a change made by a person in the meantime is not overwritten. Prices are strings in the store currency. Variable products carry prices and stock on their variations: list them with list-woo-products and parent_id. Orders can be read and given notes; a note marked customer_note is emailed to the customer, so it waits for approval. Everything else here only reads: variations, categories and attributes, customers (personal data), coupons, order refunds, get-woo-sales-report (a bounded range, at most 366 days) and the store settings, shipping zone, tax rate and payment gateway tools. Gateway settings are never returned.', 'mcp-ai-agent' ),
 			),
 			'restore'     => array(
@@ -97,6 +98,12 @@ final class WooCommerce {
 					'restore'  => array( __CLASS__, 'restore_order' ),
 					'snapshot' => static function ( string $id ) {
 						return self::order_snapshot( (int) $id );
+					},
+				),
+				'woo_coupon'  => array(
+					'restore'  => array( WooCommerceWrites::class, 'restore_coupon' ),
+					'snapshot' => static function ( string $id ) {
+						return WooCommerceWrites::coupon_snapshot( (int) $id );
 					},
 				),
 			),
@@ -247,7 +254,8 @@ final class WooCommerce {
 						'versioned'   => true,
 					),
 				),
-				WooCommerceReads::abilities()
+				WooCommerceReads::abilities(),
+				WooCommerceWrites::abilities()
 			),
 		);
 	}
@@ -277,7 +285,7 @@ final class WooCommerce {
 	/**
 	 * @return \WC_Product|null
 	 */
-	private static function product( int $id ) {
+	public static function product( int $id ) {
 		$product = $id > 0 ? wc_get_product( $id ) : false;
 		return $product instanceof \WC_Product ? $product : null;
 	}
@@ -285,7 +293,7 @@ final class WooCommerce {
 	/**
 	 * @return \WC_Order|null
 	 */
-	private static function order( int $id ) {
+	public static function order( int $id ) {
 		$order = $id > 0 ? wc_get_order( $id ) : false;
 		return $order instanceof \WC_Order ? $order : null;
 	}
@@ -299,15 +307,37 @@ final class WooCommerce {
 			return null;
 		}
 		$manage = $product->get_manage_stock( 'edit' );
+		$from   = $product->get_date_on_sale_from( 'edit' );
+		$to     = $product->get_date_on_sale_to( 'edit' );
 		return array(
-			'regular_price'  => (string) $product->get_regular_price( 'edit' ),
-			'sale_price'     => (string) $product->get_sale_price( 'edit' ),
-			'manage_stock'   => is_bool( $manage ) ? $manage : (string) $manage,
-			'stock_quantity' => $product->get_stock_quantity( 'edit' ),
-			'stock_status'   => (string) $product->get_stock_status( 'edit' ),
-			'backorders'     => (string) $product->get_backorders( 'edit' ),
-			'status'         => (string) $product->get_status( 'edit' ),
+			'name'              => (string) $product->get_name( 'edit' ),
+			'description'       => (string) $product->get_description( 'edit' ),
+			'short_description' => (string) $product->get_short_description( 'edit' ),
+			'sku'               => (string) $product->get_sku( 'edit' ),
+			'regular_price'     => (string) $product->get_regular_price( 'edit' ),
+			'sale_price'        => (string) $product->get_sale_price( 'edit' ),
+			'sale_from'         => $from ? $from->date( 'c' ) : '',
+			'sale_to'           => $to ? $to->date( 'c' ) : '',
+			'manage_stock'      => is_bool( $manage ) ? $manage : (string) $manage,
+			'stock_quantity'    => $product->get_stock_quantity( 'edit' ),
+			'stock_status'      => (string) $product->get_stock_status( 'edit' ),
+			'backorders'        => (string) $product->get_backorders( 'edit' ),
+			'status'            => (string) $product->get_status( 'edit' ),
+			'category_ids'      => self::sorted_ids( $product->get_category_ids( 'edit' ) ),
+			'tag_ids'           => self::sorted_ids( $product->get_tag_ids( 'edit' ) ),
+			'image_id'          => (int) $product->get_image_id( 'edit' ),
+			'gallery_ids'       => array_values( array_map( 'intval', $product->get_gallery_image_ids( 'edit' ) ) ),
 		);
+	}
+
+	/**
+	 * @param mixed $ids
+	 * @return array<int,int>
+	 */
+	public static function sorted_ids( $ids ): array {
+		$ids = array_values( array_unique( array_map( 'intval', (array) $ids ) ) );
+		sort( $ids );
+		return $ids;
 	}
 
 	public static function product_version( int $id ): string {
@@ -324,7 +354,10 @@ final class WooCommerce {
 		if ( null === $order ) {
 			return null;
 		}
-		return array( 'note_ids' => self::note_ids( $id ) );
+		return array(
+			'status'   => (string) $order->get_status( 'edit' ),
+			'note_ids' => self::note_ids( $id ),
+		);
 	}
 
 	public static function order_version( int $id ): string {
@@ -336,7 +369,7 @@ final class WooCommerce {
 	/**
 	 * @return array<int,int>
 	 */
-	private static function note_ids( int $order_id ): array {
+	public static function note_ids( int $order_id ): array {
 		$ids = array();
 		foreach ( wc_get_order_notes( array( 'order_id' => $order_id ) ) as $note ) {
 			$ids[] = (int) $note->id;
@@ -350,18 +383,69 @@ final class WooCommerce {
 	 */
 	public static function restore_product( string $object_id, $before ): bool {
 		$product = self::product( (int) $object_id );
-		if ( null === $product || ! is_array( $before ) || ! array_key_exists( 'regular_price', $before ) ) {
+		if ( null === $product ) {
 			return false;
 		}
-		$product->set_regular_price( (string) $before['regular_price'] );
-		$product->set_sale_price( (string) $before['sale_price'] );
-		$product->set_manage_stock( $before['manage_stock'] );
-		$product->set_stock_quantity( null === $before['stock_quantity'] ? '' : $before['stock_quantity'] );
-		$product->set_backorders( (string) $before['backorders'] );
-		$product->set_stock_status( (string) $before['stock_status'] );
-		$product->set_status( (string) $before['status'] );
-		$product->save();
+		if ( null === $before ) {
+			return false !== $product->delete( false );
+		}
+		if ( ! is_array( $before ) ) {
+			return false;
+		}
+		try {
+			self::apply_snapshot( $product, $before );
+			$product->save();
+		} catch ( \WC_Data_Exception $e ) {
+			return false;
+		}
 		return true;
+	}
+
+	/**
+	 * Puts back the fields a snapshot holds and leaves the others as they are.
+	 *
+	 * @param array<string,mixed> $before
+	 */
+	private static function apply_snapshot( \WC_Product $product, array $before ): void {
+		$text = array(
+			'name'              => 'set_name',
+			'description'       => 'set_description',
+			'short_description' => 'set_short_description',
+			'sku'               => 'set_sku',
+		);
+		foreach ( $text as $key => $setter ) {
+			if ( array_key_exists( $key, $before ) ) {
+				$product->$setter( wp_slash( (string) $before[ $key ] ) );
+			}
+		}
+		foreach ( array( 'regular_price' => 'set_regular_price', 'sale_price' => 'set_sale_price', 'backorders' => 'set_backorders', 'stock_status' => 'set_stock_status', 'status' => 'set_status' ) as $key => $setter ) {
+			if ( array_key_exists( $key, $before ) ) {
+				$product->$setter( (string) $before[ $key ] );
+			}
+		}
+		if ( array_key_exists( 'manage_stock', $before ) ) {
+			$product->set_manage_stock( $before['manage_stock'] );
+		}
+		if ( array_key_exists( 'stock_quantity', $before ) ) {
+			$product->set_stock_quantity( null === $before['stock_quantity'] ? '' : $before['stock_quantity'] );
+		}
+		foreach ( array( 'sale_from' => 'set_date_on_sale_from', 'sale_to' => 'set_date_on_sale_to' ) as $key => $setter ) {
+			if ( array_key_exists( $key, $before ) ) {
+				$product->$setter( '' === (string) $before[ $key ] ? null : (string) $before[ $key ] );
+			}
+		}
+		if ( array_key_exists( 'category_ids', $before ) ) {
+			$product->set_category_ids( (array) $before['category_ids'] );
+		}
+		if ( array_key_exists( 'tag_ids', $before ) ) {
+			$product->set_tag_ids( (array) $before['tag_ids'] );
+		}
+		if ( array_key_exists( 'image_id', $before ) ) {
+			$product->set_image_id( (int) $before['image_id'] > 0 ? (int) $before['image_id'] : '' );
+		}
+		if ( array_key_exists( 'gallery_ids', $before ) ) {
+			$product->set_gallery_image_ids( (array) $before['gallery_ids'] );
+		}
 	}
 
 	/**
@@ -369,14 +453,33 @@ final class WooCommerce {
 	 * @param mixed $after
 	 */
 	public static function restore_order( string $object_id, $before, $after ): bool {
-		if ( null === self::order( (int) $object_id ) || ! is_array( $before ) || ! is_array( $after ) ) {
+		$order = self::order( (int) $object_id );
+		if ( null === $order || ! is_array( $before ) || ! is_array( $after ) ) {
 			return false;
 		}
-		$added = array_diff( array_map( 'intval', (array) ( $after['note_ids'] ?? array() ) ), array_map( 'intval', (array) ( $before['note_ids'] ?? array() ) ) );
-		foreach ( $added as $note_id ) {
-			wc_delete_order_note( $note_id );
+		if ( array_key_exists( 'note_ids', $before ) ) {
+			$added = array_diff( array_map( 'intval', (array) ( $after['note_ids'] ?? array() ) ), array_map( 'intval', (array) $before['note_ids'] ) );
+			foreach ( $added as $note_id ) {
+				wc_delete_order_note( $note_id );
+			}
+		}
+		if ( array_key_exists( 'status', $before ) && (string) $before['status'] !== $order->get_status( 'edit' ) ) {
+			return self::restore_status( $order, (string) $before['status'] );
 		}
 		return true;
+	}
+
+	private static function restore_status( \WC_Order $order, string $status ): bool {
+		$silence = static function () {
+			return '__return_false';
+		};
+		$direct  = '__return_false';
+		add_filter( 'woocommerce_mail_callback', $silence, PHP_INT_MAX );
+		add_filter( 'woocommerce_defer_transactional_emails', $direct, PHP_INT_MAX );
+		$done = $order->update_status( $status, __( 'Status restored by an undo in MCP AI Agent.', 'mcp-ai-agent' ), true );
+		remove_filter( 'woocommerce_mail_callback', $silence, PHP_INT_MAX );
+		remove_filter( 'woocommerce_defer_transactional_emails', $direct, PHP_INT_MAX );
+		return $done;
 	}
 
 	/**
@@ -399,8 +502,8 @@ final class WooCommerce {
 	 * @param array<string,mixed> $input
 	 * @return array<string,mixed>|\WP_Error
 	 */
-	private static function product_plan( array $input, callable $mutate, bool $destructive ) {
-		$id = (int) $input['product_id'];
+	public static function product_plan( array $input, callable $mutate, bool $destructive ) {
+		$id = (int) ( $input['product_id'] ?? $input['variation_id'] ?? 0 );
 		return array(
 			'id'          => (string) $id,
 			'destructive' => $destructive,
@@ -419,26 +522,27 @@ final class WooCommerce {
 				if ( is_wp_error( $result ) ) {
 					return $result;
 				}
-				$product->save();
+				try {
+					$product->save();
+				} catch ( \WC_Data_Exception $e ) {
+					return Support::error( 'woo_rejected', $e->getMessage() );
+				}
 				return self::product_row( self::product( $id ), true );
 			},
 		);
 	}
 
-	private static function is_live( \WC_Product $product ): bool {
+	public static function is_live( \WC_Product $product ): bool {
 		return in_array( $product->get_status( 'edit' ), Posts::PUBLISHING, true );
 	}
 
 	/**
-	 * @param mixed $input
-	 * @return array<string,mixed>|\WP_Error
+	 * Checks a price change and returns what applies it, or the error.
+	 *
+	 * @param array<string,mixed> $input
+	 * @return callable|\WP_Error
 	 */
-	public static function plan_price( $input = null ) {
-		$input   = Support::arr( $input );
-		$product = self::product( (int) ( $input['product_id'] ?? 0 ) );
-		if ( null === $product ) {
-			return Support::not_found( 'product' );
-		}
+	public static function price_setter( \WC_Product $product, array $input ) {
 		if ( ! array_key_exists( 'regular_price', $input ) && ! array_key_exists( 'sale_price', $input ) ) {
 			return Support::error( 'nothing_to_change', __( 'Pass regular_price or sale_price.', 'mcp-ai-agent' ) );
 		}
@@ -464,15 +568,35 @@ final class WooCommerce {
 			return Support::error( 'bad_price', __( 'The sale price must be lower than the regular price.', 'mcp-ai-agent' ) );
 		}
 
+		return static function ( \WC_Product $product ) use ( $input, $regular, $sale ): void {
+			if ( array_key_exists( 'regular_price', $input ) ) {
+				$product->set_regular_price( (string) $regular );
+			}
+			if ( array_key_exists( 'sale_price', $input ) ) {
+				$product->set_sale_price( (string) $sale );
+			}
+		};
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function plan_price( $input = null ) {
+		$input   = Support::arr( $input );
+		$product = self::product( (int) ( $input['product_id'] ?? 0 ) );
+		if ( null === $product ) {
+			return Support::not_found( 'product' );
+		}
+		$setter = self::price_setter( $product, $input );
+		if ( is_wp_error( $setter ) ) {
+			return $setter;
+		}
+
 		return self::product_plan(
 			$input,
-			static function ( \WC_Product $product ) use ( $input, $regular, $sale ) {
-				if ( array_key_exists( 'regular_price', $input ) ) {
-					$product->set_regular_price( (string) $regular );
-				}
-				if ( array_key_exists( 'sale_price', $input ) ) {
-					$product->set_sale_price( (string) $sale );
-				}
+			static function ( \WC_Product $product ) use ( $setter ) {
+				$setter( $product );
 				return true;
 			},
 			self::is_live( $product )
@@ -480,15 +604,12 @@ final class WooCommerce {
 	}
 
 	/**
-	 * @param mixed $input
-	 * @return array<string,mixed>|\WP_Error
+	 * Checks a stock change and returns what applies it, or the error.
+	 *
+	 * @param array<string,mixed> $input
+	 * @return callable|\WP_Error
 	 */
-	public static function plan_stock( $input = null ) {
-		$input   = Support::arr( $input );
-		$product = self::product( (int) ( $input['product_id'] ?? 0 ) );
-		if ( null === $product ) {
-			return Support::not_found( 'product' );
-		}
+	public static function stock_setter( \WC_Product $product, array $input ) {
 		$keys = array( 'manage_stock', 'stock_quantity', 'stock_status', 'backorders' );
 		if ( ! array_intersect( $keys, array_keys( $input ) ) ) {
 			return Support::error( 'nothing_to_change', __( 'Pass at least one stock field.', 'mcp-ai-agent' ) );
@@ -508,19 +629,39 @@ final class WooCommerce {
 			return Support::error( 'stock_quantity_needed', __( 'Pass stock_quantity when turning stock tracking on.', 'mcp-ai-agent' ) );
 		}
 
+		return static function ( \WC_Product $product ) use ( $input, $managed ): void {
+			$product->set_manage_stock( $managed );
+			if ( array_key_exists( 'stock_quantity', $input ) ) {
+				$product->set_stock_quantity( (int) $input['stock_quantity'] );
+			}
+			if ( array_key_exists( 'backorders', $input ) ) {
+				$product->set_backorders( (string) $input['backorders'] );
+			}
+			if ( array_key_exists( 'stock_status', $input ) ) {
+				$product->set_stock_status( (string) $input['stock_status'] );
+			}
+		};
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function plan_stock( $input = null ) {
+		$input   = Support::arr( $input );
+		$product = self::product( (int) ( $input['product_id'] ?? 0 ) );
+		if ( null === $product ) {
+			return Support::not_found( 'product' );
+		}
+		$setter = self::stock_setter( $product, $input );
+		if ( is_wp_error( $setter ) ) {
+			return $setter;
+		}
+
 		return self::product_plan(
 			$input,
-			static function ( \WC_Product $product ) use ( $input, $managed ) {
-				$product->set_manage_stock( $managed );
-				if ( array_key_exists( 'stock_quantity', $input ) ) {
-					$product->set_stock_quantity( (int) $input['stock_quantity'] );
-				}
-				if ( array_key_exists( 'backorders', $input ) ) {
-					$product->set_backorders( (string) $input['backorders'] );
-				}
-				if ( array_key_exists( 'stock_status', $input ) ) {
-					$product->set_stock_status( (string) $input['stock_status'] );
-				}
+			static function ( \WC_Product $product ) use ( $setter ) {
+				$setter( $product );
 				return true;
 			},
 			self::is_live( $product )
@@ -599,7 +740,7 @@ final class WooCommerce {
 	 * @param \WC_Product|null $product
 	 * @return array<string,mixed>
 	 */
-	private static function product_row( $product, bool $detail = false ): array {
+	public static function product_row( $product, bool $detail = false ): array {
 		if ( ! $product instanceof \WC_Product ) {
 			return array();
 		}
@@ -622,6 +763,11 @@ final class WooCommerce {
 			$row['parent_id']  = (int) $product->get_parent_id();
 			$row['url']        = (string) get_permalink( $id );
 			$row['version']    = self::product_version( $id );
+			$snapshot          = (array) self::product_snapshot( $id );
+			foreach ( array( 'description', 'short_description', 'sale_from', 'sale_to', 'category_ids', 'tag_ids', 'image_id' ) as $key ) {
+				$row[ $key ] = $snapshot[ $key ] ?? null;
+			}
+			$row['gallery_image_ids'] = $snapshot['gallery_ids'] ?? array();
 			if ( $product->is_type( 'variable' ) ) {
 				$row['variation_ids'] = array_map( 'intval', $product->get_children() );
 			}
@@ -685,7 +831,7 @@ final class WooCommerce {
 	 * @param \WC_Order|null $order
 	 * @return array<string,mixed>
 	 */
-	private static function order_row( $order ): array {
+	public static function order_row( $order ): array {
 		if ( ! $order instanceof \WC_Order ) {
 			return array();
 		}

@@ -4,6 +4,8 @@ namespace RebelCode\McpAiAgent\Tests;
 
 use RebelCode\McpAiAgent\Admin\Screens\Actions;
 use RebelCode\McpAiAgent\Admin\Screens\ToolsScreen;
+use RebelCode\McpAiAgent\Profiles\Profiles;
+use RebelCode\McpAiAgent\Profiles\Repository;
 use RebelCode\McpAiAgent\Safety\Context;
 use RebelCode\McpAiAgent\Server;
 use RebelCode\McpAiAgent\Settings;
@@ -336,6 +338,29 @@ class Test_Tool_Gate extends TestCase {
 
 		Settings::update( array( 'tool_token_budget' => 0 ) );
 		$this->assertFalse( Gate::budget( Server::tools() )['over'] );
+	}
+
+	public function test_measuring_the_budget_never_changes_the_active_profile(): void {
+		$id      = Repository::create( array( 'name' => 'Reader', 'preset' => 'read-only', 'approval_mode' => 'ask', 'user_id' => $this->admin_id ) );
+		$active  = Repository::get( Repository::create( array( 'name' => 'Active', 'preset' => 'seo', 'approval_mode' => 'ask', 'user_id' => $this->admin_id ) ) );
+		Profiles::activate( $active );
+
+		Gate::exposed_budget();
+		$this->assertSame( $active['id'], Profiles::active_id() );
+
+		$throw = static function () {
+			throw new \RuntimeException( 'settings unavailable' );
+		};
+		add_filter( 'pre_option_' . Settings::OPTION, $throw );
+		try {
+			Gate::exposed_budget();
+			$this->fail( 'the exception should reach the caller' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertSame( 'settings unavailable', $e->getMessage() );
+		}
+		remove_filter( 'pre_option_' . Settings::OPTION, $throw );
+		$this->assertSame( $active['id'], Profiles::active_id(), 'a failure mid-measurement leaves the active profile alone' );
+		$this->assertNotSame( 0, $id );
 	}
 
 	public function test_site_health_reports_set_aside_and_held_tools(): void {

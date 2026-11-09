@@ -65,19 +65,27 @@ class Test_Packs_WooCommerce extends AbilitiesTestCase {
 				'list-woo-shipping-zones',
 				'list-woo-tax-rates',
 				'list-woo-payment-gateways',
+				'update-woo-product',
+				'create-woo-product',
+				'update-woo-product-variation',
+				'update-woo-order-status',
+				'create-woo-refund',
+				'create-woo-coupon',
+				'update-woo-coupon',
 			),
 			array_keys( $pack->abilities )
 		);
 		foreach ( array_keys( $pack->abilities ) as $name ) {
 			$this->assertDoesNotMatchRegularExpression( '/delete|trash|cancel/', $name );
-			if ( 'list-woo-order-refunds' !== $name ) {
+			if ( ! in_array( $name, array( 'list-woo-order-refunds', 'create-woo-refund' ), true ) ) {
 				$this->assertDoesNotMatchRegularExpression( '/refund/', $name );
 			}
 			$this->assertTrue( wp_has_ability( 'mcp-ai-agent/' . $name ), $name );
 		}
-		foreach ( array( 'update-woo-product-price', 'update-woo-product-stock', 'update-woo-product-status', 'add-woo-order-note' ) as $name ) {
+		foreach ( array( 'update-woo-product-price', 'update-woo-product-stock', 'update-woo-product-status', 'add-woo-order-note', 'update-woo-product', 'create-woo-product', 'update-woo-product-variation', 'update-woo-order-status', 'create-woo-coupon', 'update-woo-coupon' ) as $name ) {
 			$this->assertTrue( $pack->abilities[ $name ]['undo'], $name . ' can be undone' );
 		}
+		$this->assertFalse( $pack->abilities['create-woo-refund']['undo'], 'a refund cannot be undone' );
 	}
 
 	public function test_update_price_with_the_expected_version_changes_only_the_price_and_is_journaled(): void {

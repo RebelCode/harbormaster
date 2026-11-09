@@ -33,7 +33,7 @@ final class SiteHealth {
 		$candidates = Server::candidate_tools();
 		$set_aside  = Gate::evaluate( $candidates )['quarantined'];
 		$held       = array_values( array_intersect( Gate::held(), $candidates ) );
-		$budget     = Gate::budget( Server::tools() );
+		$budget     = Gate::exposed_budget();
 
 		$result = array(
 			'label'       => __( 'The MCP tool list is healthy', 'mcp-ai-agent' ),

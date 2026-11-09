@@ -8,6 +8,7 @@ use RebelCode\McpAiAgent\Abilities\Catalog;
 use RebelCode\McpAiAgent\Abilities\Registry;
 use RebelCode\McpAiAgent\Compat;
 use RebelCode\McpAiAgent\Packs\Packs;
+use RebelCode\McpAiAgent\Profiles\Repository;
 use RebelCode\McpAiAgent\Safety\Audit;
 use RebelCode\McpAiAgent\Safety\Context;
 use RebelCode\McpAiAgent\Server;
@@ -204,6 +205,32 @@ final class Gate {
 			'count'    => count( $sizes ),
 			'heaviest' => $heaviest,
 		);
+	}
+
+	/**
+	 * The budget of the largest tool list a connection profile on the site
+	 * receives. With no active profile it is the site-wide list.
+	 *
+	 * @return array{tokens:int,budget:int,over:bool,count:int,heaviest:array<int,array{name:string,tokens:int}>}
+	 */
+	public static function exposed_budget(): array {
+		$worst = null;
+		$seen  = array();
+		foreach ( Repository::all() as $profile ) {
+			if ( Repository::STATUS_ACTIVE !== $profile['status'] ) {
+				continue;
+			}
+			$key = (string) wp_json_encode( array( $profile['preset'], $profile['deny'] ) );
+			if ( isset( $seen[ $key ] ) ) {
+				continue;
+			}
+			$seen[ $key ] = true;
+			$budget       = self::budget( Server::tools_for( $profile ) );
+			if ( null === $worst || $budget['tokens'] > $worst['tokens'] ) {
+				$worst = $budget;
+			}
+		}
+		return $worst ?? self::budget( Server::tools() );
 	}
 
 	/**
