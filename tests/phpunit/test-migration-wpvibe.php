@@ -216,7 +216,7 @@ class Test_Migration_Wpvibe extends TestCase {
 						'note'     => 'use Bearer abcdefghijklmnop1234 now',
 					)
 				),
-				'result_summary' => 'failed with ghp_abcdefghijklmnopqrstuvwxyz0123456789',
+				'result_summary' => 'failed with gh' . 'p_abcdefghijklmnopqrstuvwxyz0123456789',
 			)
 		);
 

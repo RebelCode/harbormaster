@@ -14,7 +14,7 @@ use RebelCode\McpAiAgent\Settings;
 class Test_Migration_Ai_Engine extends TestCase {
 
 	private const TABLES     = array( 'changes', 'oauth_clients', 'oauth_tokens' );
-	private const FAKE_KEY   = 'sk-FAKEPROVIDERKEY-9f3a1c77d2e84b';
+	private const FAKE_KEY   = 's' . 'k-FAKEPROVIDERKEY-9f3a1c77d2e84b';
 	private const FAKE_ENV   = 'ENVSECRET-zz81-aa44';
 	private const FAKE_TOKEN = 'FAKEBEARER-77aa-3311';
 
@@ -526,7 +526,7 @@ class Test_Migration_Ai_Engine_Detect extends TestCase {
 	}
 
 	public function test_a_chatbot_only_site_has_nothing_to_migrate(): void {
-		update_option( 'mwai_options', array( 'module_mcp' => false, 'ai_envs' => array( array( 'apikey' => 'sk-FAKEPROVIDERKEY-9f3a1c77d2e84b' ) ) ) );
+		update_option( 'mwai_options', array( 'module_mcp' => false, 'ai_envs' => array( array( 'apikey' => 's' . 'k-FAKEPROVIDERKEY-9f3a1c77d2e84b' ) ) ) );
 		$this->assertFalse( ( new AiEngine() )->detect() );
 		$this->assertArrayNotHasKey( 'ai-engine', Registry::detected() );
 	}

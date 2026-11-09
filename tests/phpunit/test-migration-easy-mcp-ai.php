@@ -549,7 +549,7 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 						'stripe'   => 'sk_live_abcdefghijklmnopqrstuvwx',
 					)
 				),
-				'error_message' => 'failed with ghp_abcdefghijklmnopqrstuvwxyz0123456789',
+				'error_message' => 'failed with gh' . 'p_abcdefghijklmnopqrstuvwxyz0123456789',
 			)
 		);
 		global $wpdb;

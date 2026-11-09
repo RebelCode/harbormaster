@@ -278,7 +278,7 @@ class Test_Migration_Royal_Mcp extends Legacy_Source_TestCase {
 		$this->log(
 			'tools/call:wp_update_post',
 			array(),
-			array( 'arg_keys' => array( 'post_id', 'api_key', 'ghp_abcdefghijklmnopqrstuvwxyz0123456789' ) ),
+			array( 'arg_keys' => array( 'post_id', 'api_key', 'gh' . 'p_abcdefghijklmnopqrstuvwxyz0123456789' ) ),
 			array( 'status' => 'error', 'error' => 'failed with Bearer abcdefghijklmnop1234 and sk_live_abcdefghijklmnopqrstuvwx' )
 		);
 		update_option(

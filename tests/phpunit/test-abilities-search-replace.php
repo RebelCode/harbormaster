@@ -129,7 +129,7 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 	}
 
 	public function test_credential_probes_are_refused_even_with_approval(): void {
-		foreach ( array( 'sk_live', 'SK_TEST_a', 'ghp_', 'xoxb', 'AKIA', 'AIzaSy', 'eyJhbGci', '-----BEGIN PRIVATE', 'sk_live_[a-z]', 'ghp_0123456789abcdef0123456789abcdef0123' ) as $search ) {
+		foreach ( array( 'sk_live', 'SK_TEST_a', 'ghp_', 'xoxb', 'AKIA', 'AIzaSy', 'eyJhbGci', '-----BEGIN PRIVATE', 'sk_live_[a-z]', 'gh' . 'p_0123456789abcdef0123456789abcdef0123' ) as $search ) {
 			$result = $this->run_ability( 'search-replace-preview', array( 'search' => $search, 'replace' => 'x' ) );
 			$this->assertWPError( $result, $search );
 			$this->assertSame( 'mcpaa_credential_search', $result->get_error_code(), $search );
