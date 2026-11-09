@@ -17,6 +17,26 @@ tests_add_filter(
 			}
 		}
 		require_once __DIR__ . '/stubs/yoast-premium.php';
+		$mcpaa_storage = array(
+			'hpos'      => array( 'yes', 'no' ),
+			'hpos-sync' => array( 'yes', 'yes' ),
+			'posts'     => array( 'no', 'no' ),
+		);
+		$mcpaa_mode    = getenv( 'MCPAA_WC_STORAGE' );
+		if ( $mcpaa_mode && isset( $mcpaa_storage[ $mcpaa_mode ] ) ) {
+			add_filter(
+				'pre_option_woocommerce_custom_orders_table_enabled',
+				static function () use ( $mcpaa_storage, $mcpaa_mode ) {
+					return $mcpaa_storage[ $mcpaa_mode ][0];
+				}
+			);
+			add_filter(
+				'pre_option_woocommerce_custom_orders_table_data_sync_enabled',
+				static function () use ( $mcpaa_storage, $mcpaa_mode ) {
+					return $mcpaa_storage[ $mcpaa_mode ][1];
+				}
+			);
+		}
 		if ( getenv( 'MCPAA_WITH_EASY' ) && file_exists( WP_PLUGIN_DIR . '/easy-mcp-ai/easy-mcp-ai.php' ) ) {
 			require_once WP_PLUGIN_DIR . '/easy-mcp-ai/easy-mcp-ai.php';
 		}
@@ -33,6 +53,9 @@ require $mcpaa_tests_dir . '/includes/bootstrap.php';
 
 if ( class_exists( 'WC_Install' ) ) {
 	WC_Install::install();
+	if ( getenv( 'MCPAA_WC_STORAGE' ) && 'posts' !== getenv( 'MCPAA_WC_STORAGE' ) && function_exists( 'wc_get_container' ) ) {
+		wc_get_container()->get( \Automattic\WooCommerce\Internal\DataStores\Orders\DataSynchronizer::class )->create_database_tables();
+	}
 }
 
 require_once __DIR__ . '/class-testcase.php';
