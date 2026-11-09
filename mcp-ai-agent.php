@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       MCP AI Agent
  * Description:       Let AI agents work on your site over MCP, with approvals, limits and undo for everything they change.
- * Version:           0.1.0
+ * Version:           0.2.0
  * Requires at least: 6.9
  * Requires PHP:      7.4
  * WC requires at least: 8.2
@@ -16,7 +16,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'MCPAA_VERSION', '0.1.0' );
+define( 'MCPAA_VERSION', '0.2.0' );
 define( 'MCPAA_FILE', __FILE__ );
 define( 'MCPAA_DIR', plugin_dir_path( __FILE__ ) );
 define( 'MCPAA_URL', plugin_dir_url( __FILE__ ) );

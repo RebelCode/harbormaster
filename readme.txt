@@ -4,7 +4,7 @@ Tags: mcp, ai agent, claude, chatgpt, abilities api
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.1.0
+Stable tag: 0.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -101,6 +101,14 @@ Run the connection doctor under MCP AI Agent → Connect. It tests the path a cl
 6. The connection doctor tests the path an AI client takes to your site and explains anything that would block it.
 
 == Changelog ==
+
+= 0.2.0 =
+* WooCommerce: HPOS and block checkout compatibility.
+* WooCommerce: tools to read variations, categories, attributes, customers, coupons, refunds, sales reports and store settings.
+* WooCommerce: tools to edit products, variations and coupons, change order status and create refunds. Order status changes and refunds always ask for approval.
+* Orders and order notes are only reachable through the WooCommerce tools.
+* OAuth discovery uses the REST addresses until the site confirms /.well-known/ reaches WordPress.
+* Tool budget is measured against what each connection profile exposes.
 
 = 0.1.0 =
 * First release.
