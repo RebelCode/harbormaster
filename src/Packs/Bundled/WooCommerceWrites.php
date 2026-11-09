@@ -853,7 +853,7 @@ final class WooCommerceWrites {
 		if ( ! WooCommerce::is_plain_decimal( $raw ) ) {
 			return $bad;
 		}
-		$fraction = (string) substr( strstr( $raw, '.' ), 1 );
+		$fraction = false === strpos( $raw, '.' ) ? '' : substr( $raw, strpos( $raw, '.' ) + 1 );
 		if ( strlen( $fraction ) > $decimals && '' !== trim( substr( $fraction, $decimals ), '0' ) ) {
 			return $bad;
 		}
