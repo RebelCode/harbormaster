@@ -4,6 +4,8 @@ namespace RebelCode\McpAiAgent\Tests;
 
 use RebelCode\McpAiAgent\Admin\Screens\Actions;
 use RebelCode\McpAiAgent\Admin\Screens\ToolsScreen;
+use RebelCode\McpAiAgent\Profiles\Profiles;
+use RebelCode\McpAiAgent\Profiles\Repository;
 use RebelCode\McpAiAgent\Safety\Context;
 use RebelCode\McpAiAgent\Server;
 use RebelCode\McpAiAgent\Settings;

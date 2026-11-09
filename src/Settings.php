@@ -25,7 +25,7 @@ final class Settings {
 			'abilities_baselined'           => false,
 			'known_abilities'               => array(),
 			'held_abilities'                => array(),
-			'tool_token_budget'             => 25000,
+			'tool_token_budget'             => 33000,
 			'audit_retention_days'          => 90,
 			'read_only_mode'                => false,
 			'role_ceiling_default'          => 'editor',
