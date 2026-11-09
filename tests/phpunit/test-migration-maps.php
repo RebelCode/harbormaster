@@ -81,4 +81,10 @@ class Test_Migration_Maps extends TestCase {
 		$this->assertSame( 'mcp-ai-agent/update-post', $map['update_cpt_item']['ability'] );
 		$this->assertSame( 'mcp-ai-agent/trash-post', $map['delete_cpt_item']['ability'] );
 	}
+
+	public function test_easy_mcp_ai_revisions_are_mapped_and_generic_rest_writes_are_not(): void {
+		$map = EasyMcpAi::tool_map();
+		$this->assertSame( 'mcp-ai-agent/list-revisions', $map['list_revisions']['ability'] );
+		$this->assertArrayNotHasKey( 'rest_write', $map );
+	}
 }

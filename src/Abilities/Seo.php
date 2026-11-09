@@ -21,6 +21,8 @@ final class Seo {
 		'twitter_description' => 'twitter-description',
 	);
 
+	private const PRIMARY = 'primary_';
+
 	private const NOINDEX = array(
 		'default' => '',
 		'noindex' => '1',
@@ -48,6 +50,18 @@ final class Seo {
 			'description' => __( '"noindex" hides the post from search engines, "index" forces it in, "default" follows the post type setting.', 'mcp-ai-agent' ),
 		);
 		$properties['nofollow']             = array( 'type' => 'boolean' );
+		$properties['primary_term']         = array(
+			'type'        => 'object',
+			'description' => __( 'Sets the primary term Yoast uses for the post, for example the primary category. The term has to be assigned to the post already; a term_id of 0 clears it.', 'mcp-ai-agent' ),
+			'properties'  => array(
+				'taxonomy' => array( 'type' => 'string' ),
+				'term_id'  => array(
+					'type'    => 'integer',
+					'minimum' => 0,
+				),
+			),
+			'required'    => array( 'taxonomy', 'term_id' ),
+		);
 		$post_id                            = array(
 			'type'    => 'integer',
 			'minimum' => 1,
@@ -70,7 +84,7 @@ final class Seo {
 			'abilities'   => array(
 				'get-post-seo'    => array(
 					'label'       => __( 'Get post SEO', 'mcp-ai-agent' ),
-					'description' => __( 'Read the Yoast SEO title, meta description, focus keyword, canonical URL, robots settings and social titles of a post. Values are as stored, so Yoast variables are not expanded.', 'mcp-ai-agent' ),
+					'description' => __( 'Read the Yoast SEO title, meta description, focus keyword, canonical URL, robots settings, social titles and primary terms of a post. Values are as stored, so Yoast variables are not expanded.', 'mcp-ai-agent' ),
 					'input'       => array( 'post_id' => $post_id ),
 					'required'    => array( 'post_id' ),
 					'execute'     => array( __CLASS__, 'get' ),
@@ -121,6 +135,15 @@ final class Seo {
 		$noindex         = (string) get_post_meta( $post->ID, self::PREFIX . 'meta-robots-noindex', true );
 		$out['noindex']  = (string) array_search( $noindex, self::NOINDEX, true ) ?: 'default';
 		$out['nofollow'] = '1' === (string) get_post_meta( $post->ID, self::PREFIX . 'meta-robots-nofollow', true );
+
+		$primary = array();
+		foreach ( get_object_taxonomies( $post->post_type ) as $taxonomy ) {
+			$term_id = (int) get_post_meta( $post->ID, self::PREFIX . self::PRIMARY . $taxonomy, true );
+			if ( $term_id > 0 ) {
+				$primary[ $taxonomy ] = $term_id;
+			}
+		}
+		$out['primary_terms'] = (object) $primary;
 		return $out;
 	}
 
@@ -149,11 +172,21 @@ final class Seo {
 		if ( array_key_exists( 'nofollow', $input ) ) {
 			$changes['meta-robots-nofollow'] = $input['nofollow'] ? '1' : '';
 		}
+		if ( array_key_exists( 'primary_term', $input ) ) {
+			$primary = self::primary_change( $post, $input['primary_term'] );
+			if ( is_wp_error( $primary ) ) {
+				return $primary;
+			}
+			$changes[ self::PRIMARY . $primary['taxonomy'] ] = $primary['term_id'] > 0 ? (string) $primary['term_id'] : '';
+		}
 		if ( array() === $changes ) {
 			return Support::error( 'nothing_to_change', __( 'Pass at least one SEO field to change.', 'mcp-ai-agent' ) );
 		}
 
 		foreach ( array_keys( $changes ) as $key ) {
+			if ( 0 === strpos( $key, self::PRIMARY ) ) {
+				continue;
+			}
 			if ( in_array( $key, self::ADVANCED, true ) && ! self::advanced_allowed() ) {
 				return Support::error( 'seo_advanced_forbidden', __( 'Your role cannot change the canonical URL or robots settings.', 'mcp-ai-agent' ), 403 );
 			}
@@ -176,5 +209,42 @@ final class Seo {
 			}
 		);
 		return is_wp_error( $plan ) ? $plan : array_merge( $plan, array( 'destructive' => UpdatePost::is_destructive( $post, array() ) ) );
+	}
+
+	/**
+	 * @param mixed $spec
+	 * @return array{taxonomy:string,term_id:int}|\WP_Error
+	 */
+	private static function primary_change( \WP_Post $post, $spec ) {
+		if ( ! is_array( $spec ) || ! isset( $spec['taxonomy'], $spec['term_id'] ) || ! is_numeric( $spec['term_id'] ) ) {
+			return Support::error( 'bad_value', __( 'primary_term needs a taxonomy and a term_id.', 'mcp-ai-agent' ) );
+		}
+		$taxonomy = sanitize_key( (string) $spec['taxonomy'] );
+		$tax      = get_taxonomy( $taxonomy );
+		if ( ! $tax || ! in_array( $taxonomy, get_object_taxonomies( $post->post_type ), true ) ) {
+			/* translators: %s: taxonomy slug */
+			return Support::error( 'bad_taxonomy', sprintf( __( 'The taxonomy "%s" does not apply to this post.', 'mcp-ai-agent' ), $taxonomy ) );
+		}
+		if ( ! current_user_can( $tax->cap->assign_terms ) ) {
+			return Support::error( 'meta_forbidden', __( 'You cannot change those SEO fields on this post.', 'mcp-ai-agent' ), 403 );
+		}
+		$term_id = (int) $spec['term_id'];
+		if ( $term_id < 0 ) {
+			return Support::error( 'bad_value', __( 'term_id must be 0 or a term ID.', 'mcp-ai-agent' ) );
+		}
+		if ( $term_id > 0 ) {
+			if ( ! get_term( $term_id, $taxonomy ) instanceof \WP_Term ) {
+				/* translators: 1: term ID, 2: taxonomy slug */
+				return Support::error( 'term_not_found', sprintf( __( 'Term %1$d does not exist in "%2$s".', 'mcp-ai-agent' ), $term_id, $taxonomy ), 404 );
+			}
+			if ( ! has_term( $term_id, $taxonomy, $post ) ) {
+				/* translators: %d: term ID */
+				return Support::error( 'term_not_assigned', sprintf( __( 'Term %d is not assigned to this post. Assign it first, then make it the primary term.', 'mcp-ai-agent' ), $term_id ), 409 );
+			}
+		}
+		return array(
+			'taxonomy' => $taxonomy,
+			'term_id'  => $term_id,
+		);
 	}
 }

@@ -10,6 +10,8 @@ final class PostMeta {
 
 	private const MAX_VALUE = 2000;
 
+	private const KATINA_TYPES = array( 'katina_link', 'katina_coupon' );
+
 	private const SECRET_ANYWHERE = '/password|passwd|passphrase|secret|token|api[_\-.]?key|apikey|private[_\-.]?key|access[_\-.]?key|credential|bearer|license[_\-.]?key|signature/i';
 	private const SECRET_WORD     = '/(^|[_\-.])(pass|pwd|auth|nonce|cvv|salt)([_\-.]|$)/i';
 
@@ -101,7 +103,18 @@ final class PostMeta {
 		return __( 'is internal to WordPress or another plugin', 'mcp-ai-agent' );
 	}
 
+	public static function katina_allows( string $key, \WP_Post $post ): bool {
+		return in_array( $post->post_type, self::KATINA_TYPES, true ) && post_type_exists( $post->post_type ) && 0 === strpos( $key, '_katina_' );
+	}
+
+	public static function is_url_key( string $key, \WP_Post $post ): bool {
+		return self::katina_allows( $key, $post ) && '_url' === substr( $key, -4 );
+	}
+
 	public static function filter_allows( string $key, \WP_Post $post ): bool {
+		if ( self::katina_allows( $key, $post ) ) {
+			return true;
+		}
 		/**
 		 * Internal (underscore) meta keys agents may read and write.
 		 *

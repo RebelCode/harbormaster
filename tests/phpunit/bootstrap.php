@@ -16,6 +16,7 @@ tests_add_filter(
 				require_once WP_PLUGIN_DIR . '/' . $integration;
 			}
 		}
+		require_once __DIR__ . '/stubs/yoast-premium.php';
 		if ( getenv( 'MCPAA_WITH_EASY' ) && file_exists( WP_PLUGIN_DIR . '/easy-mcp-ai/easy-mcp-ai.php' ) ) {
 			require_once WP_PLUGIN_DIR . '/easy-mcp-ai/easy-mcp-ai.php';
 		}

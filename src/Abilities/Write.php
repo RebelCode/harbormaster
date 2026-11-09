@@ -434,6 +434,10 @@ final class Write {
 				/* translators: %s: meta key */
 				return Support::error( 'bad_list_change', sprintf( __( '"%s" is in both meta and meta_changes.', 'mcp-ai-agent' ), $key ) );
 			}
+			if ( PostMeta::is_url_key( $key, $post ) ) {
+				/* translators: %s: meta key */
+				return Support::error( 'bad_list_change', sprintf( __( '"%s" holds one URL, so use meta to set it.', 'mcp-ai-agent' ), $key ) );
+			}
 			if ( count( get_post_meta( $post->ID, $key, false ) ) > 1 ) {
 				/* translators: %s: meta key */
 				return Support::error( 'meta_multiple_rows', sprintf( __( '"%s" is stored as several separate values, so it cannot be changed as one list. Use meta to set it.', 'mcp-ai-agent' ), $key ) );
@@ -560,6 +564,14 @@ final class Write {
 	 * @return mixed|\WP_Error
 	 */
 	private static function coerce_meta( string $key, $value, \WP_Post $post ) {
+		if ( PostMeta::is_url_key( $key, $post ) ) {
+			$url = is_string( $value ) && 1 === preg_match( '#^https?://#i', trim( $value ) ) ? esc_url_raw( trim( $value ), array( 'http', 'https' ) ) : '';
+			if ( '' === $url ) {
+				/* translators: %s: meta key */
+				return Support::error( 'bad_meta_url', sprintf( __( '"%s" needs a full http or https URL.', 'mcp-ai-agent' ), $key ) );
+			}
+			return $url;
+		}
 		$registered = array_merge( get_registered_meta_keys( 'post' ), get_registered_meta_keys( 'post', $post->post_type ) );
 		$type       = $registered[ $key ]['type'] ?? '';
 		$bad        = static function () use ( $key, $type ) {

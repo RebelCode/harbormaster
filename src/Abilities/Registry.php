@@ -71,6 +71,7 @@ final class Registry {
 				Inventory::class,
 				ReplaceInPost::class,
 				PostMeta::class,
+				Revisions::class,
 				Blocks::class,
 				RestRead::class,
 				ErrorLog::class,

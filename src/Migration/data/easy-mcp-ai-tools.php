@@ -37,6 +37,7 @@ $mcpaa_map = array(
 	'acf_update_fields'     => array( 'update-acf-fields', 'acf', true ),
 	'yoast_get_post_seo'    => array( 'get-post-seo', 'yoast-seo', true ),
 	'yoast_update_post_seo' => array( 'update-post-seo', 'yoast-seo', true ),
+	'list_revisions'        => array( 'list-revisions' ),
 	'rest_read'             => array( 'rest-read', null, true ),
 	'rest_routes'           => array( 'list-rest-routes', null, true ),
 
