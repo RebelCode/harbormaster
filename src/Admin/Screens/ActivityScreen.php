@@ -189,6 +189,7 @@ final class ActivityScreen {
 		$reasons = array(
 			Journal::ERROR_CHANGED_SINCE  => __( 'changed again after the agent\'s edit, so undoing it would overwrite the newer version. Use Force undo on the change to overwrite it anyway.', 'mcp-ai-agent' ),
 			Journal::ERROR_RESTORE_FAILED => __( 'could not be put back.', 'mcp-ai-agent' ),
+			Journal::ERROR_CODE_IN_USE    => __( 'could not be put back because another coupon now uses its code.', 'mcp-ai-agent' ),
 		);
 		echo '<div class="mcpaa-undo-report"><p><strong>' . esc_html__( 'Left alone by the session undo:', 'mcp-ai-agent' ) . '</strong></p><ul>';
 		foreach ( $report as $item ) {

@@ -127,6 +127,7 @@ final class Screens {
 		$messages = array(
 			'undone'          => array( 'success', __( 'Change undone.', 'mcp-ai-agent' ) ),
 			'undo_failed'     => array( 'error', __( 'That change could not be undone.', 'mcp-ai-agent' ) ),
+			'undo_code_in_use' => array( 'error', __( 'That change could not be undone: another coupon now uses the code it would restore. Change or remove that coupon first.', 'mcp-ai-agent' ) ),
 			'session_undone'  => array( 'success', __( 'Session undone.', 'mcp-ai-agent' ) ),
 			'session_nothing' => array( 'warning', __( 'Nothing in that session could be undone.', 'mcp-ai-agent' ) ),
 			'undo_conflict'   => array( 'warning', __( 'Not undone: this was changed again after the agent\'s edit, and undoing it would overwrite the newer version. Check the change below and use Force undo if you still want it.', 'mcp-ai-agent' ) ),

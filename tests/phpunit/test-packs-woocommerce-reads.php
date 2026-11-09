@@ -95,6 +95,28 @@ class Test_Packs_WooCommerce_Reads extends AbilitiesTestCase {
 		return $id;
 	}
 
+	public function test_the_sales_report_flags_truncated_refunds_separately_from_orders(): void {
+		$parent = wc_create_order();
+		$parent->set_total( '5000' );
+		$parent->set_status( 'completed' );
+		$parent->set_date_created( '2026-03-02 09:00:00' );
+		$parent->save();
+		for ( $i = 0; $i < 2001; $i++ ) {
+			$refund = new \WC_Order_Refund();
+			$refund->set_parent_id( $parent->get_id() );
+			$refund->set_amount( '1' );
+			$refund->set_date_created( '2026-03-05 10:00:00' );
+			$refund->save();
+		}
+
+		$report = $this->assertOk( $this->run_ability( 'get-woo-sales-report', array( 'from' => '2026-03-01', 'to' => '2026-03-31' ) ) );
+		$this->assertFalse( $report['orders_truncated'] );
+		$this->assertTrue( $report['refunds_truncated'] );
+		$this->assertTrue( $report['truncated'] );
+		$this->assertSame( 2000, $report['refunds_read'] );
+		$this->assertSame( 2001, $report['refunds_found'] );
+	}
+
 	public function test_every_read_is_registered_read_only_and_never_journals(): void {
 		$pack = Packs::get( 'woocommerce' );
 		$before = $this->count_rows( 'changes' );

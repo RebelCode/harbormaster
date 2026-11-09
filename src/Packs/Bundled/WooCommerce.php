@@ -283,6 +283,24 @@ final class WooCommerce {
 	}
 
 	/**
+	 * @param mixed $input
+	 */
+	public static function can_edit_order( $input = null ): bool {
+		$id = (int) ( Support::arr( $input )['order_id'] ?? 0 );
+		if ( $id <= 0 || null === self::order( $id ) ) {
+			return wc_rest_check_post_permissions( 'shop_order', 'read' );
+		}
+		return wc_rest_check_post_permissions( 'shop_order', 'edit', $id );
+	}
+
+	/**
+	 * @param mixed $input
+	 */
+	public static function can_refund_order( $input = null ): bool {
+		return self::can_edit_order( $input ) && wc_rest_check_post_permissions( 'shop_order_refund', 'create' );
+	}
+
+	/**
 	 * @return \WC_Product|null
 	 */
 	public static function product( int $id ) {
@@ -411,12 +429,14 @@ final class WooCommerce {
 			'name'              => 'set_name',
 			'description'       => 'set_description',
 			'short_description' => 'set_short_description',
-			'sku'               => 'set_sku',
 		);
 		foreach ( $text as $key => $setter ) {
 			if ( array_key_exists( $key, $before ) ) {
 				$product->$setter( wp_slash( (string) $before[ $key ] ) );
 			}
+		}
+		if ( array_key_exists( 'sku', $before ) ) {
+			$product->set_sku( (string) $before['sku'] );
 		}
 		foreach ( array( 'regular_price' => 'set_regular_price', 'sale_price' => 'set_sale_price', 'backorders' => 'set_backorders', 'stock_status' => 'set_stock_status', 'status' => 'set_status' ) as $key => $setter ) {
 			if ( array_key_exists( $key, $before ) ) {
@@ -482,6 +502,10 @@ final class WooCommerce {
 		return $done;
 	}
 
+	public static function is_plain_decimal( string $value ): bool {
+		return 1 === preg_match( '/^\d+(\.\d+)?$/', $value );
+	}
+
 	/**
 	 * @param mixed $price
 	 * @return string|\WP_Error
@@ -491,7 +515,7 @@ final class WooCommerce {
 		if ( '' === $price && $allow_empty ) {
 			return '';
 		}
-		if ( ! is_numeric( $price ) || (float) $price < 0 ) {
+		if ( ! self::is_plain_decimal( $price ) ) {
 			/* translators: %s: field name */
 			return Support::error( 'bad_price', sprintf( __( '%s must be a non-negative number such as 19.99.', 'mcp-ai-agent' ), $name ) );
 		}

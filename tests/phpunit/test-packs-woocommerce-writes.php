@@ -751,6 +751,105 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 		$this->assertOk( $this->run_ability( 'update-woo-product-variation', array( 'variation_id' => $variation, 'regular_price' => '9' ) ) );
 	}
 
+	public function test_refund_amounts_must_be_plain_decimals_and_match_what_is_approved(): void {
+		$id = $this->order( 'processing', '50' )->get_id();
+		$this->require_approval();
+		$this->trust_all();
+		Context::set( new Context( 'woo-refund', 'app-password', $this->admin_id, 'cred' ) );
+
+		foreach ( array( '1e-2', '1e1', '0.001', '0.004', '-5', '+5', ' ', '1,5', '.5', '5.', '0x10', 'INF', '0.00', '10.005' ) as $bad ) {
+			$result = $this->run_ability( 'create-woo-refund', array( 'order_id' => $id, 'amount' => $bad ) );
+			$this->assertWPError( $result, $bad );
+			$this->assertSame( 'mcpaa_bad_amount', $result->get_error_code(), $bad );
+		}
+		$this->assertCount( 0, wc_get_order( $id )->get_refunds() );
+
+		$input = array( 'order_id' => $id, 'amount' => '12.500' );
+		$first = $this->run_ability( 'create-woo-refund', $input );
+		$this->assertSame( 'mcpaa_approval_required', $first->get_error_code() );
+		$this->assertTrue( Guard::decide( (int) $first->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
+		$this->assertOk( $this->run_ability( 'create-woo-refund', $input ) );
+		$refunds = wc_get_order( $id )->get_refunds();
+		$this->assertCount( 1, $refunds );
+		$this->assertSame( '12.50', (string) wc_format_decimal( $refunds[0]->get_amount(), 2 ) );
+	}
+
+	public function test_prices_and_coupon_amounts_must_be_plain_decimals(): void {
+		$id = $this->product()->get_id();
+		foreach ( array( '1e-2', '1e1', '0x10', '-1', '1,5', 'INF' ) as $bad ) {
+			$price = $this->run_ability( 'update-woo-product', array( 'product_id' => $id, 'regular_price' => $bad ) );
+			$this->assertWPError( $price, $bad );
+			$this->assertSame( 'mcpaa_bad_price', $price->get_error_code(), $bad );
+			$coupon = $this->run_ability( 'create-woo-coupon', array( 'code' => 'dec' . md5( $bad ), 'discount_type' => 'fixed_cart', 'amount' => $bad ) );
+			$this->assertWPError( $coupon, $bad );
+			$this->assertSame( 'mcpaa_bad_amount', $coupon->get_error_code(), $bad );
+		}
+		$this->assertSame( '20.00', $this->stored( $id )->get_regular_price() );
+		$this->assertOk( $this->run_ability( 'create-woo-coupon', array( 'code' => 'plain', 'discount_type' => 'fixed_cart', 'amount' => '7.50' ) ) );
+	}
+
+	private function order_role( array $extra ): void {
+		$caps = array_merge( array( 'read' => true, 'edit_shop_orders' => true ), array_fill_keys( $extra, true ) );
+		add_role( 'woo_orders_limited', 'Woo orders limited', $caps );
+		$this->as_role( 'woo_orders_limited' );
+	}
+
+	public function test_order_status_and_refund_need_the_object_and_create_permissions(): void {
+		$id = $this->order( 'processing', '50' )->get_id();
+
+		$this->order_role( array() );
+		$this->assertSame( 'ability_invalid_permissions', $this->run_ability( 'update-woo-order-status', array( 'order_id' => $id, 'status' => 'completed' ) )->get_error_code(), 'edit_shop_orders alone is not enough for another person\'s order' );
+		$this->assertSame( 'ability_invalid_permissions', $this->run_ability( 'create-woo-refund', array( 'order_id' => $id, 'amount' => '1' ) )->get_error_code() );
+		$this->assertSame( 'processing', wc_get_order( $id )->get_status() );
+		remove_role( 'woo_orders_limited' );
+
+		$this->order_role( array( 'edit_others_shop_orders', 'edit_published_shop_orders', 'edit_private_shop_orders' ) );
+		$status = $this->run_ability( 'update-woo-order-status', array( 'order_id' => $id, 'status' => 'completed' ) );
+		$this->assertNotSame( 'ability_invalid_permissions', is_wp_error( $status ) ? $status->get_error_code() : '', 'object-level edit is enough for a status change' );
+		$this->assertSame( 'ability_invalid_permissions', $this->run_ability( 'create-woo-refund', array( 'order_id' => $id, 'amount' => '1' ) )->get_error_code(), 'a refund needs the create permission' );
+		remove_role( 'woo_orders_limited' );
+
+		$this->order_role( array( 'edit_others_shop_orders', 'edit_published_shop_orders', 'edit_private_shop_orders', 'publish_shop_orders' ) );
+		$refund = $this->run_ability( 'create-woo-refund', array( 'order_id' => $id, 'amount' => '1' ) );
+		$this->assertNotSame( 'ability_invalid_permissions', is_wp_error( $refund ) ? $refund->get_error_code() : '' );
+		remove_role( 'woo_orders_limited' );
+	}
+
+	public function test_coupon_undo_refuses_a_code_another_coupon_now_holds(): void {
+		$first = $this->assertOk( $this->run_ability( 'create-woo-coupon', array( 'code' => 'spring', 'discount_type' => 'percent', 'amount' => '5' ) ) );
+		$id    = $first['id'];
+		$edit  = $this->assertOk( $this->run_ability( 'update-woo-coupon', array( 'coupon_id' => $id, 'code' => 'summer' ) ) );
+
+		$other = new \WC_Coupon();
+		$other->set_code( 'spring' );
+		$other->set_discount_type( 'percent' );
+		$other->set_amount( '9' );
+		$other->save();
+
+		$this->assertFalse( Journal::undo_change( $edit['change_id'] ), 'a code held by another coupon is not restored' );
+		$this->assertSame( 'summer', ( new \WC_Coupon( $id ) )->get_code() );
+		$this->assertSame( 'spring', ( new \WC_Coupon( $other->get_id() ) )->get_code() );
+		$this->assertSame( Journal::ERROR_CODE_IN_USE, Journal::last_error() );
+
+		$other->delete( true );
+		$this->assertTrue( Journal::undo_change( $edit['change_id'] ) );
+		$this->assertSame( 'spring', ( new \WC_Coupon( $id ) )->get_code() );
+	}
+
+	public function test_undo_restores_a_sku_with_quotes_and_backslashes_exactly(): void {
+		foreach ( array( "AB'12", 'AB\\12', "A\\'B\"C" ) as $sku ) {
+			$product = $this->product( array( 'name' => 'S' . md5( $sku ) ) );
+			$product->set_sku( $sku );
+			$product->save();
+			$id = $product->get_id();
+			$this->assertSame( $sku, $this->stored( $id )->get_sku(), 'fixture' );
+
+			$change = $this->assertOk( $this->run_ability( 'update-woo-product', array( 'product_id' => $id, 'sku' => 'PLAIN-' . $id ) ) );
+			$this->assertTrue( Journal::undo_change( $change['change_id'] ) );
+			$this->assertSame( $sku, $this->stored( $id )->get_sku(), $sku );
+		}
+	}
+
 	public function test_nothing_here_deletes_or_touches_customers(): void {
 		foreach ( array_keys( Packs::get( 'woocommerce' )->abilities ) as $name ) {
 			$this->assertDoesNotMatchRegularExpression( '/delete|trash|remove|customer.*(update|create)|(update|create).*customer/', $name );

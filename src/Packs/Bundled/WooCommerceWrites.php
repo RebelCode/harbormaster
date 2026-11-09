@@ -9,6 +9,7 @@ use RebelCode\McpAiAgent\Abilities\Registry;
 use RebelCode\McpAiAgent\Abilities\Support;
 use RebelCode\McpAiAgent\Abilities\Write;
 use RebelCode\McpAiAgent\Safety\ApprovalMode;
+use RebelCode\McpAiAgent\Safety\Journal;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -198,7 +199,7 @@ final class WooCommerceWrites {
 				),
 				'required'       => array( 'order_id', 'status' ),
 				'write'          => array( __CLASS__, 'plan_order_status' ),
-				'permission'     => array( WooCommerce::class, 'can_use_orders' ),
+				'permission'     => array( WooCommerce::class, 'can_edit_order' ),
 				'risk'           => 'write',
 				'object_type'    => 'woo_order',
 				'always_approve' => true,
@@ -223,7 +224,7 @@ final class WooCommerceWrites {
 				),
 				'required'       => array( 'order_id', 'amount' ),
 				'write'          => array( __CLASS__, 'plan_refund' ),
-				'permission'     => array( WooCommerce::class, 'can_use_orders' ),
+				'permission'     => array( WooCommerce::class, 'can_refund_order' ),
 				'risk'           => 'write',
 				'object_type'    => 'woo_refund',
 				'always_approve' => true,
@@ -846,11 +847,20 @@ final class WooCommerceWrites {
 		if ( null === $order ) {
 			return Support::not_found( 'order' );
 		}
-		$raw = trim( (string) ( $input['amount'] ?? '' ) );
-		if ( ! is_numeric( $raw ) || (float) $raw <= 0 ) {
-			return Support::error( 'bad_amount', __( 'amount must be a positive number such as 10.00.', 'mcp-ai-agent' ) );
+		$raw      = (string) ( $input['amount'] ?? '' );
+		$decimals = wc_get_price_decimals();
+		$bad      = Support::error( 'bad_amount', __( 'amount must be a positive decimal such as 10.00, with no more decimal places than the store uses.', 'mcp-ai-agent' ) );
+		if ( ! WooCommerce::is_plain_decimal( $raw ) ) {
+			return $bad;
 		}
-		$amount    = (string) wc_format_decimal( $raw, wc_get_price_decimals() );
+		$fraction = (string) substr( strstr( $raw, '.' ), 1 );
+		if ( strlen( $fraction ) > $decimals && '' !== trim( substr( $fraction, $decimals ), '0' ) ) {
+			return $bad;
+		}
+		$amount = (string) wc_format_decimal( $raw, $decimals );
+		if ( (float) $amount <= 0 ) {
+			return $bad;
+		}
 		$remaining = (float) $order->get_remaining_refund_amount();
 		if ( (float) $amount > $remaining ) {
 			return Support::error(
@@ -982,6 +992,9 @@ final class WooCommerceWrites {
 		if ( ! is_array( $before ) ) {
 			return false;
 		}
+		if ( array_key_exists( 'code', $before ) && wc_get_coupon_id_by_code( (string) $before['code'], $id ) ) {
+			return Journal::refuse( Journal::ERROR_CODE_IN_USE );
+		}
 		try {
 			foreach ( array(
 				'code'                 => 'set_code',
@@ -1048,7 +1061,7 @@ final class WooCommerceWrites {
 		}
 		$amount = array_key_exists( 'amount', $input ) ? trim( (string) $input['amount'] ) : (string) $coupon->get_amount( 'edit' );
 		if ( array_key_exists( 'discount_type', $input ) || array_key_exists( 'amount', $input ) ) {
-			if ( ! is_numeric( $amount ) || (float) $amount < 0 || ( 'percent' === $type && (float) $amount > 100 ) ) {
+			if ( ! WooCommerce::is_plain_decimal( $amount ) || ( 'percent' === $type && (float) $amount > 100 ) ) {
 				return Support::error( 'bad_amount', __( 'amount must be a number of 0 or more, and 100 or less for a percentage.', 'mcp-ai-agent' ) );
 			}
 			$apply[] = static function ( \WC_Coupon $coupon ) use ( $type, $amount ): void {

@@ -160,7 +160,7 @@ final class WooCommerceReads {
 			'get-woo-sales-report'        => array_merge(
 				array(
 					'label'       => __( 'Get a WooCommerce sales report', 'mcp-ai-agent' ),
-					'description' => __( 'Sales totals for a date range in the site time zone, grouped by day, week (starting Monday) or month: order count, gross sales, shipping, tax, refunds and net (gross minus refunds), plus the top products by revenue. The range is at most 366 days and at most 2000 orders are read; when there are more, truncated is true and the figures cover the earliest orders only, so narrow the range. Defaults to the statuses processing, completed, on-hold and refunded. Refunds are counted on the day they were made. Results are paginated by period with limit and page.', 'mcp-ai-agent' ),
+					'description' => __( 'Sales totals for a date range in the site time zone, grouped by day, week (starting Monday) or month: order count, gross sales, shipping, tax, refunds and net (gross minus refunds), plus the top products by revenue. The range is at most 366 days. At most 2000 orders and 2000 refunds are read; when there are more of either, truncated is true (orders_truncated and refunds_truncated say which) and the figures cover the earliest ones only, so narrow the range. Defaults to the statuses processing, completed, on-hold and refunded. Refunds are counted on the day they were made. Results are paginated by period with limit and page.', 'mcp-ai-agent' ),
 					'input'       => self::list_props(
 						array(
 							'from'         => array(
@@ -889,7 +889,8 @@ final class WooCommerceReads {
 			}
 		}
 
-		$refunds_seen = 0;
+		$refunds_seen  = 0;
+		$refunds_total = 0;
 		for ( $batch = 1; $refunds_seen < self::SALES_MAX_ORDERS; $batch++ ) {
 			$result = wc_get_orders(
 				array(
@@ -902,6 +903,7 @@ final class WooCommerceReads {
 					'order'        => 'ASC',
 				)
 			);
+			$refunds_total = (int) $result->total;
 			if ( ! $result->orders ) {
 				break;
 			}
@@ -952,17 +954,21 @@ final class WooCommerceReads {
 			}
 		}
 
-		$report                 = Support::page_result( array_slice( $rows, ( $page - 1 ) * $limit, $limit ), count( $rows ), $limit, $page );
-		$report['from']         = $from;
-		$report['to']           = $to;
-		$report['interval']     = $interval;
-		$report['timezone']     = wp_timezone_string();
-		$report['currency']     = (string) get_woocommerce_currency();
-		$report['statuses']     = $statuses;
-		$report['orders_found'] = $total;
-		$report['orders_read']  = $scanned;
-		$report['truncated']    = $total > $scanned;
-		$report['totals']       = array(
+		$report                      = Support::page_result( array_slice( $rows, ( $page - 1 ) * $limit, $limit ), count( $rows ), $limit, $page );
+		$report['from']              = $from;
+		$report['to']                = $to;
+		$report['interval']          = $interval;
+		$report['timezone']          = wp_timezone_string();
+		$report['currency']          = (string) get_woocommerce_currency();
+		$report['statuses']          = $statuses;
+		$report['orders_found']      = $total;
+		$report['orders_read']       = $scanned;
+		$report['refunds_found']     = $refunds_total;
+		$report['refunds_read']      = $refunds_seen;
+		$report['orders_truncated']  = $total > $scanned;
+		$report['refunds_truncated'] = $refunds_total > $refunds_seen;
+		$report['truncated']         = $report['orders_truncated'] || $report['refunds_truncated'];
+		$report['totals']            = array(
 			'orders'   => $totals['orders'],
 			'gross'    => self::money( $totals['gross'] ),
 			'shipping' => self::money( $totals['shipping'] ),
@@ -970,7 +976,7 @@ final class WooCommerceReads {
 			'refunds'  => self::money( $totals['refunds'] ),
 			'net'      => self::money( $totals['gross'] - $totals['refunds'] ),
 		);
-		$report['top_products'] = $ranked;
+		$report['top_products']      = $ranked;
 		return $report;
 	}
 

@@ -56,6 +56,8 @@ final class Journal {
 
 	public const ERROR_RESTORE_FAILED = 'restore_failed';
 
+	public const ERROR_CODE_IN_USE = 'code_in_use';
+
 	private static string $last_error = '';
 
 	/** @var array<int,array<string,mixed>> */
@@ -130,6 +132,11 @@ final class Journal {
 		return self::$last_error;
 	}
 
+	public static function refuse( string $reason ): bool {
+		self::$last_error = $reason;
+		return false;
+	}
+
 	/**
 	 * @param bool $force Undo even when the object changed after this change.
 	 */
@@ -182,10 +189,13 @@ final class Journal {
 		}
 
 		if ( ! $restored ) {
-			self::$last_error = self::ERROR_RESTORE_FAILED;
+			self::$last_error = '' === self::$last_error ? self::ERROR_RESTORE_FAILED : self::$last_error;
 			Audit::log(
 				'undo_failed',
-				array( 'change_id' => $change_id )
+				array(
+					'change_id' => $change_id,
+					'reason'    => self::$last_error,
+				)
 			);
 			return false;
 		}

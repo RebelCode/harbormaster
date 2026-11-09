@@ -76,6 +76,9 @@ final class Actions {
 				)
 			);
 		}
+		if ( ! $ok && Journal::ERROR_CODE_IN_USE === Journal::last_error() ) {
+			self::finish( 'activity', array( 'mcpaa_notice' => 'undo_code_in_use' ) );
+		}
 		self::finish( 'activity', array( 'mcpaa_notice' => $ok ? 'undone' : 'undo_failed' ) );
 	}
 
