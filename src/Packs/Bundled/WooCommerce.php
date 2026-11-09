@@ -36,6 +36,12 @@ final class WooCommerce {
 		'customer_user_agent',
 		'customer_email',
 		'billing',
+		'billing_address',
+		'shipping_address',
+		'customer_first_name',
+		'customer_last_name',
+		'customer_username',
+		'email_restrictions',
 	);
 
 	/**
@@ -69,7 +75,7 @@ final class WooCommerce {
 			'api_version' => 1,
 			'label'       => __( 'WooCommerce', 'mcp-ai-agent' ),
 			'version'     => MCPAA_VERSION,
-			'description' => __( 'Products, stock and prices, and order notes. Nothing is deleted or refunded.', 'mcp-ai-agent' ),
+			'description' => __( 'Products and variations, stock and prices, orders and refunds, customers, coupons, sales reports and store settings. Prices, stock, product status and order notes can be changed; nothing is deleted or refunded.', 'mcp-ai-agent' ),
 			'requires'    => array(
 				'plugin' => array( 'woocommerce/woocommerce.php' ),
 				'name'   => 'WooCommerce',
@@ -78,7 +84,7 @@ final class WooCommerce {
 			'tags'        => array( 'commerce' ),
 			'pii'         => self::PII,
 			'skills'      => array(
-				__( 'Read a product with get-woo-product and pass its version as expected when you change its price, stock or status, so a change made by a person in the meantime is not overwritten. Prices are strings in the store currency. Variable products carry prices and stock on their variations: list them with list-woo-products and parent_id. Orders can be read and given notes; a note marked customer_note is emailed to the customer, so it waits for approval.', 'mcp-ai-agent' ),
+				__( 'Read a product with get-woo-product and pass its version as expected when you change its price, stock or status, so a change made by a person in the meantime is not overwritten. Prices are strings in the store currency. Variable products carry prices and stock on their variations: list them with list-woo-products and parent_id. Orders can be read and given notes; a note marked customer_note is emailed to the customer, so it waits for approval. Everything else here only reads: variations, categories and attributes, customers (personal data), coupons, order refunds, get-woo-sales-report (a bounded range, at most 366 days) and the store settings, shipping zone, tax rate and payment gateway tools. Gateway settings are never returned.', 'mcp-ai-agent' ),
 			),
 			'restore'     => array(
 				'woo_product' => array(
@@ -94,151 +100,154 @@ final class WooCommerce {
 					},
 				),
 			),
-			'abilities'   => array(
-				'list-woo-products'         => array(
-					'label'       => __( 'List WooCommerce products', 'mcp-ai-agent' ),
-					'description' => __( 'List products with price, stock and status. Filter by status, stock_status, a search term, SKU or category slug. Pass parent_id to list the variations of a variable product.', 'mcp-ai-agent' ),
-					'input'       => self::list_props(
-						array(
-							'status'       => array(
-								'type' => 'string',
-								'enum' => self::PRODUCT_STATUSES,
+			'abilities'   => array_merge(
+				array(
+					'list-woo-products'         => array(
+						'label'       => __( 'List WooCommerce products', 'mcp-ai-agent' ),
+						'description' => __( 'List products with price, stock and status. Filter by status, stock_status, a search term, SKU or category slug. Pass parent_id to list the variations of a variable product.', 'mcp-ai-agent' ),
+						'input'       => self::list_props(
+							array(
+								'status'       => array(
+									'type' => 'string',
+									'enum' => self::PRODUCT_STATUSES,
+								),
+								'stock_status' => array(
+									'type' => 'string',
+									'enum' => array( 'instock', 'outofstock', 'onbackorder' ),
+								),
+								'search'       => array( 'type' => 'string' ),
+								'sku'          => array( 'type' => 'string' ),
+								'category'     => array(
+									'type'        => 'string',
+									'description' => __( 'Product category slug.', 'mcp-ai-agent' ),
+								),
+								'parent_id'    => $product_id,
+							)
+						),
+						'execute'     => array( __CLASS__, 'list_products' ),
+						'permission'  => array( __CLASS__, 'can_list_products' ),
+						'risk'        => 'read',
+						'idempotent'  => true,
+					),
+					'get-woo-product'           => array(
+						'label'       => __( 'Get a WooCommerce product', 'mcp-ai-agent' ),
+						'description' => __( 'One product or variation with its prices, stock, status and a version to pass as expected when changing it.', 'mcp-ai-agent' ),
+						'input'       => array( 'product_id' => $product_id ),
+						'required'    => array( 'product_id' ),
+						'execute'     => array( __CLASS__, 'get_product' ),
+						'permission'  => array( __CLASS__, 'can_edit_product' ),
+						'risk'        => 'read',
+						'idempotent'  => true,
+					),
+					'update-woo-product-price'  => array(
+						'label'       => __( 'Update a WooCommerce product price', 'mcp-ai-agent' ),
+						'description' => __( 'Set the regular price and, or, the sale price of a simple product or a variation. Prices are decimal strings in the store currency; an empty sale_price ends the sale. Variable products take their prices on their variations. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+						'input'       => array(
+							'product_id'    => $product_id,
+							'regular_price' => array( 'type' => 'string' ),
+							'sale_price'    => array( 'type' => 'string' ),
+						),
+						'required'    => array( 'product_id' ),
+						'write'       => array( __CLASS__, 'plan_price' ),
+						'permission'  => array( __CLASS__, 'can_edit_product' ),
+						'risk'        => 'write',
+						'object_type' => 'woo_product',
+						'idempotent'  => true,
+						'versioned'   => true,
+					),
+					'update-woo-product-stock'  => array(
+						'label'       => __( 'Update WooCommerce product stock', 'mcp-ai-agent' ),
+						'description' => __( 'Set the stock of a product or variation: manage_stock and stock_quantity when WooCommerce tracks the quantity, or stock_status when it does not. While stock is tracked the status follows the quantity. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+						'input'       => array(
+							'product_id'     => $product_id,
+							'manage_stock'   => array( 'type' => 'boolean' ),
+							'stock_quantity' => array(
+								'type'    => 'integer',
+								'minimum' => 0,
 							),
-							'stock_status' => array(
+							'stock_status'   => array(
 								'type' => 'string',
 								'enum' => array( 'instock', 'outofstock', 'onbackorder' ),
 							),
-							'search'       => array( 'type' => 'string' ),
-							'sku'          => array( 'type' => 'string' ),
-							'category'     => array(
-								'type'        => 'string',
-								'description' => __( 'Product category slug.', 'mcp-ai-agent' ),
+							'backorders'     => array(
+								'type' => 'string',
+								'enum' => array( 'no', 'notify', 'yes' ),
 							),
-							'parent_id'    => $product_id,
-						)
-					),
-					'execute'     => array( __CLASS__, 'list_products' ),
-					'permission'  => array( __CLASS__, 'can_list_products' ),
-					'risk'        => 'read',
-					'idempotent'  => true,
-				),
-				'get-woo-product'           => array(
-					'label'       => __( 'Get a WooCommerce product', 'mcp-ai-agent' ),
-					'description' => __( 'One product or variation with its prices, stock, status and a version to pass as expected when changing it.', 'mcp-ai-agent' ),
-					'input'       => array( 'product_id' => $product_id ),
-					'required'    => array( 'product_id' ),
-					'execute'     => array( __CLASS__, 'get_product' ),
-					'permission'  => array( __CLASS__, 'can_edit_product' ),
-					'risk'        => 'read',
-					'idempotent'  => true,
-				),
-				'update-woo-product-price'  => array(
-					'label'       => __( 'Update a WooCommerce product price', 'mcp-ai-agent' ),
-					'description' => __( 'Set the regular price and, or, the sale price of a simple product or a variation. Prices are decimal strings in the store currency; an empty sale_price ends the sale. Variable products take their prices on their variations. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
-					'input'       => array(
-						'product_id'    => $product_id,
-						'regular_price' => array( 'type' => 'string' ),
-						'sale_price'    => array( 'type' => 'string' ),
-					),
-					'required'    => array( 'product_id' ),
-					'write'       => array( __CLASS__, 'plan_price' ),
-					'permission'  => array( __CLASS__, 'can_edit_product' ),
-					'risk'        => 'write',
-					'object_type' => 'woo_product',
-					'idempotent'  => true,
-					'versioned'   => true,
-				),
-				'update-woo-product-stock'  => array(
-					'label'       => __( 'Update WooCommerce product stock', 'mcp-ai-agent' ),
-					'description' => __( 'Set the stock of a product or variation: manage_stock and stock_quantity when WooCommerce tracks the quantity, or stock_status when it does not. While stock is tracked the status follows the quantity. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
-					'input'       => array(
-						'product_id'     => $product_id,
-						'manage_stock'   => array( 'type' => 'boolean' ),
-						'stock_quantity' => array(
-							'type'    => 'integer',
-							'minimum' => 0,
 						),
-						'stock_status'   => array(
-							'type' => 'string',
-							'enum' => array( 'instock', 'outofstock', 'onbackorder' ),
-						),
-						'backorders'     => array(
-							'type' => 'string',
-							'enum' => array( 'no', 'notify', 'yes' ),
-						),
+						'required'    => array( 'product_id' ),
+						'write'       => array( __CLASS__, 'plan_stock' ),
+						'permission'  => array( __CLASS__, 'can_edit_product' ),
+						'risk'        => 'write',
+						'object_type' => 'woo_product',
+						'idempotent'  => true,
+						'versioned'   => true,
 					),
-					'required'    => array( 'product_id' ),
-					'write'       => array( __CLASS__, 'plan_stock' ),
-					'permission'  => array( __CLASS__, 'can_edit_product' ),
-					'risk'        => 'write',
-					'object_type' => 'woo_product',
-					'idempotent'  => true,
-					'versioned'   => true,
-				),
-				'update-woo-product-status' => array(
-					'label'       => __( 'Update a WooCommerce product status', 'mcp-ai-agent' ),
-					'description' => __( 'Publish a product, move it back to draft or pending, or make it private. Publishing or unpublishing changes what shoppers see, so it can wait for the site owner\'s approval. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
-					'input'       => array(
-						'product_id' => $product_id,
-						'status'     => array(
-							'type' => 'string',
-							'enum' => self::PRODUCT_STATUSES,
-						),
-					),
-					'required'    => array( 'product_id', 'status' ),
-					'write'       => array( __CLASS__, 'plan_status' ),
-					'permission'  => array( __CLASS__, 'can_edit_product' ),
-					'risk'        => 'write',
-					'object_type' => 'woo_product',
-					'idempotent'  => true,
-					'versioned'   => true,
-				),
-				'list-woo-orders'           => array(
-					'label'       => __( 'List WooCommerce orders', 'mcp-ai-agent' ),
-					'description' => __( 'List orders, newest first, with status, total and date. Filter by status (without the wc- prefix) or customer_id.', 'mcp-ai-agent' ),
-					'input'       => self::list_props(
-						array(
-							'status'      => array( 'type' => 'string' ),
-							'customer_id' => array(
-								'type'    => 'integer',
-								'minimum' => 1,
+					'update-woo-product-status' => array(
+						'label'       => __( 'Update a WooCommerce product status', 'mcp-ai-agent' ),
+						'description' => __( 'Publish a product, move it back to draft or pending, or make it private. Publishing or unpublishing changes what shoppers see, so it can wait for the site owner\'s approval. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+						'input'       => array(
+							'product_id' => $product_id,
+							'status'     => array(
+								'type' => 'string',
+								'enum' => self::PRODUCT_STATUSES,
 							),
-						)
-					),
-					'execute'     => array( __CLASS__, 'list_orders' ),
-					'permission'  => array( __CLASS__, 'can_use_orders' ),
-					'risk'        => 'read',
-					'idempotent'  => true,
-				),
-				'get-woo-order'             => array(
-					'label'       => __( 'Get a WooCommerce order', 'mcp-ai-agent' ),
-					'description' => __( 'One order with its items, totals, billing contact and notes, and a version to pass as expected when adding a note.', 'mcp-ai-agent' ),
-					'input'       => array( 'order_id' => $order_id ),
-					'required'    => array( 'order_id' ),
-					'execute'     => array( __CLASS__, 'get_order' ),
-					'permission'  => array( __CLASS__, 'can_use_orders' ),
-					'risk'        => 'read',
-					'idempotent'  => true,
-				),
-				'add-woo-order-note'        => array(
-					'label'       => __( 'Add a WooCommerce order note', 'mcp-ai-agent' ),
-					'description' => __( 'Add a private note to an order. With customer_note set to true the note is emailed to the customer, so that waits for the site owner\'s approval. Pass expected (the version from get-woo-order) to refuse the note if the order changed since you read it. The note is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
-					'input'       => array(
-						'order_id'      => $order_id,
-						'note'          => array(
-							'type'      => 'string',
-							'minLength' => 1,
-							'maxLength' => 2000,
 						),
-						'customer_note' => array( 'type' => 'boolean' ),
+						'required'    => array( 'product_id', 'status' ),
+						'write'       => array( __CLASS__, 'plan_status' ),
+						'permission'  => array( __CLASS__, 'can_edit_product' ),
+						'risk'        => 'write',
+						'object_type' => 'woo_product',
+						'idempotent'  => true,
+						'versioned'   => true,
 					),
-					'required'    => array( 'order_id', 'note' ),
-					'write'       => array( __CLASS__, 'plan_order_note' ),
-					'permission'  => array( __CLASS__, 'can_use_orders' ),
-					'risk'        => 'write',
-					'object_type' => 'woo_order',
-					'versioned'   => true,
+					'list-woo-orders'           => array(
+						'label'       => __( 'List WooCommerce orders', 'mcp-ai-agent' ),
+						'description' => __( 'List orders, newest first, with status, total and date. Filter by status (without the wc- prefix) or customer_id.', 'mcp-ai-agent' ),
+						'input'       => self::list_props(
+							array(
+								'status'      => array( 'type' => 'string' ),
+								'customer_id' => array(
+									'type'    => 'integer',
+									'minimum' => 1,
+								),
+							)
+						),
+						'execute'     => array( __CLASS__, 'list_orders' ),
+						'permission'  => array( __CLASS__, 'can_use_orders' ),
+						'risk'        => 'read',
+						'idempotent'  => true,
+					),
+					'get-woo-order'             => array(
+						'label'       => __( 'Get a WooCommerce order', 'mcp-ai-agent' ),
+						'description' => __( 'One order with its items, totals, billing contact and notes, and a version to pass as expected when adding a note.', 'mcp-ai-agent' ),
+						'input'       => array( 'order_id' => $order_id ),
+						'required'    => array( 'order_id' ),
+						'execute'     => array( __CLASS__, 'get_order' ),
+						'permission'  => array( __CLASS__, 'can_use_orders' ),
+						'risk'        => 'read',
+						'idempotent'  => true,
+					),
+					'add-woo-order-note'        => array(
+						'label'       => __( 'Add a WooCommerce order note', 'mcp-ai-agent' ),
+						'description' => __( 'Add a private note to an order. With customer_note set to true the note is emailed to the customer, so that waits for the site owner\'s approval. Pass expected (the version from get-woo-order) to refuse the note if the order changed since you read it. The note is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+						'input'       => array(
+							'order_id'      => $order_id,
+							'note'          => array(
+								'type'      => 'string',
+								'minLength' => 1,
+								'maxLength' => 2000,
+							),
+							'customer_note' => array( 'type' => 'boolean' ),
+						),
+						'required'    => array( 'order_id', 'note' ),
+						'write'       => array( __CLASS__, 'plan_order_note' ),
+						'permission'  => array( __CLASS__, 'can_use_orders' ),
+						'risk'        => 'write',
+						'object_type' => 'woo_order',
+						'versioned'   => true,
+					),
 				),
+				WooCommerceReads::abilities()
 			),
 		);
 	}
