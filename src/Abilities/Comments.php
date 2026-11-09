@@ -92,11 +92,28 @@ final class Comments {
 	}
 
 	/**
+	 * Order notes belong to the WooCommerce pack, which adds and undoes them
+	 * through the order API.
+	 *
+	 * @param \WP_Comment|array|null $comment
+	 */
+	private static function reachable( $comment ): ?\WP_Comment {
+		if ( ! $comment instanceof \WP_Comment ) {
+			return null;
+		}
+		$parent = get_post_type( (int) $comment->comment_post_ID );
+		if ( 'order_note' === $comment->comment_type || ( is_string( $parent ) && Posts::is_order_type( $parent ) ) ) {
+			return null;
+		}
+		return $comment;
+	}
+
+	/**
 	 * @param mixed $input
 	 */
 	public static function can_moderate( $input = null ): bool {
 		$id = (int) ( Support::arr( $input )['comment_id'] ?? 0 );
-		return $id > 0 && get_comment( $id ) ? current_user_can( 'edit_comment', $id ) : current_user_can( 'moderate_comments' );
+		return $id > 0 && get_comment( $id ) ? null !== self::reachable( get_comment( $id ) ) && current_user_can( 'edit_comment', $id ) : current_user_can( 'moderate_comments' );
 	}
 
 	/**
@@ -170,8 +187,8 @@ final class Comments {
 	public static function moderate( $input = null ) {
 		$input   = Support::arr( $input );
 		$id      = (int) ( $input['comment_id'] ?? 0 );
-		$comment = get_comment( $id );
-		if ( ! $comment instanceof \WP_Comment ) {
+		$comment = self::reachable( get_comment( $id ) );
+		if ( null === $comment ) {
 			return Support::not_found( 'comment' );
 		}
 		$action = (string) $input['action'];
@@ -205,8 +222,8 @@ final class Comments {
 	public static function update( $input = null ) {
 		$input   = Support::arr( $input );
 		$id      = (int) ( $input['comment_id'] ?? 0 );
-		$comment = get_comment( $id );
-		if ( ! $comment instanceof \WP_Comment ) {
+		$comment = self::reachable( get_comment( $id ) );
+		if ( null === $comment ) {
 			return Support::not_found( 'comment' );
 		}
 

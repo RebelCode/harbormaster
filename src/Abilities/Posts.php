@@ -168,8 +168,23 @@ final class Posts {
 		if ( in_array( $type, array( 'attachment', 'user_request' ), true ) ) {
 			return false;
 		}
+		if ( self::is_order_type( $type ) ) {
+			return false;
+		}
 		$object = get_post_type_object( $type );
 		return $object instanceof \WP_Post_Type && $object->show_ui;
+	}
+
+	/**
+	 * Orders can live in their own tables, so they are only reachable through
+	 * the WooCommerce pack, which uses the order CRUD layer.
+	 */
+	public static function is_order_type( string $type ): bool {
+		$types = array( 'shop_order', 'shop_order_refund', 'shop_order_placehold' );
+		if ( function_exists( 'wc_get_order_types' ) ) {
+			$types = array_merge( $types, wc_get_order_types() );
+		}
+		return in_array( $type, $types, true );
 	}
 
 	/**
