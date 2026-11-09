@@ -10,6 +10,7 @@ final class Presets {
 
 	public const DEFAULT_PRESET = 'content-editor';
 	public const FULL           = 'full-site';
+	public const EDITORIAL      = 'editorial';
 
 	public const THIRD_PARTY_ALL      = 'all';
 	public const THIRD_PARTY_READONLY = 'readonly';
@@ -46,6 +47,54 @@ final class Presets {
 				'readonly'    => false,
 				'allow'       => array( 'mcp-ai-agent/*' ),
 				'deny'        => $deny_admin,
+				'third_party' => self::THIRD_PARTY_READONLY,
+			),
+			self::EDITORIAL      => array(
+				'label'       => __( 'Editorial', 'mcp-ai-agent' ),
+				'description' => __( 'Day-to-day editing: posts, pages, media, terms, menus, comments, SEO fields, ACF and custom fields, revisions and Yoast Premium redirects. No users, settings, plugins or themes.', 'mcp-ai-agent' ),
+				'ceiling'     => 'editor',
+				'readonly'    => false,
+				'allow'       => array(
+					'mcp-ai-agent/get-site-info',
+					'mcp-ai-agent/search',
+					'mcp-ai-agent/list-posts',
+					'mcp-ai-agent/get-post',
+					'mcp-ai-agent/get-post-blocks',
+					'mcp-ai-agent/create-post',
+					'mcp-ai-agent/update-post',
+					'mcp-ai-agent/update-post-blocks',
+					'mcp-ai-agent/replace-in-post',
+					'mcp-ai-agent/trash-post',
+					'mcp-ai-agent/restore-post',
+					'mcp-ai-agent/list-terms',
+					'mcp-ai-agent/create-term',
+					'mcp-ai-agent/update-term',
+					'mcp-ai-agent/list-media',
+					'mcp-ai-agent/get-media',
+					'mcp-ai-agent/upload-media',
+					'mcp-ai-agent/upload-media-from-url',
+					'mcp-ai-agent/create-upload-url',
+					'mcp-ai-agent/update-media',
+					'mcp-ai-agent/list-menus',
+					'mcp-ai-agent/add-menu-item',
+					'mcp-ai-agent/update-menu-item',
+					'mcp-ai-agent/delete-menu-item',
+					'mcp-ai-agent/list-comments',
+					'mcp-ai-agent/update-comment',
+					'mcp-ai-agent/moderate-comment',
+					'mcp-ai-agent/get-post-seo',
+					'mcp-ai-agent/update-post-seo',
+					'mcp-ai-agent/list-acf-field-groups',
+					'mcp-ai-agent/get-acf-fields',
+					'mcp-ai-agent/update-acf-fields',
+					'mcp-ai-agent/get-post-meta',
+					'mcp-ai-agent/update-post-meta',
+					'mcp-ai-agent/list-revisions',
+					'mcp-ai-agent/restore-revision',
+					'mcp-ai-agent/list-redirects',
+					'mcp-ai-agent/create-redirect',
+				),
+				'deny'        => array(),
 				'third_party' => self::THIRD_PARTY_READONLY,
 			),
 			'read-only'          => array(
