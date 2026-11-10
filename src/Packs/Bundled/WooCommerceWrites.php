@@ -999,7 +999,7 @@ final class WooCommerceWrites {
 		$status  = wc_get_order_status_name( $from );
 		$actions = array( 'woocommerce_order_partially_refunded' );
 		if ( $full ) {
-			$to      = (string) apply_filters( 'woocommerce_order_fully_refunded_status', 'refunded', $order->get_id(), 0 );
+			$to      = (string) apply_filters( 'woocommerce_order_fully_refunded_status', 'refunded', $order->get_id(), 0 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WooCommerce's own filter, read to predict its status change.
 			$actions = array( 'woocommerce_order_fully_refunded' );
 			if ( '' !== $to && $to !== $from ) {
 				$status    = $status . ' → ' . wc_get_order_status_name( $to );
