@@ -21,6 +21,7 @@ class Test_Adapter_Compat extends TestCase {
 		parent::set_up();
 		add_filter( 'mcp_adapter_create_default_server', '__return_false' );
 		remove_action( 'deprecated_function_run', array( $this, 'deprecated_function_run' ) );
+		Settings::update( array( 'bridge_public_abilities' => true ) );
 		delete_option( Gate::CONNECTIONS_OPTION );
 		Gate::reset();
 	}
@@ -526,9 +527,15 @@ class Test_Adapter_Compat extends TestCase {
 		);
 		$this->trust_all();
 		list( $server, $session ) = $this->connect();
-		$response                 = $this->raw_post( $server, $session, $this->write_call() );
+		$this->raw_post( $server, $session, $this->write_call() );
+		$this->assertFalse( $this->wipe_ran, 'a destructive bridged write asks even in a trusted run' );
 
-		$this->assertTrue( $this->wipe_ran, wp_json_encode( $response ) . ' control: the same call succeeds without a profile' );
+		global $wpdb;
+		$approval = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE ability = %s AND status = %s', \RebelCode\McpAiAgent\Schema::table( 'approvals' ), 'compat-gate/shape-wipe', 'pending' ) );
+		$this->assertTrue( \RebelCode\McpAiAgent\Safety\Guard::decide( $approval, 'approved', $this->admin_id ) );
+		$response = $this->raw_post( $server, $session, $this->write_call() );
+
+		$this->assertTrue( $this->wipe_ran, wp_json_encode( $response ) . ' control: the same call succeeds without a profile once approved' );
 	}
 
 	public function test_a_disabled_ability_is_refused_on_the_abilities_api_path(): void {

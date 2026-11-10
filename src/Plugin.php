@@ -15,6 +15,7 @@ use RebelCode\McpAiAgent\Profiles\Profiles;
 use RebelCode\McpAiAgent\Safety\Audit;
 use RebelCode\McpAiAgent\Safety\Context;
 use RebelCode\McpAiAgent\Safety\ExecutionGate;
+use RebelCode\McpAiAgent\Safety\Privacy;
 use RebelCode\McpAiAgent\Safety\Retention;
 use RebelCode\McpAiAgent\ToolGate\Gate;
 
@@ -40,6 +41,7 @@ final class Plugin {
 		Registry::boot();
 		ExecutionGate::boot();
 		Retention::boot();
+		Privacy::boot();
 		OAuth::boot();
 		DiscoveryProbe::boot();
 		Doctor::boot();

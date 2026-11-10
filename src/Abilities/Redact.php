@@ -4,9 +4,22 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
+use RebelCode\McpAiAgent\Profiles\Profiles;
+use RebelCode\McpAiAgent\Settings;
+
 defined( 'ABSPATH' ) || exit;
 
 final class Redact {
+
+	private const HIDDEN = '[redacted]';
+
+	private const NAME_KEY    = '#^(?:billing_name|shipping_name|customer_name|full_name|author|author_name|comment_author|reviewer|display_name)$#';
+	private const FIRST_KEY   = '#(?:^|_)first_?name$#';
+	private const PAYMENT_KEY = '#(?:^|_)(?:card|card_number|cc_number|card_last4|last4|last_four|cvc|cvv|card_expiry|exp_month|exp_year|iban|bic|swift|account_number|routing_number|sort_code|bank_account|transaction_id|payment_token|payment_method_token|stripe_customer_id|stripe_source_id|paypal_payer_id)$#';
+	private const PHONE_KEY   = '#(?:^|_)(?:phone|phone_number|mobile|telephone|tel|fax)$#';
+	private const IP_KEY      = '#(?:^|_)(?:ip|ip_address|ip_addr|remote_addr|user_agent)$#';
+	private const AVATAR_KEY  = '#(?:^|_)avatar(?:_urls?)?$#';
+	private const ADDRESS_KEY = '#(?:^|_)(?:address_?[12]|address_line_?[12]|street|street_address|postcode|post_code|postal_code|zip|zip_code|zipcode)$#';
 
 	/**
 	 * Masks strings shaped like credentials, whatever they are called.
@@ -31,5 +44,268 @@ final class Redact {
 			$text = (string) preg_replace( $pattern, $replacement, $text );
 		}
 		return $text;
+	}
+
+	/**
+	 * Whether agents see customers' and users' contact details as stored.
+	 * Off unless the site owner turns it on.
+	 */
+	public static function shares_contact_details(): bool {
+		/**
+		 * Whether customer and user contact details reach the AI unmasked.
+		 *
+		 * @param bool                     $share   The site setting.
+		 * @param array<string,mixed>|null $profile The connection profile in use, if any.
+		 */
+		return (bool) apply_filters( 'mcpaa_share_customer_contact', (bool) Settings::get( 'share_customer_contact' ), Profiles::active() );
+	}
+
+	/**
+	 * Whether a search term has to be refused because it could be used to
+	 * test for an email address that masking hides.
+	 */
+	public static function refuses_search( string $term ): bool {
+		return false !== strpos( $term, '@' ) && ! self::shares_contact_details();
+	}
+
+	/**
+	 * The user columns an agent's search may match: only the display name
+	 * unless contact details are shared, because the login, email and the
+	 * nicename derived from the login all give an address away.
+	 *
+	 * @return array<int,string>
+	 */
+	public static function user_search_columns(): array {
+		return self::shares_contact_details()
+			? array( 'user_login', 'user_email', 'user_nicename', 'display_name' )
+			: array( 'display_name' );
+	}
+
+	public static function limit_user_search(): void {
+		if ( self::shares_contact_details() ) {
+			return;
+		}
+		$limit = static function ( $query ) use ( &$limit ) {
+			remove_action( 'pre_user_query', $limit );
+			global $wpdb;
+			$query->query_where .= " AND {$wpdb->users}.display_name <> {$wpdb->users}.user_login AND {$wpdb->users}.display_name <> {$wpdb->users}.user_email AND LOCATE('@', {$wpdb->users}.display_name) = 0";
+		};
+		add_action( 'pre_user_query', $limit );
+	}
+
+	public static function search_refused_error(): \WP_Error {
+		return Support::error( 'search_refused', __( 'Searching by email address is not available because the site does not share customer contact details.', 'mcp-ai-agent' ) );
+	}
+
+	/**
+	 * Masks customer and user contact details in data an ability returns:
+	 * emails, phone numbers, street addresses and postcodes, IP addresses and
+	 * payment details. Names keep their first letter and the last name. IDs,
+	 * totals and statuses are left alone.
+	 *
+	 * @param mixed             $data
+	 * @param array<int,string> $name_keys Extra keys that hold a person's full name.
+	 * @param bool              $free_text Also mask emails and IP addresses inside any other text.
+	 * @return mixed
+	 */
+	public static function personal( $data, array $name_keys = array(), bool $free_text = false ) {
+		if ( self::shares_contact_details() ) {
+			return $data;
+		}
+		return self::walk( $data, $name_keys, $free_text, '' );
+	}
+
+	/**
+	 * @param mixed             $data
+	 * @param array<int,string> $name_keys
+	 * @return mixed
+	 */
+	private static function walk( $data, array $name_keys, bool $free_text, string $kind ) {
+		if ( $data instanceof \stdClass ) {
+			return (object) self::walk( (array) $data, $name_keys, $free_text, $kind );
+		}
+		if ( is_array( $data ) ) {
+			foreach ( $data as $key => $value ) {
+				if ( is_string( $key ) && 1 === preg_match( self::AVATAR_KEY, strtolower( ltrim( $key, '_' ) ) ) ) {
+					unset( $data[ $key ] );
+					continue;
+				}
+				$data[ $key ] = self::walk( $value, $name_keys, $free_text, is_string( $key ) ? self::kind( $key, $name_keys ) : $kind );
+			}
+			return $data;
+		}
+		if ( ( is_int( $data ) || is_float( $data ) ) && in_array( $kind, array( 'phone', 'hidden' ), true ) ) {
+			$data = (string) $data;
+		}
+		if ( ! is_string( $data ) || '' === trim( $data ) ) {
+			return $data;
+		}
+		switch ( $kind ) {
+			case 'email':
+				return self::email( $data );
+			case 'phone':
+				return self::phone( $data );
+			case 'ip':
+				return self::ip( $data );
+			case 'first':
+				return self::initial( $data );
+			case 'name':
+				return self::name( $data );
+			case 'login':
+				return false !== strpos( $data, '@' ) ? self::email( $data ) : $data;
+			case 'hidden':
+				return self::HIDDEN;
+		}
+		return $free_text ? self::text( $data ) : $data;
+	}
+
+	/**
+	 * @param array<int,string> $name_keys
+	 */
+	private static function kind( string $key, array $name_keys ): string {
+		$key = strtolower( ltrim( $key, '_' ) );
+		if ( in_array( $key, $name_keys, true ) || 1 === preg_match( self::NAME_KEY, $key ) ) {
+			return 'name';
+		}
+		if ( 1 === preg_match( self::FIRST_KEY, $key ) ) {
+			return 'first';
+		}
+		if ( in_array( $key, array( 'login', 'user_login', 'username', 'customer_username' ), true ) ) {
+			return 'login';
+		}
+		if ( 1 === preg_match( self::PAYMENT_KEY, $key ) ) {
+			return 'hidden';
+		}
+		if ( false !== strpos( $key, 'email' ) ) {
+			return 'email';
+		}
+		if ( 1 === preg_match( self::PHONE_KEY, $key ) ) {
+			return 'phone';
+		}
+		if ( 1 === preg_match( self::IP_KEY, $key ) ) {
+			return 'ip';
+		}
+		if ( 1 === preg_match( self::ADDRESS_KEY, $key ) ) {
+			return 'hidden';
+		}
+		return '';
+	}
+
+	public static function email( string $email ): string {
+		$email = trim( $email );
+		$at    = strrpos( $email, '@' );
+		if ( false === $at || 0 === $at ) {
+			return self::HIDDEN;
+		}
+		$domain = substr( $email, $at + 1 );
+		$dot    = strrpos( $domain, '.' );
+		$tld    = false === $dot ? '' : substr( $domain, $dot );
+		return self::first_char( $email ) . '***@' . self::first_char( $domain ) . '***' . $tld;
+	}
+
+	private static function phone( string $phone ): string {
+		$digits = (string) preg_replace( '/\D+/', '', $phone );
+		return strlen( $digits ) > 4 ? '***' . substr( $digits, -2 ) : self::HIDDEN;
+	}
+
+	private static function ip( string $ip ): string {
+		$ip = trim( $ip );
+		if ( false !== filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ) ) {
+			$parts = explode( '.', $ip );
+			return $parts[0] . '.' . $parts[1] . '.x.x';
+		}
+		if ( false !== filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 ) ) {
+			$parts = explode( ':', $ip );
+			return $parts[0] . ':' . $parts[1] . '::x';
+		}
+		return self::HIDDEN;
+	}
+
+	private static function initial( string $first ): string {
+		return self::first_char( trim( $first ) ) . '.';
+	}
+
+	private static function name( string $name ): string {
+		if ( false !== strpos( $name, '@' ) ) {
+			return self::email( $name );
+		}
+		$words = preg_split( '/\s+/u', trim( $name ) );
+		if ( ! is_array( $words ) || count( $words ) < 2 ) {
+			return self::initial( $name );
+		}
+		$last = (string) array_pop( $words );
+		return self::initial( (string) $words[0] ) . ' ' . $last;
+	}
+
+	private static function first_char( string $text ): string {
+		return function_exists( 'mb_substr' ) ? mb_substr( $text, 0, 1 ) : substr( $text, 0, 1 );
+	}
+
+	private static function text( string $text ): string {
+		$text = (string) preg_replace_callback(
+			'/[A-Za-z0-9._%+\'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/',
+			static function ( array $match ): string {
+				return self::email( $match[0] );
+			},
+			$text
+		);
+		$text = (string) preg_replace_callback(
+			'/(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])/',
+			static function ( array $match ): string {
+				return false !== filter_var( $match[0], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ) ? self::ip( $match[0] ) : $match[0];
+			},
+			$text
+		);
+		return (string) preg_replace_callback(
+			'/(?<![\w:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![\w:])/',
+			static function ( array $match ): string {
+				return false !== filter_var( $match[0], FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 ) ? self::ip( $match[0] ) : $match[0];
+			},
+			$text
+		);
+	}
+
+	/**
+	 * Turns the email values an agent passes back into real addresses, so it
+	 * never has to hold the raw value: "customer:12" or "user:12" becomes that
+	 * account's email, and a masked address becomes the one entry in $known
+	 * it stands for.
+	 *
+	 * @param array<int,mixed>  $items
+	 * @param array<int,string> $known
+	 * @return array<int,string>|\WP_Error
+	 */
+	public static function resolve_emails( array $items, array $known ) {
+		$out = array();
+		foreach ( $items as $item ) {
+			$item = trim( (string) $item );
+			if ( 1 === preg_match( '/^(?:customer|user):(\d+)$/i', $item, $match ) ) {
+				$user = get_userdata( (int) $match[1] );
+				if ( ! $user instanceof \WP_User || '' === (string) $user->user_email ) {
+					/* translators: %s: the reference that was passed */
+					return Support::error( 'bad_email', sprintf( __( '%s is not a user with an email address.', 'mcp-ai-agent' ), $item ) );
+				}
+				$out[] = (string) $user->user_email;
+				continue;
+			}
+			if ( false !== strpos( $item, '***' ) ) {
+				$matches = array_values(
+					array_filter(
+						$known,
+						static function ( $email ) use ( $item ): bool {
+							return strtolower( self::email( (string) $email ) ) === strtolower( $item );
+						}
+					)
+				);
+				if ( 1 !== count( $matches ) ) {
+					/* translators: %s: the masked address that was passed */
+					return Support::error( 'bad_email', sprintf( __( '%s does not match exactly one stored address. Pass customer:ID instead.', 'mcp-ai-agent' ), $item ) );
+				}
+				$out[] = (string) $matches[0];
+				continue;
+			}
+			$out[] = $item;
+		}
+		return $out;
 	}
 }

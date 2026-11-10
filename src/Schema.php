@@ -8,7 +8,7 @@ defined( 'ABSPATH' ) || exit;
 
 final class Schema {
 
-	public const VERSION        = 5;
+	public const VERSION        = 6;
 	public const VERSION_OPTION = 'mcpaa_db_version';
 
 	public static function table( string $name ): string {
@@ -24,6 +24,7 @@ final class Schema {
 
 	public static function install(): void {
 		global $wpdb;
+		$previous = (int) get_option( self::VERSION_OPTION, 0 );
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 
 		$charset = $wpdb->get_charset_collate();
@@ -117,6 +118,45 @@ final class Schema {
 
 		do_action( 'mcpaa_schema_install', self::VERSION );
 
+		if ( $previous > 0 && $previous < 6 ) {
+			self::keep_bridging();
+		}
+
 		update_option( self::VERSION_OPTION, self::VERSION, false );
+	}
+
+	/**
+	 * Other plugins' abilities used to be served by default. A site updating
+	 * from before that changed, with agents already connected and the setting
+	 * never saved, keeps serving them, so its agents don't lose tools.
+	 */
+	private static function keep_bridging(): void {
+		$stored = get_option( Settings::OPTION, array() );
+		if ( is_array( $stored ) && array_key_exists( 'bridge_public_abilities', $stored ) ) {
+			return;
+		}
+		if ( self::has_connections() ) {
+			Settings::update( array( 'bridge_public_abilities' => true ) );
+		}
+	}
+
+	private static function has_connections(): bool {
+		global $wpdb;
+		if ( ToolGate\Gate::connections() ) {
+			return true;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		if ( (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE revoked_at IS NULL', self::table( 'oauth_grants' ) ) ) > 0 ) {
+			return true;
+		}
+		$users = get_users(
+			array(
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- runs once, on upgrade.
+				'meta_key' => Auth\AppPasswordAuth::META,
+				'fields'   => 'ID',
+				'number'   => 1,
+			)
+		);
+		return ! empty( $users );
 	}
 }

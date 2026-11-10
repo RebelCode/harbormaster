@@ -10,7 +10,8 @@ defined( 'ABSPATH' ) || exit;
  * A role ceiling caps what an OAuth token can do: during a token-authenticated
  * request the user keeps only the capabilities both they and the ceiling role
  * have. A user can pick any role whose capabilities they already hold, so the
- * ceiling can never raise anyone's access.
+ * ceiling can never raise anyone's access. `unfiltered_html` is withheld from
+ * every ceiling unless the owner allows it in the settings.
  */
 final class RoleCeiling {
 
@@ -18,6 +19,7 @@ final class RoleCeiling {
 
 	private static int $user_id = 0;
 	private static string $role = '';
+	private static bool $raw_html = false;
 
 	public static function boot(): void {
 		add_filter( 'user_has_cap', array( __CLASS__, 'filter_user_has_cap' ), 999, 4 );
@@ -25,13 +27,15 @@ final class RoleCeiling {
 	}
 
 	public static function activate( int $user_id, string $role ): void {
-		self::$user_id = $user_id;
-		self::$role    = $role;
+		self::$user_id  = $user_id;
+		self::$role     = $role;
+		self::$raw_html = (bool) \RebelCode\McpAiAgent\Settings::get( 'ceiling_unfiltered_html' );
 	}
 
 	public static function deactivate(): void {
-		self::$user_id = 0;
-		self::$role    = '';
+		self::$user_id  = 0;
+		self::$role     = '';
+		self::$raw_html = false;
 	}
 
 	public static function active_role(): string {
@@ -102,7 +106,7 @@ final class RoleCeiling {
 		if ( ! self::applies_to( $user ) ) {
 			return $allcaps;
 		}
-		$ceiling = self::role_caps( self::$role );
+		$ceiling = self::ceiling_caps();
 		$limited = array();
 		foreach ( (array) $allcaps as $cap => $granted ) {
 			if ( $granted && ! empty( $ceiling[ $cap ] ) ) {
@@ -130,11 +134,26 @@ final class RoleCeiling {
 		if ( ! is_multisite() || 0 === self::$user_id || (int) $user_id !== self::$user_id || ! is_super_admin( (int) $user_id ) ) {
 			return $caps;
 		}
-		$ceiling = self::role_caps( self::$role );
+		$ceiling = self::ceiling_caps();
 		foreach ( (array) $caps as $primitive ) {
 			if ( 'exist' !== $primitive && empty( $ceiling[ $primitive ] ) ) {
 				return array( 'do_not_allow' );
 			}
+		}
+		return $caps;
+	}
+
+	/**
+	 * The active ceiling role's capabilities. Raw HTML would let an agent
+	 * store scripts that run for every visitor, so it is left out unless the
+	 * owner turned it on.
+	 *
+	 * @return array<string,bool>
+	 */
+	private static function ceiling_caps(): array {
+		$caps = self::role_caps( self::$role );
+		if ( ! self::$raw_html ) {
+			unset( $caps['unfiltered_html'] );
 		}
 		return $caps;
 	}

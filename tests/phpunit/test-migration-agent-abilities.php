@@ -257,6 +257,7 @@ class Test_Migration_Agent_Abilities extends Migration_Source_Testcase {
 	}
 
 	public function test_bridging_is_untouched_when_the_plugin_stored_nothing_about_it(): void {
+		Settings::update( array( 'bridge_public_abilities' => true ) );
 		$this->assertNull( $this->source->plan()->data['bridge'] );
 		$this->source->run( $this->source->plan() );
 		$this->assertTrue( Settings::get( 'bridge_public_abilities' ) );

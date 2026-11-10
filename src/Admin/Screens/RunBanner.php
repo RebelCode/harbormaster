@@ -22,7 +22,7 @@ final class RunBanner {
 			echo '<div class="notice notice-warning mcpaa-run-banner"><p>';
 			printf(
 				/* translators: 1: profile name, 2: time left such as "3 hours" */
-				esc_html__( 'An AI agent is running unattended as "%1$s". It can make changes without asking until the run ends, in %2$s. Every change is recorded and can be undone as a session.', 'mcp-ai-agent' ),
+				esc_html__( 'An AI agent is running unattended as "%1$s". It can make changes without asking until the run ends, in %2$s. Every change is recorded, and changes made by this plugin\'s own tools can be undone as a session.', 'mcp-ai-agent' ),
 				esc_html( $profile ? $profile['name'] : '' ),
 				esc_html( human_time_diff( time(), (int) strtotime( $run['expires_at'] . ' UTC' ) ) )
 			);
@@ -45,7 +45,7 @@ final class RunBanner {
 			echo '<p class="description">' . esc_html__( 'Set a connection profile to Trusted session to let an agent work for a limited time without asking for each approval.', 'mcp-ai-agent' ) . '</p></div>';
 			return;
 		}
-		echo '<p class="description">' . esc_html__( 'Lets one trusted profile make changes without asking, for a limited time. Tools that always ask still ask. Everything is recorded and can be undone as a session.', 'mcp-ai-agent' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Lets one trusted profile make changes without asking, for a limited time. Tools that always ask still ask. Everything is recorded, and changes made by this plugin\'s own tools can be undone as a session.', 'mcp-ai-agent' ) . '</p>';
 		$runs = Grants::active_runs();
 		foreach ( $runs as $run ) {
 			$profile = Repository::get( $run['profile_id'] );

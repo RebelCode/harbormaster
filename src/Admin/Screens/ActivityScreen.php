@@ -132,6 +132,8 @@ final class ActivityScreen {
 		echo '<div class="mcpaa-change-foot">';
 		if ( Importer::READ_ONLY === $change['object_type'] ) {
 			echo '<span class="mcpaa-badge mcpaa-badge-muted">' . esc_html__( 'Imported, not undoable', 'mcp-ai-agent' ) . '</span>';
+		} elseif ( Journal::BRIDGED === $change['object_type'] ) {
+			echo '<span class="mcpaa-badge mcpaa-badge-muted">' . esc_html__( 'Another plugin\'s tool, not undoable', 'mcp-ai-agent' ) . '</span>';
 		} elseif ( ! $undone && ! Packs::can_undo( (string) $change['object_type'] ) ) {
 			echo '<span class="mcpaa-badge mcpaa-badge-muted">' . esc_html__( 'Recorded, not undoable', 'mcp-ai-agent' ) . '</span>';
 		} elseif ( $undone ) {
@@ -190,6 +192,7 @@ final class ActivityScreen {
 			Journal::ERROR_CHANGED_SINCE  => __( 'changed again after the agent\'s edit, so undoing it would overwrite the newer version. Use Force undo on the change to overwrite it anyway.', 'mcp-ai-agent' ),
 			Journal::ERROR_RESTORE_FAILED => __( 'could not be put back.', 'mcp-ai-agent' ),
 			Journal::ERROR_CODE_IN_USE    => __( 'could not be put back because another coupon now uses its code.', 'mcp-ai-agent' ),
+			Journal::ERROR_NOT_REVERSIBLE => __( 'was made by another plugin\'s tool, which this plugin can record but not reverse. Undo it in that plugin if needed.', 'mcp-ai-agent' ),
 		);
 		echo '<div class="mcpaa-undo-report"><p><strong>' . esc_html__( 'Left alone by the session undo:', 'mcp-ai-agent' ) . '</strong></p><ul>';
 		foreach ( $report as $item ) {
@@ -215,6 +218,10 @@ final class ActivityScreen {
 			/* translators: 1: post id, 2: post title */
 			return '' !== $title ? sprintf( __( 'on post #%1$s "%2$s"', 'mcp-ai-agent' ), $id, Screens::shorten( $title, 60 ) ) : sprintf( __( 'on post #%s', 'mcp-ai-agent' ), $id );
 		}
+		if ( Journal::BRIDGED === $change['object_type'] ) {
+			/* translators: %s: slug of the plugin that registered the ability */
+			return sprintf( __( 'through %s', 'mcp-ai-agent' ), $id );
+		}
 		if ( Importer::READ_ONLY === $change['object_type'] ) {
 			/* translators: %s: object reference such as post:42 */
 			return sprintf( __( 'on %s', 'mcp-ai-agent' ), $id );
@@ -239,7 +246,7 @@ final class ActivityScreen {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT session_id, MIN(client_id) AS client_id, MIN(user_id) AS user_id, MIN(created_at) AS started, MAX(created_at) AS ended, COUNT(*) AS changes, SUM(undone_at IS NOT NULL) AS undone, SUM(object_type = \'imported\') AS locked_rows FROM %i GROUP BY session_id ORDER BY MAX(id) DESC LIMIT %d OFFSET %d',
+				'SELECT session_id, MIN(client_id) AS client_id, MIN(user_id) AS user_id, MIN(created_at) AS started, MAX(created_at) AS ended, COUNT(*) AS changes, SUM(undone_at IS NOT NULL) AS undone, SUM(object_type IN (\'imported\', \'bridged\')) AS locked_rows FROM %i GROUP BY session_id ORDER BY MAX(id) DESC LIMIT %d OFFSET %d',
 				$table,
 				self::PER_PAGE,
 				( $paged - 1 ) * self::PER_PAGE

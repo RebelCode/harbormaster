@@ -31,22 +31,33 @@ final class SettingsScreen {
 			echo '<option value="' . esc_attr( (string) $slug ) . '"' . selected( $s['role_ceiling_default'], $slug, false ) . '>' . esc_html( translate_user_role( $name ) ) . '</option>';
 		}
 		echo '</select><p class="description">' . esc_html__( 'The most an agent can do, never more than the connecting user can. Agents using an Application Password always get this role; OAuth connections start with it selected.', 'mcp-ai-agent' ) . '</p></td></tr>';
+		self::checkbox_row( 'ceiling_unfiltered_html', __( 'Unfiltered HTML', 'mcp-ai-agent' ), __( 'Let agents save unfiltered HTML, such as scripts and iframes, when their role ceiling includes it', 'mcp-ai-agent' ), (bool) $s['ceiling_unfiltered_html'], __( 'Off by default: agents\' posts, comments and fields are cleaned the way an Author\'s are, so nothing they write can run code in a visitor\'s browser.', 'mcp-ai-agent' ) );
 
 		echo '<tr><th scope="row">' . esc_html__( 'Approvals', 'mcp-ai-agent' ) . '</th><td><p class="description">' . esc_html__( 'Destructive changes always wait for your approval. Choose how each connection asks on the Connections screen.', 'mcp-ai-agent' ) . '</p></td></tr>';
 		self::number_row( 'approval_ttl_hours', __( 'Approval expires after (hours)', 'mcp-ai-agent' ), (int) round( (int) $s['approval_ttl'] / HOUR_IN_SECONDS ), 1, '' );
 		self::number_row( 'calls_per_minute', __( 'Calls per minute', 'mcp-ai-agent' ), (int) $s['calls_per_minute'], 0, __( 'Counts every tool call, reads included. 0 means no limit.', 'mcp-ai-agent' ) );
 		self::number_row( 'writes_per_session', __( 'Changes per session', 'mcp-ai-agent' ), (int) $s['writes_per_session'], 0, __( 'Stops a runaway agent. The same limit applies to each connection per hour, so a new session doesn\'t reset it. 0 means no limit.', 'mcp-ai-agent' ) );
 		self::number_row( 'media_upload_max_mb', __( 'Media upload size cap (MB)', 'mcp-ai-agent' ), (int) $s['media_upload_max_mb'], 1, '' );
-		self::number_row( 'audit_retention_days', __( 'Keep audit log for (days)', 'mcp-ai-agent' ), (int) $s['audit_retention_days'], 0, __( 'Older entries are deleted once a day. 0 keeps everything.', 'mcp-ai-agent' ) );
+		self::number_row( 'audit_retention_days', __( 'Keep activity records for (days)', 'mcp-ai-agent' ), (int) $s['audit_retention_days'], 0, __( 'Audit log entries, change history and settled approvals older than this are deleted once a day, and their changes can no longer be undone. 0 keeps everything.', 'mcp-ai-agent' ) );
 		self::checkbox_row( 'bridge_public_abilities', __( 'Other plugins', 'mcp-ai-agent' ), __( 'Offer other plugins\' abilities to agents too', 'mcp-ai-agent' ), (bool) $s['bridge_public_abilities'] );
+		self::checkbox_row( 'share_customer_contact', __( 'Customer data', 'mcp-ai-agent' ), __( 'Share customer contact details with AI', 'mcp-ai-agent' ), (bool) $s['share_customer_contact'] );
+		echo '<tr><th scope="row"></th><td><p class="description">' . esc_html__( 'When this is off, agents see emails, phone numbers, street addresses, postcodes, IP addresses and payment details masked, and names as an initial and last name. Order numbers, totals and statuses are always shown.', 'mcp-ai-agent' ) . '</p></td></tr>';
+
+		echo '<tr><th scope="row"><label for="mcpaa-rest-routes">' . esc_html__( 'Extra REST routes agents can read', 'mcp-ai-agent' ) . '</label></th><td>';
+		echo '<textarea id="mcpaa-rest-routes" name="rest_read_routes" rows="4" class="large-text code" placeholder="/wp/v2/comments">' . esc_textarea( implode( "\n", (array) $s['rest_read_routes'] ) ) . '</textarea>';
+		echo '<p class="description">' . esc_html__( 'One route prefix per line, such as /wp/v2/comments. Agents can already read posts, pages, media, terms, post types, blocks, patterns, templates, menus and WooCommerce products. Each line opens the route and everything below it.', 'mcp-ai-agent' ) . '</p></td></tr>';
 
 		echo '</tbody></table>';
 		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Save settings', 'mcp-ai-agent' ) . '</button></p></form>';
 		Screens::footer();
 	}
 
-	private static function checkbox_row( string $name, string $heading, string $label, bool $checked ): void {
-		echo '<tr><th scope="row">' . esc_html( $heading ) . '</th><td><label><input type="checkbox" name="' . esc_attr( $name ) . '" value="1"' . checked( $checked, true, false ) . '> ' . esc_html( $label ) . '</label></td></tr>';
+	private static function checkbox_row( string $name, string $heading, string $label, bool $checked, string $help = '' ): void {
+		echo '<tr><th scope="row">' . esc_html( $heading ) . '</th><td><label><input type="checkbox" name="' . esc_attr( $name ) . '" value="1"' . checked( $checked, true, false ) . '> ' . esc_html( $label ) . '</label>';
+		if ( '' !== $help ) {
+			echo '<p class="description">' . esc_html( $help ) . '</p>';
+		}
+		echo '</td></tr>';
 	}
 
 	private static function number_row( string $name, string $label, int $value, int $min, string $help ): void {
