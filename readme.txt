@@ -4,7 +4,7 @@ Tags: mcp, ai agent, claude, chatgpt, abilities api
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.2.0
+Stable tag: 0.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -101,6 +101,14 @@ Run the connection doctor under MCP AI Agent → Connect. It tests the path a cl
 6. The connection doctor tests the path an AI client takes to your site and explains anything that would block it.
 
 == Changelog ==
+
+= 0.2.1 =
+* Deactivating or uninstalling revokes the Application Passwords and OAuth logins the plugin issued.
+* Abilities from other plugins are off on new installs. Destructive ones ask every time and every write is recorded in Activity.
+* The REST read tool reads content routes, and owners can add more under Settings.
+* Customer contact details stay with your site unless you switch on sharing them with AI.
+* Role ceilings leave out unfiltered HTML unless you allow it.
+* Personal data export and erase cover agent activity, and the retention setting covers change history and approvals.
 
 = 0.2.0 =
 * WooCommerce: HPOS and block checkout compatibility.
