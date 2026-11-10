@@ -37,7 +37,7 @@ final class SettingsScreen {
 		self::number_row( 'calls_per_minute', __( 'Calls per minute', 'mcp-ai-agent' ), (int) $s['calls_per_minute'], 0, __( 'Counts every tool call, reads included. 0 means no limit.', 'mcp-ai-agent' ) );
 		self::number_row( 'writes_per_session', __( 'Changes per session', 'mcp-ai-agent' ), (int) $s['writes_per_session'], 0, __( 'Stops a runaway agent. The same limit applies to each connection per hour, so a new session doesn\'t reset it. 0 means no limit.', 'mcp-ai-agent' ) );
 		self::number_row( 'media_upload_max_mb', __( 'Media upload size cap (MB)', 'mcp-ai-agent' ), (int) $s['media_upload_max_mb'], 1, '' );
-		self::number_row( 'audit_retention_days', __( 'Keep audit log for (days)', 'mcp-ai-agent' ), (int) $s['audit_retention_days'], 0, __( 'Older entries are deleted once a day. 0 keeps everything.', 'mcp-ai-agent' ) );
+		self::number_row( 'audit_retention_days', __( 'Keep activity records for (days)', 'mcp-ai-agent' ), (int) $s['audit_retention_days'], 0, __( 'Audit log entries, change history and settled approvals older than this are deleted once a day, and their changes can no longer be undone. 0 keeps everything.', 'mcp-ai-agent' ) );
 		self::checkbox_row( 'bridge_public_abilities', __( 'Other plugins', 'mcp-ai-agent' ), __( 'Offer other plugins\' abilities to agents too', 'mcp-ai-agent' ), (bool) $s['bridge_public_abilities'] );
 
 		echo '</tbody></table>';

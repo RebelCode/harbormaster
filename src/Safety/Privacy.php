@@ -1,0 +1,277 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent\Safety;
+
+use RebelCode\McpAiAgent\Schema;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Personal data export and erasure for the audit log, change history and
+ * approvals. A row belongs to a person when they are its user, or when their
+ * email address appears in what it stored. Erasing deletes rows that hold the
+ * address and takes the person's id off the rest.
+ *
+ * phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+ */
+final class Privacy {
+
+	public const ID = 'mcp-ai-agent';
+
+	private const PAGE = 100;
+
+	/**
+	 * Table => payload columns and user id columns.
+	 */
+	private const TABLES = array(
+		'audit'     => array(
+			'payload' => array( 'data' ),
+			'users'   => array( 'user_id' ),
+			'action'  => 'event',
+		),
+		'changes'   => array(
+			'payload' => array( 'before', 'after' ),
+			'users'   => array( 'user_id' ),
+			'action'  => 'ability',
+		),
+		'approvals' => array(
+			'payload' => array( 'input' ),
+			'users'   => array( 'user_id', 'decided_by' ),
+			'action'  => 'ability',
+		),
+	);
+
+	public static function boot(): void {
+		add_filter( 'wp_privacy_personal_data_exporters', array( __CLASS__, 'register_exporter' ) );
+		add_filter( 'wp_privacy_personal_data_erasers', array( __CLASS__, 'register_eraser' ) );
+	}
+
+	/**
+	 * @param array<string,array<string,mixed>> $exporters
+	 * @return array<string,array<string,mixed>>
+	 */
+	public static function register_exporter( $exporters ): array {
+		$exporters             = (array) $exporters;
+		$exporters[ self::ID ] = array(
+			'exporter_friendly_name' => __( 'MCP AI Agent', 'mcp-ai-agent' ),
+			'callback'               => array( __CLASS__, 'export' ),
+		);
+		return $exporters;
+	}
+
+	/**
+	 * @param array<string,array<string,mixed>> $erasers
+	 * @return array<string,array<string,mixed>>
+	 */
+	public static function register_eraser( $erasers ): array {
+		$erasers             = (array) $erasers;
+		$erasers[ self::ID ] = array(
+			'eraser_friendly_name' => __( 'MCP AI Agent', 'mcp-ai-agent' ),
+			'callback'             => array( __CLASS__, 'erase' ),
+		);
+		return $erasers;
+	}
+
+	/**
+	 * @param string $email
+	 * @param int    $page
+	 * @return array{data:array<int,array<string,mixed>>,done:bool}
+	 */
+	public static function export( $email, $page = 1 ): array {
+		global $wpdb;
+		$email  = trim( (string) $email );
+		$offset = ( max( 1, (int) $page ) - 1 ) * self::PAGE;
+		$items  = array();
+		$done   = true;
+		if ( '' === $email ) {
+			return array(
+				'data' => $items,
+				'done' => $done,
+			);
+		}
+
+		foreach ( self::TABLES as $name => $table ) {
+			list( $where, $args ) = self::where( $table, $email );
+			$rows                 = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE {$where} ORDER BY id ASC LIMIT %d OFFSET %d", Schema::table( $name ), ...array_merge( $args, array( self::PAGE, $offset ) ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $where holds placeholders only, filled from $args.
+			$rows                 = is_array( $rows ) ? $rows : array();
+			if ( count( $rows ) === self::PAGE ) {
+				$done = false;
+			}
+			foreach ( $rows as $row ) {
+				$items[] = self::item( $name, $table, $row, $email );
+			}
+		}
+
+		return array(
+			'data' => $items,
+			'done' => $done,
+		);
+	}
+
+	/**
+	 * Every call starts from the top, because erased rows stop matching, so
+	 * the page number WordPress passes isn't needed.
+	 *
+	 * @param string $email
+	 * @return array{items_removed:bool,items_retained:bool,messages:array<int,string>,done:bool}
+	 */
+	public static function erase( $email ): array {
+		global $wpdb;
+		$email   = trim( (string) $email );
+		$removed = false;
+		$done    = true;
+		if ( '' === $email ) {
+			return array(
+				'items_removed'  => false,
+				'items_retained' => false,
+				'messages'       => array(),
+				'done'           => true,
+			);
+		}
+
+		$user_id = self::user_id( $email );
+		foreach ( self::TABLES as $name => $table ) {
+			$db                   = Schema::table( $name );
+			list( $where, $args ) = self::where( $table, $email );
+			$rows                 = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE {$where} ORDER BY id ASC LIMIT %d", $db, ...array_merge( $args, array( self::PAGE ) ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $where holds placeholders only, filled from $args.
+			$rows                 = is_array( $rows ) ? $rows : array();
+			if ( count( $rows ) === self::PAGE ) {
+				$done = false;
+			}
+			foreach ( $rows as $row ) {
+				if ( self::holds_email( $table, $row, $email ) ) {
+					$removed = (bool) $wpdb->delete( $db, array( 'id' => (int) $row['id'] ), array( '%d' ) ) || $removed;
+					continue;
+				}
+				$clear = array();
+				foreach ( $table['users'] as $column ) {
+					if ( $user_id > 0 && (int) $row[ $column ] === $user_id ) {
+						$clear[ $column ] = 0;
+					}
+				}
+				if ( $clear ) {
+					$removed = (bool) $wpdb->update( $db, $clear, array( 'id' => (int) $row['id'] ), array_fill( 0, count( $clear ), '%d' ), array( '%d' ) ) || $removed;
+				}
+			}
+		}
+
+		return array(
+			'items_removed'  => $removed,
+			'items_retained' => false,
+			'messages'       => array(),
+			'done'           => $done,
+		);
+	}
+
+	private static function user_id( string $email ): int {
+		$user = get_user_by( 'email', $email );
+		return $user instanceof \WP_User ? (int) $user->ID : 0;
+	}
+
+	/**
+	 * The address as it appears in the stored JSON, and as typed.
+	 *
+	 * @return array<int,string>
+	 */
+	private static function needles( string $email ): array {
+		$encoded = substr( (string) wp_json_encode( $email ), 1, -1 );
+		return array_values( array_unique( array( $email, $encoded ) ) );
+	}
+
+	/**
+	 * @param array<string,mixed> $table
+	 * @return array{0:string,1:array<int,mixed>}
+	 */
+	private static function where( array $table, string $email ): array {
+		global $wpdb;
+		$parts   = array();
+		$args    = array();
+		$user_id = self::user_id( $email );
+		if ( $user_id > 0 ) {
+			foreach ( $table['users'] as $column ) {
+				$parts[] = '%i = %d';
+				$args[]  = $column;
+				$args[]  = $user_id;
+			}
+		}
+		foreach ( $table['payload'] as $column ) {
+			foreach ( self::needles( $email ) as $needle ) {
+				$parts[] = '%i LIKE %s';
+				$args[]  = $column;
+				$args[]  = '%' . $wpdb->esc_like( $needle ) . '%';
+			}
+		}
+		return array( '(' . implode( ' OR ', $parts ) . ')', $args );
+	}
+
+	/**
+	 * @param array<string,mixed> $table
+	 * @param array<string,mixed> $row
+	 */
+	private static function holds_email( array $table, array $row, string $email ): bool {
+		foreach ( $table['payload'] as $column ) {
+			foreach ( self::needles( $email ) as $needle ) {
+				if ( false !== stripos( (string) $row[ $column ], $needle ) ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * @param array<string,mixed> $table
+	 * @param array<string,mixed> $row
+	 * @return array<string,mixed>
+	 */
+	private static function item( string $name, array $table, array $row, string $email ): array {
+		$labels = array(
+			'audit'     => __( 'Audit log entry', 'mcp-ai-agent' ),
+			'changes'   => __( 'Change made by an AI agent', 'mcp-ai-agent' ),
+			'approvals' => __( 'Approval request', 'mcp-ai-agent' ),
+		);
+		$data   = array(
+			array(
+				'name'  => __( 'Record', 'mcp-ai-agent' ),
+				'value' => $labels[ $name ],
+			),
+			array(
+				'name'  => __( 'Date (UTC)', 'mcp-ai-agent' ),
+				'value' => (string) $row['created_at'],
+			),
+			array(
+				'name'  => __( 'Action', 'mcp-ai-agent' ),
+				'value' => (string) $row[ $table['action'] ],
+			),
+		);
+		if ( 'changes' === $name ) {
+			$data[] = array(
+				'name'  => __( 'Object', 'mcp-ai-agent' ),
+				'value' => $row['object_type'] . ' ' . $row['object_id'],
+			);
+		}
+		if ( 'approvals' === $name ) {
+			$data[] = array(
+				'name'  => __( 'Status', 'mcp-ai-agent' ),
+				'value' => (string) $row['status'],
+			);
+		}
+		// Payloads can hold other people's data, so they're exported only when they hold this person's address.
+		if ( self::holds_email( $table, $row, $email ) ) {
+			foreach ( $table['payload'] as $column ) {
+				$data[] = array(
+					'name'  => $column,
+					'value' => (string) $row[ $column ],
+				);
+			}
+		}
+		return array(
+			'group_id'    => self::ID,
+			'group_label' => __( 'MCP AI Agent activity', 'mcp-ai-agent' ),
+			'item_id'     => self::ID . '-' . $name . '-' . (int) $row['id'],
+			'data'        => $data,
+		);
+	}
+}

@@ -4,6 +4,12 @@ defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
 global $wpdb;
 
+require_once __DIR__ . '/src/Auth/AppPasswordAuth.php';
+require_once __DIR__ . '/src/Lifecycle.php';
+
+// Before the usermeta delete below wipes the records of which passwords are ours.
+\RebelCode\McpAiAgent\Lifecycle::revoke_app_passwords();
+
 // Every table under our prefix, including those other modules of this plugin create.
 // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 $mcpaa_tables = $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->prefix . 'mcpaa_' ) . '%' ) );

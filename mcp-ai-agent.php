@@ -37,6 +37,7 @@ spl_autoload_register(
 register_activation_hook( __FILE__, array( \RebelCode\McpAiAgent\Schema::class, 'install' ) );
 register_activation_hook( __FILE__, array( \RebelCode\McpAiAgent\Auth\DiscoveryProbe::class, 'run' ) );
 register_deactivation_hook( __FILE__, array( \RebelCode\McpAiAgent\Auth\DiscoveryProbe::class, 'clear' ) );
+register_deactivation_hook( __FILE__, array( \RebelCode\McpAiAgent\Lifecycle::class, 'deactivate' ) );
 
 add_action(
 	'before_woocommerce_init',

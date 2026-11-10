@@ -26,7 +26,9 @@ final class Retention {
 	}
 
 	/**
-	 * Delete audit rows older than the retention setting. Zero keeps everything.
+	 * Delete audit, change history and settled approval rows older than the
+	 * retention setting. Changes inside the window keep their undo. Zero keeps
+	 * everything.
 	 *
 	 * @return int Rows deleted.
 	 */
@@ -36,9 +38,14 @@ final class Retention {
 		if ( $days <= 0 ) {
 			return 0;
 		}
-		$table  = Schema::table( 'audit' );
 		$cutoff = gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		return (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE created_at < %s', $table, $cutoff ) );
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$deleted  = (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE created_at < %s', Schema::table( 'audit' ), $cutoff ) );
+		$deleted += (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE created_at < %s', Schema::table( 'changes' ), $cutoff ) );
+		// A pending or approved request is still live until it expires.
+		Guard::expire_stale();
+		$deleted += (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE created_at < %s AND status NOT IN (%s, %s)', Schema::table( 'approvals' ), $cutoff, Guard::STATUS_PENDING, Guard::STATUS_APPROVED ) );
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return $deleted;
 	}
 }
