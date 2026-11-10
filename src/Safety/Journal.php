@@ -143,13 +143,22 @@ final class Journal {
 
 	/**
 	 * Record a write another plugin's ability made: what was asked and what it
-	 * returned. The owner sees it on the Activity screen; undo leaves it alone.
+	 * returned, or the error it failed with. The owner sees it on the Activity
+	 * screen; undo leaves it alone.
 	 *
 	 * @param mixed $input
 	 * @param mixed $result
 	 */
 	public static function record_bridged( string $ability, $input, $result ): int {
 		$truncated = false;
+		$failure   = null;
+		if ( $result instanceof \WP_Error ) {
+			$failure = array(
+				'code'    => (string) $result->get_error_code(),
+				'message' => $result->get_error_message(),
+			);
+			$result  = null;
+		}
 		$input     = self::scrub( json_decode( (string) wp_json_encode( $input ), true ), $truncated );
 		$result    = self::scrub( json_decode( (string) wp_json_encode( $result ), true ), $truncated );
 		$encoded   = (string) wp_json_encode( $result );
@@ -164,6 +173,10 @@ final class Journal {
 			'input'  => $input,
 			'result' => $result,
 		);
+		if ( null !== $failure ) {
+			$after['failed'] = true;
+			$after['error']  = self::scrub( $failure, $truncated );
+		}
 		if ( $truncated ) {
 			$after['truncated'] = true;
 		}

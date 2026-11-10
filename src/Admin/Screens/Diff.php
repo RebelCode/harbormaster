@@ -128,7 +128,7 @@ final class Diff {
 		$after = is_array( $after ) ? $after : array();
 		return self::note( __( 'Run by another plugin\'s tool. Recorded for reference; it cannot be undone from here.', 'mcp-ai-agent' ) )
 			. self::field_row( __( 'Input', 'mcp-ai-agent' ), '', self::pretty( $after['input'] ?? null ) )
-			. self::field_row( __( 'Result', 'mcp-ai-agent' ), '', self::pretty( $after['result'] ?? null ) );
+			. ( ! empty( $after['failed'] ) ? self::field_row( __( 'Failed with', 'mcp-ai-agent' ), '', self::pretty( $after['error'] ?? null ) ) : self::field_row( __( 'Result', 'mcp-ai-agent' ), '', self::pretty( $after['result'] ?? null ) ) );
 	}
 
 	private static function field_row( string $label, string $old, string $new ): string {
