@@ -23,7 +23,7 @@ final class WooCommerceWrites {
 	private const DATE_PATTERN     = '^[0-9]{4}-[0-9]{2}-[0-9]{2}';
 
 	public static function skill(): string {
-		return __( 'Changing products: update-woo-product edits name, descriptions, SKU, prices, sale dates, categories, tags and images (attachment IDs; categories, tags and gallery take add, remove or set, and a set that drops items needs confirm_replace). create-woo-product makes a simple draft; publishing it, or editing a live product, waits for approval. update-woo-product-variation changes one variation. Orders and money: update-woo-order-status and create-woo-refund always wait for the site owner, whatever the session; a refund only records the refund in WooCommerce unless api_refund and confirm_api_refund are both true, and it cannot be undone. Coupons: create-woo-coupon starts as a draft; a published coupon is live to shoppers. Pass expected (the version from the read tool) on every change. Nothing here deletes.', 'mcp-ai-agent' );
+		return __( 'Changing products: update-woo-product edits name, descriptions, SKU, prices, sale dates, categories, tags and images (attachment IDs; categories, tags and gallery take add, remove or set, and a set that drops items needs confirm_replace). create-woo-product makes a simple draft; publishing it, or editing a live product, waits for approval. update-woo-product-variation changes one variation. Orders and money: update-woo-order-status and create-woo-refund always wait for the site owner, whatever the session; a refund only records the refund in WooCommerce unless api_refund and confirm_api_refund are both true, and it cannot be undone. Coupons: create-woo-coupon starts as a draft; a published coupon is live to shoppers. Many products at once: bulk-update-prices and bulk-update-stock first return a preview of every old and new value and a token; repeat the call with confirm true and that token to apply it, and show the user the preview before you do. find-stuck-orders lists orders that have sat in processing, on-hold or pending for days. Pass expected (the version from the read tool) on every single-product change. Nothing here deletes.', 'mcp-ai-agent' );
 	}
 
 	/**
@@ -436,7 +436,7 @@ final class WooCommerceWrites {
 	 * @param mixed $value
 	 * @return string|null|\WP_Error Null clears the date.
 	 */
-	private static function date( $value, string $name, string $time ) {
+	public static function date( $value, string $name, string $time ) {
 		$value = trim( (string) $value );
 		if ( '' === $value ) {
 			return null;

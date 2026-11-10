@@ -65,6 +65,7 @@ class Test_Packs_WooCommerce extends AbilitiesTestCase {
 				'list-woo-shipping-zones',
 				'list-woo-tax-rates',
 				'list-woo-payment-gateways',
+				'find-stuck-orders',
 				'update-woo-product',
 				'create-woo-product',
 				'update-woo-product-variation',
@@ -72,6 +73,8 @@ class Test_Packs_WooCommerce extends AbilitiesTestCase {
 				'create-woo-refund',
 				'create-woo-coupon',
 				'update-woo-coupon',
+				'bulk-update-prices',
+				'bulk-update-stock',
 			),
 			array_keys( $pack->abilities )
 		);
@@ -82,7 +85,7 @@ class Test_Packs_WooCommerce extends AbilitiesTestCase {
 			}
 			$this->assertTrue( wp_has_ability( 'mcp-ai-agent/' . $name ), $name );
 		}
-		foreach ( array( 'update-woo-product-price', 'update-woo-product-stock', 'update-woo-product-status', 'add-woo-order-note', 'update-woo-product', 'create-woo-product', 'update-woo-product-variation', 'update-woo-order-status', 'create-woo-coupon', 'update-woo-coupon' ) as $name ) {
+		foreach ( array( 'update-woo-product-price', 'update-woo-product-stock', 'update-woo-product-status', 'add-woo-order-note', 'update-woo-product', 'create-woo-product', 'update-woo-product-variation', 'update-woo-order-status', 'create-woo-coupon', 'update-woo-coupon', 'bulk-update-prices', 'bulk-update-stock' ) as $name ) {
 			$this->assertTrue( $pack->abilities[ $name ]['undo'], $name . ' can be undone' );
 		}
 		$this->assertFalse( $pack->abilities['create-woo-refund']['undo'], 'a refund cannot be undone' );

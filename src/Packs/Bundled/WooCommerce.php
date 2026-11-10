@@ -101,6 +101,10 @@ final class WooCommerce {
 						return self::order_snapshot( (int) $id );
 					},
 				),
+				WooCommerceBulk::BATCH_TYPE => array(
+					'restore'  => array( WooCommerceBulk::class, 'restore_batch' ),
+					'snapshot' => array( WooCommerceBulk::class, 'batch_snapshot' ),
+				),
 				'woo_coupon'  => array(
 					'restore'  => array( WooCommerceWrites::class, 'restore_coupon' ),
 					'snapshot' => static function ( string $id ) {
@@ -256,7 +260,9 @@ final class WooCommerce {
 					),
 				),
 				WooCommerceReads::abilities(),
-				WooCommerceWrites::abilities()
+				WooCommerceStuck::abilities(),
+				WooCommerceWrites::abilities(),
+				WooCommerceBulk::abilities()
 			),
 		);
 	}
