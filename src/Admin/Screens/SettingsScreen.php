@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Admin\Screens;
 
+use RebelCode\McpAiAgent\Digest\Digest;
 use RebelCode\McpAiAgent\Settings;
 
 defined( 'ABSPATH' ) || exit;
@@ -49,7 +50,39 @@ final class SettingsScreen {
 
 		echo '</tbody></table>';
 		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Save settings', 'mcp-ai-agent' ) . '</button></p></form>';
+		self::digest( $s );
 		Screens::footer();
+	}
+
+	/**
+	 * @param array<string,mixed> $s
+	 */
+	private static function digest( array $s ): void {
+		echo '<h2>' . esc_html__( 'Weekly digest', 'mcp-ai-agent' ) . '</h2>';
+		echo '<p class="description">' . esc_html__( 'An email once a week with what your AI agents changed, what\'s waiting for approval, what was refused and which connections came or went. Weeks with no activity send nothing.', 'mcp-ai-agent' ) . '</p>';
+		Screens::form_open( Actions::SAVE_DIGEST );
+		echo '<table class="form-table" role="presentation"><tbody>';
+		self::checkbox_row( 'digest_enabled', __( 'Send the digest', 'mcp-ai-agent' ), __( 'Email me a weekly summary of agent activity', 'mcp-ai-agent' ), Digest::enabled(), 'auto' === $s['digest_enabled'] ? __( 'On by default once an agent is connected.', 'mcp-ai-agent' ) : '' );
+
+		echo '<tr><th scope="row"><label for="mcpaa-digest-day">' . esc_html__( 'Send on', 'mcp-ai-agent' ) . '</label></th><td><select id="mcpaa-digest-day" name="digest_day">';
+		global $wp_locale;
+		foreach ( Settings::DIGEST_DAYS as $index => $day ) {
+			echo '<option value="' . esc_attr( $day ) . '"' . selected( $s['digest_day'], $day, false ) . '>' . esc_html( $wp_locale->get_weekday( ( $index + 1 ) % 7 ) ) . '</option>';
+		}
+		echo '</select> <label for="mcpaa-digest-hour">' . esc_html__( 'at', 'mcp-ai-agent' ) . '</label> <select id="mcpaa-digest-hour" name="digest_hour">';
+		for ( $hour = 0; $hour < 24; $hour++ ) {
+			echo '<option value="' . (int) $hour . '"' . selected( (int) $s['digest_hour'], $hour, false ) . '>' . esc_html( sprintf( '%02d:00', $hour ) ) . '</option>';
+		}
+		echo '</select><p class="description">' . esc_html__( 'In your site\'s time zone.', 'mcp-ai-agent' ) . '</p></td></tr>';
+
+		echo '<tr><th scope="row"><label for="mcpaa-digest-recipients">' . esc_html__( 'Recipients', 'mcp-ai-agent' ) . '</label></th><td>';
+		echo '<textarea id="mcpaa-digest-recipients" name="digest_recipients" rows="3" class="large-text code">' . esc_textarea( implode( "\n", Digest::recipients() ) ) . '</textarea>';
+		echo '<p class="description">' . esc_html__( 'One email address per line. Leave the site admin address here, or replace it.', 'mcp-ai-agent' ) . '</p></td></tr>';
+		echo '</tbody></table>';
+		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Save digest settings', 'mcp-ai-agent' ) . '</button></p></form>';
+
+		Screens::form_open( Actions::TEST_DIGEST );
+		echo '<p><button type="submit" class="button">' . esc_html__( 'Send a test digest now', 'mcp-ai-agent' ) . '</button> <span class="description">' . esc_html__( 'Sends this week\'s digest to your own email address, even if nothing happened.', 'mcp-ai-agent' ) . '</span></p></form>';
 	}
 
 	private static function checkbox_row( string $name, string $heading, string $label, bool $checked, string $help = '' ): void {

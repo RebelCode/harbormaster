@@ -6,6 +6,7 @@ namespace RebelCode\McpAiAgent\Admin\Screens;
 
 use RebelCode\McpAiAgent\Abilities\RestRead;
 use RebelCode\McpAiAgent\Admin\Menu;
+use RebelCode\McpAiAgent\Digest\Digest;
 use RebelCode\McpAiAgent\Migration\Registry;
 use RebelCode\McpAiAgent\Migration\State;
 use RebelCode\McpAiAgent\Safety\Grants;
@@ -32,6 +33,8 @@ final class Actions {
 	public const DISMISS_MIGRATE = 'mcpaa_dismiss_migration';
 	public const START_RUN       = 'mcpaa_start_run';
 	public const END_RUN         = 'mcpaa_end_run';
+	public const SAVE_DIGEST     = 'mcpaa_save_digest';
+	public const TEST_DIGEST     = 'mcpaa_test_digest';
 
 	public static function boot(): void {
 		foreach ( self::all() as $action ) {
@@ -43,7 +46,7 @@ final class Actions {
 	 * @return array<int,string>
 	 */
 	public static function all(): array {
-		return array( self::UNDO_CHANGE, self::UNDO_SESSION, self::DECIDE, self::SAVE_TOOLS, self::READ_ONLY, self::SAVE_SETTINGS, self::KILL_SWITCH, self::EXPORT_AUDIT, self::RUN_MIGRATION, self::DEACTIVATE_SRC, self::DISMISS_MIGRATE, self::START_RUN, self::END_RUN );
+		return array( self::UNDO_CHANGE, self::UNDO_SESSION, self::DECIDE, self::SAVE_TOOLS, self::READ_ONLY, self::SAVE_SETTINGS, self::KILL_SWITCH, self::EXPORT_AUDIT, self::RUN_MIGRATION, self::DEACTIVATE_SRC, self::DISMISS_MIGRATE, self::START_RUN, self::END_RUN, self::SAVE_DIGEST, self::TEST_DIGEST );
 	}
 
 	public static function authorize( string $action ): void {
@@ -209,6 +212,34 @@ final class Actions {
 		Settings::update( $values );
 		Screens::log( 'settings_changed', $values );
 		self::finish( 'settings', array( 'mcpaa_notice' => 'settings_saved' ) );
+	}
+
+	public static function handle_save_digest(): void {
+		self::authorize( self::SAVE_DIGEST );
+		// phpcs:disable WordPress.Security.NonceVerification.Missing
+		$day    = isset( $_POST['digest_day'] ) ? sanitize_key( wp_unslash( $_POST['digest_day'] ) ) : 'monday';
+		$hour   = isset( $_POST['digest_hour'] ) ? min( 23, absint( wp_unslash( $_POST['digest_hour'] ) ) ) : 8;
+		$typed  = isset( $_POST['digest_recipients'] ) ? sanitize_textarea_field( wp_unslash( $_POST['digest_recipients'] ) ) : '';
+		$tokens = preg_split( '/[\s,;]+/', $typed, -1, PREG_SPLIT_NO_EMPTY );
+		$tokens = is_array( $tokens ) ? $tokens : array();
+		$values = array(
+			'digest_enabled'    => ! empty( $_POST['digest_enabled'] ) ? 'on' : 'off',
+			'digest_day'        => $day,
+			'digest_hour'       => $hour,
+			'digest_recipients' => Settings::valid_emails( $tokens ),
+		);
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+		Settings::update( $values );
+		Screens::log( 'settings_changed', $values );
+		$dropped = count( $tokens ) > count( array_unique( array_map( 'strtolower', $values['digest_recipients'] ) ) );
+		self::finish( 'settings', array( 'mcpaa_notice' => $dropped ? 'digest_invalid' : 'digest_saved' ) );
+	}
+
+	public static function handle_test_digest(): void {
+		self::authorize( self::TEST_DIGEST );
+		$user = wp_get_current_user();
+		$sent = is_email( $user->user_email ) && Digest::send( array( $user->user_email ), true );
+		self::finish( 'settings', array( 'mcpaa_notice' => $sent ? 'digest_test_sent' : 'digest_test_failed' ) );
 	}
 
 	/**

@@ -19,6 +19,7 @@ final class Lifecycle {
 	 * @param bool $network_wide
 	 */
 	public static function deactivate( $network_wide = false ): void {
+		Digest\Digest::clear();
 		if ( is_multisite() && $network_wide ) {
 			foreach ( get_sites(
 				array(

@@ -140,7 +140,7 @@ final class Schema {
 		}
 	}
 
-	private static function has_connections(): bool {
+	public static function has_connections(): bool {
 		global $wpdb;
 		if ( ToolGate\Gate::connections() ) {
 			return true;

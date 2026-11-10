@@ -10,6 +10,8 @@ final class Settings {
 
 	public const OPTION = 'mcpaa_settings';
 
+	public const DIGEST_DAYS = array( 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday' );
+
 	/**
 	 * @return array<string,mixed>
 	 */
@@ -33,6 +35,10 @@ final class Settings {
 			'media_upload_max_mb'           => 10,
 			'share_customer_contact'        => false,
 			'rest_read_routes'              => array(),
+			'digest_enabled'                => 'auto',
+			'digest_day'                    => 'monday',
+			'digest_hour'                   => 8,
+			'digest_recipients'             => array(),
 		);
 	}
 
@@ -81,6 +87,25 @@ final class Settings {
 			}
 		}
 		$clean['destructive_requires_approval'] = true;
+		$clean['digest_enabled']                = in_array( $clean['digest_enabled'], array( 'on', 'off' ), true ) ? $clean['digest_enabled'] : 'auto';
+		$clean['digest_day']                    = in_array( $clean['digest_day'], self::DIGEST_DAYS, true ) ? $clean['digest_day'] : 'monday';
+		$clean['digest_hour']                   = min( 23, $clean['digest_hour'] );
+		$clean['digest_recipients']             = self::valid_emails( $values['digest_recipients'] ?? array() );
 		return $clean;
+	}
+
+	/**
+	 * @param mixed $emails
+	 * @return array<int,string>
+	 */
+	public static function valid_emails( $emails ): array {
+		$valid = array();
+		foreach ( is_array( $emails ) ? $emails : array() as $email ) {
+			$email = is_string( $email ) ? sanitize_email( trim( $email ) ) : '';
+			if ( '' !== $email && is_email( $email ) ) {
+				$valid[ strtolower( $email ) ] = $valid[ strtolower( $email ) ] ?? $email;
+			}
+		}
+		return array_values( $valid );
 	}
 }
