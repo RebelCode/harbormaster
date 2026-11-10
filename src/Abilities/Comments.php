@@ -141,7 +141,7 @@ final class Comments {
 		if ( current_user_can( 'list_users' ) ) {
 			$all['author_email'] = $comment->comment_author_email;
 		}
-		return array_intersect_key( $all, array_flip( $fields ?: self::DEFAULT_FIELDS ) );
+		return Redact::personal( array_intersect_key( $all, array_flip( $fields ?: self::DEFAULT_FIELDS ) ) );
 	}
 
 	/**
@@ -236,6 +236,9 @@ final class Comments {
 			if ( array_key_exists( $key, $input ) ) {
 				$fields[ $column ] = 'author_url' === $key ? esc_url_raw( (string) $input[ $key ] ) : (string) $input[ $key ];
 			}
+		}
+		if ( isset( $fields['comment_author'] ) && $fields['comment_author'] !== $comment->comment_author && Redact::personal( array( 'author' => $comment->comment_author ) )['author'] === $fields['comment_author'] ) {
+			unset( $fields['comment_author'] );
 		}
 		$status = isset( $input['status'] ) ? (string) $input['status'] : '';
 		if ( ! $fields && '' === $status ) {

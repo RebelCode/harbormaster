@@ -86,7 +86,7 @@ final class Revisions {
 				'characters' => mb_strlen( $revision->post_content ),
 			);
 		}
-		return array_merge( array( 'post_id' => $post->ID ), Support::page_result( $items, count( $all ), $limit, $page ) );
+		return array_merge( array( 'post_id' => $post->ID ), Support::page_result( Redact::personal( $items ), count( $all ), $limit, $page ) );
 	}
 
 	/**

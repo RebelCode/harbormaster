@@ -30,6 +30,8 @@ final class Settings {
 			'read_only_mode'                => false,
 			'role_ceiling_default'          => 'editor',
 			'media_upload_max_mb'           => 10,
+			'share_customer_contact'        => false,
+			'rest_read_routes'              => array(),
 		);
 	}
 

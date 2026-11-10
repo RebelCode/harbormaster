@@ -227,12 +227,12 @@ class Test_Packs_WooCommerce_Reads extends AbilitiesTestCase {
 		$this->assertSame( 2, $list['total'] );
 		$this->assertNotContains( $admin, array_column( $list['items'], 'id' ), 'administrators are not customers' );
 		$found = $this->assertOk( $this->run_ability( 'list-woo-customers', array( 'search' => 'sam@' ) ) );
-		$this->assertSame( array( 'Sam' ), array_column( $found['items'], 'customer_first_name' ) );
+		$this->assertSame( array( 'S.' ), array_column( $found['items'], 'customer_first_name' ) );
 
 		$one = $this->assertOk( $this->run_ability( 'get-woo-customer', array( 'customer_id' => $id ) ) );
-		$this->assertSame( 'pat@example.com', $one['customer_email'] );
-		$this->assertSame( '+356 5555 5555', $one['billing_address']['phone'] );
-		$this->assertSame( 'VLT 1234', $one['shipping_address']['postcode'] );
+		$this->assertSame( 'p***@e***.com', $one['customer_email'] );
+		$this->assertSame( '***55', $one['billing_address']['phone'] );
+		$this->assertSame( '[redacted]', $one['shipping_address']['postcode'] );
 		$this->assertSame( 1, $one['order_count'] );
 
 		$this->assertSame( 'mcpaa_not_found', $this->run_ability( 'get-woo-customer', array( 'customer_id' => $admin ) )->get_error_code(), 'a non-customer account is not exposed' );
@@ -282,7 +282,7 @@ class Test_Packs_WooCommerce_Reads extends AbilitiesTestCase {
 		$this->assertSame( '10', $by_id['amount'] );
 		$this->assertSame( 50, $by_id['usage_limit'] );
 		$this->assertSame( '25', $by_id['minimum_amount'] );
-		$this->assertSame( array( 'vip@example.com' ), $by_id['email_restrictions'] );
+		$this->assertSame( array( 'v***@e***.com' ), $by_id['email_restrictions'] );
 		$by_code = $this->assertOk( $this->run_ability( 'get-woo-coupon', array( 'code' => 'spring10' ) ) );
 		$this->assertSame( $by_id['id'], $by_code['id'] );
 

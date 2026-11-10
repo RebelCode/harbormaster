@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace RebelCode\McpAiAgent\Packs\Bundled;
 
 use RebelCode\McpAiAgent\Abilities\Posts;
+use RebelCode\McpAiAgent\Abilities\Redact;
 use RebelCode\McpAiAgent\Abilities\Registry;
 use RebelCode\McpAiAgent\Abilities\Support;
 use RebelCode\McpAiAgent\Abilities\Write;
@@ -46,8 +47,9 @@ final class WooCommerceWrites {
 			),
 		);
 		$emails   = array(
-			'type'  => 'array',
-			'items' => array( 'type' => 'string' ),
+			'type'        => 'array',
+			'items'       => array( 'type' => 'string' ),
+			'description' => __( 'Email addresses. Pass customer:ID to use a customer\'s address without reading it, or a masked address exactly as a read returned it to refer to that entry.', 'mcp-ai-agent' ),
 		);
 		$mail_set = array(
 			'type'       => 'object',
@@ -967,12 +969,14 @@ final class WooCommerceWrites {
 		if ( null === $snapshot ) {
 			return array();
 		}
-		return array_merge(
-			array( 'id' => $id ),
-			$snapshot,
-			array(
-				'usage_count' => (int) ( new \WC_Coupon( $id ) )->get_usage_count( 'edit' ),
-				'version'     => self::coupon_version( $id ),
+		return Redact::personal(
+			array_merge(
+				array( 'id' => $id ),
+				$snapshot,
+				array(
+					'usage_count' => (int) ( new \WC_Coupon( $id ) )->get_usage_count( 'edit' ),
+					'version'     => self::coupon_version( $id ),
+				)
 			)
 		);
 	}
@@ -1128,7 +1132,11 @@ final class WooCommerceWrites {
 			if ( is_array( $spec ) ) {
 				foreach ( $spec as $op => $items ) {
 					if ( is_array( $items ) ) {
-						$spec[ $op ] = array_map( 'strtolower', array_map( 'strval', $items ) );
+						$items = Redact::resolve_emails( $items, $current );
+						if ( is_wp_error( $items ) ) {
+							return $items;
+						}
+						$spec[ $op ] = array_map( 'strtolower', $items );
 						foreach ( $spec[ $op ] as $email ) {
 							if ( ! is_email( $email ) ) {
 								return Support::error( 'bad_email', __( 'email_restrictions holds an address that is not valid.', 'mcp-ai-agent' ) );

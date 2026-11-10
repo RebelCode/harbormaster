@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Packs\Bundled;
 
+use RebelCode\McpAiAgent\Abilities\Redact;
 use RebelCode\McpAiAgent\Abilities\Support;
 
 defined( 'ABSPATH' ) || exit;
@@ -553,7 +554,7 @@ final class WooCommerceReads {
 			$row['billing_address']    = $customer->get_billing( 'edit' );
 			$row['shipping_address']   = $customer->get_shipping( 'edit' );
 		}
-		return $row;
+		return Redact::personal( $row );
 	}
 
 	/**
@@ -629,7 +630,7 @@ final class WooCommerceReads {
 			$row['created']                     = self::date_string( $coupon->get_date_created( 'edit' ) );
 			$row['modified']                    = self::date_string( $coupon->get_date_modified( 'edit' ) );
 		}
-		return $row;
+		return Redact::personal( $row );
 	}
 
 	/**

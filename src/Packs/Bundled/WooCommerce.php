@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace RebelCode\McpAiAgent\Packs\Bundled;
 
 use RebelCode\McpAiAgent\Abilities\Posts;
+use RebelCode\McpAiAgent\Abilities\Redact;
 use RebelCode\McpAiAgent\Abilities\Support;
 use RebelCode\McpAiAgent\Abilities\Write;
 
@@ -931,7 +932,7 @@ final class WooCommerce {
 				'added_by'      => (string) $note->added_by,
 			);
 		}
-		return array_merge(
+		$row = array_merge(
 			self::order_row( $order ),
 			array(
 				'items'          => $items,
@@ -945,5 +946,6 @@ final class WooCommerce {
 				'version'        => self::order_version( $order->get_id() ),
 			)
 		);
+		return Redact::personal( $row, array(), true );
 	}
 }

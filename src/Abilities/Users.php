@@ -15,7 +15,7 @@ final class Users {
 			'list-users',
 			array(
 				'label'       => __( 'List users', 'mcp-ai-agent' ),
-				'description' => __( 'List site users. Returns id, name, login and roles by default; pass fields for url, registered, description, or email when your account can list users.', 'mcp-ai-agent' ),
+				'description' => __( 'List site users. Returns id, name, login and roles by default; pass fields for url, registered, description, or email when your account can list users. Names and emails are masked unless the site owner shares contact details.', 'mcp-ai-agent' ),
 				'category'    => Registry::CATEGORY_USERS,
 				'properties'  => Support::with_list_props(
 					array(
@@ -78,7 +78,7 @@ final class Users {
 		if ( current_user_can( 'list_users' ) ) {
 			$all['email'] = $user->user_email;
 		}
-		return array_intersect_key( $all, array_flip( $fields ?: self::DEFAULT_FIELDS ) );
+		return Redact::personal( array_intersect_key( $all, array_flip( $fields ?: self::DEFAULT_FIELDS ) ), array( 'name' ) );
 	}
 
 	/**
