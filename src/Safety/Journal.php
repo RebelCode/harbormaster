@@ -159,9 +159,9 @@ final class Journal {
 			);
 			$result  = null;
 		}
-		$input     = self::scrub( json_decode( (string) wp_json_encode( $input ), true ), $truncated );
-		$result    = self::scrub( json_decode( (string) wp_json_encode( $result ), true ), $truncated );
-		$encoded   = (string) wp_json_encode( $result );
+		$input   = self::scrub( json_decode( (string) wp_json_encode( $input ), true ), $truncated );
+		$result  = self::scrub( json_decode( (string) wp_json_encode( $result ), true ), $truncated );
+		$encoded = (string) wp_json_encode( $result );
 		if ( strlen( $encoded ) > self::BRIDGED_MAX_BYTES ) {
 			$truncated = true;
 			$result    = array(

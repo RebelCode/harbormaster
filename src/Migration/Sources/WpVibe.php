@@ -102,7 +102,8 @@ final class WpVibe implements Source {
 
 	private function option_exists( string $name ): bool {
 		$missing = new \stdClass();
-		return $missing !== get_option( $name, $missing );
+		$value   = get_option( $name, $missing );
+		return $value !== $missing;
 	}
 
 	/**

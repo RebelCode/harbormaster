@@ -341,7 +341,7 @@ final class Write {
 		if ( isset( $spec['set'] ) ) {
 			if ( isset( $spec['add'] ) || isset( $spec['remove'] ) ) {
 				/* translators: %s: field name */
-				return Support::error( 'bad_list_change', sprintf( __( '"%s": set cannot be combined with add or remove.', 'mcp-ai-agent' ) , $label ) );
+				return Support::error( 'bad_list_change', sprintf( __( '"%s": set cannot be combined with add or remove.', 'mcp-ai-agent' ), $label ) );
 			}
 			$keep    = array_map( array( __CLASS__, 'item_key' ), $spec['set'] );
 			$dropped = array_filter(

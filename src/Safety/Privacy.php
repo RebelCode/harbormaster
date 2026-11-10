@@ -175,6 +175,7 @@ final class Privacy {
 			do {
 				$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE id > %d AND {$where} ORDER BY id ASC LIMIT %d", $db, ...array_merge( array( $after ), $args, array( self::PAGE ) ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $where holds placeholders only, filled from $args.
 				$rows = is_array( $rows ) ? $rows : array();
+				$seen = count( $rows );
 				foreach ( $rows as $row ) {
 					$after = (int) $row['id'];
 					if ( self::holds_email( $table, $row, $email ) || ! empty( $table['purge'] ) ) {
@@ -194,7 +195,7 @@ final class Privacy {
 						$removed = (bool) $wpdb->update( $db, $clear, array( 'id' => (int) $row['id'] ), array_fill( 0, count( $clear ), '%d' ), array( '%d' ) ) || $removed;
 					}
 				}
-			} while ( count( $rows ) === self::PAGE );
+			} while ( self::PAGE === $seen );
 		}
 
 		return array(
@@ -308,7 +309,7 @@ final class Privacy {
 		if ( ctype_digit( $when ) ) {
 			$when = gmdate( 'Y-m-d H:i:s', (int) $when );
 		}
-		$data   = array(
+		$data = array(
 			array(
 				'name'  => __( 'Record', 'mcp-ai-agent' ),
 				'value' => $labels[ $name ],
