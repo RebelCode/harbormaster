@@ -86,14 +86,23 @@ final class Guard {
 		}
 
 		$mode     = ApprovalMode::current();
+		$tier     = Tier::classify( $ability, $destructive, $always_approve );
 		$required = $always_approve || $destructive || ApprovalMode::ASK_ALL_WRITES === $mode;
 		if ( ! $required ) {
 			return;
 		}
 
-		if ( ! $always_approve ) {
+		$encoded = self::encode_input( $input );
+		if ( self::consume_approval( $user_id, $client_id, $ability, $encoded ) ) {
+			return;
+		}
+
+		$exhausted = false;
+		if ( Tier::ALWAYS !== $tier ) {
 			$profile_id = Profiles::active_id();
-			$grant_id   = Grants::session_grant_id( $profile_id, $grant_key, $user_id, $client_id, $ability );
+			$grant      = Grants::use_session_grant( $profile_id, $grant_key, $user_id, $client_id, $ability, $tier );
+			$grant_id   = $grant['id'];
+			$exhausted  = $grant['exhausted'];
 			$via        = 'session_grant';
 			if ( ! $grant_id ) {
 				$grant_id = Grants::run_covering( $profile_id, $ability );
@@ -106,6 +115,7 @@ final class Guard {
 						'ability'       => $ability,
 						'approved_via'  => $via,
 						'grant_id'      => $grant_id,
+						'tier'          => $tier,
 						'approval_mode' => $mode,
 					)
 				);
@@ -113,32 +123,50 @@ final class Guard {
 			}
 		}
 
-		$encoded = self::encode_input( $input );
-		if ( self::consume_approval( $user_id, $client_id, $ability, $encoded ) ) {
-			return;
-		}
-		$approval_id = self::request_approval( $session_id, $client_id, $user_id, $ability, $encoded, $mode, $always_approve, $grant_key );
+		$request     = self::request_approval( $session_id, $client_id, $user_id, $ability, $input, $encoded, $mode, $tier, $always_approve, $grant_key );
+		$approval_id = $request['id'];
+		$grantable   = Tier::session_grantable( $tier ) && Profiles::active_id() > 0 && '' !== $grant_key;
 		Audit::log(
 			'approval_requested',
 			array(
 				'ability'       => $ability,
 				'approval_id'   => $approval_id,
+				'tier'          => $tier,
 				'approval_mode' => $mode,
 			)
 		);
-		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the message is returned to the MCP client as a JSON error, never printed as HTML; escaping would encode apostrophes in it.
-		$refusal = new GuardException(
-			GuardException::APPROVAL_REQUIRED,
-			sprintf(
-				/* translators: 1: approval request id, 2: approval mode name, 3: Approvals screen URL */
-				__( 'This change needs the site owner\'s approval (request #%1$d, mode: %2$s). Ask a site administrator to approve it under MCP AI Agent > Approvals (%3$s), either once or for this session, then repeat the same call.', 'mcp-ai-agent' ),
+
+		$url = admin_url( 'admin.php?page=mcp-ai-agent-approvals' );
+		if ( $grantable ) {
+			$message = sprintf(
+				/* translators: 1: approval request id, 2: approval mode name, 3: Approvals screen URL, 4: number of changes, 5: time span such as "2 hours" */
+				__( 'This change needs the site owner\'s approval (request #%1$d, mode: %2$s). Ask a site administrator to open MCP AI Agent > Approvals (%3$s) and either approve this one, or approve all low-risk edits for this session (up to %4$d changes within %5$s), then repeat the same call.', 'mcp-ai-agent' ),
 				$approval_id,
 				ApprovalMode::label( $mode ),
-				admin_url( 'admin.php?page=mcp-ai-agent-approvals' )
-			),
-			$approval_id
-		);
-		throw $refusal->with_mode( $mode );
+				$url,
+				Grants::session_writes(),
+				human_time_diff( 0, Grants::session_ttl() )
+			);
+		} else {
+			$message = sprintf(
+				/* translators: 1: approval request id, 2: approval mode name, 3: Approvals screen URL */
+				__( 'This change needs the site owner\'s approval (request #%1$d, mode: %2$s). Changes like this are approved one at a time: ask a site administrator to approve this one under MCP AI Agent > Approvals (%3$s), then repeat the same call.', 'mcp-ai-agent' ),
+				$approval_id,
+				ApprovalMode::label( $mode ),
+				$url
+			);
+		}
+		if ( $exhausted ) {
+			$message = __( 'The session approval for low-risk edits has used all its changes.', 'mcp-ai-agent' ) . ' ' . $message;
+		}
+		$preview = Preview::text( $request['preview'] );
+		if ( '' !== $preview ) {
+			/* translators: %s: what the change will do, several lines */
+			$message .= "\n\n" . sprintf( __( 'What it will do, to show the user:%s', 'mcp-ai-agent' ), "\n" . $preview );
+		}
+		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the message is returned to the MCP client as a JSON error, never printed as HTML; escaping would encode apostrophes in it.
+		$refusal = new GuardException( GuardException::APPROVAL_REQUIRED, $message, $approval_id );
+		throw $refusal->with_mode( $mode )->with_options( $tier, $grantable ? array( self::SCOPE_ONCE, self::SCOPE_SESSION ) : array( self::SCOPE_ONCE ), $preview );
 		// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
 
@@ -159,7 +187,7 @@ final class Guard {
 	 * Approve or reject a pending request.
 	 *
 	 * @param string $status approved|rejected.
-	 * @param string $scope  once|session. A session approval also lets the agent skip the prompt for this ability for the rest of its session.
+	 * @param string $scope  once|session. A session approval also covers the agent's other low-risk calls for the rest of its session, within the grant's cap; only low-risk requests accept it.
 	 */
 	public static function decide( int $approval_id, string $status, int $decided_by, string $scope = self::SCOPE_ONCE ): bool {
 		global $wpdb;
@@ -168,7 +196,7 @@ final class Guard {
 		}
 		$session = self::STATUS_APPROVED === $status && self::SCOPE_SESSION === $scope;
 		$row     = $session ? self::get_approval( $approval_id ) : null;
-		if ( $session && ( null === $row || ! empty( $row['forced'] ) || (int) $row['profile_id'] <= 0 || '' === (string) $row['grant_key'] || ! user_can( $decided_by, 'manage_options' ) ) ) {
+		if ( $session && ( null === $row || ! self::session_grantable( $row ) || ! user_can( $decided_by, 'manage_options' ) ) ) {
 			return false;
 		}
 		self::expire_stale();
@@ -189,7 +217,7 @@ final class Guard {
 			array( '%d', '%s' )
 		);
 		if ( $updated && $session && null !== $row ) {
-			Grants::create_session_grant( (int) $row['profile_id'], (string) $row['grant_key'], (int) $row['user_id'], (string) $row['client_id'], (string) $row['ability'], $approval_id, $decided_by );
+			Grants::create_session_grant( (int) $row['profile_id'], (string) $row['grant_key'], (int) $row['user_id'], (string) $row['client_id'], (string) $row['tier'], $approval_id, $decided_by );
 		}
 		if ( $updated ) {
 			Audit::log(
@@ -201,6 +229,17 @@ final class Guard {
 			);
 		}
 		return (bool) $updated;
+	}
+
+	/**
+	 * Whether "approve all low-risk edits for this session" may be offered
+	 * for a request. Requests stored before tiers have no tier and are
+	 * approved once.
+	 *
+	 * @param array<string,mixed> $row
+	 */
+	public static function session_grantable( array $row ): bool {
+		return empty( $row['forced'] ) && Tier::session_grantable( (string) ( $row['tier'] ?? '' ) ) && (int) $row['profile_id'] > 0 && '' !== (string) $row['grant_key'];
 	}
 
 	public static function expire_stale(): int {
@@ -307,14 +346,22 @@ final class Guard {
 		return (bool) $claimed;
 	}
 
-	private static function request_approval( string $session_id, string $client_id, int $user_id, string $ability, string $encoded, string $mode, bool $forced, string $grant_key ): int {
+	/**
+	 * @param array<string,mixed> $input
+	 * @return array{id:int,preview:?array<string,mixed>}
+	 */
+	private static function request_approval( string $session_id, string $client_id, int $user_id, string $ability, array $input, string $encoded, string $mode, string $tier, bool $forced, string $grant_key ): array {
 		global $wpdb;
 		$table = Schema::table( 'approvals' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$existing = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE user_id = %d AND client_id = %s AND ability = %s AND status = %s AND input = %s ORDER BY id DESC LIMIT 1', $table, $user_id, $client_id, $ability, self::STATUS_PENDING, $encoded ) );
-		if ( $existing ) {
-			return $existing;
+		$existing = $wpdb->get_row( $wpdb->prepare( 'SELECT id, preview FROM %i WHERE user_id = %d AND client_id = %s AND ability = %s AND status = %s AND input = %s ORDER BY id DESC LIMIT 1', $table, $user_id, $client_id, $ability, self::STATUS_PENDING, $encoded ), ARRAY_A );
+		if ( is_array( $existing ) ) {
+			return array(
+				'id'      => (int) $existing['id'],
+				'preview' => Preview::decode( (string) $existing['preview'] ),
+			);
 		}
+		$preview = Preview::build( $ability, $input );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
 		$wpdb->insert(
 			$table,
@@ -326,13 +373,18 @@ final class Guard {
 				'grant_key'  => $grant_key,
 				'mode'       => $mode,
 				'forced'     => $forced ? 1 : 0,
+				'tier'       => $tier,
 				'ability'    => $ability,
 				'input'      => $encoded,
+				'preview'    => null === $preview ? '' : (string) wp_json_encode( $preview ),
 				'status'     => self::STATUS_PENDING,
 				'created_at' => current_time( 'mysql', true ),
 			),
-			array( '%s', '%s', '%d', '%d', '%s', '%s', '%d', '%s', '%s', '%s', '%s' )
+			array( '%s', '%s', '%d', '%d', '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s' )
 		);
-		return (int) $wpdb->insert_id;
+		return array(
+			'id'      => (int) $wpdb->insert_id,
+			'preview' => $preview,
+		);
 	}
 }

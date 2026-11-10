@@ -150,6 +150,18 @@ final class Packs {
 		return $pack ? $pack->abilities[ substr( $name, strlen( Registry::PREFIX ) ) ] : null;
 	}
 
+	/**
+	 * What a pack write will do, for its pending approval. The pack's
+	 * `preview` callable gets the call's input and must only read.
+	 *
+	 * @param array<string,mixed> $input
+	 * @return mixed Null when the ability has no preview.
+	 */
+	public static function preview( string $name, array $input ) {
+		$ability = self::ability( $name );
+		return null !== $ability && null !== $ability['preview'] ? call_user_func( $ability['preview'], $input ) : null;
+	}
+
 	public static function is_third_party_ability( string $name ): bool {
 		$pack = self::for_ability( $name );
 		return null !== $pack && ! $pack->bundled;
@@ -430,6 +442,10 @@ final class Packs {
 		if ( null !== $execute && ! is_callable( $execute ) ) {
 			return $fail( __( 'execute must be a callable', 'mcp-ai-agent' ) );
 		}
+		$preview = $def['preview'] ?? null;
+		if ( null !== $preview && ( ! is_callable( $preview ) || self::RISK_READ === $risk ) ) {
+			return $fail( __( 'preview must be a callable and the risk must be write or destructive', 'mcp-ai-agent' ) );
+		}
 
 		$properties = isset( $def['input'] ) && is_array( $def['input'] ) ? $def['input'] : array();
 		$versioned  = self::RISK_READ !== $risk && ! empty( $def['versioned'] );
@@ -467,6 +483,7 @@ final class Packs {
 			'undo'        => $undo,
 			'destructive' => self::RISK_DESTRUCTIVE === $risk || ( self::RISK_READ !== $risk && ! $undo ),
 			'always_approve' => self::RISK_READ === $risk ? false : $always,
+			'preview'     => $preview,
 			'tags'        => array_values( array_unique( $tags ) ),
 			'pii'         => self::name_list( $def['pii'] ?? array() ),
 		);

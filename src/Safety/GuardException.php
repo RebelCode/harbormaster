@@ -15,7 +15,11 @@ final class GuardException extends \RuntimeException {
 
 	private string $reason;
 	private ?int $approval_id;
-	private string $mode = '';
+	private string $mode    = '';
+	private string $tier    = '';
+	private string $preview = '';
+	/** @var array<int,string> */
+	private array $options = array();
 
 	public function __construct( string $reason, string $message, ?int $approval_id = null ) {
 		parent::__construct( $message );
@@ -41,12 +45,45 @@ final class GuardException extends \RuntimeException {
 		return $this->mode;
 	}
 
+	/**
+	 * @param array<int,string> $options The approval scopes an administrator can pick: once, and session for low-risk requests.
+	 * @param string            $preview Short text of what the change will do.
+	 */
+	public function with_options( string $tier, array $options, string $preview ): self {
+		$this->tier    = $tier;
+		$this->options = $options;
+		$this->preview = $preview;
+		return $this;
+	}
+
+	public function tier(): string {
+		return $this->tier;
+	}
+
+	/**
+	 * @return array<int,string>
+	 */
+	public function options(): array {
+		return $this->options;
+	}
+
+	public function preview(): string {
+		return $this->preview;
+	}
+
 	public function to_wp_error(): \WP_Error {
 		$data = array( 'status' => 403 );
 		if ( null !== $this->approval_id ) {
 			$data['approval_id']   = $this->approval_id;
 			$data['approval_mode'] = $this->mode;
 			$data['approvals_url'] = admin_url( 'admin.php?page=mcp-ai-agent-approvals' );
+			if ( '' !== $this->tier ) {
+				$data['approval_tier']    = $this->tier;
+				$data['approval_options'] = $this->options;
+			}
+			if ( '' !== $this->preview ) {
+				$data['preview'] = $this->preview;
+			}
 		}
 		return new \WP_Error( 'mcpaa_' . $this->reason, $this->getMessage(), $data );
 	}

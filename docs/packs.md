@@ -62,6 +62,7 @@ Pack ids use lowercase letters, numbers and hyphens. Ability names do the same a
 | `permission` | Callable receiving the input. Required. Runs before the tool and decides who may use it. |
 | `risk` | `read`, `write` or `destructive`. `write` is the default. |
 | `always_approve` | Optional, `true` or a callable receiving the input. Asks for approval in every approval mode. See below. |
+| `preview` | Optional callable receiving the input, for write and destructive abilities. Returns what the call will do, shown on its pending approval. See below. |
 | `execute` or `write` | Exactly one. See below. |
 | `tags`, `pii` | Added to the pack's. Reads are tagged `read-only` automatically. |
 | `object_type`, `versioned`, `idempotent` | See below. |
@@ -99,6 +100,12 @@ The plugin then runs the change in a fixed order: Guard, the `expected` version 
 - `version`: returns a string that changes when the object does. With `versioned => true` the tool accepts `expected` and refuses with a `conflict` error, carrying the current version, when it no longer matches. Optional `current` returns the object's current state for that error.
 - `always_approve`: on the returned description, true makes this call ask for approval in every approval mode, including trusted sessions and unattended runs, and the approver cannot grant it for a session. Use it for changes that reach outside the site, such as an email to a customer. The ability-level `always_approve` does the same for every call, or per call when it is a callable. Self-managed writes use only the ability-level key.
 - `destructive`: true makes Guard ask for approval (when approvals are on) for this call. It overrides the default from `risk`.
+
+A write that needs approval falls into a risk tier. A non-destructive call to an object with a restore handler is a low-risk edit, and the approver can approve all low-risk edits for the rest of the agent's session, up to a number of calls and a time limit. Destructive calls and `always_approve` calls are approved one at a time.
+
+### Previews: `preview`
+
+When a call waits for approval, the `preview` callable runs once, with the call's input, and its result is stored on the approval and shown to the approver. A short text form goes back to the agent in the approval error. The callable must only read: it runs before anyone has approved anything. Return an array with any of `title` (string), `facts` (a list of `[label, value]` pairs), `lists` (a list of `[label, [items]]`) and `code` (preformatted text), or null for no preview. An exception thrown here is caught and the approval goes ahead without a preview.
 
 A write that has no restore handler for its `object_type` (the types `post` and `option` are built in) is accepted but marked "No undo" on the Tools screen and treated as destructive by Guard.
 

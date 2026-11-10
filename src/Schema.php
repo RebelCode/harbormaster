@@ -8,7 +8,7 @@ defined( 'ABSPATH' ) || exit;
 
 final class Schema {
 
-	public const VERSION        = 6;
+	public const VERSION        = 7;
 	public const VERSION_OPTION = 'mcpaa_db_version';
 
 	public static function table( string $name ): string {
@@ -65,8 +65,10 @@ final class Schema {
 				mode varchar(32) NOT NULL DEFAULT 'ask',
 				forced tinyint(1) unsigned NOT NULL DEFAULT 0,
 				scope varchar(16) NOT NULL DEFAULT 'once',
+				tier varchar(16) NOT NULL DEFAULT '',
 				ability varchar(191) NOT NULL DEFAULT '',
 				input longtext NULL,
+				preview longtext NULL,
 				status varchar(20) NOT NULL DEFAULT 'pending',
 				created_at datetime NOT NULL,
 				decided_by bigint(20) unsigned NULL DEFAULT NULL,
@@ -103,7 +105,10 @@ final class Schema {
 				user_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				client_id varchar(191) NOT NULL DEFAULT '',
 				ability varchar(191) NOT NULL DEFAULT '',
+				tier varchar(16) NOT NULL DEFAULT '',
 				abilities longtext NULL,
+				max_writes int(10) unsigned NOT NULL DEFAULT 0,
+				writes int(10) unsigned NOT NULL DEFAULT 0,
 				approval_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				created_by bigint(20) unsigned NOT NULL DEFAULT 0,
 				created_at datetime NOT NULL,
@@ -120,6 +125,9 @@ final class Schema {
 
 		if ( $previous > 0 && $previous < 6 ) {
 			self::keep_bridging();
+		}
+		if ( $previous > 0 && $previous < 7 ) {
+			Safety\Grants::migrate_tool_grants();
 		}
 
 		update_option( self::VERSION_OPTION, self::VERSION, false );

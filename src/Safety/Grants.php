@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Safety;
 
+use RebelCode\McpAiAgent\Profiles\Profiles;
 use RebelCode\McpAiAgent\Profiles\Repository;
 use RebelCode\McpAiAgent\Schema;
 use RebelCode\McpAiAgent\Settings;
@@ -11,10 +12,20 @@ use RebelCode\McpAiAgent\Settings;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Human-issued permission to skip an approval prompt: a session grant covers
- * one ability for one agent session on one profile, an unattended run covers
- * a profile for a limited time. Neither is a setting; each is a row an
- * administrator created and that ends by itself.
+ * Human-issued permission to skip an approval prompt. Neither kind is a
+ * setting; each is a row an administrator created and that ends by itself.
+ *
+ * Session grants (kind `session`) are keyed on profile, grant key (the
+ * session id bound to the credential, see Context::grant_key()), user and
+ * client, and name the tier they cover in `tier`:
+ *
+ * - `low`: every low-risk call (see Tier) in that session, up to `max_writes`
+ *   auto-approved calls (`writes` counts them) and until `expires_at`.
+ *   `ability` is empty. Destructive, forced and bridged calls never use it.
+ * - `tool`: a grant made before tiers existed, covering one `ability` with
+ *   no cap. New ones are not created; existing ones work until they expire.
+ *
+ * An unattended run (kind `run`) covers a profile for a limited time.
  *
  * phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
  */
@@ -23,19 +34,40 @@ final class Grants {
 	public const SESSION = 'session';
 	public const RUN     = 'run';
 
+	public const TIER_TOOL = 'tool';
+
 	public const DEFAULT_RUN_HOURS = 4;
 	public const MAX_RUN_HOURS     = 24;
 
+	public const DEFAULT_SESSION_WRITES = 50;
+
+	/**
+	 * How long a session grant lasts: two hours unless filtered, and never
+	 * longer than the approval lifetime setting.
+	 */
 	public static function session_ttl(): int {
-		return max( MINUTE_IN_SECONDS, (int) apply_filters( 'mcpaa_session_grant_ttl', 2 * HOUR_IN_SECONDS ) );
+		$ttl      = max( MINUTE_IN_SECONDS, (int) apply_filters( 'mcpaa_session_grant_ttl', 2 * HOUR_IN_SECONDS ) );
+		$approval = (int) Settings::get( 'approval_ttl' );
+		return $approval > 0 ? min( $ttl, max( MINUTE_IN_SECONDS, $approval ) ) : $ttl;
 	}
 
-	public static function create_session_grant( int $profile_id, string $grant_key, int $user_id, string $client_id, string $ability, int $approval_id, int $by ): int {
+	/**
+	 * How many calls one session grant approves: 50 unless filtered, and
+	 * never more than the connection's changes-per-session limit.
+	 */
+	public static function session_writes(): int {
+		$cap   = max( 1, (int) apply_filters( 'mcpaa_session_grant_writes', self::DEFAULT_SESSION_WRITES ) );
+		$limit = Profiles::limit( 'writes_per_session' );
+		return $limit > 0 ? min( $cap, $limit ) : $cap;
+	}
+
+	public static function create_session_grant( int $profile_id, string $grant_key, int $user_id, string $client_id, string $tier, int $approval_id, int $by ): int {
 		global $wpdb;
-		if ( $profile_id <= 0 || '' === $grant_key || $user_id <= 0 || '' === $client_id || '' === $ability || ! user_can( $by, 'manage_options' ) ) {
+		if ( $profile_id <= 0 || '' === $grant_key || $user_id <= 0 || '' === $client_id || ! Tier::session_grantable( $tier ) || ! user_can( $by, 'manage_options' ) ) {
 			return 0;
 		}
 		$now = time();
+		$cap = self::session_writes();
 		$wpdb->insert(
 			Schema::table( 'grants' ),
 			array(
@@ -44,19 +76,21 @@ final class Grants {
 				'session_id'  => $grant_key,
 				'user_id'     => $user_id,
 				'client_id'   => $client_id,
-				'ability'     => $ability,
+				'tier'        => $tier,
+				'max_writes'  => $cap,
 				'approval_id' => $approval_id,
 				'created_by'  => $by,
 				'created_at'  => gmdate( 'Y-m-d H:i:s', $now ),
 				'expires_at'  => gmdate( 'Y-m-d H:i:s', $now + self::session_ttl() ),
 			),
-			array( '%s', '%d', '%s', '%d', '%s', '%s', '%d', '%d', '%s', '%s' )
+			array( '%s', '%d', '%s', '%d', '%s', '%s', '%d', '%d', '%d', '%s', '%s' )
 		);
 		$id = (int) $wpdb->insert_id;
 		Audit::log(
 			'session_grant_created',
 			array(
-				'ability'     => $ability,
+				'tier'        => $tier,
+				'max_writes'  => $cap,
 				'grant_id'    => $id,
 				'approval_id' => $approval_id,
 				'approved_by' => $by,
@@ -65,24 +99,83 @@ final class Grants {
 		return $id;
 	}
 
-	public static function session_grant_id( int $profile_id, string $grant_key, int $user_id, string $client_id, string $ability ): int {
+	/**
+	 * Use a session grant for one call. A pre-tier grant for this exact
+	 * ability counts first; otherwise a grant for the call's tier is used if
+	 * it has calls left, and one call is taken from it.
+	 *
+	 * @return array{id:int,exhausted:bool} exhausted: a grant for the tier exists but its calls are used up.
+	 */
+	public static function use_session_grant( int $profile_id, string $grant_key, int $user_id, string $client_id, string $ability, string $tier ): array {
 		global $wpdb;
-		if ( $profile_id <= 0 || '' === $grant_key ) {
-			return 0;
+		$none = array(
+			'id'        => 0,
+			'exhausted' => false,
+		);
+		if ( $profile_id <= 0 || '' === $grant_key || Tier::ALWAYS === $tier ) {
+			return $none;
 		}
-		return (int) $wpdb->get_var(
+		$table = Schema::table( 'grants' );
+		$now   = gmdate( 'Y-m-d H:i:s' );
+		$tool  = (int) $wpdb->get_var(
 			$wpdb->prepare(
-				'SELECT id FROM %i WHERE kind = %s AND profile_id = %d AND session_id = %s AND user_id = %d AND client_id = %s AND ability = %s AND ended_at IS NULL AND expires_at > %s ORDER BY id DESC LIMIT 1',
-				Schema::table( 'grants' ),
+				'SELECT id FROM %i WHERE kind = %s AND tier = %s AND profile_id = %d AND session_id = %s AND user_id = %d AND client_id = %s AND ability = %s AND ended_at IS NULL AND expires_at > %s ORDER BY id DESC LIMIT 1',
+				$table,
 				self::SESSION,
+				self::TIER_TOOL,
 				$profile_id,
 				$grant_key,
 				$user_id,
 				$client_id,
 				$ability,
-				gmdate( 'Y-m-d H:i:s' )
+				$now
 			)
 		);
+		if ( $tool ) {
+			return array(
+				'id'        => $tool,
+				'exhausted' => false,
+			);
+		}
+		if ( ! Tier::session_grantable( $tier ) ) {
+			return $none;
+		}
+		$ids = $wpdb->get_col(
+			$wpdb->prepare(
+				'SELECT id FROM %i WHERE kind = %s AND tier = %s AND profile_id = %d AND session_id = %s AND user_id = %d AND client_id = %s AND ended_at IS NULL AND expires_at > %s ORDER BY id DESC',
+				$table,
+				self::SESSION,
+				$tier,
+				$profile_id,
+				$grant_key,
+				$user_id,
+				$client_id,
+				$now
+			)
+		);
+		foreach ( $ids as $id ) {
+			// The guarded increment keeps two parallel calls from both taking the last one.
+			$taken = $wpdb->query( $wpdb->prepare( 'UPDATE %i SET writes = writes + 1 WHERE id = %d AND writes < max_writes', $table, (int) $id ) );
+			if ( $taken ) {
+				return array(
+					'id'        => (int) $id,
+					'exhausted' => false,
+				);
+			}
+		}
+		return array(
+			'id'        => 0,
+			'exhausted' => (bool) $ids,
+		);
+	}
+
+	/**
+	 * Session grants from before tiers covered one ability each. They keep
+	 * that scope, with no cap, until they expire.
+	 */
+	public static function migrate_tool_grants(): int {
+		global $wpdb;
+		return (int) $wpdb->query( $wpdb->prepare( "UPDATE %i SET tier = %s WHERE kind = %s AND tier = '' AND ability <> ''", Schema::table( 'grants' ), self::TIER_TOOL, self::SESSION ) );
 	}
 
 	/**

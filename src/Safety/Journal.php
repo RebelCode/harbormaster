@@ -178,7 +178,7 @@ final class Journal {
 	 * @param mixed $value
 	 * @return mixed
 	 */
-	private static function scrub( $value, bool &$truncated, int $depth = 0 ) {
+	public static function scrub( $value, bool &$truncated, int $depth = 0 ) {
 		if ( is_string( $value ) ) {
 			$value = Redact::mask( $value );
 			if ( mb_strlen( $value ) > self::BRIDGED_MAX_STRING ) {

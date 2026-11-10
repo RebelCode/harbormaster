@@ -6,7 +6,10 @@ namespace RebelCode\McpAiAgent\Admin\Screens;
 
 use RebelCode\McpAiAgent\Profiles\Repository;
 use RebelCode\McpAiAgent\Safety\ApprovalMode;
+use RebelCode\McpAiAgent\Safety\Grants;
 use RebelCode\McpAiAgent\Safety\Guard;
+use RebelCode\McpAiAgent\Safety\Preview;
+use RebelCode\McpAiAgent\Safety\Tier;
 use RebelCode\McpAiAgent\Schema;
 use RebelCode\McpAiAgent\Settings;
 
@@ -79,11 +82,19 @@ final class ApprovalsScreen {
 			if ( null !== $profile ) {
 				echo ' <span class="mcpaa-muted">' . esc_html( $profile['name'] ) . '</span>';
 			}
+			$tier = Tier::label( (string) ( $row['tier'] ?? '' ) );
 			if ( ! empty( $row['forced'] ) ) {
 				echo ' <span class="mcpaa-badge mcpaa-badge-destructive">' . esc_html__( 'Always asks', 'mcp-ai-agent' ) . '</span>';
+			} elseif ( '' !== $tier ) {
+				echo ' <span class="mcpaa-badge mcpaa-badge-' . esc_attr( Tier::LOW === $row['tier'] ? 'write' : 'destructive' ) . '">' . esc_html( $tier ) . '</span>';
 			}
 			echo '</p>';
-			echo '<p class="mcpaa-summary">' . esc_html( Screens::summarize( (string) $row['input'] ) ) . '</p>';
+			$preview = Preview::decode( (string) ( $row['preview'] ?? '' ) );
+			if ( null !== $preview ) {
+				self::preview( $preview );
+			} else {
+				echo '<p class="mcpaa-summary">' . esc_html( Screens::summarize( (string) $row['input'] ) ) . '</p>';
+			}
 			echo '<p class="mcpaa-muted">' . esc_html( Screens::client_label( (string) $row['client_id'] ) );
 			$user = Screens::user_label( (int) $row['user_id'] );
 			if ( '' !== $user ) {
@@ -104,6 +115,37 @@ final class ApprovalsScreen {
 	}
 
 	/**
+	 * @param array{kind:string,title:string,facts:array<int,array{label:string,value:string}>,lists:array<int,array{label:string,items:array<int,string>}>,code:string} $preview
+	 */
+	private static function preview( array $preview ): void {
+		echo '<div class="mcpaa-preview">';
+		echo '<p class="mcpaa-preview-title"><strong>' . esc_html__( 'What it will do:', 'mcp-ai-agent' ) . '</strong> ' . esc_html( $preview['title'] ) . '</p>';
+		if ( $preview['facts'] ) {
+			echo '<dl class="mcpaa-preview-facts">';
+			foreach ( $preview['facts'] as $fact ) {
+				echo '<dt>' . esc_html( $fact['label'] ) . '</dt><dd>' . esc_html( $fact['value'] ) . '</dd>';
+			}
+			echo '</dl>';
+		}
+		foreach ( $preview['lists'] as $list ) {
+			echo '<p class="mcpaa-preview-list-label">' . esc_html( $list['label'] ) . '</p>';
+			if ( ! $list['items'] ) {
+				echo '<p class="mcpaa-muted">' . esc_html__( 'None', 'mcp-ai-agent' ) . '</p>';
+				continue;
+			}
+			echo '<ul class="mcpaa-preview-list">';
+			foreach ( $list['items'] as $item ) {
+				echo '<li>' . esc_html( $item ) . '</li>';
+			}
+			echo '</ul>';
+		}
+		if ( '' !== $preview['code'] ) {
+			echo '<pre class="mcpaa-preview-code">' . esc_html( $preview['code'] ) . '</pre>';
+		}
+		echo '</div>';
+	}
+
+	/**
 	 * @param array<string,mixed> $row
 	 */
 	private static function decide_form( array $row ): void {
@@ -112,13 +154,20 @@ final class ApprovalsScreen {
 		printf(
 			'<button type="submit" name="decision" value="approve" class="button button-primary" data-mcpaa-confirm="%s">%s</button> ',
 			esc_attr__( 'Approve this change once? The agent can then repeat the call and it will run one time.', 'mcp-ai-agent' ),
-			esc_html__( 'Approve this once', 'mcp-ai-agent' )
+			esc_html__( 'Approve this one', 'mcp-ai-agent' )
 		);
-		if ( empty( $row['forced'] ) && (int) $row['profile_id'] > 0 && '' !== (string) $row['grant_key'] ) {
+		if ( Guard::session_grantable( $row ) ) {
 			printf(
 				'<button type="submit" name="decision" value="approve_session" class="button" data-mcpaa-confirm="%s">%s</button> ',
-				esc_attr__( 'Approve this tool for the rest of this agent session? Calls to it in the same session, with any arguments, will run without asking. Everything is still recorded and can be undone.', 'mcp-ai-agent' ),
-				esc_html__( 'Approve for this session', 'mcp-ai-agent' )
+				esc_attr(
+					sprintf(
+						/* translators: 1: number of changes, 2: time span such as "2 hours" */
+						__( 'Approve all low-risk edits for the rest of this agent session? Up to %1$d non-destructive changes to drafts, fields, terms, menus and similar, within %2$s, will run without asking. Deleting, publishing, live edits and store changes still ask each time. Everything is recorded and can be undone.', 'mcp-ai-agent' ),
+						Grants::session_writes(),
+						human_time_diff( 0, Grants::session_ttl() )
+					)
+				),
+				esc_html__( 'Approve all low-risk edits for this session', 'mcp-ai-agent' )
 			);
 		}
 		printf(
@@ -152,7 +201,7 @@ final class ApprovalsScreen {
 			echo '<td data-label="' . esc_attr__( 'Tool', 'mcp-ai-agent' ) . '"><code>' . esc_html( (string) $row['ability'] ) . '</code></td>';
 			echo '<td data-label="' . esc_attr__( 'Input', 'mcp-ai-agent' ) . '">' . esc_html( Screens::summarize( (string) $row['input'], 40, 3 ) ) . '</td>';
 			echo '<td data-label="' . esc_attr__( 'Client', 'mcp-ai-agent' ) . '">' . esc_html( Screens::client_label( (string) $row['client_id'] ) ) . '</td>';
-			echo '<td data-label="' . esc_attr__( 'Result', 'mcp-ai-agent' ) . '"><span class="mcpaa-badge mcpaa-badge-' . esc_attr( $status ) . '">' . esc_html( $labels[ $status ] ?? $status ) . '</span>' . ( Guard::SCOPE_SESSION === ( $row['scope'] ?? '' ) && Guard::STATUS_REJECTED !== $status ? ' <span class="mcpaa-muted">' . esc_html__( 'for the session', 'mcp-ai-agent' ) . '</span>' : '' ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Result', 'mcp-ai-agent' ) . '"><span class="mcpaa-badge mcpaa-badge-' . esc_attr( $status ) . '">' . esc_html( $labels[ $status ] ?? $status ) . '</span>' . ( Guard::SCOPE_SESSION === ( $row['scope'] ?? '' ) && Guard::STATUS_REJECTED !== $status ? ' <span class="mcpaa-muted">' . esc_html__( 'with low-risk edits for the session', 'mcp-ai-agent' ) . '</span>' : '' ) . '</td>';
 			$by = ! empty( $row['decided_by'] ) ? Screens::user_label( (int) $row['decided_by'] ) : '';
 			echo '<td data-label="' . esc_attr__( 'Decided', 'mcp-ai-agent' ) . '">' . wp_kses_post( Screens::time_html( (string) ( $row['decided_at'] ?? '' ) ) ) . ( '' !== $by ? ' ' . esc_html( $by ) : '' ) . '</td>';
 			echo '</tr>';

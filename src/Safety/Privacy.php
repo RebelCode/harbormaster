@@ -37,7 +37,7 @@ final class Privacy {
 			'action'  => 'ability',
 		),
 		'approvals' => array(
-			'payload' => array( 'input' ),
+			'payload' => array( 'input', 'preview' ),
 			'users'   => array( 'user_id', 'decided_by' ),
 			'action'  => 'ability',
 		),

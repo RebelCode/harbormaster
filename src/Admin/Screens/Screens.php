@@ -134,7 +134,7 @@ final class Screens {
 			'session_partial' => array( 'warning', __( 'Some changes were undone. The ones listed below were left alone, newest first, each with the reason. Newer edits were kept.', 'mcp-ai-agent' ) ),
 			'session_conflict' => array( 'warning', __( 'Nothing was undone. The changes listed below were left alone, each with the reason. Newer edits were kept.', 'mcp-ai-agent' ) ),
 			'approved'        => array( 'success', __( 'Approved. The agent can now repeat the call.', 'mcp-ai-agent' ) ),
-			'approved_session' => array( 'success', __( 'Approved for this session. The agent can repeat the call, and later calls to this tool in the same session go through.', 'mcp-ai-agent' ) ),
+			'approved_session' => array( 'success', __( 'Approved, with all low-risk edits for this session. The agent can repeat the call, and its later low-risk edits in the same session go through until the session approval runs out.', 'mcp-ai-agent' ) ),
 			'run_started'     => array( 'success', __( 'Unattended run started. It ends by itself when the time is up, or sooner with End now.', 'mcp-ai-agent' ) ),
 			'run_ended'       => array( 'success', __( 'Unattended run ended.', 'mcp-ai-agent' ) ),
 			'run_failed'      => array( 'error', __( 'The run could not start. Check that the profile is set to Trusted session and, for a production profile, tick the confirmation.', 'mcp-ai-agent' ) ),

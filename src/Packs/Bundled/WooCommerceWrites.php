@@ -201,6 +201,7 @@ final class WooCommerceWrites {
 				),
 				'required'       => array( 'order_id', 'status' ),
 				'write'          => array( __CLASS__, 'plan_order_status' ),
+				'preview'        => array( __CLASS__, 'preview_order_status' ),
 				'permission'     => array( WooCommerce::class, 'can_edit_order' ),
 				'risk'           => 'write',
 				'object_type'    => 'woo_order',
@@ -226,6 +227,7 @@ final class WooCommerceWrites {
 				),
 				'required'       => array( 'order_id', 'amount' ),
 				'write'          => array( __CLASS__, 'plan_refund' ),
+				'preview'        => array( __CLASS__, 'preview_refund' ),
 				'permission'     => array( WooCommerce::class, 'can_refund_order' ),
 				'risk'           => 'write',
 				'object_type'    => 'woo_refund',
@@ -923,6 +925,186 @@ final class WooCommerceWrites {
 				);
 			},
 		);
+	}
+
+	/**
+	 * What a status change will do, from reads only.
+	 *
+	 * @param mixed $input
+	 * @return array<string,mixed>|null
+	 */
+	public static function preview_order_status( $input = null ): ?array {
+		$input = Support::arr( $input );
+		$order = WooCommerce::order( (int) ( $input['order_id'] ?? 0 ) );
+		if ( null === $order ) {
+			return null;
+		}
+		$from = (string) $order->get_status( 'edit' );
+		$to   = sanitize_key( (string) preg_replace( '/^wc-/', '', (string) ( $input['status'] ?? '' ) ) );
+		return array(
+			'kind'  => 'woo_order_status',
+			'title' => sprintf(
+				/* translators: 1: order number, 2: current status, 3: new status */
+				__( 'Order #%1$s: %2$s → %3$s', 'mcp-ai-agent' ),
+				$order->get_order_number(),
+				wc_get_order_status_name( $from ),
+				wc_get_order_status_name( $to )
+			),
+			'facts' => array(
+				array( __( 'Order', 'mcp-ai-agent' ), '#' . $order->get_order_number() ),
+				array( __( 'Customer', 'mcp-ai-agent' ), self::preview_customer( $order ) ),
+				array( __( 'Total', 'mcp-ai-agent' ), $order->get_total( 'edit' ) . ' ' . $order->get_currency( 'edit' ) ),
+				array( __( 'Status', 'mcp-ai-agent' ), wc_get_order_status_name( $from ) . ' → ' . wc_get_order_status_name( $to ) ),
+			),
+			'lists' => array(
+				array( __( 'Emails WooCommerce sends', 'mcp-ai-agent' ), self::preview_emails( array( 'woocommerce_order_status_' . $to, 'woocommerce_order_status_' . $from . '_to_' . $to ) ) ),
+			),
+		);
+	}
+
+	/**
+	 * What a refund will do, from reads only. Mirrors wc_create_refund() for a
+	 * refund by amount: no line items, nothing restocked, full when nothing
+	 * stays refundable.
+	 *
+	 * @param mixed $input
+	 * @return array<string,mixed>|null
+	 */
+	public static function preview_refund( $input = null ): ?array {
+		$input = Support::arr( $input );
+		$order = WooCommerce::order( (int) ( $input['order_id'] ?? 0 ) );
+		if ( null === $order ) {
+			return null;
+		}
+		$decimals  = wc_get_price_decimals();
+		$currency  = (string) $order->get_currency( 'edit' );
+		$amount    = (string) wc_format_decimal( (string) ( $input['amount'] ?? '' ), $decimals );
+		$remaining = (float) $order->get_remaining_refund_amount();
+		$left      = max( 0.0, $remaining - (float) $amount );
+		$full      = $left <= 0;
+		$from      = (string) $order->get_status( 'edit' );
+		$api       = ! empty( $input['api_refund'] );
+		$reason    = sanitize_text_field( (string) ( $input['reason'] ?? '' ) );
+
+		if ( $api ) {
+			$gateways = WC()->payment_gateways()->payment_gateways();
+			$gateway  = $gateways[ $order->get_payment_method() ] ?? null;
+			$title    = $gateway ? (string) $gateway->get_title() : (string) $order->get_payment_method_title();
+			/* translators: %s: payment gateway name */
+			$money = sprintf( __( 'Sent back to the customer through %s', 'mcp-ai-agent' ), '' !== $title ? $title : $order->get_payment_method() );
+		} else {
+			$money = __( 'Manual: recorded in WooCommerce only, no money is sent through the payment gateway', 'mcp-ai-agent' );
+		}
+
+		$status  = wc_get_order_status_name( $from );
+		$actions = array( 'woocommerce_order_partially_refunded' );
+		if ( $full ) {
+			$to      = (string) apply_filters( 'woocommerce_order_fully_refunded_status', 'refunded', $order->get_id(), 0 );
+			$actions = array( 'woocommerce_order_fully_refunded' );
+			if ( '' !== $to && $to !== $from ) {
+				$status    = $status . ' → ' . wc_get_order_status_name( $to );
+				$actions[] = 'woocommerce_order_status_' . $to;
+				$actions[] = 'woocommerce_order_status_' . $from . '_to_' . $to;
+			}
+		}
+
+		$items = array();
+		foreach ( $order->get_items() as $item ) {
+			$items[] = sprintf( '%d × %s (%s %s)', (int) $item->get_quantity(), Support::text( (string) $item->get_name() ), wc_format_decimal( $item->get_total(), $decimals ), $currency );
+		}
+
+		$facts = array(
+			array( __( 'Order', 'mcp-ai-agent' ), '#' . $order->get_order_number() ),
+			array( __( 'Customer', 'mcp-ai-agent' ), self::preview_customer( $order ) ),
+			array( __( 'Amount', 'mcp-ai-agent' ), $amount . ' ' . $currency ),
+			array( __( 'Refund', 'mcp-ai-agent' ), $full ? __( 'Full: nothing stays refundable', 'mcp-ai-agent' ) : sprintf( /* translators: %s: amount with currency */ __( 'Partial: %s stays refundable', 'mcp-ai-agent' ), wc_format_decimal( $left, $decimals ) . ' ' . $currency ) ),
+			array( __( 'Money', 'mcp-ai-agent' ), $money ),
+			array( __( 'Line items', 'mcp-ai-agent' ), __( 'None refunded by item, this refunds an amount', 'mcp-ai-agent' ) ),
+			array( __( 'Restock', 'mcp-ai-agent' ), __( 'No, stock levels stay as they are', 'mcp-ai-agent' ) ),
+			array( __( 'Order status', 'mcp-ai-agent' ), $status ),
+		);
+		if ( '' !== $reason ) {
+			$facts[] = array( __( 'Reason', 'mcp-ai-agent' ), $reason );
+		}
+
+		return array(
+			'kind'  => 'woo_refund',
+			'title' => sprintf(
+				/* translators: 1: amount, 2: currency, 3: order number */
+				__( 'Refund %1$s %2$s on order #%3$s', 'mcp-ai-agent' ),
+				$amount,
+				$currency,
+				$order->get_order_number()
+			),
+			'facts' => $facts,
+			'lists' => array(
+				array( __( 'Items on the order', 'mcp-ai-agent' ), $items ),
+				array( __( 'Emails WooCommerce sends', 'mcp-ai-agent' ), self::preview_emails( $actions ) ),
+			),
+		);
+	}
+
+	private static function preview_customer( \WC_Order $order ): string {
+		$row  = Redact::personal(
+			array(
+				'billing_name'  => trim( $order->get_billing_first_name( 'edit' ) . ' ' . $order->get_billing_last_name( 'edit' ) ),
+				'billing_email' => (string) $order->get_billing_email( 'edit' ),
+			)
+		);
+		$name = (string) $row['billing_name'];
+		$mail = (string) $row['billing_email'];
+		if ( '' === $name && '' === $mail ) {
+			return __( 'No name or email on the order', 'mcp-ai-agent' );
+		}
+		return trim( $name . ( '' !== $mail ? ' <' . $mail . '>' : '' ) );
+	}
+
+	/**
+	 * The WooCommerce emails that would go out when these actions fire. Reads
+	 * what WooCommerce itself wires up: an action only sends email when it is
+	 * one of WooCommerce's transactional email actions, and then every enabled
+	 * WC_Email hooked to its `_notification` twin is triggered.
+	 *
+	 * @param array<int,string> $actions
+	 * @return array<int,string>
+	 */
+	private static function preview_emails( array $actions ): array {
+		global $wp_filter;
+		if ( ! function_exists( 'WC' ) ) {
+			return array();
+		}
+		WC()->mailer();
+		$out  = array();
+		$seen = array();
+		foreach ( $actions as $action ) {
+			if ( false === has_action( $action, array( 'WC_Emails', 'send_transactional_email' ) ) && false === has_action( $action, array( 'WC_Emails', 'queue_transactional_email' ) ) ) {
+				continue;
+			}
+			$hook = $action . '_notification';
+			if ( ! isset( $wp_filter[ $hook ] ) || ! $wp_filter[ $hook ] instanceof \WP_Hook ) {
+				continue;
+			}
+			foreach ( $wp_filter[ $hook ]->callbacks as $callbacks ) {
+				foreach ( $callbacks as $callback ) {
+					$function = $callback['function'] ?? null;
+					if ( ! is_array( $function ) || ! ( $function[0] ?? null ) instanceof \WC_Email ) {
+						continue;
+					}
+					$email = $function[0];
+					if ( isset( $seen[ $email->id ] ) || ! $email->is_enabled() ) {
+						continue;
+					}
+					$seen[ $email->id ] = true;
+					$out[]              = sprintf(
+						/* translators: 1: email name, 2: who receives it, such as "to the customer" */
+						__( '%1$s, %2$s', 'mcp-ai-agent' ),
+						$email->get_title(),
+						$email->is_customer_email() ? __( 'to the customer', 'mcp-ai-agent' ) : __( 'to the store', 'mcp-ai-agent' )
+					);
+				}
+			}
+		}
+		return $out;
 	}
 
 	/**
