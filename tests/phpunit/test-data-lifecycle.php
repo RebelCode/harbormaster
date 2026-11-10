@@ -278,6 +278,33 @@ class Test_Data_Lifecycle extends TestCase {
 		$this->assertTrue( Privacy::erase( $email )['done'] );
 	}
 
+	public function test_real_matches_behind_a_full_page_of_lookalikes_are_still_erased(): void {
+		list( , $email ) = $this->subject();
+		for ( $i = 0; $i < 150; $i++ ) {
+			$this->approval( $this->admin_id, wp_json_encode( array( 'email' => 'x' . $email ) ) );
+		}
+		$real = $this->approval( $this->admin_id, wp_json_encode( array( 'email' => $email ) ) );
+
+		$result = Privacy::erase( $email );
+		$this->assertTrue( $result['done'] );
+		$this->assertTrue( $result['items_removed'] );
+		$this->assertNull( Guard::get_approval( $real ) );
+	}
+
+	public function test_an_address_after_a_json_escape_is_found(): void {
+		list( , $email ) = $this->subject();
+		$escaped = $this->approval( $this->admin_id, wp_json_encode( array( 'note' => "line one\n" . $email . "\tdone" ) ) );
+		$unicode = $this->approval( $this->admin_id, wp_json_encode( array( 'note' => 'é' . $email ) ) );
+
+		$ids = wp_list_pluck( Privacy::export( $email, 1 )['data'], 'item_id' );
+		$this->assertContains( 'mcp-ai-agent-approvals-' . $escaped, $ids );
+		$this->assertContains( 'mcp-ai-agent-approvals-' . $unicode, $ids );
+
+		Privacy::erase( $email );
+		$this->assertNull( Guard::get_approval( $escaped ) );
+		$this->assertNull( Guard::get_approval( $unicode ) );
+	}
+
 	public function test_export_pages_through_large_result_sets(): void {
 		list( $subject, $email ) = $this->subject();
 		for ( $i = 0; $i < 101; $i++ ) {

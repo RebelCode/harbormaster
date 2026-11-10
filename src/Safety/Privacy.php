@@ -118,8 +118,8 @@ final class Privacy {
 	}
 
 	/**
-	 * Every call starts from the top, because erased rows stop matching, so
-	 * the page number WordPress passes isn't needed.
+	 * Walks each table by id in one call, so rows that only look like a match
+	 * can't hide real matches behind them.
 	 *
 	 * @param string $email
 	 * @return array{items_removed:bool,items_retained:bool,messages:array<int,string>,done:bool}
@@ -142,29 +142,27 @@ final class Privacy {
 		foreach ( self::TABLES as $name => $table ) {
 			$db                   = Schema::table( $name );
 			list( $where, $args ) = self::where( $table, $email );
-			$rows                 = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE {$where} ORDER BY id ASC LIMIT %d", $db, ...array_merge( $args, array( self::PAGE ) ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $where holds placeholders only, filled from $args.
-			$rows                 = is_array( $rows ) ? $rows : array();
-			$changed              = false;
-			foreach ( $rows as $row ) {
-				if ( self::holds_email( $table, $row, $email ) ) {
-					$changed = (bool) $wpdb->delete( $db, array( 'id' => (int) $row['id'] ), array( '%d' ) ) || $changed;
-					continue;
-				}
-				$clear = array();
-				foreach ( $table['users'] as $column ) {
-					if ( $user_id > 0 && (int) $row[ $column ] === $user_id ) {
-						$clear[ $column ] = 0;
+			$after                = 0;
+			do {
+				$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE id > %d AND {$where} ORDER BY id ASC LIMIT %d", $db, ...array_merge( array( $after ), $args, array( self::PAGE ) ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $where holds placeholders only, filled from $args.
+				$rows = is_array( $rows ) ? $rows : array();
+				foreach ( $rows as $row ) {
+					$after = (int) $row['id'];
+					if ( self::holds_email( $table, $row, $email ) ) {
+						$removed = (bool) $wpdb->delete( $db, array( 'id' => (int) $row['id'] ), array( '%d' ) ) || $removed;
+						continue;
+					}
+					$clear = array();
+					foreach ( $table['users'] as $column ) {
+						if ( $user_id > 0 && (int) $row[ $column ] === $user_id ) {
+							$clear[ $column ] = 0;
+						}
+					}
+					if ( $clear ) {
+						$removed = (bool) $wpdb->update( $db, $clear, array( 'id' => (int) $row['id'] ), array_fill( 0, count( $clear ), '%d' ), array( '%d' ) ) || $removed;
 					}
 				}
-				if ( $clear ) {
-					$changed = (bool) $wpdb->update( $db, $clear, array( 'id' => (int) $row['id'] ), array_fill( 0, count( $clear ), '%d' ), array( '%d' ) ) || $changed;
-				}
-			}
-			// A full page that matched only lookalike addresses changes nothing, so asking again would loop.
-			if ( $changed && count( $rows ) === self::PAGE ) {
-				$done = false;
-			}
-			$removed = $removed || $changed;
+			} while ( count( $rows ) === self::PAGE );
 		}
 
 		return array(
@@ -221,14 +219,42 @@ final class Privacy {
 	 * @param array<string,mixed> $row
 	 */
 	private static function holds_email( array $table, array $row, string $email ): bool {
+		$pattern = '/(?<![A-Za-z0-9._%+\-])' . preg_quote( $email, '/' ) . '(?![A-Za-z0-9\-]|\.[A-Za-z0-9])/i';
 		foreach ( $table['payload'] as $column ) {
-			foreach ( self::needles( $email ) as $needle ) {
-				if ( preg_match( '/(?<![A-Za-z0-9._%+\-])' . preg_quote( $needle, '/' ) . '(?![A-Za-z0-9\-]|\.[A-Za-z0-9])/i', (string) $row[ $column ] ) ) {
+			$raw     = (string) $row[ $column ];
+			$decoded = json_decode( $raw, true );
+			$strings = null === $decoded && 'null' !== trim( $raw ) ? array( $raw ) : self::strings( $decoded );
+			foreach ( $strings as $string ) {
+				if ( preg_match( $pattern, $string ) ) {
 					return true;
 				}
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Every key and string value in a decoded payload, so escapes in the
+	 * stored JSON can't hide an address from the boundary check.
+	 *
+	 * @param mixed $value
+	 * @return array<int,string>
+	 */
+	private static function strings( $value ): array {
+		if ( is_string( $value ) ) {
+			return array( $value );
+		}
+		if ( ! is_array( $value ) ) {
+			return array();
+		}
+		$out = array();
+		foreach ( $value as $key => $item ) {
+			if ( is_string( $key ) ) {
+				$out[] = $key;
+			}
+			$out = array_merge( $out, self::strings( $item ) );
+		}
+		return $out;
 	}
 
 	/**
