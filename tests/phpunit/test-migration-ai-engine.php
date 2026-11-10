@@ -207,6 +207,7 @@ class Test_Migration_Ai_Engine extends TestCase {
 	}
 
 	public function test_settings_are_mapped(): void {
+		Settings::update( array( 'bridge_public_abilities' => true ) );
 		$this->options(
 			array(
 				'module_mcp'        => true,

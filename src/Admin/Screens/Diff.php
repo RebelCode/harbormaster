@@ -6,6 +6,7 @@ namespace RebelCode\McpAiAgent\Admin\Screens;
 
 use RebelCode\McpAiAgent\Migration\Importer;
 use RebelCode\McpAiAgent\Packs\Packs;
+use RebelCode\McpAiAgent\Safety\Journal;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -29,6 +30,8 @@ final class Diff {
 				return self::option( (string) $change['object_id'], $before, $after );
 			case Importer::READ_ONLY:
 				return self::imported( $before, $after );
+			case Journal::BRIDGED:
+				return self::bridged( $after );
 			case 'search_replace':
 				return self::search_replace( $after );
 			default:
@@ -116,6 +119,16 @@ final class Diff {
 			return $html;
 		}
 		return $html . self::field_row( __( 'Data', 'mcp-ai-agent' ), self::pretty( $before ), self::pretty( $after ) );
+	}
+
+	/**
+	 * @param mixed $after
+	 */
+	private static function bridged( $after ): string {
+		$after = is_array( $after ) ? $after : array();
+		return self::note( __( 'Run by another plugin\'s tool. Recorded for reference; it cannot be undone from here.', 'mcp-ai-agent' ) )
+			. self::field_row( __( 'Input', 'mcp-ai-agent' ), '', self::pretty( $after['input'] ?? null ) )
+			. self::field_row( __( 'Result', 'mcp-ai-agent' ), '', self::pretty( $after['result'] ?? null ) );
 	}
 
 	private static function field_row( string $label, string $old, string $new ): string {

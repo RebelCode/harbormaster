@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Safety;
 
+use RebelCode\McpAiAgent\Abilities\Redact;
 use RebelCode\McpAiAgent\Migration\Importer;
 use RebelCode\McpAiAgent\Profiles\Profiles;
 use RebelCode\McpAiAgent\Schema;
@@ -57,6 +58,22 @@ final class Journal {
 	public const ERROR_RESTORE_FAILED = 'restore_failed';
 
 	public const ERROR_CODE_IN_USE = 'code_in_use';
+
+	public const ERROR_NOT_REVERSIBLE = 'not_reversible';
+
+	/**
+	 * Object type of a call to another plugin's ability. Kept as a record of
+	 * what ran; there is nothing to restore it from.
+	 */
+	public const BRIDGED = 'bridged';
+
+	private const BRIDGED_MAX_BYTES = 65536;
+
+	private const BRIDGED_MAX_STRING = 2048;
+
+	private const BRIDGED_MAX_DEPTH = 20;
+
+	private const SECRET_WORDS = array( 'password', 'pass', 'passwd', 'passphrase', 'pwd', 'secret', 'token', 'key', 'auth', 'authorization', 'credential', 'credentials', 'signature', 'salt', 'card', 'iban', 'cvv', 'cvc', 'apikey', 'privatekey', 'clientsecret', 'licensekey', 'accesstoken' );
 
 	private static string $last_error = '';
 
@@ -125,6 +142,71 @@ final class Journal {
 	}
 
 	/**
+	 * Record a write another plugin's ability made: what was asked and what it
+	 * returned. The owner sees it on the Activity screen; undo leaves it alone.
+	 *
+	 * @param mixed $input
+	 * @param mixed $result
+	 */
+	public static function record_bridged( string $ability, $input, $result ): int {
+		$truncated = false;
+		$input     = self::scrub( json_decode( (string) wp_json_encode( $input ), true ), $truncated );
+		$result    = self::scrub( json_decode( (string) wp_json_encode( $result ), true ), $truncated );
+		$encoded   = (string) wp_json_encode( $result );
+		if ( strlen( $encoded ) > self::BRIDGED_MAX_BYTES ) {
+			$truncated = true;
+			$result    = array(
+				'bytes'   => strlen( $encoded ),
+				'preview' => mb_substr( $encoded, 0, self::BRIDGED_MAX_STRING ),
+			);
+		}
+		$after = array(
+			'input'  => $input,
+			'result' => $result,
+		);
+		if ( $truncated ) {
+			$after['truncated'] = true;
+		}
+		return self::record( $ability, self::BRIDGED, (string) strtok( $ability, '/' ), null, $after );
+	}
+
+	/**
+	 * Another plugin's input and output can carry credentials. Values under a
+	 * key that names one are blanked, every other string is masked by shape,
+	 * and long strings are cut.
+	 *
+	 * @param mixed $value
+	 * @return mixed
+	 */
+	private static function scrub( $value, bool &$truncated, int $depth = 0 ) {
+		if ( is_string( $value ) ) {
+			$value = Redact::mask( $value );
+			if ( mb_strlen( $value ) > self::BRIDGED_MAX_STRING ) {
+				$truncated = true;
+				$value     = mb_substr( $value, 0, self::BRIDGED_MAX_STRING ) . '…';
+			}
+			return $value;
+		}
+		if ( ! is_array( $value ) ) {
+			return $value;
+		}
+		if ( $depth >= self::BRIDGED_MAX_DEPTH ) {
+			$truncated = true;
+			return '[…]';
+		}
+		foreach ( $value as $key => $item ) {
+			$value[ $key ] = is_string( $key ) && self::is_secret_key( $key ) && null !== $item && '' !== $item ? '[redacted]' : self::scrub( $item, $truncated, $depth + 1 );
+		}
+		return $value;
+	}
+
+	private static function is_secret_key( string $key ): bool {
+		$words = preg_split( '/[^a-z0-9]+/', strtolower( (string) preg_replace( '/([a-z0-9])([A-Z])/', '$1_$2', $key ) ), -1, PREG_SPLIT_NO_EMPTY );
+		$words = is_array( $words ) ? $words : array();
+		return (bool) array_intersect( array_merge( $words, array( implode( '', $words ) ) ), self::SECRET_WORDS );
+	}
+
+	/**
 	 * Why the last undo_change() call returned false: ERROR_CHANGED_SINCE when
 	 * the object no longer matches what the agent left, else empty.
 	 */
@@ -146,6 +228,9 @@ final class Journal {
 		$change = self::get_change( $change_id );
 		if ( null === $change || null !== $change['undone_at'] || Importer::READ_ONLY === $change['object_type'] ) {
 			return false;
+		}
+		if ( self::BRIDGED === $change['object_type'] ) {
+			return self::refuse( self::ERROR_NOT_REVERSIBLE );
 		}
 
 		$before = json_decode( (string) $change['before'], true );
@@ -395,6 +480,7 @@ final class Journal {
 		$undone        = array();
 		$skipped       = array();
 		$changed_since = false;
+		$failed        = false;
 		foreach ( $ids as $id ) {
 			if ( self::undo_change( (int) $id ) ) {
 				$undone[] = (int) $id;
@@ -403,6 +489,7 @@ final class Journal {
 			$change        = self::get_change( (int) $id );
 			$reason        = '' !== self::$last_error ? self::$last_error : self::ERROR_RESTORE_FAILED;
 			$changed_since = $changed_since || self::ERROR_CHANGED_SINCE === $reason;
+			$failed        = $failed || self::ERROR_NOT_REVERSIBLE !== $reason;
 			$skipped[]     = array(
 				'change_id'   => (int) $id,
 				'ability'     => (string) ( $change['ability'] ?? '' ),
@@ -412,7 +499,13 @@ final class Journal {
 			);
 		}
 		self::$skipped    = $skipped;
-		self::$last_error = $skipped ? ( $changed_since ? self::ERROR_CHANGED_SINCE : self::ERROR_RESTORE_FAILED ) : '';
+		if ( ! $skipped ) {
+			self::$last_error = '';
+		} elseif ( $changed_since ) {
+			self::$last_error = self::ERROR_CHANGED_SINCE;
+		} else {
+			self::$last_error = $failed ? self::ERROR_RESTORE_FAILED : self::ERROR_NOT_REVERSIBLE;
+		}
 		if ( $skipped ) {
 			Audit::log(
 				'undo_session_skipped',

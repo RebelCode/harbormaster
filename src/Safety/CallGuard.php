@@ -14,7 +14,8 @@ final class CallGuard {
 
 	/**
 	 * Every tool call counts toward the per-minute limit, and bridged
-	 * abilities that change things pass through Guard like our own.
+	 * abilities that change things pass through Guard like our own. One
+	 * without annotations counts as a destructive write.
 	 *
 	 * @param mixed  $args
 	 * @param string $tool_name
@@ -47,7 +48,9 @@ final class CallGuard {
 			if ( '' !== $ability && ! Catalog::is_ours( $ability ) ) {
 				$object = Catalog::ability( $ability );
 				if ( $object && ! Catalog::ability_is_readonly( $object ) ) {
-					Guard::check( $ability, $args, Catalog::ability_is_destructive( $object ) );
+					// Nothing can undo another plugin's write, so a destructive one asks every time, even in a trusted run.
+					$destructive = Catalog::ability_is_destructive( $object );
+					Guard::check( $ability, $args, $destructive, $destructive );
 				}
 			}
 		} catch ( GuardException $e ) {

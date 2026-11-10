@@ -284,10 +284,29 @@ class Test_Safety_Ui extends TestCase {
 		$this->assertSame( 2 * HOUR_IN_SECONDS, $s['approval_ttl'] );
 		$this->assertTrue( $s['destructive_requires_approval'], 'the saved form cannot switch approvals off' );
 		$this->assertFalse( $s['bridge_public_abilities'] );
+		$this->assertFalse( $s['ceiling_unfiltered_html'] );
 
 		$this->run_action( Actions::SAVE_SETTINGS, array( 'role_ceiling_default' => 'not-a-role', 'destructive_requires_approval' => '1' ) );
 		$this->assertSame( 'editor', Settings::get( 'role_ceiling_default' ) );
 		$this->assertTrue( Settings::get( 'destructive_requires_approval' ) );
+	}
+
+	public function test_settings_screen_offers_unfiltered_html_for_agents_off_by_default(): void {
+		ob_start();
+		SettingsScreen::render();
+		$html = (string) ob_get_clean();
+		$this->assertMatchesRegularExpression( '/<input type="checkbox" name="ceiling_unfiltered_html" value="1">/', $html );
+
+		$this->run_action( Actions::SAVE_SETTINGS, array( 'ceiling_unfiltered_html' => '1', 'bridge_public_abilities' => '1' ) );
+		$this->assertTrue( Settings::get( 'ceiling_unfiltered_html' ) );
+		$this->assertTrue( Settings::get( 'bridge_public_abilities' ) );
+
+		ob_start();
+		SettingsScreen::render();
+		$this->assertMatchesRegularExpression( '/name="ceiling_unfiltered_html" value="1" checked=.checked./', (string) ob_get_clean() );
+
+		$this->run_action( Actions::SAVE_SETTINGS, array() );
+		$this->assertFalse( Settings::get( 'ceiling_unfiltered_html' ) );
 	}
 
 	public function test_csv_export_has_filtered_rows_and_neutralises_formulas(): void {
@@ -457,6 +476,7 @@ class Test_Safety_Ui extends TestCase {
 	}
 
 	public function test_bridged_abilities_are_listed_on_tools_screen_and_can_be_toggled(): void {
+		Settings::update( array( 'bridge_public_abilities' => true ) );
 		$this->register_bridged();
 		$this->assertContains( 'other-plugin/wipe-cache', Server::candidate_tools() );
 
