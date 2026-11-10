@@ -203,60 +203,61 @@ class Test_Approval_Modes extends TestCase {
 		$this->assertStringContainsString( 'Approvals', $error->get_error_message() );
 	}
 
-	public function test_session_approval_covers_only_that_ability_session_and_profile(): void {
-		$profile = $this->profile( 'ask' );
+	public function test_session_approval_covers_low_risk_calls_of_that_session_and_profile_only(): void {
+		$profile = $this->profile( 'ask-all-writes' );
 		$this->use_profile( $profile, 'sess-a' );
-		$e = $this->asks( 'mcp-ai-agent/delete-post', true );
+		$e = $this->asks( 'mcp-ai-agent/update-post', false );
 		$this->assertTrue( Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id, Guard::SCOPE_SESSION ) );
 
-		$this->assertNull( $this->asks( 'mcp-ai-agent/delete-post', true ), 'same ability, same session, different arguments' );
-		$this->assertSame( 1, $this->count_rows( 'audit', "event = 'approval_auto' AND data LIKE '%session_grant%'" ) );
-		$this->assertNotNull( $this->asks( 'mcp-ai-agent/delete-term', true ), 'another ability still asks' );
+		$this->assertNull( $this->asks( 'mcp-ai-agent/update-post', false ), 'same ability, same session, different arguments' );
+		$this->assertNull( $this->asks( 'mcp-ai-agent/create-term', false ), 'another low-risk ability' );
+		$this->assertSame( 2, $this->count_rows( 'audit', "event = 'approval_auto' AND data LIKE '%session_grant%'" ) );
+		$this->assertNotNull( $this->asks( 'mcp-ai-agent/delete-post', true ), 'a destructive call still asks' );
 
 		$this->use_profile( $profile, 'sess-b' );
-		$this->assertNotNull( $this->asks( 'mcp-ai-agent/delete-post', true ), 'another session still asks' );
+		$this->assertNotNull( $this->asks( 'mcp-ai-agent/update-post', false ), 'another session still asks' );
 
-		$this->use_profile( $this->profile( 'ask', array( 'name' => 'Other' ) ), 'sess-a' );
-		$this->assertNotNull( $this->asks( 'mcp-ai-agent/delete-post', true ), 'another profile still asks' );
+		$this->use_profile( $this->profile( 'ask-all-writes', array( 'name' => 'Other' ) ), 'sess-a' );
+		$this->assertNotNull( $this->asks( 'mcp-ai-agent/update-post', false ), 'another profile still asks' );
 	}
 
 	public function test_a_forged_session_id_from_another_client_is_refused(): void {
-		$profile = $this->profile( 'ask' );
+		$profile = $this->profile( 'ask-all-writes' );
 		$this->use_profile( $profile, 'sess-a', 'cred-a', 'client-a' );
-		$e = $this->asks( 'mcp-ai-agent/delete-post', true );
+		$e = $this->asks( 'mcp-ai-agent/update-post', false );
 		Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id, Guard::SCOPE_SESSION );
-		$this->assertNull( $this->asks( 'mcp-ai-agent/delete-post', true ) );
+		$this->assertNull( $this->asks( 'mcp-ai-agent/update-post', false ) );
 
 		$this->use_profile( $profile, 'sess-a', 'cred-b', 'client-a' );
-		$this->assertNotNull( $this->asks( 'mcp-ai-agent/delete-post', true ), 'same id, other credential' );
+		$this->assertNotNull( $this->asks( 'mcp-ai-agent/update-post', false ), 'same id, other credential' );
 		$this->use_profile( $profile, 'sess-a', 'cred-a', 'client-b' );
-		$this->assertNotNull( $this->asks( 'mcp-ai-agent/delete-post', true ), 'same id, other client' );
+		$this->assertNotNull( $this->asks( 'mcp-ai-agent/update-post', false ), 'same id, other client' );
 		$other = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		$this->use_profile( $profile, 'sess-a', 'cred-a', 'client-a', $other );
-		$this->assertNotNull( $this->asks( 'mcp-ai-agent/delete-post', true ), 'same id, other user' );
+		$this->assertNotNull( $this->asks( 'mcp-ai-agent/update-post', false ), 'same id, other user' );
 	}
 
 	public function test_no_session_grants_without_a_stored_profile_or_a_bound_credential(): void {
-		$this->use_profile( Profiles::legacy( 'administrator' ) );
-		$e = $this->asks( 'mcp-ai-agent/delete-post', true );
+		$this->use_profile( array_merge( Profiles::legacy( 'administrator' ), array( 'approval_mode' => 'ask-all-writes' ) ) );
+		$e = $this->asks( 'mcp-ai-agent/update-post', false );
 		$this->assertFalse( Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id, Guard::SCOPE_SESSION ), 'profile 0' );
 		$this->assertWPError( Grants::start_run( 0, HOUR_IN_SECONDS, array(), $this->admin_id ) );
 
-		$this->use_profile( $this->profile( 'ask' ), 'sess-x', '' );
-		$e = $this->asks( 'mcp-ai-agent/delete-post', true );
+		$this->use_profile( $this->profile( 'ask-all-writes' ), 'sess-x', '' );
+		$e = $this->asks( 'mcp-ai-agent/update-post', false );
 		$this->assertFalse( Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id, Guard::SCOPE_SESSION ), 'no credential binding' );
 		$this->assertSame( 0, $this->count_rows( 'grants' ) );
 	}
 
 	public function test_session_grant_expires(): void {
 		global $wpdb;
-		$this->use_profile( $this->profile( 'ask' ) );
-		$e = $this->asks( 'mcp-ai-agent/delete-post', true );
+		$this->use_profile( $this->profile( 'ask-all-writes' ) );
+		$e = $this->asks( 'mcp-ai-agent/update-post', false );
 		Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id, Guard::SCOPE_SESSION );
-		$this->assertNull( $this->asks( 'mcp-ai-agent/delete-post', true ) );
+		$this->assertNull( $this->asks( 'mcp-ai-agent/update-post', false ) );
 
 		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET expires_at = %s', Schema::table( 'grants' ), gmdate( 'Y-m-d H:i:s', time() - 5 ) ) );
-		$this->assertNotNull( $this->asks( 'mcp-ai-agent/delete-post', true ) );
+		$this->assertNotNull( $this->asks( 'mcp-ai-agent/update-post', false ) );
 	}
 
 	public function test_once_approval_does_not_create_a_grant(): void {
@@ -268,8 +269,8 @@ class Test_Approval_Modes extends TestCase {
 	}
 
 	public function test_non_admin_cannot_grant_session_approval(): void {
-		$this->use_profile( $this->profile( 'ask' ) );
-		$e      = $this->asks( 'mcp-ai-agent/delete-post', true );
+		$this->use_profile( $this->profile( 'ask-all-writes' ) );
+		$e      = $this->asks( 'mcp-ai-agent/update-post', false );
 		$editor = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$this->assertFalse( Guard::decide( (int) $e->approval_id(), 'approved', $editor, Guard::SCOPE_SESSION ) );
 		$this->assertSame( 'pending', Guard::get_approval( (int) $e->approval_id() )['status'] );
