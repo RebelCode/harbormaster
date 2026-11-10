@@ -244,9 +244,43 @@ final class Renderer {
 	private static function type_counts( array $types ): string {
 		$parts = array();
 		foreach ( $types as $type => $count ) {
-			$parts[] = $count . ' ' . ( 'bridged' === $type ? __( 'other plugins\' tools', 'mcp-ai-agent' ) : str_replace( '_', ' ', (string) $type ) );
+			$parts[] = $count . ' ' . self::type_label( (string) $type, (int) $count );
 		}
 		return implode( ', ', $parts );
+	}
+
+	private static function type_label( string $type, int $count ): string {
+		switch ( $type ) {
+			case 'post':
+				return _n( 'post', 'posts', $count, 'mcp-ai-agent' );
+			case 'option':
+				return _n( 'setting', 'settings', $count, 'mcp-ai-agent' );
+			case 'term':
+				return _n( 'term', 'terms', $count, 'mcp-ai-agent' );
+			case 'menu_item':
+				return _n( 'menu item', 'menu items', $count, 'mcp-ai-agent' );
+			case 'attachment':
+				return _n( 'media file', 'media files', $count, 'mcp-ai-agent' );
+			case 'acf':
+				return _n( 'custom field group', 'custom field groups', $count, 'mcp-ai-agent' );
+			case 'yoast_redirect':
+				return _n( 'redirect', 'redirects', $count, 'mcp-ai-agent' );
+			case 'woo_product':
+				return _n( 'product', 'products', $count, 'mcp-ai-agent' );
+			case 'woo_order':
+				return _n( 'order', 'orders', $count, 'mcp-ai-agent' );
+			case 'woo_coupon':
+				return _n( 'coupon', 'coupons', $count, 'mcp-ai-agent' );
+			case 'woo_refund':
+				return _n( 'refund', 'refunds', $count, 'mcp-ai-agent' );
+			case 'woo_bulk':
+				return _n( 'bulk update', 'bulk updates', $count, 'mcp-ai-agent' );
+			case 'search_replace':
+				return _n( 'search and replace', 'searches and replaces', $count, 'mcp-ai-agent' );
+			case 'bridged':
+				return __( 'other plugins\' tools', 'mcp-ai-agent' );
+		}
+		return str_replace( '_', ' ', $type );
 	}
 
 	/**

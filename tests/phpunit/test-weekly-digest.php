@@ -265,6 +265,27 @@ class Test_Weekly_Digest extends TestCase {
 		$this->assertStringContainsString( 'no activity', $this->mails[0]['subject'] );
 	}
 
+	public function test_connection_summary_uses_plurals_and_readable_type_names(): void {
+		$post = self::factory()->post->create();
+		for ( $i = 0; $i < 12; $i++ ) {
+			$this->change( 'c1', 0, 'mcp-ai-agent/update-post', 'post', (string) $post );
+		}
+		for ( $i = 0; $i < 3; $i++ ) {
+			$this->change( 'c1', 0, 'mcp-ai-agent/update-option', 'option', 'opt' . $i );
+		}
+		$this->change( 'c1', 0, 'mcp-ai-agent/create-term', 'term', '9' );
+		$this->change( 'c1', 0, 'mcp-ai-agent/update-menu-item', 'menu_item', '4' );
+
+		$report = Report::build( time() );
+		$text   = Renderer::text( $report, 'Acme' );
+
+		foreach ( array( '12 posts, 3 settings, ', '1 term', '1 menu item' ) as $expected ) {
+			$this->assertStringContainsString( $expected, $text );
+			$this->assertStringContainsString( $expected, Renderer::html( $report, 'Acme' ) );
+		}
+		$this->assertStringNotContainsString( '12 post,', $text );
+	}
+
 	public function test_sends_html_with_a_plain_text_alternative_and_the_documented_subject(): void {
 		update_option( 'blogname', 'Acme Shop' );
 		$post = self::factory()->post->create( array( 'post_title' => 'Hello' ) );
