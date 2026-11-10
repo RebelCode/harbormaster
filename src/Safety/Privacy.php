@@ -4,15 +4,17 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Safety;
 
+use RebelCode\McpAiAgent\Auth\Store;
 use RebelCode\McpAiAgent\Schema;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Personal data export and erasure for the audit log, change history and
- * approvals. A row belongs to a person when they are its user, or when their
- * email address appears in what it stored. Erasing deletes rows that hold the
- * address and takes the person's id off the rest.
+ * Personal data export and erasure for the audit log, change history,
+ * approvals, grants and OAuth connections. A row belongs to a person when they
+ * are its user, or when their email address appears in what it stored. Erasing
+ * deletes rows that hold the address and takes the person's id off the rest.
+ * OAuth connections are revoked, then removed with their tokens.
  *
  * phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
  */
@@ -26,20 +28,38 @@ final class Privacy {
 	 * Table => payload columns and user id columns.
 	 */
 	private const TABLES = array(
-		'audit'     => array(
+		'audit'        => array(
 			'payload' => array( 'data' ),
 			'users'   => array( 'user_id' ),
 			'action'  => 'event',
 		),
-		'changes'   => array(
+		'changes'      => array(
 			'payload' => array( 'before', 'after' ),
 			'users'   => array( 'user_id' ),
 			'action'  => 'ability',
 		),
-		'approvals' => array(
+		'approvals'    => array(
 			'payload' => array( 'input', 'preview' ),
 			'users'   => array( 'user_id', 'decided_by' ),
 			'action'  => 'ability',
+		),
+		'grants'       => array(
+			'payload' => array(),
+			'users'   => array( 'user_id', 'created_by', 'ended_by' ),
+			'action'  => 'kind',
+		),
+		'oauth_grants' => array(
+			'payload' => array(),
+			'users'   => array( 'user_id' ),
+			'action'  => 'client_id',
+			'purge'   => true,
+		),
+		'oauth_codes'  => array(
+			'payload' => array(),
+			'users'   => array( 'user_id' ),
+			'action'  => 'client_id',
+			'time'    => 'expires_at',
+			'purge'   => true,
 		),
 	);
 
@@ -94,6 +114,9 @@ final class Privacy {
 
 		foreach ( self::TABLES as $name => $table ) {
 			list( $where, $args ) = self::where( $table, $email );
+			if ( '' === $where ) {
+				continue;
+			}
 			$rows                 = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE {$where} ORDER BY id ASC LIMIT %d OFFSET %d", Schema::table( $name ), ...array_merge( $args, array( self::PAGE, $offset ) ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $where holds placeholders only, filled from $args.
 			$rows                 = is_array( $rows ) ? $rows : array();
 			if ( count( $rows ) === self::PAGE ) {
@@ -139,16 +162,26 @@ final class Privacy {
 		}
 
 		$user_id = self::user_id( $email );
+		if ( $user_id > 0 ) {
+			Store::revoke_user_grants( $user_id, 'erased' );
+		}
 		foreach ( self::TABLES as $name => $table ) {
 			$db                   = Schema::table( $name );
 			list( $where, $args ) = self::where( $table, $email );
+			if ( '' === $where ) {
+				continue;
+			}
 			$after                = 0;
 			do {
 				$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE id > %d AND {$where} ORDER BY id ASC LIMIT %d", $db, ...array_merge( array( $after ), $args, array( self::PAGE ) ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $where holds placeholders only, filled from $args.
 				$rows = is_array( $rows ) ? $rows : array();
+				$seen = count( $rows );
 				foreach ( $rows as $row ) {
 					$after = (int) $row['id'];
-					if ( self::holds_email( $table, $row, $email ) ) {
+					if ( self::holds_email( $table, $row, $email ) || ! empty( $table['purge'] ) ) {
+						if ( 'oauth_grants' === $name ) {
+							$wpdb->delete( Schema::table( 'oauth_tokens' ), array( 'family_id' => (string) $row['family_id'] ), array( '%s' ) );
+						}
 						$removed = (bool) $wpdb->delete( $db, array( 'id' => (int) $row['id'] ), array( '%d' ) ) || $removed;
 						continue;
 					}
@@ -162,7 +195,7 @@ final class Privacy {
 						$removed = (bool) $wpdb->update( $db, $clear, array( 'id' => (int) $row['id'] ), array_fill( 0, count( $clear ), '%d' ), array( '%d' ) ) || $removed;
 					}
 				}
-			} while ( count( $rows ) === self::PAGE );
+			} while ( self::PAGE === $seen );
 		}
 
 		return array(
@@ -211,7 +244,7 @@ final class Privacy {
 				$args[]  = '%' . $wpdb->esc_like( $needle ) . '%';
 			}
 		}
-		return array( '(' . implode( ' OR ', $parts ) . ')', $args );
+		return array( $parts ? '(' . implode( ' OR ', $parts ) . ')' : '', $args );
 	}
 
 	/**
@@ -264,21 +297,29 @@ final class Privacy {
 	 */
 	private static function item( string $name, array $table, array $row, string $email ): array {
 		$labels = array(
-			'audit'     => __( 'Audit log entry', 'mcp-ai-agent' ),
-			'changes'   => __( 'Change made by an AI agent', 'mcp-ai-agent' ),
-			'approvals' => __( 'Approval request', 'mcp-ai-agent' ),
+			'audit'        => __( 'Audit log entry', 'mcp-ai-agent' ),
+			'changes'      => __( 'Change made by an AI agent', 'mcp-ai-agent' ),
+			'approvals'    => __( 'Approval request', 'mcp-ai-agent' ),
+			'grants'       => __( 'Approval grant', 'mcp-ai-agent' ),
+			'oauth_grants' => __( 'App connection', 'mcp-ai-agent' ),
+			'oauth_codes'  => __( 'App authorization code', 'mcp-ai-agent' ),
 		);
-		$data   = array(
+		$time   = $table['time'] ?? 'created_at';
+		$when   = (string) $row[ $time ];
+		if ( ctype_digit( $when ) ) {
+			$when = gmdate( 'Y-m-d H:i:s', (int) $when );
+		}
+		$data = array(
 			array(
 				'name'  => __( 'Record', 'mcp-ai-agent' ),
 				'value' => $labels[ $name ],
 			),
 			array(
-				'name'  => __( 'Date (UTC)', 'mcp-ai-agent' ),
-				'value' => (string) $row['created_at'],
+				'name'  => 'expires_at' === $time ? __( 'Expires (UTC)', 'mcp-ai-agent' ) : __( 'Date (UTC)', 'mcp-ai-agent' ),
+				'value' => $when,
 			),
 			array(
-				'name'  => __( 'Action', 'mcp-ai-agent' ),
+				'name'  => in_array( $name, array( 'oauth_grants', 'oauth_codes' ), true ) ? __( 'App', 'mcp-ai-agent' ) : __( 'Action', 'mcp-ai-agent' ),
 				'value' => (string) $row[ $table['action'] ],
 			),
 		);

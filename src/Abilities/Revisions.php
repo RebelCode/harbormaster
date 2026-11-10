@@ -96,7 +96,7 @@ final class Revisions {
 	public static function restore( $input = null ) {
 		$input    = Support::arr( $input );
 		$revision = get_post( (int) ( $input['revision_id'] ?? 0 ) );
-		if ( ! $revision instanceof \WP_Post || 'revision' !== $revision->post_type || (int) $revision->post_parent !== (int) ( $input['post_id'] ?? 0 ) ) {
+		if ( ! $revision instanceof \WP_Post || 'revision' !== $revision->post_type || (int) ( $input['post_id'] ?? 0 ) !== (int) $revision->post_parent ) {
 			return Support::not_found( 'revision of that post' );
 		}
 		$post = Posts::allowed_post( (int) $input['post_id'] );

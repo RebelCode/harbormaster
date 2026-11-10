@@ -4,7 +4,6 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
-
 defined( 'ABSPATH' ) || exit;
 
 final class Terms {

@@ -7,6 +7,7 @@ use RebelCode\McpAiAgent\Auth\Store;
 use RebelCode\McpAiAgent\Doctor\AppPassword;
 use RebelCode\McpAiAgent\Lifecycle;
 use RebelCode\McpAiAgent\Safety\Audit;
+use RebelCode\McpAiAgent\Safety\Grants;
 use RebelCode\McpAiAgent\Safety\Guard;
 use RebelCode\McpAiAgent\Safety\Journal;
 use RebelCode\McpAiAgent\Safety\Privacy;
@@ -353,6 +354,121 @@ class Test_Data_Lifecycle extends TestCase {
 
 		$this->assertSame( array(), Privacy::export( $email, 1 )['data'] );
 		$this->assertFalse( Privacy::erase( $email )['items_removed'] );
+	}
+
+	/**
+	 * @return array<string,int|string>
+	 */
+	private function connect( int $user_id ): array {
+		$family  = Store::create_grant(
+			array(
+				'client_id'    => 'client-' . $user_id,
+				'user_id'      => $user_id,
+				'ceiling_role' => 'editor',
+				'resource'     => 'https://example.com/mcp',
+				'scope'        => 'mcp',
+			)
+		);
+		$access  = Store::create_token( Store::TYPE_ACCESS, $family, HOUR_IN_SECONDS );
+		$refresh = Store::create_token( Store::TYPE_REFRESH, $family, DAY_IN_SECONDS );
+		$code    = Store::create_code(
+			array(
+				'client_id'      => 'client-' . $user_id,
+				'user_id'        => $user_id,
+				'redirect_uri'   => 'https://example.com/cb',
+				'code_challenge' => 'x',
+				'resource'       => 'https://example.com/mcp',
+				'scope'          => 'mcp',
+				'ceiling_role'   => 'editor',
+				'ttl'            => 600,
+			)
+		);
+		return compact( 'family', 'access', 'refresh', 'code' );
+	}
+
+	private function grant_row( int $user_id, int $created_by, string $kind = Grants::SESSION ): int {
+		global $wpdb;
+		$wpdb->insert(
+			Schema::table( 'grants' ),
+			array(
+				'kind'       => $kind,
+				'profile_id' => 1,
+				'session_id' => 'k',
+				'user_id'    => $user_id,
+				'client_id'  => 'c',
+				'ability'    => 'mcp-ai-agent/update-post',
+				'created_by' => $created_by,
+				'created_at' => current_time( 'mysql', true ),
+				'expires_at' => gmdate( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS ),
+			)
+		);
+		return (int) $wpdb->insert_id;
+	}
+
+	public function test_export_includes_grants_and_app_connections_tied_to_the_user(): void {
+		list( $subject, $email ) = $this->subject();
+		$other                   = $this->connect( $this->admin_id );
+		$mine                    = $this->connect( $subject );
+		$session                 = $this->grant_row( $subject, $this->admin_id );
+		$issued                  = $this->grant_row( $this->admin_id, $subject, Grants::RUN );
+		$unrelated               = $this->grant_row( $this->admin_id, $this->admin_id );
+
+		$export = Privacy::export( $email, 1 );
+		$this->assertTrue( $export['done'] );
+		$ids = wp_list_pluck( $export['data'], 'item_id' );
+
+		$this->assertContains( 'mcp-ai-agent-grants-' . $session, $ids );
+		$this->assertContains( 'mcp-ai-agent-grants-' . $issued, $ids, 'a grant the person created' );
+		$this->assertNotContains( 'mcp-ai-agent-grants-' . $unrelated, $ids );
+		$this->assertCount( 1, preg_grep( '/^mcp-ai-agent-oauth_grants-/', $ids ) );
+		$this->assertCount( 1, preg_grep( '/^mcp-ai-agent-oauth_codes-/', $ids ) );
+
+		$connection = array_values( array_filter( $export['data'], static fn( $item ) => 0 === strpos( $item['item_id'], 'mcp-ai-agent-oauth_grants-' ) ) )[0];
+		$this->assertStringContainsString( 'client-' . $subject, wp_json_encode( $connection ) );
+		$this->assertStringNotContainsString( $mine['access'], wp_json_encode( $export ), 'no token material' );
+		$this->assertStringNotContainsString( 'client-' . $this->admin_id, wp_json_encode( $export ) );
+		$this->assertNotEmpty( $other['family'] );
+	}
+
+	public function test_erase_revokes_and_removes_the_users_app_connections_and_anonymises_grants(): void {
+		global $wpdb;
+		list( $subject, $email ) = $this->subject();
+		$mine                    = $this->connect( $subject );
+		$kept                    = $this->connect( $this->admin_id );
+		$session                 = $this->grant_row( $subject, $this->admin_id );
+		$issued                  = $this->grant_row( $this->admin_id, $subject, Grants::RUN );
+		$unrelated               = $this->grant_row( $this->admin_id, $this->admin_id );
+
+		$this->assertNotNull( Store::find_token( $mine['access'], Store::TYPE_ACCESS ) );
+
+		$result = Privacy::erase( $email );
+		$this->assertTrue( $result['items_removed'] );
+		$this->assertTrue( $result['done'] );
+
+		$this->assertNull( Store::get_grant( (string) $mine['family'] ) );
+		$this->assertNull( Store::find_token( $mine['access'], Store::TYPE_ACCESS ) );
+		$this->assertNull( Store::find_token( $mine['refresh'], Store::TYPE_REFRESH ) );
+		$this->assertNull( Store::find_code( $mine['code'] ) );
+		$this->assertSame( 0, $this->count_rows( 'oauth_tokens', $wpdb->prepare( 'family_id = %s', $mine['family'] ) ) );
+
+		$this->assertNotNull( Store::get_grant( (string) $kept['family'] ) );
+		$this->assertNotNull( Store::find_token( $kept['access'], Store::TYPE_ACCESS ) );
+		$this->assertNotNull( Store::find_code( $kept['code'] ) );
+
+		$this->assertSame( 1, $this->count_rows( 'grants', 'id = ' . $session . ' AND user_id = 0 AND created_by = ' . $this->admin_id ) );
+		$this->assertSame( 1, $this->count_rows( 'grants', 'id = ' . $issued . ' AND user_id = ' . $this->admin_id . ' AND created_by = 0' ) );
+		$this->assertSame( 1, $this->count_rows( 'grants', 'id = ' . $unrelated . ' AND created_by = ' . $this->admin_id ) );
+
+		$this->assertSame( array(), Privacy::export( $email, 1 )['data'] );
+		$this->assertFalse( Privacy::erase( $email )['items_removed'] );
+	}
+
+	public function test_a_person_with_no_account_has_no_grant_or_connection_rows_exported_or_erased(): void {
+		$this->connect( $this->admin_id );
+		$this->grant_row( $this->admin_id, $this->admin_id );
+		$this->assertSame( array(), Privacy::export( 'nobody@example.com', 1 )['data'] );
+		$this->assertFalse( Privacy::erase( 'nobody@example.com' )['items_removed'] );
+		$this->assertSame( 1, $this->count_rows( 'oauth_grants', 'user_id = ' . $this->admin_id ) );
 	}
 
 	public function test_retention_prunes_old_changes_and_settled_approvals_and_keeps_undo_inside_the_window(): void {

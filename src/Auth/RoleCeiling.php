@@ -66,9 +66,12 @@ final class RoleCeiling {
 		$own     = array_filter( (array) $user->allcaps );
 		$allowed = array();
 		$counts  = array();
+		$admin   = self::role_caps( 'administrator' );
 		foreach ( wp_roles()->roles as $role => $details ) {
 			$caps = self::role_caps( (string) $role );
-			if ( empty( $caps ) || ( ! is_super_admin( $user->ID ) && array_diff_key( $caps, $own ) ) ) {
+			// A capability the administrator role lacks, such as one a plugin gives only to editors, can't raise anyone above an administrator.
+			$beyond = array_diff_key( $admin ? array_intersect_key( $caps, $admin ) : $caps, $own );
+			if ( empty( $caps ) || ( ! is_super_admin( $user->ID ) && $beyond ) ) {
 				continue;
 			}
 			$allowed[ $role ] = translate_user_role( (string) $details['name'] );
