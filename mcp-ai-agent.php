@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name:       MCP AI Agent
- * Description:       Let AI agents work on your site over MCP, with approvals, limits and undo for everything they change.
+ * Description:       Let AI agents work on your site over MCP, with approvals, limits and undo for the content and settings they change.
  * Version:           0.2.0
  * Requires at least: 6.9
  * Requires PHP:      7.4

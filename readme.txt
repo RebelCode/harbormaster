@@ -8,7 +8,7 @@ Stable tag: 0.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Let Claude, ChatGPT or Cursor work on your WordPress site over MCP, with approvals, role limits and one-click undo of everything the agent did.
+Let Claude, ChatGPT or Cursor work on your WordPress site over MCP, with approvals, role limits and one-click undo of the content and settings the agent changes.
 
 == Description ==
 
@@ -24,7 +24,7 @@ Every change the agent makes is recorded. You can review a session change by cha
 
 = Stay in control =
 
-* Undo any change, or a whole agent session, from the Activity screen.
+* Undo any content or settings change, or a whole agent session, from the Activity screen.
 * Approvals: destructive actions wait in an inbox until you approve them.
 * Role ceiling: the agent acts with the capabilities of a role you choose, such as Editor or Author, even when an administrator connects it.
 * Limits: calls per minute, writes per session, and a kill switch.
@@ -73,7 +73,7 @@ Any client that supports remote MCP servers, including Claude.ai, Claude Desktop
 
 = Can I undo what the agent did? =
 
-Yes. Open MCP AI Agent → Activity, pick the session and undo one change or all of them.
+Yes. Open MCP AI Agent → Activity, pick the session and undo one change or all of them. Undo puts posts, pages, products, terms, menus, settings and order fields back the way they were. Refunds and status changes ask for your approval before they run.
 
 = Can the agent delete my content? =
 
