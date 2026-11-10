@@ -31,6 +31,8 @@ final class Settings {
 			'role_ceiling_default'          => 'editor',
 			'ceiling_unfiltered_html'       => false,
 			'media_upload_max_mb'           => 10,
+			'share_customer_contact'        => false,
+			'rest_read_routes'              => array(),
 		);
 	}
 

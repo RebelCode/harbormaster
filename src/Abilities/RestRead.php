@@ -4,6 +4,8 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
+use RebelCode\McpAiAgent\Settings;
+
 defined( 'ABSPATH' ) || exit;
 
 final class RestRead {
@@ -19,10 +21,49 @@ final class RestRead {
 			&& self::route_allowed( (string) $request->get_route() );
 	}
 
+	/**
+	 * Content routes agents may read unless the site owner changes the list.
+	 * A plain entry covers the route and everything below it; an entry
+	 * starting with # is a regular expression matched against the whole route.
+	 */
+	private const DEFAULT_ROUTES = array(
+		'/wp/v2/posts',
+		'/wp/v2/pages',
+		'/wp/v2/media',
+		'/wp/v2/categories',
+		'/wp/v2/tags',
+		'/wp/v2/taxonomies',
+		'/wp/v2/types',
+		'/wp/v2/statuses',
+		'/wp/v2/search',
+		'/wp/v2/blocks',
+		'/wp/v2/block-types',
+		'/wp/v2/block-patterns/patterns',
+		'/wp/v2/block-patterns/categories',
+		'/wp/v2/templates',
+		'/wp/v2/template-parts',
+		'/wp/v2/navigation',
+		'/wp/v2/menus',
+		'/wp/v2/menu-items',
+		'/wp/v2/menu-locations',
+		'#^/wc/v3/products$#',
+		'#^/wc/v3/products/\d+$#',
+		'#^/wc/v3/products/\d+/variations(?:/\d+)?$#',
+		'#^/wc/v3/products/(?:categories|tags|attributes)(?:/\d+)?$#',
+		'#^/wc/v3/products/attributes/\d+/terms(?:/\d+)?$#',
+		'#^/wc/store/v1/products$#',
+		'#^/wc/store/v1/products/(?!reviews$)[^/]+$#',
+		'#^/wc/store/v1/products/attributes/\d+/terms$#',
+	);
+
+	/**
+	 * Refused even when a filter or the settings allow them.
+	 */
 	private const DENIED = array(
 		'#^/mcp-ai-agent(/|$)#i',
 		'#^/mcp(/|$)#i',
 		'#^/wp-abilities(/|$)#i',
+		'#^/batch(/|$)#i',
 		'#oauth#i',
 		'#application-passwords#i',
 		'#^/wp/v2/users/[^/]+/(application-passwords|sessions)#i',
@@ -34,7 +75,7 @@ final class RestRead {
 			'rest-read',
 			array(
 				'label'       => __( 'Read a REST route', 'mcp-ai-agent' ),
-				'description' => __( 'Make a GET request to a WordPress REST route on this site, as the connected user, so normal REST permissions apply. Use list-rest-routes to find routes. Pass params as the query string, for example per_page and _fields. Responses over about 100 KB are refused: narrow them with _fields or per_page.', 'mcp-ai-agent' ),
+				'description' => __( 'Make a GET request to a content REST route on this site (posts, pages, media, terms, post types, blocks, patterns, templates, menus and, with WooCommerce, products) as the connected user, so normal REST permissions apply. Use list-rest-routes to see which routes are open. Pass params as the query string, for example per_page and _fields. Customer contact details in the response are masked. Responses over about 100 KB are refused: narrow them with _fields or per_page.', 'mcp-ai-agent' ),
 				'category'    => Registry::CATEGORY_SITE,
 				'properties'  => array(
 					'route'  => array(
@@ -55,7 +96,7 @@ final class RestRead {
 			'list-rest-routes',
 			array(
 				'label'       => __( 'List REST routes', 'mcp-ai-agent' ),
-				'description' => __( 'List the REST API namespaces on this site, or the routes in one namespace. Routes this connection cannot read through rest-read are left out.', 'mcp-ai-agent' ),
+				'description' => __( 'List the REST API namespaces on this site that rest-read can reach, or the readable routes in one namespace.', 'mcp-ai-agent' ),
 				'category'    => Registry::CATEGORY_SITE,
 				'properties'  => array(
 					'namespace' => array( 'type' => 'string' ),
@@ -77,24 +118,159 @@ final class RestRead {
 		return current_user_can( 'edit_posts' );
 	}
 
-	public static function route_allowed( string $route ): bool {
-		$route = '/' . trim( rawurldecode( $route ), '/' );
-		if ( false !== strpos( $route, '..' ) || false !== strpos( $route, '//' ) ) {
-			return false;
+	/**
+	 * The route prefixes rest-read may reach, lowercased, without trailing slashes.
+	 *
+	 * @return array<int,string>
+	 */
+	public static function allowed_routes(): array {
+		$routes = self::DEFAULT_ROUTES;
+		foreach ( get_post_types( array( 'show_in_rest' => true ), 'objects' ) as $type ) {
+			if ( is_post_type_viewable( $type ) && 'wp/v2' === ( $type->rest_namespace ? $type->rest_namespace : 'wp/v2' ) ) {
+				$routes[] = '/wp/v2/' . ( $type->rest_base ? $type->rest_base : $type->name );
+			}
 		}
+		foreach ( get_taxonomies( array( 'show_in_rest' => true ), 'objects' ) as $taxonomy ) {
+			if ( is_taxonomy_viewable( $taxonomy ) && 'wp/v2' === ( $taxonomy->rest_namespace ? $taxonomy->rest_namespace : 'wp/v2' ) ) {
+				$routes[] = '/wp/v2/' . ( $taxonomy->rest_base ? $taxonomy->rest_base : $taxonomy->name );
+			}
+		}
+		foreach ( (array) Settings::get( 'rest_read_routes' ) as $extra ) {
+			$routes[] = (string) $extra;
+		}
+
+		/**
+		 * The REST route prefixes agents may read through rest-read. Each entry
+		 * allows the route and every route below it. The plugin's own routes,
+		 * OAuth and application passwords stay refused whatever this returns.
+		 *
+		 * @param array<int,string> $routes
+		 */
+		$routes = (array) apply_filters( 'mcpaa_rest_read_routes', $routes );
+
+		$clean = array();
+		foreach ( $routes as $route ) {
+			if ( is_string( $route ) && '#' === substr( $route, 0, 1 ) ) {
+				$clean[] = $route;
+				continue;
+			}
+			$route = is_string( $route ) ? self::normalise( $route ) : null;
+			if ( null !== $route && '/' !== $route ) {
+				$clean[] = strtolower( $route );
+			}
+		}
+		return array_values( array_unique( $clean ) );
+	}
+
+	/**
+	 * Puts a route in the form WP_REST_Server matches against: fully decoded,
+	 * one leading slash, no trailing slash. Null when it can't be read
+	 * unambiguously.
+	 */
+	public static function normalise( string $route ): ?string {
+		$route = trim( $route, ' ' );
+		for ( $i = 0; $i < 5; $i++ ) {
+			$decoded = rawurldecode( $route );
+			if ( $decoded === $route ) {
+				break;
+			}
+			$route = $decoded;
+		}
+		if ( 1 === preg_match( '/%[0-9a-f]{2}/i', $route ) || 1 === preg_match( '/[\x00-\x20\x7f\\\\?#]/', $route ) ) {
+			return null;
+		}
+		$route = '/' . trim( $route, '/' );
+		foreach ( explode( '/', substr( $route, 1 ) ) as $segment ) {
+			if ( '.' === $segment || '..' === $segment ) {
+				return null;
+			}
+		}
+		if ( false !== strpos( $route, '//' ) && 1 !== preg_match( '#^/wp/v2/(?:templates|template-parts)/[^/]+//[^/]+$#i', $route ) ) {
+			return null;
+		}
+		return $route;
+	}
+
+	private static function denied( string $route ): bool {
 		foreach ( self::DENIED as $pattern ) {
 			if ( 1 === preg_match( $pattern, $route ) ) {
-				return false;
+				return true;
 			}
+		}
+		return false;
+	}
+
+	/**
+	 * @param array<int,string> $allowed
+	 */
+	private static function in_list( string $route, array $allowed ): bool {
+		$route = strtolower( $route );
+		foreach ( $allowed as $prefix ) {
+			if ( '#' === substr( $prefix, 0, 1 ) ) {
+				if ( 1 === preg_match( $prefix, $route ) ) {
+					return true;
+				}
+				continue;
+			}
+			if ( $route === $prefix || 0 === strpos( $route, $prefix . '/' ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public static function route_allowed( string $route ): bool {
+		$route = self::normalise( $route );
+		if ( null === $route || '/' === $route || self::denied( $route ) ) {
+			return false;
 		}
 		/**
 		 * Whether agents may read this REST route through rest-read. Routes the
 		 * plugin always refuses (its own, OAuth, application passwords) stay refused.
 		 *
-		 * @param bool   $allowed
-		 * @param string $route
+		 * @param bool   $allowed Whether the route is on the allowlist.
+		 * @param string $route   The normalised route.
 		 */
-		return (bool) apply_filters( 'mcpaa_rest_read_route_allowed', true, $route );
+		return (bool) apply_filters( 'mcpaa_rest_read_route_allowed', self::in_list( $route, self::allowed_routes() ), $route );
+	}
+
+	/**
+	 * Splits what an agent passed as a route into the route and its query,
+	 * accepting full URLs, /wp-json/ paths and ?rest_route= forms.
+	 *
+	 * @return array{0:string,1:array<string,mixed>}
+	 */
+	private static function split( string $raw ): array {
+		$raw   = trim( $raw );
+		$query = array();
+		if ( 1 === preg_match( '#^[a-z][a-z0-9+.-]*://#i', $raw ) ) {
+			$path = (string) wp_parse_url( $raw, PHP_URL_PATH );
+			$qs   = (string) wp_parse_url( $raw, PHP_URL_QUERY );
+			$raw  = $path . ( '' !== $qs ? '?' . $qs : '' );
+		}
+		$hash = strpos( $raw, '#' );
+		if ( false !== $hash ) {
+			$raw = substr( $raw, 0, $hash );
+		}
+		$route = $raw;
+		$q     = strpos( $raw, '?' );
+		if ( false !== $q ) {
+			$route = substr( $raw, 0, $q );
+			parse_str( substr( $raw, $q + 1 ), $query );
+		}
+		if ( array_key_exists( 'rest_route', $query ) ) {
+			$route = is_string( $query['rest_route'] ) ? $query['rest_route'] : '';
+			unset( $query['rest_route'] );
+			$q = strpos( $route, '?' );
+			if ( false !== $q ) {
+				parse_str( substr( $route, $q + 1 ), $inner );
+				$query = array_merge( $query, $inner );
+				$route = substr( $route, 0, $q );
+			}
+		} else {
+			$route = (string) preg_replace( '#^/*(?:index\.php/*)?(?:wp-json(?=/|$))?#i', '', $route );
+		}
+		return array( $route, $query );
 	}
 
 	/**
@@ -105,7 +281,7 @@ final class RestRead {
 		if ( ! is_array( $data ) ) {
 			return $data;
 		}
-		unset( $data['_links'] );
+		unset( $data['_links'], $data['_embedded'] );
 		foreach ( $data as $key => $value ) {
 			if ( is_array( $value ) ) {
 				$data[ $key ] = self::strip_links( $value );
@@ -119,26 +295,21 @@ final class RestRead {
 	 * @return array<string,mixed>|\WP_Error
 	 */
 	public static function read( $input = null ) {
-		$input = Support::arr( $input );
-		$route = (string) ( $input['route'] ?? '' );
-		$route = preg_replace( '#^/?wp-json#', '', $route );
-		$query = array();
-		if ( false !== strpos( $route, '?' ) ) {
-			list( $route, $string ) = explode( '?', $route, 2 );
-			parse_str( $string, $query );
-		}
-		$route = '/' . trim( (string) $route, '/' );
-		if ( '/' === $route || ! self::route_allowed( $route ) ) {
-			return Support::error( 'route_forbidden', __( 'That route cannot be read through this tool.', 'mcp-ai-agent' ), 403 );
+		$input               = Support::arr( $input );
+		list( $raw, $query ) = self::split( (string) ( $input['route'] ?? '' ) );
+		$route               = self::normalise( $raw );
+		if ( null === $route || ! self::route_allowed( $route ) ) {
+			return Support::error( 'route_forbidden', __( 'That route cannot be read through this tool. list-rest-routes shows the routes that are open.', 'mcp-ai-agent' ), 403 );
 		}
 
 		$request = new \WP_REST_Request( 'GET', $route );
 		$params  = array_merge( $query, is_array( $input['params'] ?? null ) ? $input['params'] : array() );
 		foreach ( $params as $key => $value ) {
-			if ( 0 === strpos( (string) $key, '_method' ) ) {
+			$key = (string) $key;
+			if ( 0 === strpos( $key, '_method' ) || in_array( $key, array( 'rest_route', '_embed', '_envelope', '_jsonp' ), true ) ) {
 				continue;
 			}
-			$request->set_param( (string) $key, $value );
+			$request->set_param( $key, $value );
 		}
 
 		self::$dispatching_request = $request;
@@ -147,9 +318,9 @@ final class RestRead {
 		} finally {
 			self::$dispatching_request = null;
 		}
-		$status   = $response->get_status();
-		$data     = self::strip_links( rest_get_server()->response_to_data( $response, false ) );
-		$encoded  = (string) wp_json_encode( $data );
+		$status  = $response->get_status();
+		$data    = Redact::personal( self::strip_links( rest_get_server()->response_to_data( $response, false ) ) );
+		$encoded = (string) wp_json_encode( $data );
 
 		if ( strlen( $encoded ) > self::MAX_BYTES ) {
 			return new \WP_Error(
@@ -182,12 +353,24 @@ final class RestRead {
 		$search    = isset( $input['search'] ) ? strtolower( (string) $input['search'] ) : '';
 		$limit     = min( 100, max( 1, (int) ( $input['limit'] ?? 50 ) ) );
 		$server    = rest_get_server();
+		$allowed   = array_values(
+			array_filter(
+				self::allowed_routes(),
+				static function ( string $route ): bool {
+					return ! self::denied( $route );
+				}
+			)
+		);
 
 		if ( '' === $namespace ) {
 			$list = array();
 			foreach ( $server->get_namespaces() as $name ) {
-				if ( self::route_allowed( '/' . $name . '/x' ) ) {
-					$list[] = $name;
+				$prefix = '/' . strtolower( $name ) . '/';
+				foreach ( $allowed as $route ) {
+					if ( 0 === strpos( $route . '/', $prefix ) || 0 === strpos( $route, '#^' . $prefix ) ) {
+						$list[] = $name;
+						break;
+					}
 				}
 			}
 			return array( 'namespaces' => $list );
@@ -196,7 +379,9 @@ final class RestRead {
 		$routes = array();
 		$total  = 0;
 		foreach ( $server->get_routes( $namespace ) as $route => $handlers ) {
-			if ( ! self::route_allowed( $route ) || ( '' !== $search && false === strpos( strtolower( $route ), $search ) ) ) {
+			$fixed  = rtrim( (string) preg_replace( '#\(.*$#', '', $route ), '/' );
+			$sample = rtrim( (string) preg_replace( '#\(\?P<[^>]+>.*?\)#', '1', $route ), '/' );
+			if ( self::denied( $route ) || ! ( self::in_list( $fixed, $allowed ) || self::in_list( $sample, $allowed ) ) || ( '' !== $search && false === strpos( strtolower( $route ), $search ) ) ) {
 				continue;
 			}
 			++$total;

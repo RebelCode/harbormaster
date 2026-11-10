@@ -268,7 +268,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		$this->assertSame( 3, $all['total'] );
 		$held = $this->assertOk( $this->run_ability( 'list-comments', array( 'status' => 'hold', 'fields' => array( 'id', 'status', 'author_email' ) ) ) );
 		$this->assertSame( 'hold', $held['items'][0]['status'] );
-		$this->assertSame( 'a@example.com', $held['items'][0]['author_email'] );
+		$this->assertSame( 'a***@e***.com', $held['items'][0]['author_email'] );
 		$this->assertDeniedFor( 'subscriber', 'list-comments' );
 	}
 

@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Admin\Screens;
 
+use RebelCode\McpAiAgent\Abilities\RestRead;
 use RebelCode\McpAiAgent\Admin\Menu;
 use RebelCode\McpAiAgent\Migration\Registry;
 use RebelCode\McpAiAgent\Migration\State;
@@ -196,6 +197,8 @@ final class Actions {
 			'role_ceiling_default'          => in_array( $role, $roles, true ) ? $role : 'editor',
 			'bridge_public_abilities'       => ! empty( $_POST['bridge_public_abilities'] ),
 			'ceiling_unfiltered_html'       => ! empty( $_POST['ceiling_unfiltered_html'] ),
+			'share_customer_contact'        => ! empty( $_POST['share_customer_contact'] ),
+			'rest_read_routes'              => self::route_lines( isset( $_POST['rest_read_routes'] ) ? sanitize_textarea_field( wp_unslash( $_POST['rest_read_routes'] ) ) : '' ),
 			'calls_per_minute'              => $int( 'calls_per_minute', 60, 100000 ),
 			'writes_per_session'            => $int( 'writes_per_session', 200, 100000 ),
 			'media_upload_max_mb'           => max( 1, $int( 'media_upload_max_mb', 10, 2048 ) ),
@@ -206,6 +209,20 @@ final class Actions {
 		Settings::update( $values );
 		Screens::log( 'settings_changed', $values );
 		self::finish( 'settings', array( 'mcpaa_notice' => 'settings_saved' ) );
+	}
+
+	/**
+	 * @return array<int,string>
+	 */
+	private static function route_lines( string $text ): array {
+		$routes = array();
+		foreach ( preg_split( '/[\r\n]+/', $text ) ?: array() as $line ) {
+			$route = RestRead::normalise( trim( $line ) );
+			if ( null !== $route && '/' !== $route ) {
+				$routes[] = $route;
+			}
+		}
+		return array_values( array_unique( $routes ) );
 	}
 
 	public static function handle_run_migration(): void {

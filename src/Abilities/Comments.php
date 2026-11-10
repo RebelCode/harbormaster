@@ -141,7 +141,7 @@ final class Comments {
 		if ( current_user_can( 'list_users' ) ) {
 			$all['author_email'] = $comment->comment_author_email;
 		}
-		return array_intersect_key( $all, array_flip( $fields ?: self::DEFAULT_FIELDS ) );
+		return Redact::personal( array_intersect_key( $all, array_flip( $fields ?: self::DEFAULT_FIELDS ) ) );
 	}
 
 	/**
@@ -159,8 +159,20 @@ final class Comments {
 		if ( ! empty( $input['post_id'] ) ) {
 			$args['post_id'] = (int) $input['post_id'];
 		}
+		$content_only = null;
 		if ( ! empty( $input['search'] ) ) {
-			$args['search'] = (string) $input['search'];
+			if ( Redact::shares_contact_details() ) {
+				$args['search'] = (string) $input['search'];
+			} else {
+				$args['cache_domain'] = 'mcpaa_content_' . md5( (string) $input['search'] );
+				$content_only                 = static function ( array $clauses ) use ( $input ): array {
+					global $wpdb;
+					$like               = $wpdb->prepare( 'comment_content LIKE %s', '%' . $wpdb->esc_like( (string) $input['search'] ) . '%' );
+					$clauses['where'] = '' === trim( (string) $clauses['where'] ) ? $like : $clauses['where'] . ' AND ' . $like;
+					return $clauses;
+				};
+				add_filter( 'comments_clauses', $content_only );
+			}
 		}
 		$total  = (int) get_comments(
 			array_merge(
@@ -174,7 +186,11 @@ final class Comments {
 		);
 		$fields = Support::fields( $input );
 		$items  = array();
-		foreach ( get_comments( $args ) as $comment ) {
+		$comments = get_comments( $args );
+		if ( null !== $content_only ) {
+			remove_filter( 'comments_clauses', $content_only );
+		}
+		foreach ( $comments as $comment ) {
 			$items[] = self::row( $comment, $fields );
 		}
 		return Support::page_result( $items, $total, $limit, $page );
@@ -236,6 +252,9 @@ final class Comments {
 			if ( array_key_exists( $key, $input ) ) {
 				$fields[ $column ] = 'author_url' === $key ? esc_url_raw( (string) $input[ $key ] ) : (string) $input[ $key ];
 			}
+		}
+		if ( isset( $fields['comment_author'] ) && $fields['comment_author'] !== $comment->comment_author && Redact::personal( array( 'author' => $comment->comment_author ) )['author'] === $fields['comment_author'] ) {
+			unset( $fields['comment_author'] );
 		}
 		$status = isset( $input['status'] ) ? (string) $input['status'] : '';
 		if ( ! $fields && '' === $status ) {

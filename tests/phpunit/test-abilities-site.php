@@ -79,12 +79,12 @@ class Test_Abilities_Site extends AbilitiesTestCase {
 		$list = $this->assertOk( $this->run_ability( 'list-users', array( 'role' => 'editor' ) ) );
 		$this->assertSame( array( 'id', 'name', 'login', 'roles' ), array_keys( $list['items'][0] ) );
 		$with = $this->assertOk( $this->run_ability( 'list-users', array( 'role' => 'editor', 'fields' => array( 'id', 'email' ) ) ) );
-		$this->assertSame( 'ed@example.com', $with['items'][0]['email'] );
+		$this->assertSame( 'e***@e***.com', $with['items'][0]['email'] );
 
 		$one = $this->assertOk( $this->run_ability( 'get-user', array( 'user_id' => $editor ) ) );
-		$this->assertSame( 'Ed', $one['name'] );
+		$this->assertSame( 'E.', $one['name'] );
 		$this->assertArrayNotHasKey( 'email', $one );
-		$this->assertSame( 'ed@example.com', $this->run_ability( 'get-user', array( 'user_id' => $editor, 'fields' => array( 'email' ) ) )['email'] );
+		$this->assertSame( 'e***@e***.com', $this->run_ability( 'get-user', array( 'user_id' => $editor, 'fields' => array( 'email' ) ) )['email'] );
 
 		$this->assertDeniedFor( 'editor', 'list-users' );
 		$this->assertDeniedFor( 'editor', 'get-user', array( 'user_id' => $this->admin_id ) );

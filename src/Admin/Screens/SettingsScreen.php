@@ -40,6 +40,12 @@ final class SettingsScreen {
 		self::number_row( 'media_upload_max_mb', __( 'Media upload size cap (MB)', 'mcp-ai-agent' ), (int) $s['media_upload_max_mb'], 1, '' );
 		self::number_row( 'audit_retention_days', __( 'Keep activity records for (days)', 'mcp-ai-agent' ), (int) $s['audit_retention_days'], 0, __( 'Audit log entries, change history and settled approvals older than this are deleted once a day, and their changes can no longer be undone. 0 keeps everything.', 'mcp-ai-agent' ) );
 		self::checkbox_row( 'bridge_public_abilities', __( 'Other plugins', 'mcp-ai-agent' ), __( 'Offer other plugins\' abilities to agents too', 'mcp-ai-agent' ), (bool) $s['bridge_public_abilities'] );
+		self::checkbox_row( 'share_customer_contact', __( 'Customer data', 'mcp-ai-agent' ), __( 'Share customer contact details with AI', 'mcp-ai-agent' ), (bool) $s['share_customer_contact'] );
+		echo '<tr><th scope="row"></th><td><p class="description">' . esc_html__( 'When this is off, agents see emails, phone numbers, street addresses, postcodes, IP addresses and payment details masked, and names as an initial and last name. Order numbers, totals and statuses are always shown.', 'mcp-ai-agent' ) . '</p></td></tr>';
+
+		echo '<tr><th scope="row"><label for="mcpaa-rest-routes">' . esc_html__( 'Extra REST routes agents can read', 'mcp-ai-agent' ) . '</label></th><td>';
+		echo '<textarea id="mcpaa-rest-routes" name="rest_read_routes" rows="4" class="large-text code" placeholder="/wp/v2/comments">' . esc_textarea( implode( "\n", (array) $s['rest_read_routes'] ) ) . '</textarea>';
+		echo '<p class="description">' . esc_html__( 'One route prefix per line, such as /wp/v2/comments. Agents can already read posts, pages, media, terms, post types, blocks, patterns, templates, menus and WooCommerce products. Each line opens the route and everything below it.', 'mcp-ai-agent' ) . '</p></td></tr>';
 
 		echo '</tbody></table>';
 		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Save settings', 'mcp-ai-agent' ) . '</button></p></form>';
