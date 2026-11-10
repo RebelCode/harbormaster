@@ -196,6 +196,42 @@ class Test_Pii_Redaction extends AbilitiesTestCase {
 		$this->assertSame( $id, $shared['items'][0]['id'] );
 	}
 
+	public function test_prefixed_avatar_keys_are_dropped_and_other_avatar_keys_kept(): void {
+		$data = array(
+			'author_avatar_urls'   => array( '24' => 'https://secure.gravatar.com/avatar/abc?s=24' ),
+			'reviewer_avatar_urls' => array( '24' => 'https://secure.gravatar.com/avatar/def?s=24' ),
+			'avatar_size'          => 96,
+		);
+		$masked = Redact::personal( $data );
+		$this->assertArrayNotHasKey( 'author_avatar_urls', $masked );
+		$this->assertArrayNotHasKey( 'reviewer_avatar_urls', $masked );
+		$this->assertSame( 96, $masked['avatar_size'] );
+	}
+
+	public function test_user_search_skips_users_whose_display_name_is_their_login_or_email(): void {
+		$by_login = self::factory()->user->create(
+			array(
+				'role'         => 'editor',
+				'user_login'   => 'loginnamed',
+				'display_name' => 'loginnamed',
+			)
+		);
+		$by_email = self::factory()->user->create(
+			array(
+				'role'         => 'editor',
+				'user_login'   => 'mailnamed',
+				'user_email'   => 'mailnamed@example.com',
+				'display_name' => 'mailnamed@example.com',
+			)
+		);
+		$this->assertSame( array(), $this->assertOk( $this->run_ability( 'list-users', array( 'search' => 'loginnamed' ) ) )['items'] );
+		$this->assertSame( array(), $this->assertOk( $this->run_ability( 'list-users', array( 'search' => 'mailnamed' ) ) )['items'] );
+
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$this->assertSame( array( $by_login ), array_column( $this->assertOk( $this->run_ability( 'list-users', array( 'search' => 'loginnamed' ) ) )['items'], 'id' ) );
+		$this->assertSame( array( $by_email ), array_column( $this->assertOk( $this->run_ability( 'list-users', array( 'search' => 'mailnamed' ) ) )['items'], 'id' ) );
+	}
+
 	public function test_avatar_keys_are_dropped_unless_shared(): void {
 		$data = array(
 			'id'          => 4,

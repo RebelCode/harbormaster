@@ -18,7 +18,7 @@ final class Redact {
 	private const PAYMENT_KEY = '#(?:^|_)(?:card|card_number|cc_number|card_last4|last4|last_four|cvc|cvv|card_expiry|exp_month|exp_year|iban|bic|swift|account_number|routing_number|sort_code|bank_account|transaction_id|payment_token|payment_method_token|stripe_customer_id|stripe_source_id|paypal_payer_id)$#';
 	private const PHONE_KEY   = '#(?:^|_)(?:phone|phone_number|mobile|telephone|tel|fax)$#';
 	private const IP_KEY      = '#(?:^|_)(?:ip|ip_address|ip_addr|remote_addr|user_agent)$#';
-	private const AVATAR_KEY  = '#^avatar(?:_urls?)?$#';
+	private const AVATAR_KEY  = '#(?:^|_)avatar(?:_urls?)?$#';
 	private const ADDRESS_KEY = '#(?:^|_)(?:address_?[12]|address_line_?[12]|street|street_address|postcode|post_code|postal_code|zip|zip_code|zipcode)$#';
 
 	/**
@@ -79,6 +79,18 @@ final class Redact {
 		return self::shares_contact_details()
 			? array( 'user_login', 'user_email', 'user_nicename', 'display_name' )
 			: array( 'display_name' );
+	}
+
+	public static function limit_user_search(): void {
+		if ( self::shares_contact_details() ) {
+			return;
+		}
+		$limit = static function ( $query ) use ( &$limit ) {
+			remove_action( 'pre_user_query', $limit );
+			global $wpdb;
+			$query->query_where .= " AND {$wpdb->users}.display_name <> {$wpdb->users}.user_login AND {$wpdb->users}.display_name <> {$wpdb->users}.user_email AND LOCATE('@', {$wpdb->users}.display_name) = 0";
+		};
+		add_action( 'pre_user_query', $limit );
 	}
 
 	public static function search_refused_error(): \WP_Error {

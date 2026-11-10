@@ -102,6 +102,7 @@ final class Users {
 			}
 			$args['search']         = '*' . $term . '*';
 			$args['search_columns'] = Redact::user_search_columns();
+			Redact::limit_user_search();
 		}
 		$query  = new \WP_User_Query( $args );
 		$fields = Support::fields( $input );
