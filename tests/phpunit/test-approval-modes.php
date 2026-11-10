@@ -450,4 +450,29 @@ class Test_Approval_Modes extends TestCase {
 		$this->assertTrue( $this->approval_needed( $this->ability( 'replace-in-post', array( 'post_id' => $draft, 'find' => 'Hello', 'replace' => 'Bye' ) ) ) );
 		$this->assertTrue( $this->approval_needed( $this->ability( 'replace-in-post', array( 'post_id' => $draft, 'find' => 'Hel+o', 'replace' => 'Bye', 'regex' => true ) ) ) );
 	}
+
+	public function test_an_editorial_editor_gets_the_same_approval_rule_for_regex_as_for_plain_replace(): void {
+		$editor = self::factory()->user->create( array( 'role' => 'editor' ) );
+		wp_set_current_user( $editor );
+		$content = "<!-- wp:paragraph -->\n<p>Hello world</p>\n<!-- /wp:paragraph -->";
+		$draft   = self::factory()->post->create( array( 'post_status' => 'draft', 'post_author' => $editor, 'post_content' => $content ) );
+		$live    = self::factory()->post->create( array( 'post_status' => 'publish', 'post_author' => $editor, 'post_content' => $content ) );
+
+		$this->use_profile( $this->profile( 'default', array( 'preset' => Presets::EDITORIAL, 'user_id' => $editor ) ), 'editorial', 'cred-e', 'app-password', $editor );
+		$this->assertNotWPError( $this->ability( 'replace-in-post', array( 'post_id' => $draft, 'find' => 'w(or)ld', 'replace' => 'there', 'regex' => true ) ) );
+		$this->assertStringContainsString( '<p>Hello there</p>', get_post( $draft )->post_content );
+
+		$preview = $this->ability( 'replace-in-post', array( 'post_id' => $live, 'find' => 'w(or)ld', 'replace' => 'there', 'regex' => true, 'dry_run' => true ) );
+		$this->assertNotWPError( $preview, 'a preview never waits for approval' );
+		$this->assertSame( 1, $preview['replaced'] );
+		$this->assertSame( 'mcpaa_count_mismatch', $this->ability( 'replace-in-post', array( 'post_id' => $live, 'find' => 'w(or)ld', 'replace' => 'there', 'regex' => true, 'expected_count' => 2 ) )->get_error_code() );
+		$this->assertSame( 'mcpaa_unsafe_pattern', $this->ability( 'replace-in-post', array( 'post_id' => $live, 'find' => str_repeat( 'a', 301 ), 'regex' => true ) )->get_error_code() );
+		foreach ( array( false, true ) as $regex ) {
+			$this->assertTrue( $this->approval_needed( $this->ability( 'replace-in-post', array( 'post_id' => $live, 'find' => $regex ? 'w(or)ld' : 'world', 'replace' => 'there', 'regex' => $regex ) ) ), 'live post, regex ' . (int) $regex );
+		}
+
+		$this->use_profile( $this->profile( 'default', array( 'preset' => Presets::EDITORIAL, 'user_id' => $editor, 'approve_published_edits' => false ) ), 'editorial-2', 'cred-f', 'app-password', $editor );
+		$this->assertNotWPError( $this->ability( 'replace-in-post', array( 'post_id' => $live, 'find' => 'w(or)ld', 'replace' => 'there', 'regex' => true ) ) );
+		$this->assertStringContainsString( '<p>Hello there</p>', get_post( $live )->post_content );
+	}
 }
