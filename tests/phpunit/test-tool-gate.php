@@ -22,6 +22,7 @@ class Test_Tool_Gate extends TestCase {
 		parent::set_up();
 		add_filter( 'mcp_adapter_create_default_server', '__return_false' );
 		remove_action( 'deprecated_function_run', array( $this, 'deprecated_function_run' ) );
+		Settings::update( array( 'bridge_public_abilities' => true ) );
 		delete_option( Gate::CONNECTIONS_OPTION );
 		delete_option( Gate::LOGGED_OPTION );
 		Gate::reset();

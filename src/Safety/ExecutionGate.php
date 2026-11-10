@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Safety;
 
+use RebelCode\McpAiAgent\Abilities\Catalog;
 use RebelCode\McpAiAgent\Profiles\Profiles;
 use RebelCode\McpAiAgent\Server;
 
@@ -25,7 +26,7 @@ final class ExecutionGate {
 	public static function boot(): void {
 		add_filter( 'wp_pre_execute_ability', array( __CLASS__, 'pre_execute' ), 1, 3 );
 		add_action( 'wp_before_execute_ability', array( __CLASS__, 'before_execute' ), 1, 2 );
-		add_action( 'wp_after_execute_ability', array( __CLASS__, 'after_execute' ), 99 );
+		add_action( 'wp_after_execute_ability', array( __CLASS__, 'after_execute' ), 99, 3 );
 	}
 
 	/**
@@ -61,9 +62,25 @@ final class ExecutionGate {
 		}
 	}
 
-	public static function after_execute(): void {
+	/**
+	 * Our abilities journal their own changes. A write by another plugin's
+	 * ability is recorded here, as it ran, since nothing else will.
+	 *
+	 * @param mixed $input
+	 * @param mixed $result
+	 */
+	public static function after_execute( $name = '', $input = null, $result = null ): void {
 		Guard::end_call();
 		self::$passed = '';
+
+		$ability = (string) $name;
+		if ( null === Context::current() || '' === $ability || Catalog::is_ours( $ability ) ) {
+			return;
+		}
+		$object = Catalog::ability( $ability );
+		if ( null !== $object && ! Catalog::ability_is_readonly( $object ) ) {
+			Journal::record_bridged( $ability, $input, $result );
+		}
 	}
 
 	/**
