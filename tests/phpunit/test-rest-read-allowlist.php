@@ -190,6 +190,24 @@ class Test_Rest_Read_Allowlist extends AbilitiesTestCase {
 		$this->assertOk( $this->read( '/wp/v2/pages' ) );
 	}
 
+	public function test_woocommerce_product_routes_are_explicit_and_reviews_stay_closed(): void {
+		$allowed = array( '/wc/v3/products', '/wc/v3/products/12', '/wc/v3/products/12/variations', '/wc/v3/products/12/variations/3', '/wc/v3/products/categories', '/wc/v3/products/categories/5', '/wc/v3/products/tags', '/wc/v3/products/attributes', '/wc/v3/products/attributes/2/terms', '/wc/store/v1/products', '/wc/store/v1/products/12' );
+		foreach ( $allowed as $route ) {
+			$this->assertTrue( RestRead::route_allowed( $route ), $route );
+		}
+		$refused = array( '/wc/v3/products/reviews', '/wc/v3/products/reviews/4', '/wc/v3/products/shipping_classes', '/wc/store/v1/products/reviews', '/wc/v3/products/12/reviews' );
+		foreach ( $refused as $route ) {
+			$this->assertFalse( RestRead::route_allowed( $route ), $route );
+		}
+		$this->assertWPError( $this->read( '/wc/v3/products/reviews' ) );
+		$this->assertSame( array(), $this->dispatched, 'a refused route is never dispatched' );
+	}
+
+	public function test_a_reviews_route_can_still_be_opened_by_the_setting(): void {
+		Settings::update( array( 'rest_read_routes' => array( '/wc/v3/products/reviews' ) ) );
+		$this->assertTrue( RestRead::route_allowed( '/wc/v3/products/reviews' ) );
+	}
+
 	public function test_list_rest_routes_only_shows_what_rest_read_can_reach(): void {
 		$namespaces = $this->assertOk( $this->run_ability( 'list-rest-routes' ) )['namespaces'];
 		$this->assertContains( 'wp/v2', $namespaces );

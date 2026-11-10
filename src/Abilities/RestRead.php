@@ -23,7 +23,8 @@ final class RestRead {
 
 	/**
 	 * Content routes agents may read unless the site owner changes the list.
-	 * Each entry covers the route and everything below it.
+	 * A plain entry covers the route and everything below it; an entry
+	 * starting with # is a regular expression matched against the whole route.
 	 */
 	private const DEFAULT_ROUTES = array(
 		'/wp/v2/posts',
@@ -45,8 +46,14 @@ final class RestRead {
 		'/wp/v2/menus',
 		'/wp/v2/menu-items',
 		'/wp/v2/menu-locations',
-		'/wc/v3/products',
-		'/wc/store/v1/products',
+		'#^/wc/v3/products$#',
+		'#^/wc/v3/products/\d+$#',
+		'#^/wc/v3/products/\d+/variations(?:/\d+)?$#',
+		'#^/wc/v3/products/(?:categories|tags|attributes)(?:/\d+)?$#',
+		'#^/wc/v3/products/attributes/\d+/terms(?:/\d+)?$#',
+		'#^/wc/store/v1/products$#',
+		'#^/wc/store/v1/products/(?!reviews$)[^/]+$#',
+		'#^/wc/store/v1/products/attributes/\d+/terms$#',
 	);
 
 	/**
@@ -143,6 +150,10 @@ final class RestRead {
 
 		$clean = array();
 		foreach ( $routes as $route ) {
+			if ( is_string( $route ) && '#' === substr( $route, 0, 1 ) ) {
+				$clean[] = $route;
+				continue;
+			}
 			$route = is_string( $route ) ? self::normalise( $route ) : null;
 			if ( null !== $route && '/' !== $route ) {
 				$clean[] = strtolower( $route );
@@ -195,6 +206,12 @@ final class RestRead {
 	private static function in_list( string $route, array $allowed ): bool {
 		$route = strtolower( $route );
 		foreach ( $allowed as $prefix ) {
+			if ( '#' === substr( $prefix, 0, 1 ) ) {
+				if ( 1 === preg_match( $prefix, $route ) ) {
+					return true;
+				}
+				continue;
+			}
 			if ( $route === $prefix || 0 === strpos( $route, $prefix . '/' ) ) {
 				return true;
 			}
@@ -350,7 +367,7 @@ final class RestRead {
 			foreach ( $server->get_namespaces() as $name ) {
 				$prefix = '/' . strtolower( $name ) . '/';
 				foreach ( $allowed as $route ) {
-					if ( 0 === strpos( $route . '/', $prefix ) ) {
+					if ( 0 === strpos( $route . '/', $prefix ) || 0 === strpos( $route, '#^' . $prefix ) ) {
 						$list[] = $name;
 						break;
 					}
@@ -362,8 +379,9 @@ final class RestRead {
 		$routes = array();
 		$total  = 0;
 		foreach ( $server->get_routes( $namespace ) as $route => $handlers ) {
-			$fixed = rtrim( (string) preg_replace( '#\(.*$#', '', $route ), '/' );
-			if ( self::denied( $route ) || ! self::in_list( $fixed, $allowed ) || ( '' !== $search && false === strpos( strtolower( $route ), $search ) ) ) {
+			$fixed  = rtrim( (string) preg_replace( '#\(.*$#', '', $route ), '/' );
+			$sample = rtrim( (string) preg_replace( '#\(\?P<[^>]+>.*?\)#', '1', $route ), '/' );
+			if ( self::denied( $route ) || ! ( self::in_list( $fixed, $allowed ) || self::in_list( $sample, $allowed ) ) || ( '' !== $search && false === strpos( strtolower( $route ), $search ) ) ) {
 				continue;
 			}
 			++$total;

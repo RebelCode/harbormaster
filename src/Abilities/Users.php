@@ -83,9 +83,9 @@ final class Users {
 
 	/**
 	 * @param mixed $input
-	 * @return array<string,mixed>
+	 * @return array<string,mixed>|\WP_Error
 	 */
-	public static function list_users( $input = null ): array {
+	public static function list_users( $input = null ) {
 		$input = Support::arr( $input );
 		list( $limit, $page ) = Support::paging( $input );
 		$args                 = array(
@@ -96,7 +96,12 @@ final class Users {
 			$args['role'] = (string) $input['role'];
 		}
 		if ( ! empty( $input['search'] ) ) {
-			$args['search'] = '*' . trim( (string) $input['search'], '*' ) . '*';
+			$term = trim( (string) $input['search'], '*' );
+			if ( Redact::refuses_search( $term ) ) {
+				return Redact::search_refused_error();
+			}
+			$args['search']         = '*' . $term . '*';
+			$args['search_columns'] = Redact::user_search_columns();
 		}
 		$query  = new \WP_User_Query( $args );
 		$fields = Support::fields( $input );

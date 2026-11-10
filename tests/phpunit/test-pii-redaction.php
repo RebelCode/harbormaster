@@ -126,6 +126,95 @@ class Test_Pii_Redaction extends AbilitiesTestCase {
 		$this->assertSame( 'ed.itor@example.com', $raw['email'] );
 	}
 
+	public function test_user_search_cannot_confirm_an_email_unless_shared(): void {
+		$user = self::factory()->user->create(
+			array(
+				'role'         => 'editor',
+				'user_email'   => 'probe.target@example.com',
+				'display_name' => 'Pamela Probe',
+				'user_login'   => 'ptarget',
+			)
+		);
+		$refused = $this->run_ability( 'list-users', array( 'search' => 'probe.target@example.com' ) );
+		$this->assertWPError( $refused );
+		$this->assertWPError( $this->run_ability( 'list-users', array( 'search' => '@example.com' ) ) );
+
+		$by_email_part = $this->assertOk( $this->run_ability( 'list-users', array( 'search' => 'probe.target' ) ) );
+		$this->assertSame( array(), $by_email_part['items'], 'email columns are not searched' );
+		$by_login = $this->assertOk( $this->run_ability( 'list-users', array( 'search' => 'ptarget' ) ) );
+		$this->assertSame( array(), $by_login['items'], 'the login and nicename columns are not searched' );
+		$by_name = $this->assertOk( $this->run_ability( 'list-users', array( 'search' => 'Pamela' ) ) );
+		$this->assertSame( array( $user ), array_column( $by_name['items'], 'id' ) );
+
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$shared = $this->assertOk( $this->run_ability( 'list-users', array( 'search' => 'probe.target@example.com' ) ) );
+		$this->assertSame( array( $user ), array_column( $shared['items'], 'id' ) );
+	}
+
+	public function test_comment_search_only_matches_the_content_unless_shared(): void {
+		$post    = self::factory()->post->create();
+		$comment = self::factory()->comment->create(
+			array(
+				'comment_post_ID'      => $post,
+				'comment_content'      => 'Great article about gardening',
+				'comment_author'       => 'Rita Reader',
+				'comment_author_email' => 'rita.secret@example.com',
+			)
+		);
+		$none = $this->assertOk( $this->run_ability( 'list-comments', array( 'search' => 'rita.secret@example.com' ) ) );
+		$this->assertSame( array(), $none['items'] );
+		$this->assertSame( 0, $none['total'] );
+		$author = $this->assertOk( $this->run_ability( 'list-comments', array( 'search' => 'Rita' ) ) );
+		$this->assertSame( array(), $author['items'] );
+		$content = $this->assertOk( $this->run_ability( 'list-comments', array( 'search' => 'gardening' ) ) );
+		$this->assertSame( array( $comment ), array_column( $content['items'], 'id' ) );
+
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$shared = $this->assertOk( $this->run_ability( 'list-comments', array( 'search' => 'rita.secret@example.com' ) ) );
+		$this->assertSame( array( $comment ), array_column( $shared['items'], 'id' ) );
+	}
+
+	public function test_woo_customer_search_cannot_confirm_an_email_unless_shared(): void {
+		$this->require_woo();
+		$id = self::factory()->user->create(
+			array(
+				'role'         => 'customer',
+				'user_email'   => 'woo.probe@example.com',
+				'user_login'   => 'wooprobe',
+				'display_name' => 'Wanda Probe',
+			)
+		);
+		$this->assertWPError( $this->run_ability( 'list-woo-customers', array( 'search' => 'woo.probe@example.com' ) ) );
+		$by_email = $this->assertOk( $this->run_ability( 'list-woo-customers', array( 'search' => 'woo.probe' ) ) );
+		$this->assertSame( array(), $by_email['items'] );
+		$by_name = $this->assertOk( $this->run_ability( 'list-woo-customers', array( 'search' => 'Wanda' ) ) );
+		$this->assertCount( 1, $by_name['items'] );
+
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$shared = $this->assertOk( $this->run_ability( 'list-woo-customers', array( 'search' => 'woo.probe@example.com' ) ) );
+		$this->assertCount( 1, $shared['items'] );
+		$this->assertSame( $id, $shared['items'][0]['id'] );
+	}
+
+	public function test_avatar_keys_are_dropped_unless_shared(): void {
+		$data = array(
+			'id'          => 4,
+			'avatar_urls' => array( '24' => 'https://secure.gravatar.com/avatar/abc?s=24' ),
+			'author'      => array(
+				'name'       => 'Jane Doe',
+				'avatar_url' => 'https://secure.gravatar.com/avatar/abc',
+			),
+		);
+		$masked = Redact::personal( $data );
+		$this->assertArrayNotHasKey( 'avatar_urls', $masked );
+		$this->assertArrayNotHasKey( 'avatar_url', $masked['author'] );
+		$this->assertSame( 4, $masked['id'] );
+		$this->assertStringNotContainsString( 'gravatar', (string) wp_json_encode( $masked ) );
+
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$this->assertSame( $data, Redact::personal( $data ) );
+	}
+
 	public function test_comments_mask_the_author_and_passing_the_masked_name_back_keeps_the_real_one(): void {
 		$comment = self::factory()->comment->create(
 			array(

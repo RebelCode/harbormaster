@@ -18,6 +18,7 @@ final class Redact {
 	private const PAYMENT_KEY = '#(?:^|_)(?:card|card_number|cc_number|card_last4|last4|last_four|cvc|cvv|card_expiry|exp_month|exp_year|iban|bic|swift|account_number|routing_number|sort_code|bank_account|transaction_id|payment_token|payment_method_token|stripe_customer_id|stripe_source_id|paypal_payer_id)$#';
 	private const PHONE_KEY   = '#(?:^|_)(?:phone|phone_number|mobile|telephone|tel|fax)$#';
 	private const IP_KEY      = '#(?:^|_)(?:ip|ip_address|ip_addr|remote_addr|user_agent)$#';
+	private const AVATAR_KEY  = '#^avatar(?:_urls?)?$#';
 	private const ADDRESS_KEY = '#(?:^|_)(?:address_?[12]|address_line_?[12]|street|street_address|postcode|post_code|postal_code|zip|zip_code|zipcode)$#';
 
 	/**
@@ -60,6 +61,31 @@ final class Redact {
 	}
 
 	/**
+	 * Whether a search term has to be refused because it could be used to
+	 * test for an email address that masking hides.
+	 */
+	public static function refuses_search( string $term ): bool {
+		return false !== strpos( $term, '@' ) && ! self::shares_contact_details();
+	}
+
+	/**
+	 * The user columns an agent's search may match: only the display name
+	 * unless contact details are shared, because the login, email and the
+	 * nicename derived from the login all give an address away.
+	 *
+	 * @return array<int,string>
+	 */
+	public static function user_search_columns(): array {
+		return self::shares_contact_details()
+			? array( 'user_login', 'user_email', 'user_nicename', 'display_name' )
+			: array( 'display_name' );
+	}
+
+	public static function search_refused_error(): \WP_Error {
+		return Support::error( 'search_refused', __( 'Searching by email address is not available because the site does not share customer contact details.', 'mcp-ai-agent' ) );
+	}
+
+	/**
 	 * Masks customer and user contact details in data an ability returns:
 	 * emails, phone numbers, street addresses and postcodes, IP addresses and
 	 * payment details. Names keep their first letter and the last name. IDs,
@@ -88,6 +114,10 @@ final class Redact {
 		}
 		if ( is_array( $data ) ) {
 			foreach ( $data as $key => $value ) {
+				if ( is_string( $key ) && 1 === preg_match( self::AVATAR_KEY, strtolower( ltrim( $key, '_' ) ) ) ) {
+					unset( $data[ $key ] );
+					continue;
+				}
 				$data[ $key ] = self::walk( $value, $name_keys, $free_text, is_string( $key ) ? self::kind( $key, $name_keys ) : $kind );
 			}
 			return $data;
