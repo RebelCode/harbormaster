@@ -31,6 +31,7 @@ final class SettingsScreen {
 			echo '<option value="' . esc_attr( (string) $slug ) . '"' . selected( $s['role_ceiling_default'], $slug, false ) . '>' . esc_html( translate_user_role( $name ) ) . '</option>';
 		}
 		echo '</select><p class="description">' . esc_html__( 'The most an agent can do, never more than the connecting user can. Agents using an Application Password always get this role; OAuth connections start with it selected.', 'mcp-ai-agent' ) . '</p></td></tr>';
+		self::checkbox_row( 'ceiling_unfiltered_html', __( 'Unfiltered HTML', 'mcp-ai-agent' ), __( 'Let agents save unfiltered HTML, such as scripts and iframes, when their role ceiling includes it', 'mcp-ai-agent' ), (bool) $s['ceiling_unfiltered_html'], __( 'Off by default: agents\' posts, comments and fields are cleaned the way an Author\'s are, so nothing they write can run code in a visitor\'s browser.', 'mcp-ai-agent' ) );
 
 		echo '<tr><th scope="row">' . esc_html__( 'Approvals', 'mcp-ai-agent' ) . '</th><td><p class="description">' . esc_html__( 'Destructive changes always wait for your approval. Choose how each connection asks on the Connections screen.', 'mcp-ai-agent' ) . '</p></td></tr>';
 		self::number_row( 'approval_ttl_hours', __( 'Approval expires after (hours)', 'mcp-ai-agent' ), (int) round( (int) $s['approval_ttl'] / HOUR_IN_SECONDS ), 1, '' );
@@ -45,8 +46,12 @@ final class SettingsScreen {
 		Screens::footer();
 	}
 
-	private static function checkbox_row( string $name, string $heading, string $label, bool $checked ): void {
-		echo '<tr><th scope="row">' . esc_html( $heading ) . '</th><td><label><input type="checkbox" name="' . esc_attr( $name ) . '" value="1"' . checked( $checked, true, false ) . '> ' . esc_html( $label ) . '</label></td></tr>';
+	private static function checkbox_row( string $name, string $heading, string $label, bool $checked, string $help = '' ): void {
+		echo '<tr><th scope="row">' . esc_html( $heading ) . '</th><td><label><input type="checkbox" name="' . esc_attr( $name ) . '" value="1"' . checked( $checked, true, false ) . '> ' . esc_html( $label ) . '</label>';
+		if ( '' !== $help ) {
+			echo '<p class="description">' . esc_html( $help ) . '</p>';
+		}
+		echo '</td></tr>';
 	}
 
 	private static function number_row( string $name, string $label, int $value, int $min, string $help ): void {

@@ -29,6 +29,7 @@ final class Settings {
 			'audit_retention_days'          => 90,
 			'read_only_mode'                => false,
 			'role_ceiling_default'          => 'editor',
+			'ceiling_unfiltered_html'       => false,
 			'media_upload_max_mb'           => 10,
 		);
 	}
