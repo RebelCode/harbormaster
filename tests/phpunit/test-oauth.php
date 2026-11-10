@@ -334,6 +334,21 @@ class Test_OAuth extends TestCase {
 		$this->assertSame( 'editor', RoleCeiling::default_role( get_userdata( $this->admin_id ) ) );
 	}
 
+	public function test_a_capability_only_non_administrator_roles_hold_does_not_hide_a_role_from_a_site_administrator(): void {
+		add_role( 'mcpaa_seo_editor', 'SEO editor', array( 'read' => true, 'edit_posts' => true, 'edit_others_posts' => true, 'mcpaa_editor_only' => true ) );
+		get_role( 'administrator' )->add_cap( 'mcpaa_admin_only' );
+		add_role( 'mcpaa_admin_extra', 'Admin extra', array( 'read' => true, 'mcpaa_admin_only' => true ) );
+
+		$editor = get_userdata( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertArrayHasKey( 'mcpaa_seo_editor', RoleCeiling::allowed_roles( $editor ), 'nothing above an administrator in it' );
+		$this->assertArrayNotHasKey( 'mcpaa_admin_extra', RoleCeiling::allowed_roles( $editor ), 'a capability administrators hold that this editor does not' );
+		$this->assertArrayNotHasKey( 'administrator', RoleCeiling::allowed_roles( $editor ) );
+
+		get_role( 'administrator' )->remove_cap( 'mcpaa_admin_only' );
+		remove_role( 'mcpaa_seo_editor' );
+		remove_role( 'mcpaa_admin_extra' );
+	}
+
 	public function test_token_stops_working_when_user_loses_the_transport_capability(): void {
 		$tokens = $this->connect();
 		get_userdata( $this->admin_id )->set_role( 'editor' );
