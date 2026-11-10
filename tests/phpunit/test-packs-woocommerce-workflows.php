@@ -4,8 +4,15 @@ namespace RebelCode\McpAiAgent\Tests;
 
 use RebelCode\McpAiAgent\Abilities\Catalog;
 use RebelCode\McpAiAgent\Packs\Packs;
+use RebelCode\McpAiAgent\Profiles\Presets;
+use RebelCode\McpAiAgent\Profiles\Profiles;
+use RebelCode\McpAiAgent\Profiles\Repository;
+use RebelCode\McpAiAgent\Safety\Context;
 use RebelCode\McpAiAgent\Safety\Guard;
+use RebelCode\McpAiAgent\Safety\GuardException;
 use RebelCode\McpAiAgent\Safety\Journal;
+use RebelCode\McpAiAgent\Safety\Preview;
+use RebelCode\McpAiAgent\Settings;
 
 class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 
@@ -450,6 +457,115 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 
 		$ok = $this->assertOk( $this->run_ability( 'bulk-update-prices', array( 'product_ids' => array_slice( $ids, 0, 500 ), 'mode' => 'set', 'value' => 5 ) ) );
 		$this->assertSame( 500, $ok['count'] + $ok['skipped_count'] );
+	}
+
+	/**
+	 * @return array<int,int>
+	 */
+	private function drafts( int $count ): array {
+		$ids = array();
+		for ( $i = 0; $i < $count; $i++ ) {
+			$ids[] = $this->product( array( 'price' => '10.00' ) )->get_id();
+		}
+		return $ids;
+	}
+
+	private function session_changes( string $session ): int {
+		return $this->count_rows( 'changes', "session_id = '" . esc_sql( $session ) . "' AND object_type = 'woo_product'" );
+	}
+
+	public function test_a_batch_that_fits_the_session_allowance_runs_and_uses_that_many_writes(): void {
+		Settings::update( array( 'writes_per_session' => 20 ) );
+		Context::set( new Context( 'bulk-fit', 'client-a', $this->admin_id ) );
+		$ids = $this->drafts( 6 );
+
+		$done = $this->apply( 'bulk-update-prices', array( 'product_ids' => $ids, 'mode' => 'set', 'value' => 12 ) );
+
+		$this->assertSame( 6, $done['count'] );
+		$this->assertSame( 6, $this->session_changes( 'bulk-fit' ) );
+		$this->assertSame( '12.00', $this->stored( $ids[0] )->get_regular_price() );
+	}
+
+	public function test_a_batch_over_the_session_allowance_waits_for_a_one_off_approval_and_then_runs_in_full(): void {
+		Settings::update( array( 'writes_per_session' => 8 ) );
+		Context::set( new Context( 'bulk-over', 'client-a', $this->admin_id ) );
+		$ids   = $this->drafts( 10 );
+		$input = array( 'product_ids' => $ids, 'mode' => 'set', 'value' => 15 );
+		$token = $this->assertOk( $this->run_ability( 'bulk-update-prices', $input ) )['token'];
+		$input = array_merge( $input, array( 'confirm' => true, 'token' => $token ) );
+
+		$held = $this->run_ability( 'bulk-update-prices', $input );
+
+		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code() );
+		$this->assertSame( array( 'once' ), $held->get_error_data()['approval_options'] );
+		$this->assertStringContainsString( '10 changes', $held->get_error_message() );
+		$this->assertSame( 0, $this->session_changes( 'bulk-over' ), 'nothing is written while it waits' );
+		$this->assertSame( '10.00', $this->stored( $ids[0] )->get_regular_price() );
+
+		$approval = Guard::get_approval( (int) $held->get_error_data()['approval_id'] );
+		$preview  = Preview::decode( (string) $approval['preview'] );
+		$facts    = array_column( $preview['facts'], 'value', 'label' );
+		$this->assertSame( '10 items', $facts['Items'] );
+		$this->assertStringContainsString( 'Exceeds the remaining allowance: 10 items, 8 changes left', $facts['Allowance'] );
+		$this->assertSame( 1, (int) $approval['forced'] );
+
+		$this->assertTrue( Guard::decide( (int) $approval['id'], 'approved', $this->admin_id ) );
+		$done = $this->assertOk( $this->run_ability( 'bulk-update-prices', $input ) );
+		$this->assertSame( 10, $done['count'] );
+		$this->assertSame( 10, $this->session_changes( 'bulk-over' ) );
+		$this->assertSame( '15.00', $this->stored( $ids[9] )->get_regular_price() );
+	}
+
+	public function test_an_exhausted_session_is_still_refused_outright(): void {
+		Settings::update( array( 'writes_per_session' => 3 ) );
+		Context::set( new Context( 'bulk-spent', 'client-a', $this->admin_id ) );
+		$this->assertOk( $this->apply( 'bulk-update-stock', array( 'product_ids' => $this->drafts( 3 ), 'mode' => 'set', 'quantity' => 1, 'manage_stock' => true ) ) );
+
+		$input   = array( 'product_ids' => $this->drafts( 2 ), 'mode' => 'set', 'quantity' => 1, 'manage_stock' => true );
+		$preview = $this->assertOk( $this->run_ability( 'bulk-update-stock', $input ) );
+		$result  = $this->run_ability( 'bulk-update-stock', array_merge( $input, array( 'confirm' => true, 'token' => $preview['token'] ) ) );
+
+		$this->assertSame( 'mcpaa_rate_limited', $result->get_error_code() );
+	}
+
+	public function test_a_session_grant_pays_for_the_whole_batch_and_never_covers_more_than_it_has_left(): void {
+		add_filter( 'mcpaa_session_grant_writes', static fn() => 5 );
+		$profile = Repository::get(
+			Repository::create(
+				array(
+					'name'          => 'Bulk grant',
+					'preset'        => Presets::FULL,
+					'approval_mode' => 'ask-all-writes',
+					'user_id'       => $this->admin_id,
+				)
+			)
+		);
+		Profiles::activate( $profile );
+		Context::set( new Context( 'bulk-grant', 'app-password', $this->admin_id, 'cred-a' ) );
+		try {
+			Guard::check( 'mcp-ai-agent/update-post', array( 'n' => 1 ), false );
+			$this->fail( 'Expected an approval request.' );
+		} catch ( GuardException $e ) {
+			$this->assertTrue( Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id, Guard::SCOPE_SESSION ) );
+		}
+		$grant = "kind = 'session' AND tier = 'low'";
+
+		$this->assertOk( $this->apply( 'bulk-update-prices', array( 'product_ids' => $this->drafts( 3 ), 'mode' => 'set', 'value' => 11 ) ) );
+		$this->assertSame( 1, $this->count_rows( 'grants', $grant . ' AND writes = 3' ), 'the batch took three of the five' );
+
+		$input   = array( 'product_ids' => $this->drafts( 3 ), 'mode' => 'set', 'value' => 11 );
+		$preview = $this->assertOk( $this->run_ability( 'bulk-update-prices', $input ) );
+		$input   = array_merge( $input, array( 'confirm' => true, 'token' => $preview['token'] ) );
+		$held    = $this->run_ability( 'bulk-update-prices', $input );
+
+		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code() );
+		$this->assertSame( array( 'once' ), $held->get_error_data()['approval_options'], 'a grant cannot be made for a batch that exceeds it' );
+		$this->assertSame( 1, $this->count_rows( 'grants', $grant . ' AND writes = 3' ), 'the grant was not touched' );
+		$this->assertSame( 3, $this->session_changes( 'bulk-grant' ) );
+
+		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
+		$this->assertSame( 3, $this->assertOk( $this->run_ability( 'bulk-update-prices', $input ) )['count'] );
+		$this->assertSame( 6, $this->session_changes( 'bulk-grant' ) );
 	}
 
 	public function test_published_products_wait_for_approval_and_drafts_do_not(): void {

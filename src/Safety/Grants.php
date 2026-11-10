@@ -102,11 +102,11 @@ final class Grants {
 	/**
 	 * Use a session grant for one call. A pre-tier grant for this exact
 	 * ability counts first; otherwise a grant for the call's tier is used if
-	 * it has calls left, and one call is taken from it.
+	 * it has `$writes` calls left, and that many are taken from it.
 	 *
-	 * @return array{id:int,exhausted:bool} exhausted: a grant for the tier exists but its calls are used up.
+	 * @return array{id:int,exhausted:bool} exhausted: a grant for the tier exists but has too few calls left.
 	 */
-	public static function use_session_grant( int $profile_id, string $grant_key, int $user_id, string $client_id, string $ability, string $tier ): array {
+	public static function use_session_grant( int $profile_id, string $grant_key, int $user_id, string $client_id, string $ability, string $tier, int $writes = 1 ): array {
 		global $wpdb;
 		$none = array(
 			'id'        => 0,
@@ -155,7 +155,7 @@ final class Grants {
 		);
 		foreach ( $ids as $id ) {
 			// The guarded increment keeps two parallel calls from both taking the last one.
-			$taken = $wpdb->query( $wpdb->prepare( 'UPDATE %i SET writes = writes + 1 WHERE id = %d AND writes < max_writes', $table, (int) $id ) );
+			$taken = $wpdb->query( $wpdb->prepare( 'UPDATE %i SET writes = writes + %d WHERE id = %d AND writes + %d <= max_writes', $table, $writes, (int) $id, $writes ) );
 			if ( $taken ) {
 				return array(
 					'id'        => (int) $id,

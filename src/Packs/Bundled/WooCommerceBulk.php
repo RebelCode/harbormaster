@@ -328,7 +328,7 @@ final class WooCommerceBulk {
 			return Support::error( 'nothing_to_change', __( 'Nothing in the selection would change.', 'mcp-ai-agent' ) );
 		}
 
-		$denied = Write::guard( Registry::PREFIX . $ability, $input, $plan['live'] );
+		$denied = Write::guard( Registry::PREFIX . $ability, $input, $plan['live'], false, count( $plan['items'] ) );
 		if ( $denied ) {
 			return $denied;
 		}

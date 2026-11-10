@@ -80,6 +80,44 @@ final class Preview {
 	}
 
 	/**
+	 * Adds the size of a call that exceeds the allowance left to its preview.
+	 *
+	 * @param array<string,mixed>|null $preview
+	 * @param int                      $left    What the session had left, or PHP_INT_MAX when only a session grant limited it.
+	 * @return array<string,mixed>
+	 */
+	public static function with_batch( ?array $preview, int $writes, int $left ): array {
+		$preview          = $preview ?? array(
+			'kind'  => 'batch',
+			'title' => __( 'Changes many items in one call', 'mcp-ai-agent' ),
+		);
+		$preview['facts'] = (array) ( $preview['facts'] ?? array() );
+		array_unshift(
+			$preview['facts'],
+			array(
+				__( 'Items', 'mcp-ai-agent' ),
+				sprintf(
+					/* translators: %d: number of items the call changes */
+					_n( '%d item', '%d items', $writes, 'mcp-ai-agent' ),
+					$writes
+				),
+			),
+			array(
+				__( 'Allowance', 'mcp-ai-agent' ),
+				$left < PHP_INT_MAX
+					? sprintf(
+						/* translators: 1: number of items, 2: changes the session has left */
+						__( 'Exceeds the remaining allowance: %1$d items, %2$d changes left in this session. Needs a one-off approval.', 'mcp-ai-agent' ),
+						$writes,
+						$left
+					)
+					: __( 'Exceeds what is left of the low-risk session approval. Needs a one-off approval.', 'mcp-ai-agent' ),
+			)
+		);
+		return self::normalize( $preview ) ?? $preview;
+	}
+
+	/**
 	 * Accepts facts and lists either as keyed arrays or as [label, value] pairs.
 	 *
 	 * @param mixed $raw

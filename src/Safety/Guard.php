@@ -47,9 +47,10 @@ final class Guard {
 
 	/**
 	 * @param array<string,mixed> $input
+	 * @param int                 $writes How many writes the call makes. A call that writes more than the session, the connection's hourly limit or a low-risk session grant has left waits for a one-off approval; once approved it runs in full.
 	 * @throws GuardException When the call must not run now.
 	 */
-	public static function check( string $ability, array $input, bool $destructive, bool $always_approve = false ): void {
+	public static function check( string $ability, array $input, bool $destructive, bool $always_approve = false, int $writes = 1 ): void {
 		$context    = Context::current();
 		$user_id    = $context ? $context->user_id() : get_current_user_id();
 		$client_id  = $context ? $context->client_id() : 'local';
@@ -78,16 +79,28 @@ final class Guard {
 		}
 
 		$per_session = Profiles::limit( 'writes_per_session' );
-		if ( $per_session > 0 && '' !== $session_id && self::session_writes( $session_id ) >= $per_session ) {
-			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'This session has reached its limit of changes. Start a new session to continue.', 'mcp-ai-agent' ) );
+		$room        = PHP_INT_MAX;
+		if ( $per_session > 0 && '' !== $session_id ) {
+			$used = self::session_writes( $session_id );
+			if ( $used >= $per_session ) {
+				self::refuse( $ability, GuardException::RATE_LIMITED, __( 'This session has reached its limit of changes. Start a new session to continue.', 'mcp-ai-agent' ) );
+			}
+			$room = min( $room, $per_session - $used );
 		}
-		if ( $per_session > 0 && null !== $context && self::client_writes_last_hour( $user_id, $client_id ) >= $per_session ) {
-			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'This connection has reached its limit of changes for the last hour. Try again later.', 'mcp-ai-agent' ) );
+		if ( $per_session > 0 && null !== $context ) {
+			$used = self::client_writes_last_hour( $user_id, $client_id );
+			if ( $used >= $per_session ) {
+				self::refuse( $ability, GuardException::RATE_LIMITED, __( 'This connection has reached its limit of changes for the last hour. Try again later.', 'mcp-ai-agent' ) );
+			}
+			$room = min( $room, $per_session - $used );
 		}
 
+		$writes   = max( 1, $writes );
+		$batch    = $writes > 1 && $writes > $room;
+		$forced   = $always_approve || $batch;
 		$mode     = ApprovalMode::current();
-		$tier     = Tier::classify( $ability, $destructive, $always_approve );
-		$required = $always_approve || $destructive || ApprovalMode::ASK_ALL_WRITES === $mode;
+		$tier     = Tier::classify( $ability, $destructive, $forced );
+		$required = $forced || $destructive || ApprovalMode::ASK_ALL_WRITES === $mode;
 		if ( ! $required ) {
 			return;
 		}
@@ -98,9 +111,9 @@ final class Guard {
 		}
 
 		$exhausted = false;
-		if ( ! $always_approve ) {
+		if ( ! $forced ) {
 			$profile_id = Profiles::active_id();
-			$grant      = Grants::use_session_grant( $profile_id, $grant_key, $user_id, $client_id, $ability, $tier );
+			$grant      = Grants::use_session_grant( $profile_id, $grant_key, $user_id, $client_id, $ability, $tier, $writes );
 			$grant_id   = $grant['id'];
 			$exhausted  = $grant['exhausted'];
 			$via        = 'session_grant';
@@ -123,7 +136,11 @@ final class Guard {
 			}
 		}
 
-		$request     = self::request_approval( $session_id, $client_id, $user_id, $ability, $input, $encoded, $mode, $tier, $always_approve, $grant_key );
+		if ( $exhausted && $writes > 1 ) {
+			$batch = true;
+			$tier  = Tier::ALWAYS;
+		}
+		$request     = self::request_approval( $session_id, $client_id, $user_id, $ability, $input, $encoded, $mode, $tier, $forced || $batch, $grant_key, $batch ? array( $writes, $room ) : null );
 		$approval_id = $request['id'];
 		$grantable   = Tier::session_grantable( $tier ) && Profiles::active_id() > 0 && '' !== $grant_key;
 		Audit::log(
@@ -156,7 +173,13 @@ final class Guard {
 				$url
 			);
 		}
-		if ( $exhausted ) {
+		if ( $batch ) {
+			$message = sprintf(
+				/* translators: %d: number of changes the call makes */
+				__( 'This call makes %d changes, more than this session has left, so it needs its own approval.', 'mcp-ai-agent' ),
+				$writes
+			) . ' ' . $message;
+		} elseif ( $exhausted ) {
 			$message = __( 'The session approval for low-risk edits has used all its changes.', 'mcp-ai-agent' ) . ' ' . $message;
 		}
 		$preview = Preview::text( $request['preview'] );
@@ -347,10 +370,11 @@ final class Guard {
 	}
 
 	/**
-	 * @param array<string,mixed> $input
+	 * @param array<string,mixed>    $input
+	 * @param array{0:int,1:int}|null $batch The write count and what the session had left, for a call that exceeds it.
 	 * @return array{id:int,preview:?array<string,mixed>}
 	 */
-	private static function request_approval( string $session_id, string $client_id, int $user_id, string $ability, array $input, string $encoded, string $mode, string $tier, bool $forced, string $grant_key ): array {
+	private static function request_approval( string $session_id, string $client_id, int $user_id, string $ability, array $input, string $encoded, string $mode, string $tier, bool $forced, string $grant_key, ?array $batch = null ): array {
 		global $wpdb;
 		$table = Schema::table( 'approvals' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -362,6 +386,9 @@ final class Guard {
 			);
 		}
 		$preview = Preview::build( $ability, $input );
+		if ( null !== $batch ) {
+			$preview = Preview::with_batch( $preview, $batch[0], $batch[1] );
+		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
 		$wpdb->insert(
 			$table,
