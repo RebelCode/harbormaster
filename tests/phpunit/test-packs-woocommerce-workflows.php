@@ -787,17 +787,18 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 		return $order;
 	}
 
-	public function test_stuck_orders_default_to_processing_orders_older_than_three_days(): void {
+	public function test_stuck_orders_default_to_processing_and_on_hold_orders_older_than_three_days(): void {
 		$old   = $this->order( 'processing', 5, array( 'paid' => true, 'total' => '42.50', 'title' => 'Credit card', 'method' => 'stripe' ) );
 		$fresh = $this->order( 'processing', 1 );
 		$hold  = $this->order( 'on-hold', 9 );
+		$wait  = $this->order( 'pending', 12 );
 		$done  = $this->order( 'completed', 20 );
 		$old->add_order_note( 'Shipping label created' );
 
 		$result = $this->assertOk( $this->run_ability( 'find-stuck-orders' ) );
 
-		$this->assertSame( array( $old->get_id() ), array_column( $result['items'], 'id' ) );
-		$row = $result['items'][0];
+		$this->assertSame( array( $hold->get_id(), $old->get_id() ), array_column( $result['items'], 'id' ), 'oldest first, pending payment left out' );
+		$row = $this->by_id( $result['items'] )[ $old->get_id() ];
 		$this->assertSame( (string) $old->get_order_number(), $row['number'] );
 		$this->assertSame( 'processing', $row['status'] );
 		$this->assertSame( 5, $row['age_days'] );
@@ -807,10 +808,14 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 		$this->assertNotSame( '', $row['last_note_date'] );
 		$this->assertLessThan( 120, abs( time() - strtotime( $row['last_note_date'] ) ) );
 		$this->assertSame( 3, $result['older_than_days'] );
-		$this->assertSame( 1, $result['total'] );
+		$this->assertSame( 2, $result['total'] );
 		$this->assertSame( 1, $result['summary']['by_status']['processing']['count'] );
-		$this->assertSame( array( 'processing' ), array_keys( $result['summary']['by_status'] ) );
-		unset( $fresh, $hold, $done );
+		$this->assertSame( 1, $result['summary']['by_status']['on-hold']['count'] );
+		$this->assertSame( array( 'processing', 'on-hold' ), array_keys( $result['summary']['by_status'] ) );
+
+		$opted_in = $this->assertOk( $this->run_ability( 'find-stuck-orders', array( 'statuses' => array( 'pending' ) ) ) );
+		$this->assertSame( array( $wait->get_id() ), array_column( $opted_in['items'], 'id' ) );
+		unset( $fresh, $done );
 	}
 
 	public function test_stuck_orders_across_statuses_ages_and_bands(): void {

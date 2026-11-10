@@ -11,7 +11,8 @@ defined( 'ABSPATH' ) || exit;
 
 final class WooCommerceStuck {
 
-	private const STATUSES = array( 'processing', 'on-hold', 'pending' );
+	private const STATUSES         = array( 'processing', 'on-hold', 'pending' );
+	private const DEFAULT_STATUSES = array( 'processing', 'on-hold' );
 
 	/** @var array<string,array{0:int,1:int}> Age band => days it starts after and ends at; 0 for no end. */
 	private const BANDS = array(
@@ -32,7 +33,7 @@ final class WooCommerceStuck {
 		return array(
 			'find-stuck-orders' => array(
 				'label'       => __( 'Find stuck WooCommerce orders', 'mcp-ai-agent' ),
-				'description' => __( 'Find orders that have sat in a status for more than older_than_days (default 3), oldest first. statuses are processing (default), on-hold and pending (pending payment). Each order has its number, status, age in days, total, payment method, whether payment was captured, the date of its latest order note and the customer name and email (masked unless the site shares customer contact details). The summary counts the matches per status and age band. since is created (default) or modified.', 'mcp-ai-agent' ),
+				'description' => __( 'Find orders that have sat in a status for more than older_than_days (default 3), oldest first. statuses are processing and on-hold (both by default) and pending (pending payment, only when asked for). Each order has its number, status, age in days, total, payment method, whether payment was captured, the date of its latest order note and the customer name and email (masked unless the site shares customer contact details). The summary counts the matches per status and age band. since is created (default) or modified.', 'mcp-ai-agent' ),
 				'input'       => array_merge(
 					$paging,
 					array(
@@ -72,7 +73,7 @@ final class WooCommerceStuck {
 
 		$statuses = array_values( array_intersect( self::STATUSES, isset( $input['statuses'] ) ? (array) $input['statuses'] : array() ) );
 		if ( ! $statuses ) {
-			$statuses = array( 'processing' );
+			$statuses = self::DEFAULT_STATUSES;
 		}
 		$days  = isset( $input['older_than_days'] ) ? max( 0, (int) $input['older_than_days'] ) : 3;
 		$since = isset( $input['since'] ) && 'modified' === $input['since'] ? 'modified' : 'created';
