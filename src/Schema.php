@@ -8,7 +8,7 @@ defined( 'ABSPATH' ) || exit;
 
 final class Schema {
 
-	public const VERSION        = 7;
+	public const VERSION        = 8;
 	public const VERSION_OPTION = 'mcpaa_db_version';
 
 	public static function table( string $name ): string {
@@ -66,6 +66,7 @@ final class Schema {
 				forced tinyint(1) unsigned NOT NULL DEFAULT 0,
 				scope varchar(16) NOT NULL DEFAULT 'once',
 				tier varchar(16) NOT NULL DEFAULT '',
+				writes int(10) unsigned NOT NULL DEFAULT 1,
 				ability varchar(191) NOT NULL DEFAULT '',
 				input longtext NULL,
 				preview longtext NULL,

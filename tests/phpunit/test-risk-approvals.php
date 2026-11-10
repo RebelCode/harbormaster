@@ -367,6 +367,51 @@ class Test_Risk_Approvals extends TestCase {
 		$this->assertNull( $this->asks( 'mcp-ai-agent/update-post', false ), 'a fresh grant covers again' );
 	}
 
+	public function test_a_pending_low_risk_request_is_not_reused_when_the_call_becomes_an_oversized_batch(): void {
+		$this->use_profile( 'ask-all-writes', 'sess-a', array( 'writes_per_session' => 5 ) );
+		$input = array( 'n' => 42 );
+		$small = $this->asks( 'mcp-ai-agent/update-post', false, false, $input );
+		$this->assertSame( array( 'once', 'session' ), $small->options() );
+
+		try {
+			Guard::check( 'mcp-ai-agent/update-post', $input, false, false, 9 );
+			$this->fail( 'Expected an approval request.' );
+		} catch ( GuardException $big ) {
+			$this->assertNotSame( $small->approval_id(), $big->approval_id() );
+			$this->assertSame( array( 'once' ), $big->options() );
+			$this->assertFalse( $this->approve_session( $big ) );
+		}
+		$row = Guard::get_approval( (int) $big->approval_id() );
+		$this->assertSame( 1, (int) $row['forced'] );
+		$this->assertSame( 9, (int) $row['writes'] );
+		$this->assertSame( Tier::ALWAYS, $row['tier'] );
+		$this->assertSame( Guard::STATUS_EXPIRED, Guard::get_approval( (int) $small->approval_id() )['status'] );
+		$this->assertFalse( Guard::decide( (int) $small->approval_id(), 'approved', $this->admin_id, Guard::SCOPE_SESSION ), 'the old low-risk request can no longer be approved' );
+		$this->assertFalse( Guard::decide( (int) $small->approval_id(), 'approved', $this->admin_id ) );
+	}
+
+	public function test_an_approval_for_a_batch_does_not_cover_a_larger_one(): void {
+		$this->use_profile( 'ask-all-writes', 'sess-a', array( 'writes_per_session' => 20 ) );
+		$input = array( 'n' => 7 );
+		try {
+			Guard::check( 'mcp-ai-agent/update-post', $input, false, false, 4 );
+			$this->fail( 'Expected an approval request.' );
+		} catch ( GuardException $e ) {
+			$this->assertTrue( Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id ) );
+		}
+
+		try {
+			Guard::check( 'mcp-ai-agent/update-post', $input, false, false, 5 );
+			$this->fail( 'An approval for 4 must not cover 5.' );
+		} catch ( GuardException $larger ) {
+			$this->assertNotSame( $e->approval_id(), $larger->approval_id() );
+		}
+		$this->assertSame( Guard::STATUS_APPROVED, Guard::get_approval( (int) $e->approval_id() )['status'], 'still unused' );
+
+		Guard::check( 'mcp-ai-agent/update-post', $input, false, false, 4 );
+		$this->assertSame( Guard::STATUS_EXECUTED, Guard::get_approval( (int) $e->approval_id() )['status'] );
+	}
+
 	public function test_the_cap_never_exceeds_the_connections_changes_per_session(): void {
 		$this->use_profile( 'ask-all-writes', 'sess-a', array( 'writes_per_session' => 7 ) );
 		$this->assertSame( 7, Grants::session_writes() );

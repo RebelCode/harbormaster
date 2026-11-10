@@ -106,7 +106,7 @@ final class Guard {
 		}
 
 		$encoded = self::encode_input( $input );
-		if ( self::consume_approval( $user_id, $client_id, $ability, $encoded ) ) {
+		if ( self::consume_approval( $user_id, $client_id, $ability, $encoded, $writes ) ) {
 			return;
 		}
 
@@ -140,7 +140,7 @@ final class Guard {
 			$batch = true;
 			$tier  = Tier::ALWAYS;
 		}
-		$request     = self::request_approval( $session_id, $client_id, $user_id, $ability, $input, $encoded, $mode, $tier, $forced || $batch, $grant_key, $batch ? array( $writes, $room ) : null );
+		$request     = self::request_approval( $session_id, $client_id, $user_id, $ability, $input, $encoded, $mode, $tier, $forced || $batch, $grant_key, $writes, $batch ? $room : null );
 		$approval_id = $request['id'];
 		$grantable   = Tier::session_grantable( $tier ) && Profiles::active_id() > 0 && '' !== $grant_key;
 		Audit::log(
@@ -262,7 +262,7 @@ final class Guard {
 	 * @param array<string,mixed> $row
 	 */
 	public static function session_grantable( array $row ): bool {
-		return empty( $row['forced'] ) && Tier::session_grantable( (string) ( $row['tier'] ?? '' ) ) && (int) $row['profile_id'] > 0 && '' !== (string) $row['grant_key'];
+		return empty( $row['forced'] ) && (int) ( $row['writes'] ?? 1 ) <= 1 && Tier::session_grantable( (string) ( $row['tier'] ?? '' ) ) && (int) $row['profile_id'] > 0 && '' !== (string) $row['grant_key'];
 	}
 
 	public static function expire_stale(): int {
@@ -337,12 +337,12 @@ final class Guard {
 		return array_map( array( __CLASS__, 'canonical' ), $value );
 	}
 
-	private static function consume_approval( int $user_id, string $client_id, string $ability, string $encoded ): bool {
+	private static function consume_approval( int $user_id, string $client_id, string $ability, string $encoded, int $writes = 1 ): bool {
 		global $wpdb;
 		self::expire_stale();
 		$table = Schema::table( 'approvals' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE user_id = %d AND client_id = %s AND ability = %s AND status = %s AND input = %s ORDER BY id ASC LIMIT 1', $table, $user_id, $client_id, $ability, self::STATUS_APPROVED, $encoded ) );
+		$id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE user_id = %d AND client_id = %s AND ability = %s AND status = %s AND input = %s AND writes >= %d ORDER BY id ASC LIMIT 1', $table, $user_id, $client_id, $ability, self::STATUS_APPROVED, $encoded, $writes ) );
 		if ( ! $id ) {
 			return false;
 		}
@@ -370,24 +370,27 @@ final class Guard {
 	}
 
 	/**
-	 * @param array<string,mixed>    $input
-	 * @param array{0:int,1:int}|null $batch The write count and what the session had left, for a call that exceeds it.
+	 * @param array<string,mixed> $input
+	 * @param int|null            $room   What the session had left, when the call exceeds it.
 	 * @return array{id:int,preview:?array<string,mixed>}
 	 */
-	private static function request_approval( string $session_id, string $client_id, int $user_id, string $ability, array $input, string $encoded, string $mode, string $tier, bool $forced, string $grant_key, ?array $batch = null ): array {
+	private static function request_approval( string $session_id, string $client_id, int $user_id, string $ability, array $input, string $encoded, string $mode, string $tier, bool $forced, string $grant_key, int $writes = 1, ?int $room = null ): array {
 		global $wpdb;
 		$table = Schema::table( 'approvals' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$existing = $wpdb->get_row( $wpdb->prepare( 'SELECT id, preview FROM %i WHERE user_id = %d AND client_id = %s AND ability = %s AND status = %s AND input = %s ORDER BY id DESC LIMIT 1', $table, $user_id, $client_id, $ability, self::STATUS_PENDING, $encoded ), ARRAY_A );
+		$existing = $wpdb->get_row( $wpdb->prepare( 'SELECT id, preview FROM %i WHERE user_id = %d AND client_id = %s AND ability = %s AND status = %s AND input = %s AND tier = %s AND forced = %d AND writes = %d ORDER BY id DESC LIMIT 1', $table, $user_id, $client_id, $ability, self::STATUS_PENDING, $encoded, $tier, $forced ? 1 : 0, $writes ), ARRAY_A );
 		if ( is_array( $existing ) ) {
 			return array(
 				'id'      => (int) $existing['id'],
 				'preview' => Preview::decode( (string) $existing['preview'] ),
 			);
 		}
+		// A pending request for the same call made under another classification must not be approved in its place.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET status = %s WHERE user_id = %d AND client_id = %s AND ability = %s AND status = %s AND input = %s', $table, self::STATUS_EXPIRED, $user_id, $client_id, $ability, self::STATUS_PENDING, $encoded ) );
 		$preview = Preview::build( $ability, $input );
-		if ( null !== $batch ) {
-			$preview = Preview::with_batch( $preview, $batch[0], $batch[1] );
+		if ( null !== $room ) {
+			$preview = Preview::with_batch( $preview, $writes, $room );
 		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
 		$wpdb->insert(
@@ -401,13 +404,14 @@ final class Guard {
 				'mode'       => $mode,
 				'forced'     => $forced ? 1 : 0,
 				'tier'       => $tier,
+				'writes'     => $writes,
 				'ability'    => $ability,
 				'input'      => $encoded,
 				'preview'    => null === $preview ? '' : (string) wp_json_encode( $preview ),
 				'status'     => self::STATUS_PENDING,
 				'created_at' => current_time( 'mysql', true ),
 			),
-			array( '%s', '%s', '%d', '%d', '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s' )
+			array( '%s', '%s', '%d', '%d', '%s', '%s', '%d', '%s', '%d', '%s', '%s', '%s', '%s', '%s' )
 		);
 		return array(
 			'id'      => (int) $wpdb->insert_id,
