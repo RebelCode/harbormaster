@@ -235,7 +235,7 @@ class Test_Weekly_Digest extends TestCase {
 
 		$this->assertSame( 2, $report['not_undoable']['total'] );
 		$this->assertSame( 'other-plugin/do-thing', $report['not_undoable']['items'][0]['label'] );
-		$this->assertStringContainsString( 'can&#039;t undo', Renderer::html( $report, 'Site' ) );
+		$this->assertStringContainsString( 'Changes from other plugins', Renderer::html( $report, 'Site' ) );
 		$this->assertSame( 3, $report['change_total'] );
 	}
 
@@ -301,6 +301,18 @@ class Test_Weekly_Digest extends TestCase {
 	public function test_subject_leaves_out_zero_counts(): void {
 		$this->audit( 'guard_refused', array( 'reason' => 'forbidden' ) );
 		$this->assertSame( 'Agent activity on S: 1 call refused', Renderer::subject( Report::build( time() ), 'S' ) );
+	}
+
+	public function test_layout_is_fluid_with_no_fixed_width_over_600px(): void {
+		$this->change( 'c1', 0, 'other-plugin/do-thing', Journal::BRIDGED, 'other-plugin' );
+		$html = Renderer::html( Report::build( time() ), 'Site' );
+		$this->assertStringNotContainsString( 'undo', strtolower( strip_tags( $html ) ) );
+		$this->assertSame( 0, preg_match( '/\swidth="(?!100%)\d+/', $html ), 'No fixed width attributes' );
+		preg_match_all( '/(?<![-\w])(?:min-)?width:\s*(\d+)px/', $html, $m );
+		foreach ( $m[1] as $px ) {
+			$this->assertLessThanOrEqual( 600, (int) $px );
+		}
+		$this->assertStringContainsString( 'max-width:600px', $html );
 	}
 
 	public function test_html_escapes_content(): void {

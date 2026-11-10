@@ -55,7 +55,7 @@ final class Renderer {
 			);
 			foreach ( $report['groups'] as $group ) {
 				$body .= '<p style="margin:16px 0 4px;font-size:15px;font-weight:600;color:#1d2327;">' . esc_html( $group['label'] ) . ' <span style="font-weight:400;color:#646970;">' . esc_html( self::type_counts( $group['types'] ) ) . '</span></p>';
-				$body .= '<ul style="margin:0;padding:0 0 0 18px;color:#3c434a;font-size:14px;line-height:1.6;">';
+				$body .= '<ul style="margin:0;padding:0 0 0 18px;word-break:break-word;overflow-wrap:anywhere;color:#3c434a;font-size:14px;line-height:1.6;">';
 				foreach ( $group['recent'] as $item ) {
 					$body .= '<li><a href="' . esc_url( $activity ) . '" style="color:#2271b1;text-decoration:none;">' . esc_html( $item['title'] ) . '</a>' . ( $item['undone'] ? ' <span style="color:#646970;">(' . esc_html__( 'undone', 'mcp-ai-agent' ) . ')</span>' : '' ) . ' <span style="color:#8c8f94;">' . esc_html( self::when( (int) $item['at'] ) ) . '</span></li>';
 				}
@@ -73,7 +73,7 @@ final class Renderer {
 				/* translators: %d: number of approvals */
 				sprintf( _n( '%d waiting for your approval', '%d waiting for your approval', $report['approvals']['total'], 'mcp-ai-agent' ), $report['approvals']['total'] )
 			);
-			$body .= '<ul style="margin:0;padding:0 0 0 18px;color:#3c434a;font-size:14px;line-height:1.6;">';
+			$body .= '<ul style="margin:0;padding:0 0 0 18px;word-break:break-word;overflow-wrap:anywhere;color:#3c434a;font-size:14px;line-height:1.6;">';
 			foreach ( $report['approvals']['items'] as $item ) {
 				$body .= '<li><a href="' . esc_url( $approvals ) . '" style="color:#2271b1;text-decoration:none;">' . esc_html( $item['title'] ) . '</a> <span style="color:#646970;">' . esc_html( $item['who'] ) . '</span> <span style="color:#8c8f94;">' . esc_html( self::when( (int) $item['at'] ) ) . '</span></li>';
 			}
@@ -86,7 +86,7 @@ final class Renderer {
 				/* translators: %d: number of refused calls */
 				sprintf( _n( '%d call refused', '%d calls refused', $report['refused']['total'], 'mcp-ai-agent' ), $report['refused']['total'] )
 			);
-			$body .= '<ul style="margin:0;padding:0 0 0 18px;color:#3c434a;font-size:14px;line-height:1.6;">';
+			$body .= '<ul style="margin:0;padding:0 0 0 18px;word-break:break-word;overflow-wrap:anywhere;color:#3c434a;font-size:14px;line-height:1.6;">';
 			foreach ( $report['refused']['reasons'] as $reason ) {
 				$body .= '<li>' . esc_html( $reason['label'] ) . ': ' . (int) $reason['count'] . '</li>';
 			}
@@ -100,7 +100,7 @@ final class Renderer {
 		$revoked = $report['connections']['revoked'];
 		if ( $added || $revoked || $report['connections']['app_passwords'] > 0 ) {
 			$body .= self::heading( __( 'Connections', 'mcp-ai-agent' ) );
-			$body .= '<ul style="margin:0;padding:0 0 0 18px;color:#3c434a;font-size:14px;line-height:1.6;">';
+			$body .= '<ul style="margin:0;padding:0 0 0 18px;word-break:break-word;overflow-wrap:anywhere;color:#3c434a;font-size:14px;line-height:1.6;">';
 			foreach ( $added as $item ) {
 				/* translators: %s: connection name */
 				$body .= '<li>' . esc_html( sprintf( __( 'Added: %s', 'mcp-ai-agent' ), $item['name'] ) ) . ' <span style="color:#8c8f94;">' . esc_html( self::when( (int) $item['at'] ) ) . '</span></li>';
@@ -118,9 +118,9 @@ final class Renderer {
 		}
 
 		if ( $report['not_undoable']['total'] > 0 ) {
-			$body .= self::heading( __( 'Changes you can\'t undo', 'mcp-ai-agent' ) );
-			$body .= self::paragraph( __( 'These came from other plugins\' tools. They\'re recorded on the Activity screen, but Undo can\'t reverse them.', 'mcp-ai-agent' ) );
-			$body .= '<ul style="margin:0;padding:0 0 0 18px;color:#3c434a;font-size:14px;line-height:1.6;">';
+			$body .= self::heading( __( 'Changes from other plugins', 'mcp-ai-agent' ) );
+			$body .= self::paragraph( __( 'These came from other plugins\' tools. They\'re recorded in Activity with their input and result.', 'mcp-ai-agent' ) );
+			$body .= '<ul style="margin:0;padding:0 0 0 18px;word-break:break-word;overflow-wrap:anywhere;color:#3c434a;font-size:14px;line-height:1.6;">';
 			foreach ( $report['not_undoable']['items'] as $item ) {
 				$body .= '<li>' . esc_html( $item['label'] ) . ': ' . (int) $item['count'] . '</li>';
 			}
@@ -136,15 +136,15 @@ final class Renderer {
 
 		return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . esc_html( self::subject( $report, $site ) ) . '</title></head>'
 			. '<body style="margin:0;padding:0;background:#f0f0f1;">'
-			. '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f0f0f1;"><tr><td align="center" style="padding:24px 12px;">'
-			. '<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #dcdcde;border-radius:6px;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;">'
+			. '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;background:#f0f0f1;"><tr><td align="center" style="padding:24px 12px;">'
+			. '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;table-layout:fixed;background:#ffffff;border:1px solid #dcdcde;border-radius:6px;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;">'
 			. '<tr><td style="padding:28px 28px 8px;">'
 			. '<p style="margin:0 0 4px;font-size:13px;color:#646970;">' . esc_html( $site ) . '</p>'
 			. '<h1 style="margin:0;font-size:22px;line-height:1.3;color:#1d2327;">' . esc_html__( 'What your AI agents did this week', 'mcp-ai-agent' ) . '</h1>'
 			. '<p style="margin:6px 0 0;font-size:13px;color:#646970;">' . esc_html( $range ) . '</p>'
 			. '</td></tr>'
 			. '<tr><td style="padding:8px 28px 24px;">' . $body . '</td></tr>'
-			. '<tr><td style="padding:16px 28px 24px;border-top:1px solid #dcdcde;font-size:12px;line-height:1.5;color:#646970;">' . $foot . '</td></tr>'
+			. '<tr><td style="padding:16px 28px 24px;border-top:1px solid #dcdcde;word-break:break-word;overflow-wrap:anywhere;font-size:12px;line-height:1.5;color:#646970;">' . $foot . '</td></tr>'
 			. '</table></td></tr></table></body></html>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 	}
 
@@ -223,8 +223,8 @@ final class Renderer {
 		}
 
 		if ( $report['not_undoable']['total'] > 0 ) {
-			$lines[] = strtoupper( __( 'Changes you can\'t undo', 'mcp-ai-agent' ) );
-			$lines[] = __( 'These came from other plugins\' tools. They\'re recorded on the Activity screen, but Undo can\'t reverse them.', 'mcp-ai-agent' );
+			$lines[] = strtoupper( __( 'Changes from other plugins', 'mcp-ai-agent' ) );
+			$lines[] = __( 'These came from other plugins\' tools. They\'re recorded in Activity with their input and result.', 'mcp-ai-agent' );
 			foreach ( $report['not_undoable']['items'] as $item ) {
 				$lines[] = '- ' . $item['label'] . ': ' . $item['count'];
 			}
@@ -278,7 +278,7 @@ final class Renderer {
 	}
 
 	private static function paragraph( string $text, string $style = '' ): string {
-		return '<p style="margin:8px 0;font-size:14px;line-height:1.6;color:#3c434a;' . esc_attr( $style ) . '">' . esc_html( $text ) . '</p>';
+		return '<p style="margin:8px 0;word-break:break-word;overflow-wrap:anywhere;font-size:14px;line-height:1.6;color:#3c434a;' . esc_attr( $style ) . '">' . esc_html( $text ) . '</p>';
 	}
 
 	private static function button( string $url, string $label ): string {
