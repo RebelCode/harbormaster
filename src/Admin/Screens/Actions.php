@@ -35,6 +35,7 @@ final class Actions {
 	public const END_RUN         = 'mcpaa_end_run';
 	public const SAVE_DIGEST     = 'mcpaa_save_digest';
 	public const TEST_DIGEST     = 'mcpaa_test_digest';
+	public const SAVE_APPROVAL_MAIL = 'mcpaa_save_approval_mail';
 
 	public static function boot(): void {
 		foreach ( self::all() as $action ) {
@@ -46,7 +47,7 @@ final class Actions {
 	 * @return array<int,string>
 	 */
 	public static function all(): array {
-		return array( self::UNDO_CHANGE, self::UNDO_SESSION, self::DECIDE, self::SAVE_TOOLS, self::READ_ONLY, self::SAVE_SETTINGS, self::KILL_SWITCH, self::EXPORT_AUDIT, self::RUN_MIGRATION, self::DEACTIVATE_SRC, self::DISMISS_MIGRATE, self::START_RUN, self::END_RUN, self::SAVE_DIGEST, self::TEST_DIGEST );
+		return array( self::UNDO_CHANGE, self::UNDO_SESSION, self::DECIDE, self::SAVE_TOOLS, self::READ_ONLY, self::SAVE_SETTINGS, self::KILL_SWITCH, self::EXPORT_AUDIT, self::RUN_MIGRATION, self::DEACTIVATE_SRC, self::DISMISS_MIGRATE, self::START_RUN, self::END_RUN, self::SAVE_DIGEST, self::TEST_DIGEST, self::SAVE_APPROVAL_MAIL );
 	}
 
 	public static function authorize( string $action ): void {
@@ -233,6 +234,30 @@ final class Actions {
 		Screens::log( 'settings_changed', $values );
 		$dropped = count( $tokens ) > count( array_unique( array_map( 'strtolower', $values['digest_recipients'] ) ) );
 		self::finish( 'settings', array( 'mcpaa_notice' => $dropped ? 'digest_invalid' : 'digest_saved' ) );
+	}
+
+	public static function handle_save_approval_mail(): void {
+		self::authorize( self::SAVE_APPROVAL_MAIL );
+		// phpcs:disable WordPress.Security.NonceVerification.Missing
+		$users  = isset( $_POST['approval_email_users'] ) && is_array( $_POST['approval_email_users'] ) ? array_map( 'absint', wp_unslash( $_POST['approval_email_users'] ) ) : array();
+		$typed  = isset( $_POST['approval_email_external'] ) ? sanitize_textarea_field( wp_unslash( $_POST['approval_email_external'] ) ) : '';
+		$tokens = preg_split( '/[\s,;]+/', $typed, -1, PREG_SPLIT_NO_EMPTY );
+		$tokens = is_array( $tokens ) ? $tokens : array();
+		$users  = array_values( array_filter( $users, static fn( $id ) => $id > 0 && user_can( $id, Menu::CAPABILITY ) ) );
+		$values = array(
+			'approval_email'                      => ! empty( $_POST['approval_email'] ),
+			'approval_email_users'                => $users,
+			'approval_email_external'             => Settings::valid_emails( $tokens ),
+			'approval_email_external_destructive' => ! empty( $_POST['approval_email_external_destructive'] ),
+		);
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+		if ( $values['approval_email'] && ! $values['approval_email_users'] && ! $values['approval_email_external'] ) {
+			$values['approval_email_users'] = array( get_current_user_id() );
+		}
+		Settings::update( $values );
+		Screens::log( 'settings_changed', $values );
+		$dropped = count( $tokens ) > count( array_unique( array_map( 'strtolower', $values['approval_email_external'] ) ) );
+		self::finish( 'settings', array( 'mcpaa_notice' => $dropped ? 'approval_mail_invalid' : 'approval_mail_saved' ) );
 	}
 
 	public static function handle_test_digest(): void {

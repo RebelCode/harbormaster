@@ -190,13 +190,26 @@ final class Guard {
 	 * @param string $scope  once|session. A session approval also covers the agent's other low-risk calls for the rest of its session, within the grant's cap; only low-risk requests accept it.
 	 */
 	public static function decide( int $approval_id, string $status, int $decided_by, string $scope = self::SCOPE_ONCE ): bool {
+		return self::settle( $approval_id, $status, $decided_by, $scope, '' );
+	}
+
+	/**
+	 * Approve or reject a pending request from a signed email link. The link
+	 * endpoint has already checked the token and that the recipient may decide
+	 * this request; $user_id is 0 for an approver outside the site.
+	 */
+	public static function decide_by_link( int $approval_id, string $status, string $scope, int $user_id, string $email ): bool {
+		return '' !== $email && self::settle( $approval_id, $status, $user_id, $scope, $email );
+	}
+
+	private static function settle( int $approval_id, string $status, int $decided_by, string $scope, string $email ): bool {
 		global $wpdb;
 		if ( ! in_array( $status, array( self::STATUS_APPROVED, self::STATUS_REJECTED ), true ) ) {
 			return false;
 		}
 		$session = self::STATUS_APPROVED === $status && self::SCOPE_SESSION === $scope;
 		$row     = $session ? self::get_approval( $approval_id ) : null;
-		if ( $session && ( null === $row || ! self::session_grantable( $row ) || ! user_can( $decided_by, 'manage_options' ) ) ) {
+		if ( $session && ( null === $row || ! self::session_grantable( $row ) || ( '' === $email && ! user_can( $decided_by, 'manage_options' ) ) ) ) {
 			return false;
 		}
 		self::expire_stale();
@@ -204,29 +217,33 @@ final class Guard {
 		$updated = $wpdb->update(
 			Schema::table( 'approvals' ),
 			array(
-				'status'     => $status,
-				'decided_by' => $decided_by,
-				'decided_at' => current_time( 'mysql', true ),
-				'scope'      => $session ? self::SCOPE_SESSION : self::SCOPE_ONCE,
+				'status'        => $status,
+				'decided_by'    => $decided_by,
+				'decided_at'    => current_time( 'mysql', true ),
+				'scope'         => $session ? self::SCOPE_SESSION : self::SCOPE_ONCE,
+				'decided_via'   => '' === $email ? '' : 'email',
+				'decided_email' => $email,
 			),
 			array(
 				'id'     => $approval_id,
 				'status' => self::STATUS_PENDING,
 			),
-			array( '%s', '%d', '%s', '%s' ),
+			array( '%s', '%d', '%s', '%s', '%s', '%s' ),
 			array( '%d', '%s' )
 		);
 		if ( $updated && $session && null !== $row ) {
-			Grants::create_session_grant( (int) $row['profile_id'], (string) $row['grant_key'], (int) $row['user_id'], (string) $row['client_id'], (string) $row['tier'], $approval_id, $decided_by );
+			Grants::create_session_grant( (int) $row['profile_id'], (string) $row['grant_key'], (int) $row['user_id'], (string) $row['client_id'], (string) $row['tier'], $approval_id, $decided_by, $email );
 		}
 		if ( $updated ) {
-			Audit::log(
-				'approval_' . $status,
-				array(
-					'approval_id' => $approval_id,
-					'decided_by'  => $decided_by,
-				)
+			$data = array(
+				'approval_id' => $approval_id,
+				'decided_by'  => $decided_by,
 			);
+			if ( '' !== $email ) {
+				$data['decided_via'] = 'email';
+				$data['recipient']   = $email;
+			}
+			Audit::log( 'approval_' . $status, $data );
 		}
 		return (bool) $updated;
 	}
@@ -382,8 +399,17 @@ final class Guard {
 			),
 			array( '%s', '%s', '%d', '%d', '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s' )
 		);
+		$id = (int) $wpdb->insert_id;
+		if ( $id > 0 ) {
+			/**
+			 * Fires once when an agent's call creates a new approval request.
+			 *
+			 * @param int $id The approval id.
+			 */
+			do_action( 'mcpaa_approval_created', $id );
+		}
 		return array(
-			'id'      => (int) $wpdb->insert_id,
+			'id'      => $id,
 			'preview' => $preview,
 		);
 	}
