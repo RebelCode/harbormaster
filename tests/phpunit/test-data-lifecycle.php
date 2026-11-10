@@ -248,6 +248,36 @@ class Test_Data_Lifecycle extends TestCase {
 		$this->assertSame( array(), Privacy::export( 'nobody@example.com', 1 )['data'] );
 	}
 
+	public function test_lookalike_addresses_are_neither_exported_nor_erased(): void {
+		list( , $email ) = $this->subject();
+
+		$prefixed = $this->approval( $this->admin_id, wp_json_encode( array( 'email' => 'x' . $email ) ) );
+		$longer   = $this->approval( $this->admin_id, wp_json_encode( array( 'email' => $email . '.au' ) ) );
+		$exact    = $this->approval( $this->admin_id, wp_json_encode( array( 'email' => $email ) ) );
+		$quoted   = $this->approval( $this->admin_id, wp_json_encode( array( 'note' => 'mail ' . $email . '. thanks' ) ) );
+
+		$ids = wp_list_pluck( Privacy::export( $email, 1 )['data'], 'item_id' );
+		$this->assertContains( 'mcp-ai-agent-approvals-' . $exact, $ids );
+		$this->assertContains( 'mcp-ai-agent-approvals-' . $quoted, $ids );
+		$this->assertNotContains( 'mcp-ai-agent-approvals-' . $prefixed, $ids );
+		$this->assertNotContains( 'mcp-ai-agent-approvals-' . $longer, $ids );
+
+		$result = Privacy::erase( $email );
+		$this->assertTrue( $result['done'] );
+		$this->assertNull( Guard::get_approval( $exact ) );
+		$this->assertNull( Guard::get_approval( $quoted ) );
+		$this->assertNotNull( Guard::get_approval( $prefixed ) );
+		$this->assertNotNull( Guard::get_approval( $longer ) );
+	}
+
+	public function test_a_full_page_of_lookalikes_does_not_keep_the_eraser_looping(): void {
+		list( , $email ) = $this->subject();
+		for ( $i = 0; $i < 100; $i++ ) {
+			$this->approval( $this->admin_id, wp_json_encode( array( 'email' => 'x' . $email ) ) );
+		}
+		$this->assertTrue( Privacy::erase( $email )['done'] );
+	}
+
 	public function test_export_pages_through_large_result_sets(): void {
 		list( $subject, $email ) = $this->subject();
 		for ( $i = 0; $i < 101; $i++ ) {

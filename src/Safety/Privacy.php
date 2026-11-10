@@ -99,8 +99,15 @@ final class Privacy {
 			if ( count( $rows ) === self::PAGE ) {
 				$done = false;
 			}
+			$user_id              = self::user_id( $email );
 			foreach ( $rows as $row ) {
-				$items[] = self::item( $name, $table, $row, $email );
+				$about_user = false;
+				foreach ( $table['users'] as $column ) {
+					$about_user = $about_user || ( $user_id > 0 && (int) $row[ $column ] === $user_id );
+				}
+				if ( $about_user || self::holds_email( $table, $row, $email ) ) {
+					$items[] = self::item( $name, $table, $row, $email );
+				}
 			}
 		}
 
@@ -137,12 +144,10 @@ final class Privacy {
 			list( $where, $args ) = self::where( $table, $email );
 			$rows                 = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE {$where} ORDER BY id ASC LIMIT %d", $db, ...array_merge( $args, array( self::PAGE ) ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $where holds placeholders only, filled from $args.
 			$rows                 = is_array( $rows ) ? $rows : array();
-			if ( count( $rows ) === self::PAGE ) {
-				$done = false;
-			}
+			$changed              = false;
 			foreach ( $rows as $row ) {
 				if ( self::holds_email( $table, $row, $email ) ) {
-					$removed = (bool) $wpdb->delete( $db, array( 'id' => (int) $row['id'] ), array( '%d' ) ) || $removed;
+					$changed = (bool) $wpdb->delete( $db, array( 'id' => (int) $row['id'] ), array( '%d' ) ) || $changed;
 					continue;
 				}
 				$clear = array();
@@ -152,9 +157,14 @@ final class Privacy {
 					}
 				}
 				if ( $clear ) {
-					$removed = (bool) $wpdb->update( $db, $clear, array( 'id' => (int) $row['id'] ), array_fill( 0, count( $clear ), '%d' ), array( '%d' ) ) || $removed;
+					$changed = (bool) $wpdb->update( $db, $clear, array( 'id' => (int) $row['id'] ), array_fill( 0, count( $clear ), '%d' ), array( '%d' ) ) || $changed;
 				}
 			}
+			// A full page that matched only lookalike addresses changes nothing, so asking again would loop.
+			if ( $changed && count( $rows ) === self::PAGE ) {
+				$done = false;
+			}
+			$removed = $removed || $changed;
 		}
 
 		return array(
@@ -213,7 +223,7 @@ final class Privacy {
 	private static function holds_email( array $table, array $row, string $email ): bool {
 		foreach ( $table['payload'] as $column ) {
 			foreach ( self::needles( $email ) as $needle ) {
-				if ( false !== stripos( (string) $row[ $column ], $needle ) ) {
+				if ( preg_match( '/(?<![A-Za-z0-9._%+\-])' . preg_quote( $needle, '/' ) . '(?![A-Za-z0-9\-]|\.[A-Za-z0-9])/i', (string) $row[ $column ] ) ) {
 					return true;
 				}
 			}
