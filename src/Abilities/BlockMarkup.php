@@ -45,4 +45,37 @@ final class BlockMarkup {
 	public static function change_ok( string $old, string $new ): bool {
 		return self::is_valid( $new ) || ! self::is_valid( $old );
 	}
+
+	/**
+	 * Valid content must stay valid and parse to the same blocks in the same
+	 * nesting, with the same attributes when $attrs is true. Content that was
+	 * already broken is judged by change_ok() alone.
+	 */
+	public static function keeps_structure( string $old, string $new, bool $attrs ): bool {
+		if ( ! self::is_valid( $old ) ) {
+			return true;
+		}
+		if ( ! self::is_valid( $new ) ) {
+			return false;
+		}
+		if ( false === strpos( $old . $new, '<!--' ) ) {
+			return true;
+		}
+		return wp_json_encode( self::shape( parse_blocks( $old ), $attrs ) ) === wp_json_encode( self::shape( parse_blocks( $new ), $attrs ) );
+	}
+
+	/**
+	 * @param array<int,array<string,mixed>> $blocks
+	 * @return array<int,array<int,mixed>>
+	 */
+	private static function shape( array $blocks, bool $attrs ): array {
+		$out = array();
+		foreach ( $blocks as $block ) {
+			if ( null === $block['blockName'] ) {
+				continue;
+			}
+			$out[] = array( $block['blockName'], $attrs ? $block['attrs'] : null, self::shape( $block['innerBlocks'], $attrs ) );
+		}
+		return $out;
+	}
 }

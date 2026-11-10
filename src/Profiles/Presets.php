@@ -51,7 +51,7 @@ final class Presets {
 			),
 			self::EDITORIAL      => array(
 				'label'       => __( 'Editorial', 'mcp-ai-agent' ),
-				'description' => __( 'Day-to-day editing: posts, pages, media, terms, menus, comments, SEO fields, ACF and custom fields, revisions and Yoast Premium redirects. No users, settings, plugins or themes.', 'mcp-ai-agent' ),
+				'description' => __( 'Day-to-day editing for a content site: posts, pages, media, terms, menus, comments, revisions, find and replace in a post, Yoast SEO fields and primary terms, Yoast Premium redirects, ACF and custom fields, and Katina links. No users, settings, plugins, themes, WooCommerce or error logs.', 'mcp-ai-agent' ),
 				'ceiling'     => 'editor',
 				'readonly'    => false,
 				'allow'       => array(
@@ -95,7 +95,7 @@ final class Presets {
 					'mcp-ai-agent/create-redirect',
 				),
 				'deny'        => array(),
-				'third_party' => self::THIRD_PARTY_READONLY,
+				'third_party' => self::THIRD_PARTY_NONE,
 			),
 			'read-only'          => array(
 				'label'       => __( 'Read only', 'mcp-ai-agent' ),

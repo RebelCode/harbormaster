@@ -676,4 +676,56 @@ class Test_Profiles extends AbilitiesTestCase {
 		get_role( 'editor' )->remove_cap( 'wpseo_manage_redirects' );
 		$this->assertNotWPError( $result );
 	}
+
+	public function test_editorial_leaves_out_other_plugins_tools_such_as_woocommerce_orders(): void {
+		$profile = $this->profile( array( 'preset' => Presets::EDITORIAL ) );
+		$this->assertTrue( function_exists( 'wp_get_ability' ) && null !== wp_get_ability( 'woocommerce/orders-query' ), 'WooCommerce registers its order query tool in the test site' );
+		foreach ( array( 'woocommerce/orders-query', 'woocommerce/products-query', 'woocommerce/order-update-status', 'yoast-seo/set-xml-sitemap-status' ) as $tool ) {
+			$this->assertFalse( Profiles::allows_tool( $profile, $tool ), $tool );
+		}
+		foreach ( array( 'list-woo-orders', 'get-woo-order', 'create-woo-refund', 'list-woo-order-refunds', 'get-woo-customer', 'search-replace-preview', 'list-rest-routes' ) as $tool ) {
+			$this->assertFalse( Profiles::allows_tool( $profile, 'mcp-ai-agent/' . $tool ), $tool );
+		}
+		$this->assertStringContainsString( 'Katina links', Presets::get( Presets::EDITORIAL )['description'] );
+	}
+
+	public function test_an_editor_on_editorial_can_edit_katina_links_and_set_the_primary_category(): void {
+		register_post_type( 'katina_link', array( 'public' => false, 'show_ui' => true ) );
+		$editor = self::factory()->user->create( array( 'role' => 'editor' ) );
+		wp_set_current_user( $editor );
+		$id = Repository::create( array( 'preset' => Presets::EDITORIAL, 'user_id' => $editor, 'approval_mode' => 'default' ) );
+		$this->assertSame( 'editor', Repository::get( $id )['ceiling_role'] );
+		$this->assertSame( 'default', Repository::get( $id )['approval_mode'] );
+		Profiles::activate( Repository::get( $id ) );
+		Context::set( new Context( 'editorial', 'app-password', $editor, 'cred-e' ) );
+
+		$link    = self::factory()->post->create( array( 'post_type' => 'katina_link', 'post_status' => 'draft', 'post_author' => $editor ) );
+		$updated = wp_get_ability( 'mcp-ai-agent/update-post-meta' )->execute( array( 'post_id' => $link, 'meta' => array( '_katina_destination_url' => 'https://example.com/go' ) ) );
+		$this->assertNotWPError( $updated );
+		$this->assertSame( 'https://example.com/go', get_post_meta( $link, '_katina_destination_url', true ) );
+
+		$news = self::factory()->category->create( array( 'name' => 'News' ) );
+		$post = self::factory()->post->create( array( 'post_status' => 'draft', 'post_author' => $editor, 'post_category' => array( 1, $news ) ) );
+		$seo  = wp_get_ability( 'mcp-ai-agent/update-post-seo' )->execute( array( 'post_id' => $post, 'primary_term' => array( 'taxonomy' => 'category', 'term_id' => $news ) ) );
+		$this->assertNotWPError( $seo );
+		$this->assertEquals( $news, get_post_meta( $post, '_yoast_wpseo_primary_category', true ) );
+
+		$denied = wp_get_ability( 'mcp-ai-agent/list-users' )->execute( array() );
+		$this->assertWPError( $denied );
+		unregister_post_type( 'katina_link' );
+	}
+
+	public function test_the_connect_page_and_profile_form_offer_editorial(): void {
+		ob_start();
+		\RebelCode\McpAiAgent\Admin\Connect\Page::render();
+		$html = (string) ob_get_clean();
+		$this->assertStringContainsString( '<option value="preset:editorial">Editorial</option>', $html );
+
+		$_GET['profile'] = 'new';
+		ob_start();
+		Admin::render();
+		$form = (string) ob_get_clean();
+		unset( $_GET['profile'] );
+		$this->assertStringContainsString( '<option value="editorial">Editorial</option>', $form );
+	}
 }
