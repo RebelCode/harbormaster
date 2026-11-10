@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Safety;
 
+use RebelCode\McpAiAgent\Abilities\Redact;
 use RebelCode\McpAiAgent\Migration\Importer;
 use RebelCode\McpAiAgent\Profiles\Profiles;
 use RebelCode\McpAiAgent\Schema;
@@ -67,6 +68,12 @@ final class Journal {
 	public const BRIDGED = 'bridged';
 
 	private const BRIDGED_MAX_BYTES = 65536;
+
+	private const BRIDGED_MAX_STRING = 2048;
+
+	private const BRIDGED_MAX_DEPTH = 20;
+
+	private const SECRET_WORDS = array( 'password', 'pass', 'passwd', 'passphrase', 'pwd', 'secret', 'token', 'key', 'auth', 'authorization', 'credential', 'credentials', 'signature', 'salt', 'card', 'iban', 'cvv', 'cvc', 'apikey', 'privatekey', 'clientsecret', 'licensekey', 'accesstoken' );
 
 	private static string $last_error = '';
 
@@ -142,24 +149,61 @@ final class Journal {
 	 * @param mixed $result
 	 */
 	public static function record_bridged( string $ability, $input, $result ): int {
-		$encoded = (string) wp_json_encode( $result );
+		$truncated = false;
+		$input     = self::scrub( json_decode( (string) wp_json_encode( $input ), true ), $truncated );
+		$result    = self::scrub( json_decode( (string) wp_json_encode( $result ), true ), $truncated );
+		$encoded   = (string) wp_json_encode( $result );
 		if ( strlen( $encoded ) > self::BRIDGED_MAX_BYTES ) {
-			$result = array(
-				'truncated' => true,
-				'bytes'     => strlen( $encoded ),
-				'preview'   => mb_substr( $encoded, 0, 2000 ),
+			$truncated = true;
+			$result    = array(
+				'bytes'   => strlen( $encoded ),
+				'preview' => mb_substr( $encoded, 0, self::BRIDGED_MAX_STRING ),
 			);
 		}
-		return self::record(
-			$ability,
-			self::BRIDGED,
-			(string) strtok( $ability, '/' ),
-			null,
-			array(
-				'input'  => $input,
-				'result' => $result,
-			)
+		$after = array(
+			'input'  => $input,
+			'result' => $result,
 		);
+		if ( $truncated ) {
+			$after['truncated'] = true;
+		}
+		return self::record( $ability, self::BRIDGED, (string) strtok( $ability, '/' ), null, $after );
+	}
+
+	/**
+	 * Another plugin's input and output can carry credentials. Values under a
+	 * key that names one are blanked, every other string is masked by shape,
+	 * and long strings are cut.
+	 *
+	 * @param mixed $value
+	 * @return mixed
+	 */
+	private static function scrub( $value, bool &$truncated, int $depth = 0 ) {
+		if ( is_string( $value ) ) {
+			$value = Redact::mask( $value );
+			if ( mb_strlen( $value ) > self::BRIDGED_MAX_STRING ) {
+				$truncated = true;
+				$value     = mb_substr( $value, 0, self::BRIDGED_MAX_STRING ) . '…';
+			}
+			return $value;
+		}
+		if ( ! is_array( $value ) ) {
+			return $value;
+		}
+		if ( $depth >= self::BRIDGED_MAX_DEPTH ) {
+			$truncated = true;
+			return '[…]';
+		}
+		foreach ( $value as $key => $item ) {
+			$value[ $key ] = is_string( $key ) && self::is_secret_key( $key ) && null !== $item && '' !== $item ? '[redacted]' : self::scrub( $item, $truncated, $depth + 1 );
+		}
+		return $value;
+	}
+
+	private static function is_secret_key( string $key ): bool {
+		$words = preg_split( '/[^a-z0-9]+/', strtolower( (string) preg_replace( '/([a-z0-9])([A-Z])/', '$1_$2', $key ) ), -1, PREG_SPLIT_NO_EMPTY );
+		$words = is_array( $words ) ? $words : array();
+		return (bool) array_intersect( array_merge( $words, array( implode( '', $words ) ) ), self::SECRET_WORDS );
 	}
 
 	/**

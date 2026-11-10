@@ -258,12 +258,57 @@ class Test_Bridging_Safety extends TestCase {
 		$this->assertCount( 1, $this->changes( 'post' ) );
 	}
 
-	public function test_a_large_bridged_result_is_stored_truncated(): void {
-		$id    = Journal::record_bridged( self::WRITE, array( 'item' => 'x' ), array( 'blob' => str_repeat( 'a', 70000 ) ) );
-		$after = json_decode( Journal::get_change( $id )['after'], true );
-		$this->assertTrue( $after['result']['truncated'] );
-		$this->assertGreaterThan( 70000, $after['result']['bytes'] );
-		$this->assertSame( 2000, strlen( $after['result']['preview'] ) );
+	public function test_bridged_input_and_result_are_scrubbed_before_they_are_stored(): void {
+		$long = str_repeat( 'lorem ipsum ', 400 );
+		$id   = Journal::record_bridged(
+			self::WRITE,
+			array(
+				'item'     => 'shoes',
+				'settings' => array(
+					'account' => array(
+						'apiKey'        => 'abc123',
+						'client_secret' => 'cs-1',
+						'Password'      => 'hunter2',
+						'card_number'   => '4242424242424242',
+					),
+					'note'    => 'charged with sk_live_' . str_repeat( 'Z', 24 ) . ' today',
+				),
+			),
+			array(
+				'ok'    => true,
+				'log'   => $long,
+				'count' => 3,
+				'token' => array( 'value' => 'tok-1' ),
+			)
+		);
+		$stored = Journal::get_change( $id )['after'];
+		foreach ( array( 'abc123', 'cs-1', 'hunter2', '4242424242424242', 'sk_live_', 'tok-1' ) as $secret ) {
+			$this->assertStringNotContainsString( $secret, $stored );
+		}
+
+		$after = json_decode( $stored, true );
+		$this->assertTrue( $after['truncated'] );
+		$this->assertSame( 'shoes', $after['input']['item'] );
+		$this->assertSame( '[redacted]', $after['input']['settings']['account']['apiKey'] );
+		$this->assertSame( '[redacted]', $after['input']['settings']['account']['Password'] );
+		$this->assertSame( '[redacted]', $after['result']['token'] );
+		$this->assertSame( 'charged with [redacted] today', $after['input']['settings']['note'] );
+		$this->assertSame( 2049, mb_strlen( $after['result']['log'] ) );
+		$this->assertStringStartsWith( 'lorem ipsum', $after['result']['log'] );
+		$this->assertTrue( $after['result']['ok'] );
+		$this->assertSame( 3, $after['result']['count'] );
+
+		$plain = json_decode( Journal::get_change( Journal::record_bridged( self::WRITE, array( 'item' => 'a' ), array( 'ok' => true ) ) )['after'], true );
+		$this->assertArrayNotHasKey( 'truncated', $plain, 'a small, clean call is stored as it was' );
+		$this->assertSame( array( 'item' => 'a' ), $plain['input'] );
+	}
+
+	public function test_a_large_bridged_result_is_stored_as_a_preview(): void {
+		$rows  = array_fill( 0, 40, str_repeat( 'lorem ipsum ', 200 ) );
+		$after = json_decode( Journal::get_change( Journal::record_bridged( self::WRITE, array( 'item' => 'x' ), $rows ) )['after'], true );
+		$this->assertTrue( $after['truncated'] );
+		$this->assertGreaterThan( 65536, $after['result']['bytes'] );
+		$this->assertSame( 2048, mb_strlen( $after['result']['preview'] ) );
 	}
 
 	public function test_a_bridged_change_cannot_be_undone_and_a_session_undo_skips_it_saying_so(): void {
