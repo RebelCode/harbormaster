@@ -2,6 +2,7 @@
 
 namespace RebelCode\McpAiAgent\Tests;
 
+use RebelCode\McpAiAgent\Abilities\Write;
 use RebelCode\McpAiAgent\Admin\Screens\ApprovalsScreen;
 use RebelCode\McpAiAgent\Packs\Packs;
 use RebelCode\McpAiAgent\Profiles\Presets;
@@ -25,6 +26,8 @@ class Test_Risk_Approvals extends TestCase {
 	/** @var array<int,string> */
 	private array $mails = array();
 
+	private static int $pack_runs = 0;
+
 	public function set_up(): void {
 		parent::set_up();
 		Guard::end_call();
@@ -41,11 +44,13 @@ class Test_Risk_Approvals extends TestCase {
 	}
 
 	public function tear_down(): void {
-		foreach ( array( self::BRIDGED_WRITE, self::BRIDGED_DESTRUCTIVE ) as $name ) {
+		foreach ( array( self::BRIDGED_WRITE, self::BRIDGED_DESTRUCTIVE, 'mcp-ai-agent/riskpack-reset', 'mcp-ai-agent/riskpack-wipe' ) as $name ) {
 			if ( wp_has_ability( $name ) ) {
 				wp_unregister_ability( $name );
 			}
+			Write::forget( $name );
 		}
+		Packs::unregister( 'riskpack' );
 		Guard::end_call();
 		parent::tear_down();
 	}
@@ -236,6 +241,85 @@ class Test_Risk_Approvals extends TestCase {
 		$this->assertSame( 'mcpaa_approval_required', $this->bridged_code( self::BRIDGED_DESTRUCTIVE ), 'bridged destructive' );
 		$this->assertSame( 'mcpaa_approval_required', $this->bridged_code( self::BRIDGED_WRITE ), 'bridged non-destructive' );
 		$this->assertNull( $this->asks( 'mcp-ai-agent/update-post', false ), 'the grant itself still works' );
+	}
+
+	private function register_third_party_pack(): void {
+		self::$pack_runs = 0;
+		$ran             = static function () {
+			++self::$pack_runs;
+			return array( 'done' => true );
+		};
+		$allowed         = static function () {
+			return current_user_can( 'edit_posts' );
+		};
+		$result          = mcpaa_register_pack(
+			'riskpack',
+			array(
+				'api_version' => 1,
+				'label'       => 'Risk pack',
+				'version'     => '1.0.0',
+				'description' => 'A third-party pack for tier tests.',
+				'restore'     => array(
+					'rp_thing' => array( 'restore' => '__return_true' ),
+				),
+				'abilities'   => array(
+					'riskpack-reset' => array(
+						'label'       => 'Reset a thing',
+						'description' => 'Writes on its own, outside the journal.',
+						'input'       => array( 'id' => array( 'type' => 'string' ) ),
+						'execute'     => $ran,
+						'permission'  => $allowed,
+						'risk'        => 'write',
+						'object_type' => 'rp_thing',
+					),
+					'riskpack-wipe'  => array(
+						'label'       => 'Wipe things',
+						'description' => 'Removes every thing.',
+						'input'       => array( 'id' => array( 'type' => 'string' ) ),
+						'execute'     => $ran,
+						'permission'  => $allowed,
+						'risk'        => 'destructive',
+						'object_type' => 'rp_thing',
+					),
+				),
+			)
+		);
+		$this->assertTrue( $result );
+		global $wp_current_filter;
+		$wp_current_filter[] = 'wp_abilities_api_init';
+		$wp_current_filter[] = 'wp_abilities_api_categories_init';
+		try {
+			Packs::register_abilities();
+		} finally {
+			array_pop( $wp_current_filter );
+			array_pop( $wp_current_filter );
+		}
+		$this->trust_third_party_abilities();
+	}
+
+	public function test_a_session_grant_never_covers_a_third_party_pack_write(): void {
+		$this->register_third_party_pack();
+		$this->assertTrue( Packs::is_third_party_ability( 'mcp-ai-agent/riskpack-reset' ) );
+		$this->assertSame( Tier::BRIDGED, Tier::classify( 'mcp-ai-agent/riskpack-reset', false, false ), 'not low risk even with a restore handler' );
+		$this->assertSame( Tier::ALWAYS, Tier::classify( 'mcp-ai-agent/riskpack-wipe', true, false ) );
+		$this->assertSame( Tier::LOW, Tier::classify( 'mcp-ai-agent/update-post-seo', false, false ), 'bundled packs stay low risk' );
+
+		$this->use_profile( 'ask-all-writes' );
+		$this->assertTrue( $this->approve_session( $this->asks( 'mcp-ai-agent/update-post', false ) ) );
+
+		$result = $this->run_ability( 'riskpack-reset', array( 'id' => 'a' ) );
+		$this->assertWPError( $result );
+		$this->assertSame( 'mcpaa_approval_required', $result->get_error_code() );
+		$this->assertSame( Tier::BRIDGED, $result->get_error_data()['approval_tier'] );
+		$this->assertSame( array( 'once' ), $result->get_error_data()['approval_options'] );
+		$this->assertFalse( Guard::decide( (int) $result->get_error_data()['approval_id'], 'approved', $this->admin_id, Guard::SCOPE_SESSION ) );
+		$this->assertSame( 0, self::$pack_runs, 'the pack write did not run' );
+		$this->assertStringContainsString( 'Writes on its own', $result->get_error_data()['preview'], 'previewed like another plugin\'s ability' );
+
+		$wipe = $this->run_ability( 'riskpack-wipe', array( 'id' => 'a' ) );
+		$this->assertSame( Tier::ALWAYS, $wipe->get_error_data()['approval_tier'] );
+		$this->assertSame( 0, self::$pack_runs );
+		$this->assertNull( $this->asks( 'mcp-ai-agent/update-post', false ), 'the grant still covers our own low-risk edits' );
 	}
 
 	public function test_only_low_risk_requests_can_be_approved_for_the_session(): void {

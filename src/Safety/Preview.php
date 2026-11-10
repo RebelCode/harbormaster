@@ -13,8 +13,8 @@ defined( 'ABSPATH' ) || exit;
  * A dry run of a write that waits for approval: what it will do, worked out
  * from reads only when the approval is created and stored on the approval
  * row. Packs describe their own writes through a `preview` callable; other
- * plugins' abilities get their label, description, annotations and the input
- * with secrets scrubbed.
+ * plugins' abilities, and third-party pack abilities without one, get their
+ * label, description, annotations and the input with secrets scrubbed.
  *
  * Shape: kind, title, facts (label and value pairs), lists (label and items)
  * and code (preformatted text). text() turns it into the short form returned
@@ -30,7 +30,10 @@ final class Preview {
 	 */
 	public static function build( string $ability, array $input ): ?array {
 		try {
-			$raw = Catalog::is_ours( $ability ) ? Packs::preview( $ability, $input ) : self::bridged( $ability, $input );
+			$raw = Catalog::is_ours( $ability ) ? Packs::preview( $ability, $input ) : null;
+			if ( null === $raw && ( ! Catalog::is_ours( $ability ) || Packs::is_third_party_ability( $ability ) ) ) {
+				$raw = self::bridged( $ability, $input );
+			}
 		} catch ( \Throwable $e ) {
 			// A preview is a courtesy; failing to build one must not stop the approval request.
 			return null;

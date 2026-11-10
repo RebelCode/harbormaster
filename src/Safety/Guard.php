@@ -98,7 +98,7 @@ final class Guard {
 		}
 
 		$exhausted = false;
-		if ( Tier::ALWAYS !== $tier ) {
+		if ( ! $always_approve ) {
 			$profile_id = Profiles::active_id();
 			$grant      = Grants::use_session_grant( $profile_id, $grant_key, $user_id, $client_id, $ability, $tier );
 			$grant_id   = $grant['id'];
