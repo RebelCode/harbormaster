@@ -622,4 +622,22 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		$own = $this->assertOk( $this->run_ability( 'list-posts', array( 'search' => 'Zebrafish' ) ) );
 		$this->assertSame( 1, $own['total'], 'a contributor cannot edit their own published post' );
 	}
+
+	public function test_replace_in_post_snippets_never_cut_through_an_email_or_ip(): void {
+		$pad   = str_repeat( 'x', 33 );
+		$posts = array(
+			'email on the right' => 'needle' . $pad . ' straddler.person@example.org tail',
+			'email on the left'  => 'xx straddler.person@example.org ' . $pad . ' needle tail',
+			'ip on the right'    => 'needle' . $pad . 'xxx 203.0.113.77 tail',
+		);
+		foreach ( $posts as $label => $content ) {
+			$id   = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => $content ) );
+			$dry  = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'needle', 'replace' => 'n', 'dry_run' => true ) ) );
+			$text = (string) wp_json_encode( $dry );
+			$this->assertStringContainsString( 'needle', $text, $label );
+			foreach ( array( 'strad', 'person', 'xample', 'ample.', '113', '.77' ) as $part ) {
+				$this->assertStringNotContainsString( $part, $text, "{$label}: {$part}" );
+			}
+		}
+	}
 }

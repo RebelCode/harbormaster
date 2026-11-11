@@ -170,10 +170,20 @@ final class ReplaceInPost {
 			foreach ( array_slice( $hits, 0, self::MAX_SNIPPET ) as $hit ) {
 				$start = mb_strlen( substr( $text, 0, $hit[1] ) );
 				$from  = max( 0, $start - self::CONTEXT );
-				$len   = mb_strlen( $hit[0] ) + ( $start - $from ) + self::CONTEXT;
+				$end   = $start + mb_strlen( $hit[0] ) + self::CONTEXT;
+				$chars = mb_strlen( $text );
+				$room  = 300;
+				while ( $from > 0 && $room-- > 0 && ! preg_match( '/\s/u', mb_substr( $text, $from - 1, 2 ) ) ) {
+					--$from;
+				}
+				$room  = 300;
+				while ( $end < $chars && $room-- > 0 && ! preg_match( '/\s/u', mb_substr( $text, $end - 1, 2 ) ) ) {
+					++$end;
+				}
+				$len   = $end - $from;
 				$piece = preg_replace( '/\s+/', ' ', mb_substr( $text, $from, $len ) );
 
-				$snippets[] = ( $from > 0 ? '...' : '' ) . $piece . ( $from + $len < mb_strlen( $text ) ? '...' : '' );
+				$snippets[] = ( $from > 0 ? '...' : '' ) . $piece . ( $from + $len < $chars ? '...' : '' );
 			}
 			if ( $text_only ) {
 				$new    = '';
@@ -253,9 +263,11 @@ final class ReplaceInPost {
 		}
 		if ( ApprovalMode::ASK_ALL_WRITES !== ApprovalMode::current() ) {
 			$denied = Write::guard( Registry::PREFIX . 'replace-in-post', $input, false );
-			if ( $denied ) {
-				return $denied;
-			}
+		} else {
+			$denied = Write::pre_guard( Registry::PREFIX . 'replace-in-post' );
+		}
+		if ( $denied ) {
+			return $denied;
 		}
 		$replace   = (string) ( $input['replace'] ?? '' );
 		$text_only = ! $regex && false === strpos( $find, '<' );
