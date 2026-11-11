@@ -579,6 +579,13 @@ final class Journal {
 			}
 			$meta[ $key ] = array_map( 'maybe_unserialize', (array) $values );
 		}
+		/**
+		 * Adds state kept outside post meta to a post snapshot, as extra meta entries.
+		 *
+		 * @param array<string,array<int,mixed>> $meta
+		 * @param int                            $post_id
+		 */
+		$meta = (array) apply_filters( 'mcpaa_journal_post_meta_snapshot', $meta, $post_id );
 
 		$terms = array();
 		foreach ( get_object_taxonomies( $post->post_type ) as $taxonomy ) {
@@ -657,6 +664,17 @@ final class Journal {
 		foreach ( $meta as $key => $values ) {
 			$key = (string) $key;
 			if ( in_array( $key, $ignored, true ) ) {
+				continue;
+			}
+			/**
+			 * Restores a snapshot meta entry that isn't stored as post meta. Return true once it's handled.
+			 *
+			 * @param bool   $handled
+			 * @param int    $post_id
+			 * @param string $key
+			 * @param mixed  $values
+			 */
+			if ( apply_filters( 'mcpaa_journal_restore_post_meta', false, $post_id, $key, $values ) ) {
 				continue;
 			}
 			delete_post_meta( $post_id, wp_slash( $key ) );

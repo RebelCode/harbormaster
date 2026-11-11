@@ -75,7 +75,31 @@ final class Seo {
 			'nofollow' => '_seopress_robots_follow',
 			'primary'  => '_seopress_robots_primary_',
 		),
+		'aioseo'    => array(
+			'label'    => 'All in One SEO',
+			'plugins'  => array( 'all-in-one-seo-pack/all_in_one_seo_pack.php', 'all-in-one-seo-pack-pro/all_in_one_seo_pack.php' ),
+			'variable' => '#post_title',
+			'text'     => array(
+				'title'               => 'title',
+				'description'         => 'description',
+				'focus_keyword'       => 'focus_keyword',
+				'canonical'           => 'canonical_url',
+				'og_title'            => 'og_title',
+				'og_description'      => 'og_description',
+				'twitter_title'       => 'twitter_title',
+				'twitter_description' => 'twitter_description',
+			),
+			'caps'     => array(
+				'general'  => 'aioseo_page_general_settings',
+				'social'   => 'aioseo_page_social_settings',
+				'advanced' => 'aioseo_page_advanced_settings',
+			),
+		),
 	);
+
+	private const JOURNAL_KEY = 'mcpaa:aioseo';
+
+	private const AIOSEO_MODEL = 'AIOSEO\\Plugin\\Common\\Models\\Post';
 
 	private const GROUPS = array(
 		'title'               => 'general',
@@ -106,6 +130,8 @@ final class Seo {
 			$found = 'rank-math';
 		} elseif ( defined( 'SEOPRESS_VERSION' ) ) {
 			$found = 'seopress';
+		} elseif ( defined( 'AIOSEO_VERSION' ) && class_exists( self::AIOSEO_MODEL ) ) {
+			$found = 'aioseo';
 		}
 		$chosen = apply_filters( 'mcpaa_seo_plugin', $found );
 		return isset( self::ADAPTERS[ $chosen ] ) ? $chosen : '';
@@ -119,6 +145,9 @@ final class Seo {
 	}
 
 	private static function primary_key( string $taxonomy, string $post_type ): string {
+		if ( 'aioseo' === self::plugin() ) {
+			return $taxonomy;
+		}
 		$primary = self::adapter()['primary'];
 		if ( 'seopress' !== self::plugin() ) {
 			return $primary . $taxonomy;
@@ -159,8 +188,31 @@ final class Seo {
 		return array_values( array_map( 'strval', (array) ( $titles[ "pt_{$post_type}_robots" ] ?? array() ) ) );
 	}
 
+	/**
+	 * All in One SEO keeps its fields in a table of its own, read and written through its model.
+	 *
+	 * @return array<string,mixed>
+	 */
+	private static function aioseo_state( int $post_id ): array {
+		$model = call_user_func( array( self::AIOSEO_MODEL, 'getPost' ), $post_id );
+		$state = array();
+		foreach ( self::adapter()['text'] as $column ) {
+			$state[ $column ] = (string) ( $model->$column ?? '' );
+		}
+		$state['twitter_use_og'] = (bool) ( $model->twitter_use_og ?? true );
+		$state['default']        = (bool) ( $model->robots_default ?? true );
+		$state['noindex']        = (bool) ( $model->robots_noindex ?? false );
+		$state['nofollow']       = (bool) ( $model->robots_nofollow ?? false );
+		$state['primary_term']   = (array) ( $model->primary_term ?? array() );
+		return $state;
+	}
+
 	private static function noindex_of( int $post_id ): string {
 		$adapter = self::adapter();
+		if ( 'aioseo' === self::plugin() ) {
+			$state = self::aioseo_state( $post_id );
+			return $state['default'] ? 'default' : ( $state['noindex'] ? 'noindex' : 'index' );
+		}
 		if ( isset( $adapter['robots'] ) ) {
 			$robots = self::robots( $post_id );
 			return in_array( 'noindex', $robots, true ) ? 'noindex' : ( in_array( 'index', $robots, true ) ? 'index' : 'default' );
@@ -174,6 +226,10 @@ final class Seo {
 
 	private static function nofollow_of( int $post_id ): bool {
 		$adapter = self::adapter();
+		if ( 'aioseo' === self::plugin() ) {
+			$state = self::aioseo_state( $post_id );
+			return ! $state['default'] && $state['nofollow'];
+		}
 		if ( isset( $adapter['robots'] ) ) {
 			return in_array( 'nofollow', self::robots( $post_id ), true );
 		}
@@ -194,7 +250,7 @@ final class Seo {
 		$properties['noindex']              = array(
 			'type'        => 'string',
 			'enum'        => array_keys( self::NOINDEX ),
-			'description' => __( '"noindex" hides the post from search engines, "index" forces it in (Yoast SEO and Rank Math), "default" follows the post type setting.', 'mcp-ai-agent' ),
+			'description' => __( '"noindex" hides the post from search engines, "index" forces it in (Yoast SEO, Rank Math and All in One SEO), "default" follows the post type setting.', 'mcp-ai-agent' ),
 		);
 		$properties['nofollow']             = array( 'type' => 'boolean' );
 		$properties['primary_term']         = array(
@@ -218,7 +274,7 @@ final class Seo {
 			'api_version' => 1,
 			'label'       => self::active() ? self::adapter()['label'] : __( 'Yoast SEO', 'mcp-ai-agent' ),
 			'version'     => MCPAA_VERSION,
-			'description' => __( 'Read and change the SEO fields of posts for Yoast SEO, Rank Math or SEOPress.', 'mcp-ai-agent' ),
+			'description' => __( 'Read and change the SEO fields of posts for Yoast SEO, Rank Math, SEOPress or All in One SEO.', 'mcp-ai-agent' ),
 			'requires'    => array(
 				'plugin' => array_merge( ...array_column( self::ADAPTERS, 'plugins' ) ),
 				'name'   => self::active() ? self::adapter()['label'] : 'Yoast SEO',
@@ -265,6 +321,9 @@ final class Seo {
 			return 'advanced' !== $group || current_user_can( 'wpseo_edit_advanced_metadata' ) || current_user_can( 'wpseo_manage_options' ) || ! \WPSEO_Options::get( 'disableadvanced_meta' );
 		}
 		$cap = (string) ( self::adapter()['caps'][ $group ] ?? '' );
+		if ( 'aioseo' === self::plugin() && function_exists( 'aioseo' ) ) {
+			return (bool) aioseo()->access->hasAccess( $cap );
+		}
 		return '' === $cap || current_user_can( $cap );
 	}
 
@@ -281,8 +340,9 @@ final class Seo {
 			'id'      => $post->ID,
 			'version' => Write::post_version( $post->ID ),
 		);
+		$aioseo = 'aioseo' === self::plugin() ? self::aioseo_state( $post->ID ) : array();
 		foreach ( self::adapter()['text'] as $name => $key ) {
-			$out[ $name ] = (string) get_post_meta( $post->ID, $key, true );
+			$out[ $name ] = array() === $aioseo ? (string) get_post_meta( $post->ID, $key, true ) : $aioseo[ $key ];
 		}
 		$out['noindex']  = self::noindex_of( $post->ID );
 		$out['nofollow'] = self::nofollow_of( $post->ID );
@@ -290,7 +350,7 @@ final class Seo {
 		$primary = array();
 		foreach ( get_object_taxonomies( $post->post_type ) as $taxonomy ) {
 			$key     = self::primary_key( $taxonomy, $post->post_type );
-			$term_id = '' === $key ? 0 : (int) get_post_meta( $post->ID, $key, true );
+			$term_id = array() !== $aioseo ? (int) ( $aioseo['primary_term'][ $taxonomy ] ?? 0 ) : ( '' === $key ? 0 : (int) get_post_meta( $post->ID, $key, true ) );
 			if ( $term_id > 0 ) {
 				$primary[ $taxonomy ] = $term_id;
 			}
@@ -308,6 +368,9 @@ final class Seo {
 		$post  = Posts::allowed_post( (int) ( $input['post_id'] ?? 0 ) );
 		if ( null === $post ) {
 			return Support::not_found( 'post' );
+		}
+		if ( 'aioseo' === self::plugin() ) {
+			return self::plan_aioseo( $input, $post );
 		}
 		$adapter = self::adapter();
 		$changes = array();
@@ -414,6 +477,103 @@ final class Seo {
 			}
 		);
 		return is_wp_error( $plan ) ? $plan : array_merge( $plan, array( 'destructive' => UpdatePost::is_destructive( $post, array() ) ) );
+	}
+
+	/**
+	 * @param array<string,mixed> $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	private static function plan_aioseo( array $input, \WP_Post $post ) {
+		$state  = self::aioseo_state( $post->ID );
+		$data   = array();
+		$groups = array();
+		foreach ( self::adapter()['text'] as $name => $column ) {
+			if ( array_key_exists( $name, $input ) ) {
+				$data[ $column ]   = (string) $input[ $name ];
+				$groups[ $column ] = self::GROUPS[ $name ];
+			}
+		}
+		if ( ( ( $input['twitter_title'] ?? '' ) !== '' || ( $input['twitter_description'] ?? '' ) !== '' ) ) {
+			$data['twitter_use_og']   = false;
+			$groups['twitter_use_og'] = 'social';
+		}
+		if ( isset( $input['noindex'] ) || array_key_exists( 'nofollow', $input ) ) {
+			if ( isset( $input['noindex'] ) && ! isset( self::NOINDEX[ $input['noindex'] ] ) ) {
+				return Support::error( 'bad_value', __( 'noindex must be default, index or noindex.', 'mcp-ai-agent' ) );
+			}
+			$was      = $state['default'] ? 'default' : ( $state['noindex'] ? 'noindex' : 'index' );
+			$index    = isset( $input['noindex'] ) ? (string) $input['noindex'] : $was;
+			$nofollow = array_key_exists( 'nofollow', $input ) ? (bool) $input['nofollow'] : ( ! $state['default'] && $state['nofollow'] );
+			$default  = 'default' === $index && ! $nofollow;
+			$data     = array_merge(
+				$data,
+				array(
+					'default'  => $default,
+					'noindex'  => 'noindex' === $index,
+					'nofollow' => $nofollow,
+				)
+			);
+			$groups['robots'] = 'advanced';
+		}
+		if ( array_key_exists( 'primary_term', $input ) ) {
+			$term = self::primary_change( $post, $input['primary_term'] );
+			if ( is_wp_error( $term ) ) {
+				return $term;
+			}
+			$terms = $state['primary_term'];
+			if ( $term['term_id'] > 0 ) {
+				$terms[ $term['taxonomy'] ] = $term['term_id'];
+			} else {
+				unset( $terms[ $term['taxonomy'] ] );
+			}
+			$data['primary_term'] = $terms;
+		}
+		if ( array() === $data ) {
+			return Support::error( 'nothing_to_change', __( 'Pass at least one SEO field to change.', 'mcp-ai-agent' ) );
+		}
+		foreach ( $groups as $group ) {
+			if ( ! self::group_allowed( $group ) ) {
+				return Support::error( 'seo_advanced_forbidden', __( 'Your role cannot change those SEO settings.', 'mcp-ai-agent' ), 403 );
+			}
+		}
+
+		$plan = Write::post_plan(
+			$input,
+			static function ( \WP_Post $post ) use ( $data ) {
+				$saved = call_user_func( array( self::AIOSEO_MODEL, 'savePost' ), $post->ID, $data );
+				if ( is_string( $saved ) && '' !== $saved ) {
+					return Support::error( 'seo_save_failed', __( 'All in One SEO did not save the change.', 'mcp-ai-agent' ), 500 );
+				}
+				return self::get( array( 'post_id' => $post->ID ) );
+			}
+		);
+		return is_wp_error( $plan ) ? $plan : array_merge( $plan, array( 'destructive' => UpdatePost::is_destructive( $post, array() ) ) );
+	}
+
+	/**
+	 * @param array<string,array<int,mixed>> $meta
+	 * @return array<string,array<int,mixed>>
+	 */
+	public static function journal_meta( $meta, $post_id ) {
+		if ( 'aioseo' === self::plugin() ) {
+			$meta[ self::JOURNAL_KEY ] = array( self::aioseo_state( (int) $post_id ) );
+		}
+		return $meta;
+	}
+
+	/**
+	 * @param mixed $handled
+	 * @param mixed $values
+	 */
+	public static function restore_meta( $handled, $post_id, $key, $values ): bool {
+		if ( self::JOURNAL_KEY !== $key ) {
+			return (bool) $handled;
+		}
+		$state = is_array( $values ) && is_array( $values[0] ?? null ) ? $values[0] : null;
+		if ( null !== $state && 'aioseo' === self::plugin() ) {
+			call_user_func( array( self::AIOSEO_MODEL, 'savePost' ), (int) $post_id, $state );
+		}
+		return true;
 	}
 
 	/**

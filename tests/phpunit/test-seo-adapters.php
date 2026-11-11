@@ -2,7 +2,18 @@
 
 namespace RebelCode\McpAiAgent\Tests;
 
+require_once __DIR__ . '/stubs/aioseo.php';
+
+use AIOSEO\Plugin\Common\Models\Post as AioseoPost;
+use RebelCode\McpAiAgent\Safety\Journal;
+
 class Test_Seo_Adapters extends AbilitiesTestCase {
+
+	public function set_up(): void {
+		parent::set_up();
+		AioseoPost::$rows  = array();
+		AioseoPost::$saves = array();
+	}
 
 	private function use_plugin( string $id ): void {
 		add_filter( 'mcpaa_seo_plugin', static fn() => $id );
@@ -221,5 +232,66 @@ class Test_Seo_Adapters extends AbilitiesTestCase {
 		wp_set_object_terms( $id, array( $term ), 'product_cat' );
 		$this->assertOk( $this->run_ability( 'update-post-seo', array( 'post_id' => $id, 'primary_term' => array( 'taxonomy' => 'product_cat', 'term_id' => $term ) ) ) );
 		$this->assertSame( (string) $term, get_post_meta( $id, '_seopress_robots_primary_cat', true ) );
+	}
+
+	public function test_aioseo_is_written_through_its_model_with_only_the_keys_passed(): void {
+		$this->use_plugin( 'aioseo' );
+		$id = self::factory()->post->create();
+		foreach ( array( 'aioseo_page_general_settings', 'aioseo_page_social_settings', 'aioseo_page_advanced_settings' ) as $cap ) {
+			get_role( 'administrator' )->add_cap( $cap );
+		}
+		wp_get_current_user()->get_role_caps();
+
+		$result = $this->assertOk( $this->run_ability( 'update-post-seo', array( 'post_id' => $id, 'title' => '#post_title | Site', 'canonical' => 'https://example.com/c/', 'twitter_title' => 'TW' ) ) );
+		$this->assertCount( 1, AioseoPost::$saves[ $id ] );
+		$this->assertSame( array( 'title', 'canonical_url', 'twitter_title', 'twitter_use_og' ), array_keys( AioseoPost::$saves[ $id ][0] ) );
+		$this->assertSame( '#post_title | Site', $result['title'] );
+		$this->assertSame( 'https://example.com/c/', $result['canonical'] );
+		$this->assertSame( 'TW', $result['twitter_title'] );
+		$this->assertSame( '', $result['description'] );
+		$this->assertSame( 'default', $result['noindex'] );
+		$this->assertFalse( metadata_exists( 'post', $id, '_aioseo_title' ) );
+	}
+
+	public function test_aioseo_robots_primary_terms_and_undo(): void {
+		$this->use_plugin( 'aioseo' );
+		foreach ( array( 'aioseo_page_general_settings', 'aioseo_page_social_settings', 'aioseo_page_advanced_settings' ) as $cap ) {
+			get_role( 'administrator' )->add_cap( $cap );
+		}
+		wp_get_current_user()->get_role_caps();
+		$a  = self::factory()->category->create();
+		$id = self::factory()->post->create( array( 'post_category' => array( $a ) ) );
+		AioseoPost::$rows[ $id ] = array( 'title' => 'Before' );
+
+		$result = $this->assertOk( $this->run_ability( 'update-post-seo', array( 'post_id' => $id, 'title' => 'After', 'noindex' => 'noindex', 'nofollow' => true, 'primary_term' => array( 'taxonomy' => 'category', 'term_id' => $a ) ) ) );
+		$this->assertSame( 'noindex', $result['noindex'] );
+		$this->assertTrue( $result['nofollow'] );
+		$this->assertEquals( $a, $result['primary_terms']->category );
+		$row = $this->assertJournaled( $result, 'post', 'update-post-seo' );
+
+		$this->assertOk( $this->run_ability( 'update-post-seo', array( 'post_id' => $id, 'noindex' => 'default', 'nofollow' => false ) ) );
+		$this->assertTrue( AioseoPost::$rows[ $id ]['robots_default'] );
+
+		$this->assertTrue( Journal::undo_change( (int) $result['change_id'], true ) );
+		$this->assertSame( 'Before', AioseoPost::$rows[ $id ]['title'] );
+		$this->assertTrue( AioseoPost::$rows[ $id ]['robots_default'] );
+		$this->assertEmpty( AioseoPost::$rows[ $id ]['primary_term'] );
+		$this->assertFalse( metadata_exists( 'post', $id, 'mcpaa:aioseo' ) );
+	}
+
+	public function test_aioseo_uses_its_own_capability_for_each_group(): void {
+		$this->use_plugin( 'aioseo' );
+		$id = self::factory()->post->create();
+		$this->as_role( 'editor' );
+		$editor = wp_get_current_user();
+		$editor->add_cap( 'aioseo_page_general_settings' );
+
+		$this->assertOk( $this->run_ability( 'update-post-seo', array( 'post_id' => $id, 'title' => 'T' ) ) );
+		foreach ( array( array( 'noindex' => 'noindex' ), array( 'canonical' => 'https://example.com/c/' ), array( 'og_title' => 'OG' ) ) as $fields ) {
+			$denied = $this->run_ability( 'update-post-seo', array_merge( array( 'post_id' => $id ), $fields ) );
+			$this->assertWPError( $denied, key( $fields ) );
+			$this->assertSame( 'mcpaa_seo_advanced_forbidden', $denied->get_error_code() );
+		}
+		$this->assertCount( 1, AioseoPost::$saves[ $id ], 'nothing was saved by the refused calls' );
 	}
 }
