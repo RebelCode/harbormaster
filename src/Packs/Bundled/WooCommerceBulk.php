@@ -19,6 +19,7 @@ final class WooCommerceBulk {
 	public const BATCH_TYPE = 'woo_bulk';
 
 	private const PREVIEW_SECONDS = 1800;
+	private const APPROVAL_ROWS   = 20;
 	private const STATUSES        = array( 'publish', 'draft', 'pending', 'private' );
 	private const PRICE_MODES     = array( 'set', 'increase_percent', 'decrease_percent', 'increase_amount', 'decrease_amount' );
 	private const STOCK_MODES     = array( 'set', 'add', 'subtract' );
@@ -118,6 +119,7 @@ final class WooCommerceBulk {
 					$confirm
 				),
 				'execute'      => array( __CLASS__, 'bulk_prices' ),
+				'preview'      => array( __CLASS__, 'preview_prices' ),
 				'permission'   => array( __CLASS__, 'can_bulk_edit' ),
 				'risk'         => 'write',
 				'object_type'  => 'woo_product',
@@ -150,6 +152,7 @@ final class WooCommerceBulk {
 					$confirm
 				),
 				'execute'      => array( __CLASS__, 'bulk_stock' ),
+				'preview'      => array( __CLASS__, 'preview_stock' ),
 				'permission'   => array( __CLASS__, 'can_bulk_edit' ),
 				'risk'         => 'write',
 				'object_type'  => 'woo_product',
@@ -201,6 +204,113 @@ final class WooCommerceBulk {
 				return self::evaluate_stock( $product, $params );
 			}
 		);
+	}
+
+	/**
+	 * What a confirmed bulk price change will do, for its approval request.
+	 *
+	 * @param mixed $input
+	 * @return array<string,mixed>|null
+	 */
+	public static function preview_prices( $input = null ): ?array {
+		$input  = Support::arr( $input );
+		$params = self::price_params( $input );
+		if ( is_wp_error( $params ) ) {
+			return null;
+		}
+		return self::approval_preview(
+			__( 'Bulk price change', 'mcp-ai-agent' ),
+			$input,
+			static function ( \WC_Product $product ) use ( $params ) {
+				return self::evaluate_price( $product, $params );
+			}
+		);
+	}
+
+	/**
+	 * What a confirmed bulk stock change will do, for its approval request.
+	 *
+	 * @param mixed $input
+	 * @return array<string,mixed>|null
+	 */
+	public static function preview_stock( $input = null ): ?array {
+		$input  = Support::arr( $input );
+		$params = self::stock_params( $input );
+		if ( is_wp_error( $params ) ) {
+			return null;
+		}
+		return self::approval_preview(
+			__( 'Bulk stock change', 'mcp-ai-agent' ),
+			$input,
+			static function ( \WC_Product $product ) use ( $params ) {
+				return self::evaluate_stock( $product, $params );
+			}
+		);
+	}
+
+	/**
+	 * @param array<string,mixed> $input
+	 * @return array<string,mixed>|null
+	 */
+	private static function approval_preview( string $title, array $input, callable $evaluate ): ?array {
+		$plan = self::plan( $input, $evaluate );
+		if ( is_wp_error( $plan ) ) {
+			return null;
+		}
+		$count = count( $plan['items'] );
+		$live  = count(
+			array_filter(
+				$plan['items'],
+				static function ( array $item ): bool {
+					return ! empty( $item['live'] );
+				}
+			)
+		);
+		$rows  = array();
+		foreach ( array_slice( $plan['items'], 0, self::APPROVAL_ROWS ) as $item ) {
+			$rows[] = $item['name'] . ': ' . self::change_text( (array) $item['changes'] );
+		}
+		if ( $count > count( $rows ) ) {
+			/* translators: %d: number of products not listed */
+			$rows[] = sprintf( __( 'and %d more', 'mcp-ai-agent' ), $count - count( $rows ) );
+		}
+		return array(
+			'kind'  => 'woo_bulk',
+			'title' => $title,
+			'facts' => array(
+				array( __( 'Products to change', 'mcp-ai-agent' ), (string) $count ),
+				array( __( 'Of those live', 'mcp-ai-agent' ), (string) $live ),
+				array( __( 'Skipped', 'mcp-ai-agent' ), (string) count( $plan['skipped'] ) ),
+			),
+			'lists' => array( array( __( 'Changes', 'mcp-ai-agent' ), $rows ) ),
+		);
+	}
+
+	/**
+	 * @param array<string,array{from:mixed,to:mixed}> $changes
+	 */
+	private static function change_text( array $changes ): string {
+		$labels = array(
+			'regular_price'  => __( 'regular price', 'mcp-ai-agent' ),
+			'sale_price'     => __( 'sale price', 'mcp-ai-agent' ),
+			'sale_from'      => __( 'sale from', 'mcp-ai-agent' ),
+			'sale_to'        => __( 'sale to', 'mcp-ai-agent' ),
+			'manage_stock'   => __( 'tracked', 'mcp-ai-agent' ),
+			'stock_quantity' => __( 'quantity', 'mcp-ai-agent' ),
+			'stock_status'   => __( 'stock status', 'mcp-ai-agent' ),
+		);
+		$show   = static function ( $value ): string {
+			if ( is_bool( $value ) ) {
+				return $value ? __( 'yes', 'mcp-ai-agent' ) : __( 'no', 'mcp-ai-agent' );
+			}
+			return null === $value || '' === $value ? __( 'none', 'mcp-ai-agent' ) : (string) $value;
+		};
+		$parts  = array();
+		foreach ( $changes as $key => $change ) {
+			$text    = $show( $change['from'] ?? null ) . ' → ' . $show( $change['to'] ?? null );
+			$parts[] = 1 === count( $changes ) ? $text : ( $labels[ $key ] ?? (string) $key ) . ' ' . $text;
+		}
+		return implode( ', ', $parts );
 	}
 
 	/**
