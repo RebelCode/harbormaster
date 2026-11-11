@@ -39,10 +39,36 @@ final class Lifecycle {
 		}
 
 		self::revoke_oauth();
-		// Users are shared across a network, so another site may still rely on these passwords.
-		if ( ! self::active_on_another_site() ) {
+		// Users are shared across a network, so another site may still rely on the passwords made there.
+		if ( self::active_on_another_site() ) {
+			self::revoke_site_passwords( get_current_blog_id() );
+		} else {
 			self::revoke_app_passwords();
 		}
+	}
+
+	/**
+	 * Delete the Application Passwords this plugin issued on one site, and
+	 * those whose site is unknown.
+	 *
+	 * @return int Passwords deleted.
+	 */
+	public static function revoke_site_passwords( int $blog_id ): int {
+		$deleted = 0;
+		foreach ( self::users_with_passwords() as $user_id ) {
+			$entries = AppPasswordAuth::entries( $user_id );
+			foreach ( array_unique( array_merge( AppPasswordAuth::recorded( $user_id ), array_keys( $entries ) ) ) as $uuid ) {
+				$blog = $entries[ $uuid ]['blog'] ?? 0;
+				if ( 0 !== $blog && $blog_id !== $blog ) {
+					continue;
+				}
+				if ( true === \WP_Application_Passwords::delete_application_password( $user_id, $uuid ) ) {
+					++$deleted;
+				}
+				AppPasswordAuth::forget( $user_id, array( 'uuid' => $uuid ) );
+			}
+		}
+		return $deleted;
 	}
 
 	/**
@@ -75,6 +101,12 @@ final class Lifecycle {
 	 */
 	public static function sweep(): int {
 		Profiles\Upgrade::scope_app_password_profiles();
+		if ( is_multisite() && ! self::network_active() ) {
+			// Passwords only sign in while the plugin is network-active, and each one works on every site its user belongs to.
+			$deleted = self::revoke_app_passwords();
+			update_option( self::SWEPT_OPTION, MCPAA_VERSION, true );
+			return $deleted;
+		}
 		$orphans = self::orphaned_passwords();
 		if ( null === $orphans ) {
 			return 0;

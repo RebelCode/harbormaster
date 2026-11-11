@@ -297,6 +297,9 @@ class Test_Auth_Hardening extends TestCase {
 
 	public function test_the_sweep_deletes_passwords_whose_profile_is_gone_and_keeps_the_rest(): void {
 		global $wpdb;
+		if ( is_multisite() ) {
+			$this->network_activate( true );
+		}
 		list( $kept_profile ) = $this->issued( $this->admin_id );
 		list( $gone_profile ) = $this->issued( $this->admin_id );
 		list( $revoked_profile ) = $this->issued( $this->admin_id );
@@ -317,7 +320,32 @@ class Test_Auth_Hardening extends TestCase {
 		$this->assertSame( array(), Lifecycle::orphaned_passwords() );
 		if ( ! is_multisite() ) {
 			$this->assertSame( 'good', Lifecycle::health_test()['status'] );
+		} else {
+			$this->network_activate( false );
 		}
+	}
+
+	public function test_the_sweep_on_a_site_activated_network_revokes_every_password_the_plugin_issued(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		$editor = self::factory()->user->create( array( 'role' => 'editor' ) );
+		$this->issued( $this->admin_id );
+		$this->issued( $editor );
+		list( , $own ) = \WP_Application_Passwords::create_new_application_password( $this->admin_id, array( 'name' => 'their own' ) );
+
+		$this->network_activate( true );
+		delete_option( Lifecycle::SWEPT_OPTION );
+		Lifecycle::maybe_sweep();
+		$this->assertCount( 2, $this->uuids( $this->admin_id ), 'control: network-active, live profiles keep theirs' );
+
+		$this->network_activate( false );
+		delete_option( Lifecycle::SWEPT_OPTION );
+		Lifecycle::maybe_sweep();
+		$this->assertSame( array( $own['uuid'] ), $this->uuids( $this->admin_id ) );
+		$this->assertSame( array(), $this->uuids( $editor ) );
+		$this->assertSame( array(), AppPasswordAuth::entries( $this->admin_id ) );
+		$this->assertSame( MCPAA_VERSION, get_option( Lifecycle::SWEPT_OPTION ) );
 	}
 
 	public function test_the_sweep_runs_once_per_version(): void {

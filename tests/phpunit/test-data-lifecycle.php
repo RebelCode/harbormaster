@@ -142,20 +142,30 @@ class Test_Data_Lifecycle extends TestCase {
 		restore_current_blog();
 	}
 
-	public function test_site_deactivation_keeps_passwords_while_another_site_still_runs_the_plugin(): void {
+	public function test_site_deactivation_revokes_this_sites_passwords_even_while_another_site_runs_the_plugin(): void {
 		if ( ! is_multisite() ) {
 			$this->markTestSkipped( 'Needs multisite (WP_MULTISITE=1).' );
 		}
 		$site = self::factory()->blog->create();
 		update_blog_option( $site, 'active_plugins', array( plugin_basename( MCPAA_FILE ) ) );
-		$uuid = $this->issue_for( $this->admin_id );
+		$here    = $this->issue_for( $this->admin_id );
+		$unknown = $this->issue_for( $this->admin_id );
+		$there   = $this->issue_for( $this->admin_id );
+		AppPasswordAuth::assign_profile( $this->admin_id, $here, 3 );
+		AppPasswordAuth::assign_profile( $this->admin_id, $there, 4, $site );
+		list( , $own ) = \WP_Application_Passwords::create_new_application_password( $this->admin_id, array( 'name' => 'Made by the user' ) );
 
 		Lifecycle::deactivate( false );
-		$this->assertContains( $uuid, $this->uuids( $this->admin_id ) );
+		$left = $this->uuids( $this->admin_id );
+		$this->assertNotContains( $here, $left, 'made on this site' );
+		$this->assertNotContains( $unknown, $left, 'site unknown' );
+		$this->assertContains( $there, $left, 'made on the other site, which still runs the plugin' );
+		$this->assertContains( $own['uuid'], $left );
+		$this->assertSame( array( $there ), array_keys( AppPasswordAuth::entries( $this->admin_id ) ) );
 
 		update_blog_option( $site, 'active_plugins', array() );
 		Lifecycle::deactivate( false );
-		$this->assertSame( array(), $this->uuids( $this->admin_id ) );
+		$this->assertSame( array( $own['uuid'] ), $this->uuids( $this->admin_id ), 'with no other site running it, all go' );
 	}
 
 	public function test_uninstall_revokes_passwords_before_the_records_are_deleted(): void {
