@@ -61,9 +61,12 @@ final class Grants {
 		return $limit > 0 ? min( $cap, $limit ) : $cap;
 	}
 
-	public static function create_session_grant( int $profile_id, string $grant_key, int $user_id, string $client_id, string $tier, int $approval_id, int $by ): int {
+	/**
+	 * @param string $email The approver's address when the grant comes from an email link (see Guard::decide_by_link()); $by is then 0 for an approver outside the site.
+	 */
+	public static function create_session_grant( int $profile_id, string $grant_key, int $user_id, string $client_id, string $tier, int $approval_id, int $by, string $email = '' ): int {
 		global $wpdb;
-		if ( $profile_id <= 0 || '' === $grant_key || $user_id <= 0 || '' === $client_id || ! Tier::session_grantable( $tier ) || ! user_can( $by, 'manage_options' ) ) {
+		if ( $profile_id <= 0 || '' === $grant_key || $user_id <= 0 || '' === $client_id || ! Tier::session_grantable( $tier ) || ( '' === $email && ! user_can( $by, 'manage_options' ) ) ) {
 			return 0;
 		}
 		$now = time();
@@ -85,17 +88,19 @@ final class Grants {
 			),
 			array( '%s', '%d', '%s', '%d', '%s', '%s', '%d', '%d', '%d', '%s', '%s' )
 		);
-		$id = (int) $wpdb->insert_id;
-		Audit::log(
-			'session_grant_created',
-			array(
-				'tier'        => $tier,
-				'max_writes'  => $cap,
-				'grant_id'    => $id,
-				'approval_id' => $approval_id,
-				'approved_by' => $by,
-			)
+		$id   = (int) $wpdb->insert_id;
+		$data = array(
+			'tier'        => $tier,
+			'max_writes'  => $cap,
+			'grant_id'    => $id,
+			'approval_id' => $approval_id,
+			'approved_by' => $by,
 		);
+		if ( '' !== $email ) {
+			$data['decided_via'] = 'email';
+			$data['recipient']   = $email;
+		}
+		Audit::log( 'session_grant_created', $data );
 		return $id;
 	}
 

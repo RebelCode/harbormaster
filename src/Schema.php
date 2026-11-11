@@ -32,6 +32,7 @@ final class Schema {
 		$approve = self::table( 'approvals' );
 		$audit   = self::table( 'audit' );
 		$grants  = self::table( 'grants' );
+		$links   = self::table( 'approval_links' );
 
 		dbDelta(
 			"CREATE TABLE {$changes} (
@@ -74,8 +75,12 @@ final class Schema {
 				created_at datetime NOT NULL,
 				decided_by bigint(20) unsigned NULL DEFAULT NULL,
 				decided_at datetime NULL DEFAULT NULL,
+				decided_via varchar(16) NOT NULL DEFAULT '',
+				decided_email varchar(191) NOT NULL DEFAULT '',
+				notice varchar(16) NOT NULL DEFAULT '',
 				PRIMARY KEY  (id),
 				KEY status (status),
+				KEY notice (notice),
 				KEY session_id (session_id)
 			) {$charset};"
 		);
@@ -119,6 +124,24 @@ final class Schema {
 				ended_reason varchar(32) NOT NULL DEFAULT '',
 				PRIMARY KEY  (id),
 				KEY lookup (kind,profile_id,expires_at)
+			) {$charset};"
+		);
+
+		dbDelta(
+			"CREATE TABLE {$links} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				approval_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				action varchar(16) NOT NULL DEFAULT '',
+				recipient varchar(191) NOT NULL DEFAULT '',
+				user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				token_hash char(64) NOT NULL DEFAULT '',
+				created_at datetime NOT NULL,
+				expires_at datetime NOT NULL,
+				used_at datetime NULL DEFAULT NULL,
+				PRIMARY KEY  (id),
+				KEY approval_id (approval_id),
+				KEY recipient (recipient),
+				KEY expires_at (expires_at)
 			) {$charset};"
 		);
 

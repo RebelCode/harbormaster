@@ -11,10 +11,12 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Personal data export and erasure for the audit log, change history,
- * approvals, grants and OAuth connections. A row belongs to a person when they
- * are its user, or when their email address appears in what it stored. Erasing
- * deletes rows that hold the address and takes the person's id off the rest.
- * OAuth connections are revoked, then removed with their tokens.
+ * approvals, approval email links, grants and OAuth connections. A row belongs
+ * to a person when they are its user, when it names them as the approver who
+ * decided by email, or when their email address appears in what it stored.
+ * Erasing deletes rows that hold the address and takes the person's id and
+ * approver address off the rest. OAuth connections are revoked, then removed
+ * with their tokens, and email links are removed.
  *
  * phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
  */
@@ -25,7 +27,7 @@ final class Privacy {
 	private const PAGE = 100;
 
 	/**
-	 * Table => payload columns and user id columns.
+	 * Table => payload columns, user id columns and approver address columns.
 	 */
 	private const TABLES = array(
 		'audit'        => array(
@@ -38,10 +40,18 @@ final class Privacy {
 			'users'   => array( 'user_id' ),
 			'action'  => 'ability',
 		),
-		'approvals'    => array(
+		'approvals'      => array(
 			'payload' => array( 'input', 'preview' ),
 			'users'   => array( 'user_id', 'decided_by' ),
+			'emails'  => array( 'decided_email' ),
 			'action'  => 'ability',
+		),
+		'approval_links' => array(
+			'payload' => array(),
+			'users'   => array( 'user_id' ),
+			'emails'  => array( 'recipient' ),
+			'action'  => 'action',
+			'purge'   => true,
 		),
 		'grants'       => array(
 			'payload' => array(),
@@ -128,6 +138,9 @@ final class Privacy {
 				foreach ( $table['users'] as $column ) {
 					$about_user = $about_user || ( $user_id > 0 && (int) $row[ $column ] === $user_id );
 				}
+				foreach ( $table['emails'] ?? array() as $column ) {
+					$about_user = $about_user || 0 === strcasecmp( (string) $row[ $column ], $email );
+				}
 				if ( $about_user || self::holds_email( $table, $row, $email ) ) {
 					$items[] = self::item( $name, $table, $row, $email );
 				}
@@ -185,14 +198,22 @@ final class Privacy {
 						$removed = (bool) $wpdb->delete( $db, array( 'id' => (int) $row['id'] ), array( '%d' ) ) || $removed;
 						continue;
 					}
-					$clear = array();
+					$clear  = array();
+					$format = array();
 					foreach ( $table['users'] as $column ) {
 						if ( $user_id > 0 && (int) $row[ $column ] === $user_id ) {
 							$clear[ $column ] = 0;
+							$format[]         = '%d';
+						}
+					}
+					foreach ( $table['emails'] ?? array() as $column ) {
+						if ( 0 === strcasecmp( (string) $row[ $column ], $email ) ) {
+							$clear[ $column ] = '';
+							$format[]         = '%s';
 						}
 					}
 					if ( $clear ) {
-						$removed = (bool) $wpdb->update( $db, $clear, array( 'id' => (int) $row['id'] ), array_fill( 0, count( $clear ), '%d' ), array( '%d' ) ) || $removed;
+						$removed = (bool) $wpdb->update( $db, $clear, array( 'id' => (int) $row['id'] ), $format, array( '%d' ) ) || $removed;
 					}
 				}
 			} while ( self::PAGE === $seen );
@@ -236,6 +257,11 @@ final class Privacy {
 				$args[]  = $column;
 				$args[]  = $user_id;
 			}
+		}
+		foreach ( $table['emails'] ?? array() as $column ) {
+			$parts[] = '%i = %s';
+			$args[]  = $column;
+			$args[]  = $email;
 		}
 		foreach ( $table['payload'] as $column ) {
 			foreach ( self::needles( $email ) as $needle ) {
@@ -299,7 +325,8 @@ final class Privacy {
 		$labels = array(
 			'audit'        => __( 'Audit log entry', 'mcp-ai-agent' ),
 			'changes'      => __( 'Change made by an AI agent', 'mcp-ai-agent' ),
-			'approvals'    => __( 'Approval request', 'mcp-ai-agent' ),
+			'approvals'      => __( 'Approval request', 'mcp-ai-agent' ),
+			'approval_links' => __( 'Approval email link', 'mcp-ai-agent' ),
 			'grants'       => __( 'Approval grant', 'mcp-ai-agent' ),
 			'oauth_grants' => __( 'App connection', 'mcp-ai-agent' ),
 			'oauth_codes'  => __( 'App authorization code', 'mcp-ai-agent' ),
@@ -334,6 +361,14 @@ final class Privacy {
 				'name'  => __( 'Status', 'mcp-ai-agent' ),
 				'value' => (string) $row['status'],
 			);
+		}
+		foreach ( $table['emails'] ?? array() as $column ) {
+			if ( 0 === strcasecmp( (string) $row[ $column ], $email ) ) {
+				$data[] = array(
+					'name'  => 'approval_links' === $name ? __( 'Sent to', 'mcp-ai-agent' ) : __( 'Decided by email', 'mcp-ai-agent' ),
+					'value' => (string) $row[ $column ],
+				);
+			}
 		}
 		// Payloads can hold other people's data, so they're exported only when they hold this person's address.
 		if ( self::holds_email( $table, $row, $email ) ) {

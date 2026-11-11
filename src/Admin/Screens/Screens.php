@@ -157,6 +157,8 @@ final class Screens {
 			'migrate_nothing' => array( 'warning', __( 'Pick at least one thing to import.', 'mcp-ai-agent' ) ),
 			'source_off'      => array( 'success', __( 'The plugin is deactivated. Its data is still in the database.', 'mcp-ai-agent' ) ),
 			'source_off_fail' => array( 'error', __( 'The plugin could not be deactivated.', 'mcp-ai-agent' ) ),
+			'approval_mail_saved'   => array( 'success', __( 'Approval email settings saved.', 'mcp-ai-agent' ) ),
+			'approval_mail_invalid' => array( 'warning', __( 'Approval email settings saved. Some addresses weren\'t valid and were left out.', 'mcp-ai-agent' ) ),
 		);
 		if ( ! isset( $messages[ $code ] ) ) {
 			return;

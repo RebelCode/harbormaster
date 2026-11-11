@@ -1,0 +1,637 @@
+<?php
+
+namespace RebelCode\McpAiAgent\Tests;
+
+use RebelCode\McpAiAgent\Approvals\Endpoint;
+use RebelCode\McpAiAgent\Approvals\Links;
+use RebelCode\McpAiAgent\Approvals\Mailer;
+use RebelCode\McpAiAgent\Profiles\Presets;
+use RebelCode\McpAiAgent\Profiles\Profiles;
+use RebelCode\McpAiAgent\Profiles\Repository;
+use RebelCode\McpAiAgent\Safety\Context;
+use RebelCode\McpAiAgent\Safety\Guard;
+use RebelCode\McpAiAgent\Safety\GuardException;
+use RebelCode\McpAiAgent\Safety\Privacy;
+use RebelCode\McpAiAgent\Safety\Tier;
+use RebelCode\McpAiAgent\Schema;
+use RebelCode\McpAiAgent\Settings;
+
+class Test_Approval_Links extends TestCase {
+
+	private const CLIENT = 'client@example.com';
+
+	/** @var array<int,array<string,mixed>> */
+	private array $mails = array();
+
+	private string $owner_email = '';
+
+	public function set_up(): void {
+		parent::set_up();
+		global $wpdb;
+		$wpdb->query( 'DELETE FROM `' . Schema::table( 'approval_links' ) . '`' );
+		Guard::end_call();
+		wp_clear_scheduled_hook( Mailer::HOOK );
+		$this->mails = array();
+		add_filter(
+			'pre_wp_mail',
+			function ( $short, $atts ) {
+				$this->mails[] = $atts;
+				return true;
+			},
+			10,
+			2
+		);
+		$_SERVER['REMOTE_ADDR'] = '198.51.100.' . wp_rand( 1, 254 );
+		$this->owner_email      = get_userdata( $this->admin_id )->user_email;
+		Settings::update(
+			array(
+				'approval_email'          => true,
+				'approval_email_users'    => array( $this->admin_id ),
+				'approval_email_external' => array( self::CLIENT ),
+			)
+		);
+		$profile = Repository::get(
+			Repository::create(
+				array(
+					'name'          => 'Client agent',
+					'preset'        => Presets::FULL,
+					'approval_mode' => 'ask-all-writes',
+					'user_id'       => $this->admin_id,
+				)
+			)
+		);
+		Profiles::activate( $profile );
+		Context::set( new Context( 'sess-mail', 'app-password', $this->admin_id, 'cred-mail' ) );
+	}
+
+	public function tear_down(): void {
+		Guard::end_call();
+		wp_clear_scheduled_hook( Mailer::HOOK );
+		unset( $_SERVER['REQUEST_METHOD'] );
+		parent::tear_down();
+	}
+
+	/**
+	 * @param array<string,mixed> $input
+	 */
+	private function request( string $ability, bool $destructive, bool $forced = false, array $input = array() ): int {
+		Guard::end_call();
+		try {
+			Guard::check( $ability, $input ? $input : array( 'n' => wp_rand() ), $destructive, $forced );
+		} catch ( GuardException $e ) {
+			return (int) $e->approval_id();
+		}
+		$this->fail( 'The call was not held for approval.' );
+	}
+
+	private function low(): int {
+		return $this->request( 'mcp-ai-agent/update-post', false );
+	}
+
+	private function destructive(): int {
+		return $this->request( 'mcp-ai-agent/delete-post', true );
+	}
+
+	private function forced(): int {
+		return $this->request( 'mcp-ai-agent/create-woo-refund', true, true );
+	}
+
+	private function bridged(): int {
+		return $this->request( 'other-plugin/tag-item', false );
+	}
+
+	private function token( int $approval_id, string $action, string $recipient = self::CLIENT, int $user_id = 0 ): string {
+		return Links::create( $approval_id, $action, $recipient, $user_id, time() + HOUR_IN_SECONDS );
+	}
+
+	/**
+	 * @return array<string,mixed>
+	 */
+	private function get( string $token ): array {
+		return Endpoint::process( 'GET', array( 'k' => $token ) );
+	}
+
+	/**
+	 * Opens the link, then submits the confirmation form it shows.
+	 *
+	 * @return array<string,mixed>
+	 */
+	private function confirm( string $token ): array {
+		$page = $this->get( $token );
+		$this->assertSame( 'confirm', $page['state'], $page['message'] );
+		return Endpoint::process(
+			'POST',
+			array(
+				'k'        => $page['form']['k'],
+				'decision' => $page['form']['decision'],
+				'_wpnonce' => $page['form']['nonce'],
+			)
+		);
+	}
+
+	private function status( int $approval_id ): string {
+		return (string) Guard::get_approval( $approval_id )['status'];
+	}
+
+	/**
+	 * @return array<string,string> action => token, from the links in the last email to $to.
+	 */
+	private function tokens_in_mail( string $to ): array {
+		$tokens = array();
+		foreach ( array_reverse( $this->mails ) as $mail ) {
+			if ( (array) $mail['to'] !== array( $to ) ) {
+				continue;
+			}
+			preg_match_all( '#href="([^"]*action=' . Endpoint::ACTION . '[^"]*)"[^>]*>([^<]+)<#', $mail['message'], $matches, PREG_SET_ORDER );
+			foreach ( $matches as $match ) {
+				$query = array();
+				wp_parse_str( (string) wp_parse_url( html_entity_decode( $match[1] ), PHP_URL_QUERY ), $query );
+				$tokens[ trim( html_entity_decode( $match[2] ) ) ] = rawurldecode( (string) $query['k'] );
+			}
+			break;
+		}
+		return $tokens;
+	}
+
+	public function test_a_link_stores_only_a_hash_of_its_token(): void {
+		global $wpdb;
+		$token = $this->token( $this->low(), Links::APPROVE );
+		$this->assertMatchesRegularExpression( '/^\d+\.[A-Za-z0-9_-]{32}$/', $token );
+		list( $id, $secret ) = explode( '.', $token );
+		$row                 = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', Schema::table( 'approval_links' ), (int) $id ), ARRAY_A );
+		$this->assertMatchesRegularExpression( '/^[a-f0-9]{64}$/', $row['token_hash'] );
+		$this->assertStringNotContainsString( $secret, implode( '|', array_map( 'strval', $row ) ) );
+		$this->assertNotSame( hash( 'sha256', $secret ), $row['token_hash'], 'keyed, not a plain hash' );
+		$this->assertNotNull( Links::check( $token ) );
+		$this->assertNull( Links::check( $id . '.' . strrev( $secret ) ) );
+		$this->assertNull( Links::check( $token . 'x' ) );
+		$this->assertNull( Links::check( '' ) );
+	}
+
+	public function test_a_token_is_bound_to_its_approval_action_recipient_and_expiry(): void {
+		global $wpdb;
+		$first   = $this->low();
+		$second  = $this->low();
+		$approve = $this->token( $first, Links::APPROVE );
+		$reject  = $this->token( $first, Links::REJECT );
+		$other   = $this->token( $second, Links::APPROVE );
+		$secret  = explode( '.', $approve )[1];
+
+		$this->assertNull( Links::check( $approve, Links::REJECT ), 'an approve token cannot reject' );
+		$this->assertNull( Links::check( explode( '.', $reject )[0] . '.' . $secret ), 'nor be used on the reject link' );
+		$this->assertNull( Links::check( explode( '.', $other )[0] . '.' . $secret ), 'nor on another approval' );
+
+		$table = Schema::table( 'approval_links' );
+		$id    = (int) explode( '.', $approve )[0];
+		$swaps = array(
+			'approval_id' => array( '%d', $second ),
+			'action'      => array( '%s', Links::REJECT ),
+			'recipient'   => array( '%s', 'someone@example.com' ),
+			'expires_at'  => array( '%s', gmdate( 'Y-m-d H:i:s', time() + 2 * HOUR_IN_SECONDS ) ),
+		);
+		foreach ( $swaps as $column => list( $format, $value ) ) {
+			$before = $wpdb->get_var( $wpdb->prepare( 'SELECT %i FROM %i WHERE id = %d', $column, $table, $id ) );
+			$wpdb->update( $table, array( $column => $value ), array( 'id' => $id ), array( $format ), array( '%d' ) );
+			$this->assertNull( Links::check( $approve ), 'changing ' . $column . ' breaks the signature' );
+			$wpdb->update( $table, array( $column => $before ), array( 'id' => $id ), array( $format ), array( '%d' ) );
+		}
+		$this->assertNotNull( Links::check( $approve, Links::APPROVE ), 'control: the untouched token still checks' );
+
+		$page = Endpoint::process( 'POST', array( 'k' => $approve, 'decision' => Links::REJECT, '_wpnonce' => wp_create_nonce( Endpoint::ACTION . '_' . $id ) ) );
+		$this->assertSame( 'invalid', $page['state'] );
+		$this->assertSame( Guard::STATUS_PENDING, $this->status( $first ) );
+	}
+
+	public function test_a_token_expires(): void {
+		$approval = $this->low();
+		$this->assertSame( '', Links::create( $approval, Links::APPROVE, self::CLIENT, 0, time() - 1 ) );
+		$token = Links::create( $approval, Links::APPROVE, self::CLIENT, 0, time() + 1 );
+		$this->assertNotNull( Links::check( $token ), 'control: valid until it expires' );
+		sleep( 2 );
+		$this->assertNull( Links::check( $token ) );
+		$this->assertSame( 'invalid', $this->get( $token )['state'] );
+
+		$moved = $this->token( $approval, Links::APPROVE );
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET expires_at = %s WHERE id = %d', Schema::table( 'approval_links' ), gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS ), (int) explode( '.', $moved )[0] ) );
+		$this->assertNull( Links::check( $moved ), 'the expiry is signed, so it can\'t be extended in the table' );
+	}
+
+	public function test_link_expiry_never_outlives_the_approval(): void {
+		Settings::update( array( 'approval_ttl' => 2 * HOUR_IN_SECONDS ) );
+		$row = Guard::get_approval( $this->low() );
+		$this->assertLessThanOrEqual( strtotime( $row['created_at'] . ' UTC' ) + 2 * HOUR_IN_SECONDS, Mailer::link_expiry( $row ) );
+		$short = static function () {
+			return 10 * MINUTE_IN_SECONDS;
+		};
+		add_filter( 'mcpaa_approval_link_ttl', $short );
+		$this->assertLessThanOrEqual( time() + 10 * MINUTE_IN_SECONDS, Mailer::link_expiry( $row ) );
+		remove_filter( 'mcpaa_approval_link_ttl', $short );
+	}
+
+	public function test_opening_a_link_never_acts(): void {
+		$approval = $this->low();
+		$token    = $this->token( $approval, Links::APPROVE );
+		for ( $i = 0; $i < 3; $i++ ) {
+			$page = $this->get( $token );
+			$this->assertSame( 'confirm', $page['state'] );
+		}
+		$this->assertSame( Guard::STATUS_PENDING, $this->status( $approval ) );
+		$this->assertNotNull( Links::check( $token ), 'a prefetch does not spend the link' );
+		$this->assertSame( 'POST', $this->post_form_method( $page ) );
+
+		$reject = $this->token( $approval, Links::REJECT );
+		$this->assertSame( 'confirm', $this->get( $reject )['state'] );
+		$this->assertSame( 'confirm', Endpoint::process( 'HEAD', array( 'k' => $reject ) )['state'] );
+		$this->assertSame( Guard::STATUS_PENDING, $this->status( $approval ) );
+	}
+
+	/**
+	 * @param array<string,mixed> $page
+	 */
+	private function post_form_method( array $page ): string {
+		$html = Endpoint::render( $page );
+		$this->assertSame( 1, preg_match( '#<form method="([a-z]+)"#', $html, $m ) );
+		return strtoupper( $m[1] );
+	}
+
+	public function test_the_post_needs_a_valid_nonce(): void {
+		$approval = $this->low();
+		$token    = $this->token( $approval, Links::APPROVE );
+		foreach ( array( '', 'bad', wp_create_nonce( Endpoint::ACTION . '_999999' ) ) as $nonce ) {
+			$page = Endpoint::process( 'POST', array( 'k' => $token, 'decision' => Links::APPROVE, '_wpnonce' => $nonce ) );
+			$this->assertSame( 'nonce', $page['state'] );
+			$this->assertSame( 403, $page['code'] );
+		}
+		$this->assertSame( Guard::STATUS_PENDING, $this->status( $approval ) );
+		$this->assertNotNull( Links::check( $token ) );
+
+		$this->assertSame( 'done', $this->confirm( $token )['state'] );
+		$this->assertSame( Guard::STATUS_APPROVED, $this->status( $approval ) );
+	}
+
+	public function test_a_link_works_once_and_bad_tokens_all_get_the_same_page(): void {
+		$approval = $this->low();
+		$token    = $this->token( $approval, Links::APPROVE );
+		$sibling  = $this->token( $approval, Links::REJECT );
+		$this->assertSame( 'done', $this->confirm( $token )['state'] );
+		$this->assertSame( Guard::STATUS_APPROVED, $this->status( $approval ) );
+
+		$expired = $this->token( $this->low(), Links::APPROVE );
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET expires_at = %s WHERE id = %d', Schema::table( 'approval_links' ), gmdate( 'Y-m-d H:i:s', time() - 5 ), (int) explode( '.', $expired )[0] ) );
+
+		$used  = Endpoint::render( $this->get( $token ) );
+		$pages = array(
+			'used'    => $used,
+			'sibling' => Endpoint::render( $this->get( $sibling ) ),
+			'expired' => Endpoint::render( $this->get( $expired ) ),
+			'wrong'   => Endpoint::render( $this->get( explode( '.', $token )[0] . '.' . str_repeat( 'A', 32 ) ) ),
+			'unknown' => Endpoint::render( $this->get( '999999.' . str_repeat( 'B', 32 ) ) ),
+			'garbage' => Endpoint::render( $this->get( '<script>' ) ),
+		);
+		foreach ( $pages as $label => $html ) {
+			$this->assertSame( $used, $html, $label );
+		}
+		$this->assertStringContainsString( 'can&#039;t be used', $used );
+		$this->assertStringNotContainsString( 'update-post', $used, 'nothing about the approval leaks' );
+		$this->assertSame( 403, $this->get( $sibling )['code'] );
+
+		$again = Endpoint::process( 'POST', array( 'k' => $token, 'decision' => Links::APPROVE, '_wpnonce' => wp_create_nonce( Endpoint::ACTION . '_' . explode( '.', $token )[0] ) ) );
+		$this->assertSame( 'invalid', $again['state'] );
+		$this->assertSame( Guard::STATUS_APPROVED, $this->status( $approval ) );
+	}
+
+	public function test_an_approval_decided_elsewhere_shows_its_status(): void {
+		$approval = $this->low();
+		$token    = $this->token( $approval, Links::APPROVE );
+		Guard::decide( $approval, Guard::STATUS_REJECTED, $this->admin_id );
+		$page = $this->get( $token );
+		$this->assertSame( 'decided', $page['state'] );
+		$this->assertStringContainsString( 'already rejected', $page['message'] );
+		$this->assertNull( $page['form'] );
+	}
+
+	public function test_token_checks_are_rate_limited(): void {
+		$limit = static function () {
+			return 5;
+		};
+		add_filter( 'mcpaa_approval_link_rate', $limit );
+		$token = $this->token( $this->low(), Links::APPROVE );
+		for ( $i = 0; $i < 5; $i++ ) {
+			$this->assertSame( 'invalid', $this->get( '1.' . str_repeat( 'C', 32 ) )['state'] );
+		}
+		$page = $this->get( $token );
+		$this->assertSame( 'limited', $page['state'], 'even a good token waits once the address is over the limit' );
+		$this->assertSame( 429, $page['code'] );
+
+		$_SERVER['REMOTE_ADDR'] = '192.0.2.77';
+		$this->assertSame( 'confirm', $this->get( $token )['state'], 'another address is unaffected' );
+		remove_filter( 'mcpaa_approval_link_rate', $limit );
+	}
+
+	public function test_external_approvers_decide_low_and_bridged_requests(): void {
+		foreach ( array( 'low' => $this->low(), 'bridged' => $this->bridged() ) as $label => $approval ) {
+			$this->assertSame( 'done', $this->confirm( $this->token( $approval, Links::APPROVE ) )['state'], $label );
+			$this->assertSame( Guard::STATUS_APPROVED, $this->status( $approval ), $label );
+		}
+	}
+
+	public function test_external_approvers_are_refused_destructive_and_forced_requests_by_default(): void {
+		wp_set_current_user( 0 );
+		foreach ( array( 'destructive' => $this->destructive(), 'always' => $this->forced() ) as $label => $approval ) {
+			foreach ( array( Links::APPROVE, Links::REJECT ) as $action ) {
+				$token = $this->token( $approval, $action );
+				$page  = $this->get( $token );
+				$this->assertSame( 'refused', $page['state'], $label . ' ' . $action );
+				$this->assertNull( $page['form'] );
+				$this->assertSame( '', $page['link'], 'no wp-admin link for an outside approver' );
+				$post = Endpoint::process( 'POST', array( 'k' => $token, 'decision' => $action, '_wpnonce' => wp_create_nonce( Endpoint::ACTION . '_' . explode( '.', $token )[0] ) ) );
+				$this->assertSame( 'refused', $post['state'] );
+			}
+			$this->assertSame( Guard::STATUS_PENDING, $this->status( $approval ), $label );
+		}
+
+		$user = $this->token( $this->destructive(), Links::APPROVE, $this->owner_email, $this->admin_id );
+		$page = $this->get( $user );
+		$this->assertSame( 'refused', $page['state'], 'a site user signs in for destructive changes' );
+		$this->assertStringContainsString( 'mcpaa_highlight=', $page['link'] );
+	}
+
+	public function test_external_approvers_decide_destructive_and_forced_requests_when_allowed(): void {
+		Settings::update( array( 'approval_email_external_destructive' => true ) );
+		wp_set_current_user( 0 );
+		$destructive = $this->destructive();
+		$forced      = $this->forced();
+		$this->assertSame( 'done', $this->confirm( $this->token( $destructive, Links::APPROVE ) )['state'] );
+		$this->assertSame( 'done', $this->confirm( $this->token( $forced, Links::REJECT ) )['state'] );
+		$this->assertSame( Guard::STATUS_APPROVED, $this->status( $destructive ) );
+		$this->assertSame( Guard::STATUS_REJECTED, $this->status( $forced ) );
+	}
+
+	public function test_a_removed_approver_or_a_disabled_feature_stops_old_links(): void {
+		$approval = $this->low();
+		$token    = $this->token( $approval, Links::APPROVE );
+		Settings::update( array( 'approval_email_external' => array() ) );
+		$this->assertSame( 'refused', $this->get( $token )['state'] );
+		Settings::update(
+			array(
+				'approval_email_external' => array( self::CLIENT ),
+				'approval_email'          => false,
+			)
+		);
+		$this->assertSame( 'refused', $this->get( $token )['state'] );
+		Settings::update( array( 'approval_email' => true ) );
+		$this->assertSame( 'confirm', $this->get( $token )['state'], 'control' );
+
+		$editor = self::factory()->user->create( array( 'role' => 'editor', 'user_email' => 'ed@example.com' ) );
+		Settings::update( array( 'approval_email_users' => array( $this->admin_id, $editor ) ) );
+		$this->assertSame( array( $this->owner_email, self::CLIENT ), wp_list_pluck( Mailer::recipients(), 'email' ), 'users without the capability never receive links' );
+		$this->assertSame( 'refused', $this->get( $this->token( $approval, Links::APPROVE, 'ed@example.com', $editor ) )['state'] );
+	}
+
+	public function test_a_session_approval_by_link_creates_the_same_grant_as_the_screen(): void {
+		global $wpdb;
+		$screen = $this->low();
+		$this->assertTrue( Guard::decide( $screen, Guard::STATUS_APPROVED, $this->admin_id, Guard::SCOPE_SESSION ) );
+		$from_screen = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE approval_id = %d', Schema::table( 'grants' ), $screen ), ARRAY_A );
+
+		Context::set( new Context( 'sess-mail-2', 'app-password', $this->admin_id, 'cred-mail-2' ) );
+		$link = $this->low();
+		wp_set_current_user( 0 );
+		$this->assertSame( 'done', $this->confirm( $this->token( $link, Links::APPROVE_SESSION ) )['state'] );
+		$from_link = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE approval_id = %d', Schema::table( 'grants' ), $link ), ARRAY_A );
+
+		$this->assertIsArray( $from_link );
+		foreach ( array( 'kind', 'profile_id', 'user_id', 'client_id', 'ability', 'tier', 'max_writes', 'writes' ) as $column ) {
+			$this->assertSame( $from_screen[ $column ], $from_link[ $column ], $column );
+		}
+		$this->assertSame( Tier::LOW, $from_link['tier'] );
+		$this->assertNotSame( $from_screen['session_id'], $from_link['session_id'] );
+		$this->assertEqualsWithDelta( strtotime( $from_screen['expires_at'] ) - strtotime( $from_screen['created_at'] ), strtotime( $from_link['expires_at'] ) - strtotime( $from_link['created_at'] ), 2 );
+		$this->assertSame( Guard::SCOPE_SESSION, Guard::get_approval( $link )['scope'] );
+
+		wp_set_current_user( $this->admin_id );
+		$this->assertSame( 0, $this->request_or_zero( 'mcp-ai-agent/update-post-meta' ), 'the grant covers the session\'s next low-risk call' );
+	}
+
+	private function request_or_zero( string $ability ): int {
+		Guard::end_call();
+		try {
+			Guard::check( $ability, array( 'n' => wp_rand() ), false );
+		} catch ( GuardException $e ) {
+			return (int) $e->approval_id();
+		}
+		return 0;
+	}
+
+	public function test_the_session_option_is_only_issued_for_session_grantable_requests(): void {
+		$this->assertSame( array( Links::APPROVE, Links::APPROVE_SESSION, Links::REJECT ), Mailer::actions_for( Guard::get_approval( $this->low() ), 0 ) );
+		$this->assertSame( array( Links::APPROVE, Links::REJECT ), Mailer::actions_for( Guard::get_approval( $this->bridged() ), 0 ) );
+		$this->assertSame( array(), Mailer::actions_for( Guard::get_approval( $this->destructive() ), 0 ) );
+		$this->assertSame( array(), Mailer::actions_for( Guard::get_approval( $this->destructive() ), $this->admin_id ) );
+
+		$bridged = $this->bridged();
+		$this->assertSame( 'refused', $this->get( $this->token( $bridged, Links::APPROVE_SESSION ) )['state'] );
+		$this->assertSame( Guard::STATUS_PENDING, $this->status( $bridged ) );
+	}
+
+	public function test_the_decision_records_who_and_how_in_the_row_and_the_audit_log(): void {
+		global $wpdb;
+		$approval = $this->low();
+		wp_set_current_user( 0 );
+		$this->confirm( $this->token( $approval, Links::REJECT ) );
+		$row = Guard::get_approval( $approval );
+		$this->assertSame( 'email', $row['decided_via'] );
+		$this->assertSame( self::CLIENT, $row['decided_email'] );
+		$this->assertSame( '0', (string) $row['decided_by'] );
+		$audit = json_decode( (string) $wpdb->get_var( $wpdb->prepare( 'SELECT data FROM %i WHERE event = %s ORDER BY id DESC LIMIT 1', Schema::table( 'audit' ), 'approval_rejected' ) ), true );
+		$this->assertSame( $approval, $audit['approval_id'] );
+		$this->assertSame( 'email', $audit['decided_via'] );
+		$this->assertSame( self::CLIENT, $audit['recipient'] );
+
+		$user = $this->low();
+		$this->confirm( $this->token( $user, Links::APPROVE, $this->owner_email, $this->admin_id ) );
+		$row = Guard::get_approval( $user );
+		$this->assertSame( (string) $this->admin_id, (string) $row['decided_by'] );
+		$this->assertSame( 'email', $row['decided_via'] );
+
+		$screen = $this->low();
+		Guard::decide( $screen, Guard::STATUS_APPROVED, $this->admin_id );
+		$this->assertSame( '', Guard::get_approval( $screen )['decided_via'] );
+	}
+
+	public function test_new_requests_are_grouped_into_one_email_per_approver_after_a_short_delay(): void {
+		$this->low();
+		$this->assertSame( array(), $this->mails, 'nothing is sent while the request is made' );
+		$next = wp_next_scheduled( Mailer::HOOK );
+		$this->assertNotFalse( $next );
+		$this->assertGreaterThan( time(), $next );
+		$this->low();
+		$this->bridged();
+		$this->assertSame( $next, wp_next_scheduled( Mailer::HOOK ), 'later requests join the scheduled send' );
+
+		$this->assertSame( 2, Mailer::flush() );
+		$this->assertCount( 2, $this->mails );
+		$this->assertSame( array( $this->owner_email ), (array) $this->mails[0]['to'] );
+		$this->assertSame( array( self::CLIENT ), (array) $this->mails[1]['to'] );
+		$this->assertStringContainsString( '3 changes waiting for approval', $this->mails[0]['subject'] );
+		$this->assertSame( 3, substr_count( $this->mails[1]['message'], '>Approve<' ) );
+
+		$this->assertSame( 0, Mailer::flush(), 'each request is emailed once' );
+		$this->assertCount( 2, $this->mails );
+
+		$this->mails = array();
+		$this->low();
+		Mailer::flush();
+		$this->assertCount( 2, $this->mails );
+		$this->assertStringContainsString( 'Approval needed: mcp-ai-agent/update-post', $this->mails[0]['subject'] );
+
+		$this->mails = array();
+		$this->request( 'mcp-ai-agent/update-post', false, false, array( 'same' => 1 ) );
+		Mailer::flush();
+		$this->request( 'mcp-ai-agent/update-post', false, false, array( 'same' => 1 ) );
+		$this->assertSame( 0, Mailer::flush(), 'repeating a pending call does not email again' );
+		$this->assertCount( 2, $this->mails );
+	}
+
+	public function test_nothing_is_queued_while_the_feature_is_off(): void {
+		Settings::update( array( 'approval_email' => false ) );
+		$this->low();
+		$this->assertFalse( wp_next_scheduled( Mailer::HOOK ) );
+		Settings::update( array( 'approval_email' => true ) );
+		$this->assertSame( 0, Mailer::flush() );
+		$this->assertSame( array(), $this->mails );
+	}
+
+	public function test_requests_decided_before_the_send_are_left_out(): void {
+		$decided = $this->low();
+		$this->destructive();
+		Guard::decide( $decided, Guard::STATUS_APPROVED, $this->admin_id );
+		Mailer::flush();
+		$this->assertCount( 2, $this->mails );
+		$this->assertStringContainsString( 'mcp-ai-agent/delete-post', $this->mails[0]['subject'] );
+	}
+
+	public function test_the_email_links_match_what_each_approver_may_do(): void {
+		$this->low();
+		$this->destructive();
+		Mailer::flush();
+		$owner  = $this->mails[0]['message'];
+		$client = $this->mails[1]['message'];
+
+		$this->assertSame( 1, substr_count( $client, '>Approve all low-risk edits for this session<' ) );
+		$this->assertSame( 1, substr_count( $client, '>Approve<' ), 'only the low-risk request gets buttons for the client' );
+		$this->assertStringContainsString( 'A site administrator approves changes like this', $client );
+		$this->assertStringNotContainsString( 'wp-admin/admin.php', $client );
+
+		$this->assertSame( 1, substr_count( $owner, '>Approve<' ) );
+		$this->assertStringContainsString( 'mcpaa_highlight=', $owner );
+		$this->assertStringContainsString( '>Review in WordPress<', $owner );
+
+		$tokens = $this->tokens_in_mail( self::CLIENT );
+		$this->assertCount( 3, $tokens );
+		$this->assertSame( 'confirm', $this->get( $tokens['Approve'] )['state'] );
+		$this->assertSame( 'done', $this->confirm( $tokens['Reject'] )['state'] );
+		$this->assertSame( 'invalid', $this->get( $tokens['Approve'] )['state'], 'a decision spends the other buttons' );
+	}
+
+	public function test_the_email_masks_personal_data_unless_sharing_is_on(): void {
+		$input = array(
+			'title'   => 'Contact jane.doe@example.org from 203.0.113.9',
+			'post_id' => 5,
+		);
+		$this->request( 'other-plugin/tag-item', false, false, $input );
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET preview = %s', Schema::table( 'approvals' ), wp_json_encode( array( 'title' => 'Email jane.doe@example.org', 'facts' => array( array( 'Customer email', 'jane.doe@example.org' ), array( 'IP', '203.0.113.9' ) ) ) ) ) );
+		Mailer::flush();
+		$this->assertNotEmpty( $this->mails );
+		foreach ( $this->mails as $mail ) {
+			$this->assertStringNotContainsString( 'jane.doe@example.org', $mail['message'] );
+			$this->assertStringNotContainsString( '203.0.113.9', $mail['message'] );
+			$this->assertStringContainsString( 'j***@e***.org', $mail['message'] );
+		}
+		$token = array_values( $this->tokens_in_mail( self::CLIENT ) )[0];
+		$this->assertStringNotContainsString( 'jane.doe@example.org', Endpoint::render( $this->get( $token ) ) );
+
+		$this->mails = array();
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$this->request( 'other-plugin/tag-item', false, false, array( 'x' => 1 ) );
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET preview = %s WHERE notice = %s', Schema::table( 'approvals' ), wp_json_encode( array( 'title' => 'Email jane.doe@example.org' ) ), Mailer::QUEUED ) );
+		Mailer::flush();
+		$this->assertStringContainsString( 'jane.doe@example.org', $this->mails[0]['message'], 'control: shared when the site shares contact details' );
+	}
+
+	public function test_the_page_is_escaped_and_marked_noindex(): void {
+		$approval = $this->request( 'other-plugin/<b>bad</b>', false );
+		$html     = Endpoint::render( $this->get( $this->token( $approval, Links::APPROVE ) ) );
+		$this->assertStringContainsString( '<meta name="robots" content="noindex, nofollow">', $html );
+		$this->assertStringContainsString( '<meta name="referrer" content="no-referrer">', $html );
+		$this->assertStringNotContainsString( '<b>bad</b>', $html );
+		$this->assertStringContainsString( '&lt;b&gt;bad&lt;/b&gt;', $html );
+	}
+
+	public function test_the_endpoint_is_reachable_signed_out_and_signed_in(): void {
+		$this->assertNotFalse( has_action( 'admin_post_nopriv_' . Endpoint::ACTION ) );
+		$this->assertNotFalse( has_action( 'admin_post_' . Endpoint::ACTION ) );
+	}
+
+	public function test_the_approvals_screen_highlights_the_linked_request(): void {
+		$approval               = $this->low();
+		$_GET['mcpaa_highlight'] = (string) $approval;
+		ob_start();
+		\RebelCode\McpAiAgent\Admin\Screens\ApprovalsScreen::render();
+		$html = (string) ob_get_clean();
+		unset( $_GET['mcpaa_highlight'] );
+		$this->assertMatchesRegularExpression( '#<div class="mcpaa-card is-highlighted" id="mcpaa-approval-' . $approval . '">#', $html );
+	}
+
+	public function test_settings_keep_valid_approvers_only(): void {
+		Settings::update(
+			array(
+				'approval_email_users'    => array( (string) $this->admin_id, 'x', 0, -3 ),
+				'approval_email_external' => array( 'Client@Example.com', 'not-an-email', 'client@example.com' ),
+			)
+		);
+		$this->assertSame( array( $this->admin_id ), Settings::get( 'approval_email_users' ) );
+		$this->assertSame( array( 'Client@Example.com' ), Settings::get( 'approval_email_external' ) );
+		$this->assertFalse( Settings::defaults()['approval_email'] );
+		$this->assertFalse( Settings::defaults()['approval_email_external_destructive'] );
+	}
+
+	public function test_privacy_export_and_erase_cover_approver_emails(): void {
+		$approval = $this->low();
+		$this->token( $approval, Links::APPROVE );
+		wp_set_current_user( 0 );
+		$this->confirm( $this->token( $approval, Links::REJECT ) );
+
+		$export = Privacy::export( self::CLIENT );
+		$ids    = wp_list_pluck( $export['data'], 'item_id' );
+		$this->assertContains( Privacy::ID . '-approvals-' . $approval, $ids );
+		$this->assertCount( 2, preg_grep( '/-approval_links-/', $ids ) );
+
+		Privacy::erase( self::CLIENT );
+		global $wpdb;
+		$this->assertSame( '0', (string) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE recipient = %s', Schema::table( 'approval_links' ), self::CLIENT ) ) );
+		$row = Guard::get_approval( $approval );
+		$this->assertNotNull( $row, 'the approval record stays' );
+		$this->assertSame( '', $row['decided_email'] );
+		$this->assertSame( Guard::STATUS_REJECTED, $row['status'] );
+		$this->assertSame( array(), Privacy::export( self::CLIENT )['data'] );
+	}
+
+	public function test_uninstall_covers_the_links_table_and_the_send_hook(): void {
+		$uninstall = (string) file_get_contents( dirname( __DIR__, 2 ) . '/uninstall.php' );
+		$this->assertStringContainsString( "'mcpaa_approval_mail'", $uninstall );
+		$this->assertStringStartsWith( $GLOBALS['wpdb']->prefix . 'mcpaa_', Schema::table( 'approval_links' ) );
+	}
+
+	public function test_expired_links_are_pruned(): void {
+		global $wpdb;
+		$keep = $this->token( $this->low(), Links::APPROVE );
+		$this->token( $this->low(), Links::APPROVE );
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET expires_at = %s WHERE id <> %d', Schema::table( 'approval_links' ), gmdate( 'Y-m-d H:i:s', time() - 2 * DAY_IN_SECONDS ), (int) explode( '.', $keep )[0] ) );
+		$this->assertSame( 1, Links::prune() );
+		$this->assertNotNull( Links::check( $keep ) );
+	}
+}

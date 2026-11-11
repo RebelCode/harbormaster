@@ -71,10 +71,11 @@ final class ApprovalsScreen {
 			echo '<div class="mcpaa-empty"><p>' . esc_html__( 'Nothing is waiting for approval.', 'mcp-ai-agent' ) . '</p></div>';
 			return;
 		}
-		$ttl = (int) Settings::get( 'approval_ttl' );
+		$ttl       = (int) Settings::get( 'approval_ttl' );
+		$highlight = isset( $_GET['mcpaa_highlight'] ) ? absint( wp_unslash( $_GET['mcpaa_highlight'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only marks a card.
 		echo '<div class="mcpaa-cards">';
 		foreach ( $rows['items'] as $row ) {
-			echo '<div class="mcpaa-card">';
+			echo '<div class="mcpaa-card' . ( (int) $row['id'] === $highlight ? ' is-highlighted' : '' ) . '" id="mcpaa-approval-' . (int) $row['id'] . '">';
 			echo '<div class="mcpaa-card-head"><code>' . esc_html( (string) $row['ability'] ) . '</code>';
 			echo '<span class="mcpaa-muted">' . esc_html( Screens::age( (string) $row['created_at'] ) ) . '</span></div>';
 			echo '<p><span class="mcpaa-badge mcpaa-badge-held">' . esc_html( ApprovalMode::label( (string) $row['mode'] ) ) . '</span>';
@@ -203,6 +204,10 @@ final class ApprovalsScreen {
 			echo '<td data-label="' . esc_attr__( 'Client', 'mcp-ai-agent' ) . '">' . esc_html( Screens::client_label( (string) $row['client_id'] ) ) . '</td>';
 			echo '<td data-label="' . esc_attr__( 'Result', 'mcp-ai-agent' ) . '"><span class="mcpaa-badge mcpaa-badge-' . esc_attr( $status ) . '">' . esc_html( $labels[ $status ] ?? $status ) . '</span>' . ( Guard::SCOPE_SESSION === ( $row['scope'] ?? '' ) && Guard::STATUS_REJECTED !== $status ? ' <span class="mcpaa-muted">' . esc_html__( 'with low-risk edits for the session', 'mcp-ai-agent' ) . '</span>' : '' ) . '</td>';
 			$by = ! empty( $row['decided_by'] ) ? Screens::user_label( (int) $row['decided_by'] ) : '';
+			if ( 'email' === ( $row['decided_via'] ?? '' ) ) {
+				/* translators: %s: approver's email address, or their name */
+				$by = sprintf( __( '%s, by email', 'mcp-ai-agent' ), '' !== $by ? $by : (string) $row['decided_email'] );
+			}
 			echo '<td data-label="' . esc_attr__( 'Decided', 'mcp-ai-agent' ) . '">' . wp_kses_post( Screens::time_html( (string) ( $row['decided_at'] ?? '' ) ) ) . ( '' !== $by ? ' ' . esc_html( $by ) : '' ) . '</td>';
 			echo '</tr>';
 		}

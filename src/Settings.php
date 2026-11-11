@@ -39,6 +39,10 @@ final class Settings {
 			'digest_day'                    => 'monday',
 			'digest_hour'                   => 8,
 			'digest_recipients'             => array(),
+			'approval_email'                => false,
+			'approval_email_users'          => array(),
+			'approval_email_external'       => array(),
+			'approval_email_external_destructive' => false,
 		);
 	}
 
@@ -91,7 +95,23 @@ final class Settings {
 		$clean['digest_day']                    = in_array( $clean['digest_day'], self::DIGEST_DAYS, true ) ? $clean['digest_day'] : 'monday';
 		$clean['digest_hour']                   = min( 23, $clean['digest_hour'] );
 		$clean['digest_recipients']             = self::valid_emails( $values['digest_recipients'] ?? array() );
+		$clean['approval_email_users']          = self::user_ids( $values['approval_email_users'] ?? array() );
+		$clean['approval_email_external']       = self::valid_emails( $values['approval_email_external'] ?? array() );
 		return $clean;
+	}
+
+	/**
+	 * @param mixed $ids
+	 * @return array<int,int>
+	 */
+	private static function user_ids( $ids ): array {
+		$valid = array();
+		foreach ( is_array( $ids ) ? $ids : array() as $id ) {
+			if ( ( is_int( $id ) && $id > 0 ) || ( is_string( $id ) && ctype_digit( $id ) && (int) $id > 0 ) ) {
+				$valid[] = (int) $id;
+			}
+		}
+		return array_values( array_unique( $valid ) );
 	}
 
 	/**

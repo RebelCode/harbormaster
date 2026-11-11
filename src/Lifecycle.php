@@ -20,6 +20,7 @@ final class Lifecycle {
 	 */
 	public static function deactivate( $network_wide = false ): void {
 		Digest\Digest::clear();
+		wp_clear_scheduled_hook( Approvals\Mailer::HOOK );
 		if ( is_multisite() && $network_wide ) {
 			foreach ( get_sites(
 				array(

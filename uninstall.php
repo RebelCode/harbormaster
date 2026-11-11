@@ -34,6 +34,7 @@ $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->usermeta} WHERE meta_key LIKE
 
 wp_clear_scheduled_hook( 'mcpaa_prune_audit' );
 wp_clear_scheduled_hook( 'mcpaa_weekly_digest' );
+wp_clear_scheduled_hook( 'mcpaa_approval_mail' );
 wp_clear_scheduled_hook( 'mcpaa_probe_discovery' );
 wp_clear_scheduled_hook( 'mcpaa_probe_discovery', array( 'now' ) );
 $mcpaa_htaccess = ABSPATH . '.htaccess';
