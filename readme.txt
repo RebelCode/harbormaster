@@ -4,7 +4,7 @@ Tags: mcp, ai agent, claude, chatgpt, abilities api
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.2.1
+Stable tag: 0.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -101,6 +101,17 @@ Run the connection doctor under MCP AI Agent → Connect. It tests the path a cl
 6. The connection doctor tests the path an AI client takes to your site and explains anything that would block it.
 
 == Changelog ==
+
+= 0.3.0 =
+* Approve all low-risk edits for a session in one click. Deletes, publishing and live edits are approved one at a time, and refunds and order status changes always ask.
+* Approvals for refunds, order status changes and other plugins' tools show what will happen first, including the emails WooCommerce sends.
+* Approve or reject from an email, without logging in. Clients you add can approve everyday edits.
+* A weekly email sums up what agents changed, what's waiting for approval and what was refused.
+* WooCommerce: bulk price and stock updates with a preview and one-click undo of the whole batch.
+* WooCommerce: find orders stuck in processing or on hold.
+* Find and replace in posts changes text only and leaves block markup alone.
+* The Editorial profile covers a content team's tools and leaves out store data.
+* Personal data export and erase cover connections and approval links.
 
 = 0.2.1 =
 * Deactivating or uninstalling revokes the Application Passwords and OAuth logins the plugin issued.
