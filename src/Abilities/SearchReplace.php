@@ -300,9 +300,8 @@ final class SearchReplace {
 	 * @param array<string,array<string,int>> $tables
 	 */
 	private static function sum_counts( array $tables, string $key ): int {
-		return (int) array_sum( array_map( static function ( $counts ) use ( $key ) {
-			return (int) $counts[ $key ];
-		}, $tables ) );
+		$column = array_column( $tables, $key );
+		return (int) array_sum( $column );
 	}
 
 	/**
@@ -390,7 +389,6 @@ final class SearchReplace {
 			),
 			self::hidden_note( $hidden )
 		);
-
 	}
 
 	/**
