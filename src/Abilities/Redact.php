@@ -76,7 +76,21 @@ final class Redact {
 	 * test for an email address that masking hides.
 	 */
 	public static function refuses_search( string $term ): bool {
-		return false !== strpos( $term, '@' ) && ! self::shares_contact_details();
+		if ( self::shares_contact_details() ) {
+			return false;
+		}
+		return false !== strpos( $term, '@' )
+			|| 1 === preg_match( '/\d{1,3}\.\d{1,3}/', $term )
+			|| false !== strpos( $term, '::' )
+			|| 1 === preg_match( '/[0-9a-f]{1,4}:[0-9a-f]{1,4}/i', $term );
+	}
+
+	public static function is_contact_column( string $column ): bool {
+		return in_array( strtolower( $column ), array( 'comment_author_email', 'comment_author_ip', 'user_email' ), true );
+	}
+
+	public static function is_contact_meta_key( string $key ): bool {
+		return 1 === preg_match( '/(?:^|_)(?:email|phone|ip|ip_address)$/i', $key );
 	}
 
 	/**

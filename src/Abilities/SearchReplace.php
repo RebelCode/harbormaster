@@ -246,7 +246,7 @@ final class SearchReplace {
 	 *
 	 * @param array<string,mixed> $sample
 	 */
-	private static function sample_is_sensitive( array $sample ): bool {
+	private static function sample_is_sensitive( array $sample, bool $masking = false ): bool {
 		global $wpdb;
 		$table = (string) $sample['table'];
 		if ( 1 !== preg_match( self::table_pattern( 'options|postmeta|termmeta|commentmeta|usermeta|sitemeta|users' ), $table, $found ) ) {
@@ -263,7 +263,8 @@ final class SearchReplace {
 		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$name = $wpdb->get_var( $wpdb->prepare( 'SELECT %i FROM %i WHERE %i = %s', $columns[0], $table, $columns[1], (string) $id ) );
-		return null === $name || PostMeta::looks_secret( (string) $name ) || 0 === strpos( (string) $name, 'mcpaa_' ) || 'session_tokens' === $name;
+		return null === $name || PostMeta::looks_secret( (string) $name ) || 0 === strpos( (string) $name, 'mcpaa_' ) || 'session_tokens' === $name
+			|| ( $masking && 'options' !== $kind && Redact::is_contact_meta_key( (string) $name ) );
 	}
 
 	/**
@@ -312,7 +313,7 @@ final class SearchReplace {
 		$samples = array();
 		$masking = ! Redact::shares_contact_details();
 		foreach ( $result['samples'] as $sample ) {
-			if ( self::sample_is_sensitive( $sample ) || ( $masking && in_array( strtolower( (string) $sample['column'] ), array( 'comment_author_email', 'comment_author_ip' ), true ) ) ) {
+			if ( self::sample_is_sensitive( $sample, $masking ) || ( $masking && Redact::is_contact_column( (string) $sample['column'] ) ) ) {
 				continue;
 			}
 			list( $before, $after ) = self::snippets( (string) $sample['before'], (string) $sample['after'] );

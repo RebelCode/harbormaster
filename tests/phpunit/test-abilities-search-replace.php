@@ -278,14 +278,54 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 		$this->assertStringNotContainsString( '203.0.113.77', $text );
 		$this->assertStringContainsString( 'c***@e***.com', $text );
 
-		$by_ip = $this->assertOk( $this->run_ability( 'search-replace-preview', array( 'search' => '203.0.113.77', 'replace' => 'x', 'samples' => 20 ) ) );
-		$this->assertGreaterThanOrEqual( 2, $by_ip['rows'], 'the comment IP column and the post both match' );
-		$this->assertSame( array(), array_values( array_intersect( array( 'comment_author_IP', 'comment_author_email' ), array_column( $by_ip['samples'], 'column' ) ) ) );
-		$this->assertStringNotContainsString( '203.0.113.77', (string) wp_json_encode( $by_ip ) );
+		$by_ip = $this->run_ability( 'search-replace-preview', array( 'search' => '203.0.113.77', 'replace' => 'x', 'samples' => 20 ) );
+		$this->assertWPError( $by_ip, 'an IP search would tell which rows hold the address' );
+		$this->assertSame( 'mcpaa_search_refused', $by_ip->get_error_code() );
 
 		Settings::update( array( 'share_customer_contact' => true ) );
 		$shared = $this->assertOk( $this->run_ability( 'search-replace-preview', array( 'search' => '203.0.113.77', 'replace' => 'x', 'samples' => 20 ) ) );
 		$this->assertContains( 'comment_author_IP', array_column( $shared['samples'], 'column' ), 'control: with sharing on the IP column is sampled' );
 		$this->assertOk( $this->run_ability( 'search-replace-preview', array( 'search' => 'carol@example.com', 'replace' => 'x' ) ) );
+	}
+
+	public function test_ip_and_ipv6_shaped_terms_are_refused_unless_contact_details_are_shared(): void {
+		foreach ( array( '203.0.113.', '203.0.113.77', '2001:db8::1', '::1', 'fe80:12ab', '10.0' ) as $term ) {
+			$refused = $this->run_ability( 'search-replace-preview', array( 'search' => $term, 'replace' => 'x' ) );
+			$this->assertWPError( $refused, $term );
+			$this->assertSame( 'mcpaa_search_refused', $refused->get_error_code(), $term );
+		}
+		foreach ( array( 'zebrafish', 'version 3', 'ratio 4' ) as $term ) {
+			$this->assertNotWPError( $this->run_ability( 'search-replace-preview', array( 'search' => $term, 'replace' => 'x' ) ), 'control: ' . $term );
+		}
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$this->assertNotWPError( $this->run_ability( 'search-replace-preview', array( 'search' => '203.0.113.', 'replace' => 'x' ) ), 'control: allowed when shared' );
+	}
+
+	public function test_preview_leaves_out_samples_from_contact_columns_and_meta(): void {
+		global $wpdb;
+		$post = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => 'unrelated' ) );
+		$user = self::factory()->user->create( array( 'user_email' => 'dana-wombat@example.net' ) );
+		self::factory()->comment->create( array( 'comment_post_ID' => $post, 'comment_author_email' => 'wombat-contact', 'comment_content' => 'ok' ) );
+		update_post_meta( $post, 'billing_email', 'wombat-contact' );
+		update_post_meta( $post, 'billing_phone', 'wombat-contact' );
+		update_post_meta( $post, 'shipping_email', 'wombat-contact' );
+		update_post_meta( $post, 'color', 'wombat-contact' );
+
+		$input = array( 'search' => 'wombat', 'replace' => 'x', 'samples' => 20, 'tables' => array( $wpdb->postmeta, $wpdb->comments, $wpdb->users ) );
+		$held  = $this->run_ability( 'search-replace-preview', $input );
+		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
+		$preview = $this->assertOk( $this->run_ability( 'search-replace-preview', $input ) );
+		$text    = (string) wp_json_encode( $preview['samples'] );
+		$this->assertStringContainsString( 'wombat-contact', $text, 'control: the ordinary meta row is sampled' );
+		$keys = array();
+		foreach ( $preview['samples'] as $sample ) {
+			if ( $wpdb->postmeta === $sample['table'] ) {
+				$keys[] = $wpdb->get_var( $wpdb->prepare( "SELECT meta_key FROM {$wpdb->postmeta} WHERE meta_id = %d", $sample['row']['meta_id'] ) );
+			}
+			$this->assertNotContains( $sample['column'], array( 'user_email', 'comment_author_email', 'comment_author_IP' ) );
+			$this->assertNotSame( $wpdb->users, $sample['table'] );
+		}
+		$this->assertSame( array( 'color' ), $keys );
+		$this->assertNotEmpty( $user );
 	}
 }
