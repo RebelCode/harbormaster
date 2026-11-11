@@ -172,12 +172,29 @@ final class Redirects {
 
 	/**
 	 * Login, admin, XML-RPC and REST addresses must keep working, so they
-	 * can't be redirected.
+	 * can't be redirected. Login, admin and XML-RPC live under the WordPress
+	 * address, which can sit in a folder below the site address.
 	 */
 	private static function protected_origin( string $origin ): bool {
 		$path = strtolower( rawurldecode( $origin ) );
 		$path = (string) preg_replace( '#^(?:\.?/)+#', '', $path );
-		return 1 === preg_match( '#^(?:wp-login\.php|xmlrpc\.php|wp-admin|wp-json)(?:[/?\#]|$)#', $path ) || 1 === preg_match( '#[?&]rest_route=#', $path );
+		$core = self::core_folder();
+		$core = '' === $core ? '' : '(?:' . preg_quote( $core, '#' ) . '/)?';
+		return 1 === preg_match( '#^(?:' . $core . '(?:wp-login\.php|xmlrpc\.php|wp-admin)|wp-json)(?:[/?\#]|$)#', $path ) || 1 === preg_match( '#[?&]rest_route=#', $path );
+	}
+
+	/**
+	 * The WordPress address's path relative to the site address, such as
+	 * "wp" for a site at / with WordPress in /wp.
+	 */
+	private static function core_folder(): string {
+		$home = '/' . trim( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ), '/' );
+		$site = '/' . trim( (string) wp_parse_url( site_url( '/' ), PHP_URL_PATH ), '/' );
+		$home = '/' === $home ? '/' : $home . '/';
+		if ( 0 !== strpos( $site . '/', $home ) ) {
+			return '';
+		}
+		return strtolower( trim( substr( $site, strlen( $home ) - 1 ), '/' ) );
 	}
 
 	private static function is_external( string $target ): bool {
