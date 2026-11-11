@@ -184,11 +184,11 @@ final class SearchReplace {
 	}
 
 	/**
-	 * Match counts per table are a side channel for values that can't be searched for directly, so a session that keeps previewing is asked to get approval.
+	 * Match counts per table are a side channel for values that can't be searched for directly, so a connection that keeps previewing is asked to get approval.
 	 */
 	private static function previews_used_up(): bool {
 		$context = Context::current();
-		$key     = 'mcpaa_sr_prev_' . md5( get_current_user_id() . '|' . ( $context ? $context->session_id() : '' ) );
+		$key     = 'mcpaa_sr_prev_' . md5( get_current_user_id() . '|' . ( $context ? $context->client_id() : '' ) );
 		$count   = (int) get_transient( $key ) + 1;
 		set_transient( $key, $count, HOUR_IN_SECONDS );
 		return $count > self::PREVIEWS_PER_HOUR;
