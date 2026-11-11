@@ -140,7 +140,7 @@ final class AppPasswordAuth {
 	 * @return int|false
 	 */
 	public static function determine_current_user( $user_id ) {
-		if ( self::$resolving || empty( $user_id ) || self::$ceiling_user > 0 || BearerAuth::is_authenticated() || '' === self::uuid() || ! BearerAuth::is_mcp_request() ) {
+		if ( self::$resolving || empty( $user_id ) || self::$ceiling_user > 0 || BearerAuth::is_authenticated() || '' === self::uuid() || ! Server::is_mcp_request() ) {
 			return $user_id;
 		}
 		// Capability checks below can call wp_get_current_user() again through other plugins' map_meta_cap filters.
@@ -209,6 +209,7 @@ final class AppPasswordAuth {
 			if ( 0 === self::$ceiling_user && ! self::$resolving && ! BearerAuth::is_authenticated() && false === self::resolve_user( get_current_user_id() ) ) {
 				return new \WP_Error( 'mcpaa_app_password_scope', __( 'This Application Password is no longer valid for the MCP endpoint.', 'mcp-ai-agent' ), array( 'status' => 401 ) );
 			}
+			kses_init();
 			return $result;
 		}
 		if ( RestRead::is_own_dispatch( $request ) ) {

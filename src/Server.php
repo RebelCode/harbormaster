@@ -139,6 +139,25 @@ final class Server {
 	}
 
 	/**
+	 * The route this request will dispatch, read before WordPress parses it: a POSTed or queried rest_route wins over the URL path, and every one of them is checked.
+	 */
+	public static function is_mcp_request(): bool {
+		// phpcs:disable WordPress.Security.NonceVerification
+		foreach ( array( $_POST, $_GET ) as $source ) {
+			if ( isset( $source['rest_route'] ) && is_string( $source['rest_route'] ) && self::is_server_route( urldecode( wp_unslash( $source['rest_route'] ) ) ) ) {
+				return true;
+			}
+		}
+		// phpcs:enable
+		$uri  = isset( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '';
+		$path = urldecode( (string) wp_parse_url( $uri, PHP_URL_PATH ) );
+		$base = empty( $GLOBALS['wp_rewrite'] )
+			? (string) wp_parse_url( home_url( '/' . rest_get_url_prefix() . '/' ), PHP_URL_PATH )
+			: (string) wp_parse_url( rest_url(), PHP_URL_PATH );
+		return '' !== $base && 0 === stripos( $path, $base ) && self::is_server_route( '/' . substr( $path, strlen( $base ) ) );
+	}
+
+	/**
 	 * @param \WP\MCP\Core\McpAdapter $adapter
 	 */
 	public static function register_server( $adapter ): void {

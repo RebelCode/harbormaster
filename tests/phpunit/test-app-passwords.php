@@ -25,6 +25,7 @@ class Test_App_Passwords extends TestCase {
 	public function tear_down(): void {
 		$_SERVER = $this->server_backup;
 		$_GET    = array();
+		$_POST   = array();
 		$GLOBALS['wp_rest_application_password_uuid']   = null;
 		$GLOBALS['wp_rest_application_password_status'] = null;
 		BearerAuth::reset();
@@ -258,6 +259,50 @@ class Test_App_Passwords extends TestCase {
 		$this->assertFalse( \RebelCode\McpAiAgent\Profiles\Profiles::allows( 'mcp-ai-agent/create-post' ) );
 		$this->assertFalse( current_user_can( 'manage_options' ) );
 		$_GET = array();
+	}
+
+	/**
+	 * @return array<string,array{0:string,1:array<string,string>,2:array<string,string>}>
+	 */
+	public static function rest_route_forms(): array {
+		return array(
+			'query string'         => array( '/wp-json/?rest_route=/mcp-ai-agent/mcp', array( 'rest_route' => '/mcp-ai-agent/mcp' ), array() ),
+			'query string, slash'  => array( '/index.php?rest_route=%2Fmcp-ai-agent%2Fmcp%2F', array( 'rest_route' => '/mcp-ai-agent/mcp/' ), array() ),
+			'query string, case'   => array( '/index.php?rest_route=/MCP-ai-agent/mcp', array( 'rest_route' => '/MCP-ai-agent/mcp' ), array() ),
+			'post body'            => array( '/wp-json/wp/v2/posts', array(), array( 'rest_route' => '/mcp-ai-agent/mcp' ) ),
+			'post body, encoded'   => array( '/', array(), array( 'rest_route' => '%2Fmcp-ai-agent%2Fmcp' ) ),
+			'path'                 => array( '/wp-json/mcp-ai-agent/mcp/', array(), array() ),
+		);
+	}
+
+	/**
+	 * @dataProvider rest_route_forms
+	 * @param array<string,string> $get
+	 * @param array<string,string> $post
+	 */
+	public function test_the_ceiling_is_on_before_kses_starts_on_every_rest_route_form( string $uri, array $get, array $post ): void {
+		$created = $this->connect_page_password();
+		$_GET    = $get;
+		$_POST   = $post;
+		$this->sign_in_with_app_password( $created['password'], $uri );
+
+		$this->assertTrue( AppPasswordAuth::ceiling_active(), 'the ceiling is on when the user is set for ' . $uri );
+		$this->assertFalse( current_user_can( 'unfiltered_html' ) );
+		kses_init();
+		$this->assertNotFalse( has_filter( 'content_save_pre', 'wp_filter_post_kses' ), 'content is filtered for ' . $uri );
+	}
+
+	public function test_a_late_ceiling_still_starts_kses(): void {
+		$created = $this->connect_page_password();
+		$this->sign_in_with_app_password( $created['password'], '/wp-json/wp/v2/users/me' );
+		$this->assertFalse( AppPasswordAuth::ceiling_active() );
+		wp_set_current_user( $this->admin_id );
+		kses_init();
+		$this->assertFalse( has_filter( 'content_save_pre', 'wp_filter_post_kses' ), 'a full administrator is unfiltered before the ceiling' );
+
+		AppPasswordAuth::restrict_routes( null, rest_get_server(), new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' ) );
+		$this->assertTrue( AppPasswordAuth::ceiling_active() );
+		$this->assertNotFalse( has_filter( 'content_save_pre', 'wp_filter_post_kses' ) );
 	}
 
 	public function test_each_application_password_is_its_own_client(): void {
