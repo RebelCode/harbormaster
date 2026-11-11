@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
+use RebelCode\McpAiAgent\Safety\Context;
 use RebelCode\McpAiAgent\Schema;
 
 defined( 'ABSPATH' ) || exit;
@@ -13,6 +14,8 @@ final class SearchReplace {
 	public const RUN = 'mcp-ai-agent/search-replace-run';
 
 	private const SNIPPET = 160;
+
+	private const PREVIEWS_PER_HOUR = 20;
 
 	private const CONTENT_TABLES = 'posts|comments|terms|term_taxonomy|term_relationships|links';
 
@@ -181,6 +184,17 @@ final class SearchReplace {
 	}
 
 	/**
+	 * Match counts per table are a side channel for values that can't be searched for directly, so a session that keeps previewing is asked to get approval.
+	 */
+	private static function previews_used_up(): bool {
+		$context = Context::current();
+		$key     = 'mcpaa_sr_prev_' . md5( get_current_user_id() . '|' . ( $context ? $context->session_id() : '' ) );
+		$count   = (int) get_transient( $key ) + 1;
+		set_transient( $key, $count, HOUR_IN_SECONDS );
+		return $count > self::PREVIEWS_PER_HOUR;
+	}
+
+	/**
 	 * Every table this plugin has created, found by name so new tables are covered.
 	 *
 	 * @param array<int,string> $tables
@@ -290,7 +304,7 @@ final class SearchReplace {
 		if ( self::looks_like_probe( $input ) ) {
 			return Support::error( 'credential_search', __( 'Searching for text shaped like a credential is not allowed.', 'mcp-ai-agent' ), 403 );
 		}
-		if ( self::needs_approval( $input ) ) {
+		if ( self::needs_approval( $input ) || self::previews_used_up() ) {
 			$denied = Write::guard( 'mcp-ai-agent/search-replace-preview', $input, true, true );
 			if ( $denied ) {
 				return $denied;

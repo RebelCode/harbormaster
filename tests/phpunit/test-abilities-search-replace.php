@@ -115,6 +115,16 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 		} ), 'harmless options are sampled, with the credential masked' );
 	}
 
+	public function test_a_session_that_keeps_previewing_needs_approval(): void {
+		$input = array( 'search' => 'zzz-not-there', 'replace' => 'x' );
+		for ( $i = 0; $i < 20; $i++ ) {
+			$this->assertOk( $this->run_ability( 'search-replace-preview', $input ) );
+		}
+		$blocked = $this->run_ability( 'search-replace-preview', $input );
+		$this->assertWPError( $blocked );
+		$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
+	}
+
 	public function test_preview_with_named_tables_or_regex_needs_approval(): void {
 		global $wpdb;
 		update_user_meta( self::factory()->user->create(), 'note', 'sk_live_USERMETASECRET0123456789' );
