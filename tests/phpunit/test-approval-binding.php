@@ -226,15 +226,15 @@ class Test_Approval_Binding extends TestCase {
 
 		wp_update_post(
 			array(
-				'ID'           => $post_id,
-				'post_content' => 'Someone rewrote the body after the approval',
+				'ID'         => $post_id,
+				'post_title' => 'Someone retitled it after the approval',
 			)
 		);
 
 		$again = $this->ability( 'update-post', $input );
 		$this->assertWPError( $again );
 		$this->assertSame( 'mcpaa_approval_required', $again->get_error_code() );
-		$this->assertSame( 'Original', get_post( $post_id )->post_title );
+		$this->assertSame( 'Someone retitled it after the approval', get_post( $post_id )->post_title );
 		$this->assertSame( Guard::STATUS_EXPIRED, $this->status( $approval ) );
 
 		$this->assertTrue( Guard::decide( (int) $again->get_error_data()['approval_id'], Guard::STATUS_APPROVED, $this->admin_id ) );
@@ -254,6 +254,66 @@ class Test_Approval_Binding extends TestCase {
 		);
 		$this->assertNotSame( $before, StateVersion::of( 'mcp-ai-agent/replace-in-post', array( 'post_id' => $post_id ) ) );
 		$this->assertSame( '', StateVersion::of( 'mcp-ai-agent/delete-thing', array( 'post_id' => $post_id ) ), 'abilities without a version have none' );
+	}
+
+	public function test_a_post_approval_ignores_meta_and_fields_the_call_does_not_touch(): void {
+		$this->profile();
+		Context::set( new Context( 'narrow', 'app-password', $this->admin_id, 'cred' ) );
+		$post_id = self::factory()->post->create( array( 'post_title' => 'Original', 'post_status' => 'draft' ) );
+		update_post_meta( $post_id, 'mcpaa_bind_views', 1 );
+		update_post_meta( $post_id, 'mcpaa_bind_colour', 'red' );
+
+		$cases = array(
+			'title'      => array( array( 'title' => 'Agent title' ), 'post_title' ),
+			'meta'       => array( array( 'meta' => array( 'mcpaa_bind_colour' => 'blue' ) ), 'mcpaa_bind_colour' ),
+			'replace-in' => array( array( 'find' => 'Original', 'replace' => 'New' ), 'post_title' ),
+		);
+		foreach ( $cases as $label => list( $change, $touched ) ) {
+			$ability = 'replace-in' === $label ? 'mcp-ai-agent/replace-in-post' : 'mcp-ai-agent/update-post';
+			$input   = array_merge( array( 'post_id' => $post_id ), $change, 'replace-in' === $label ? array( 'fields' => array( 'title' ) ) : array() );
+			$before  = StateVersion::of( $ability, $input );
+
+			update_post_meta( $post_id, 'mcpaa_bind_views', (int) get_post_meta( $post_id, 'mcpaa_bind_views', true ) + 1 );
+			$this->assertSame( $before, StateVersion::of( $ability, $input ), "{$label}: a view counter leaves it" );
+
+			if ( 'post_title' === $touched ) {
+				$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_title' => 'Changed ' . $label ), array( 'ID' => $post_id ) );
+			} else {
+				update_post_meta( $post_id, $touched, 'green' );
+			}
+			clean_post_cache( $post_id );
+			$this->assertNotSame( $before, StateVersion::of( $ability, $input ), "{$label}: a touched field moves it" );
+		}
+
+		$input    = array( 'post_id' => $post_id, 'title' => 'Approved title' );
+		$approval = $this->approve( $this->asks( 'mcp-ai-agent/update-post', $input, false ) );
+		update_post_meta( $post_id, 'mcpaa_bind_views', 99 );
+		$this->assertNull( $this->asks( 'mcp-ai-agent/update-post', $input, false ), 'the approval survives a view counter' );
+		$this->assertSame( Guard::STATUS_EXECUTED, $this->status( $approval ) );
+	}
+
+	public function test_a_product_approval_is_bound_to_the_fields_the_call_changes(): void {
+		$product = new \WC_Product_Simple();
+		$product->set_name( 'Lamp' );
+		$product->set_regular_price( '20.00' );
+		$product->set_manage_stock( true );
+		$product->set_stock_quantity( 10 );
+		$product->save();
+		$input  = array(
+			'product_id'    => $product->get_id(),
+			'regular_price' => '22.00',
+		);
+		$this->assertNotNull( wp_get_ability( 'mcp-ai-agent/update-woo-product-price' ) );
+		$before = StateVersion::of( 'mcp-ai-agent/update-woo-product-price', $input );
+		$this->assertNotSame( '', $before );
+
+		wc_update_product_stock( $product, 9 );
+		$this->assertSame( $before, StateVersion::of( 'mcp-ai-agent/update-woo-product-price', $input ), 'a sale moving the stock leaves a price approval' );
+
+		$fresh = wc_get_product( $product->get_id() );
+		$fresh->set_regular_price( '21.00' );
+		$fresh->save();
+		$this->assertNotSame( $before, StateVersion::of( 'mcp-ai-agent/update-woo-product-price', $input ), 'a price change expires it' );
 	}
 
 	public function test_other_plugins_can_bind_their_approvals_to_state(): void {
@@ -337,10 +397,14 @@ class Test_Approval_Binding extends TestCase {
 		foreach ( array( 'update-woo-product', 'update-woo-product-price', 'update-woo-product-stock', 'update-woo-product-status' ) as $name ) {
 			$this->assertNotSame( '', StateVersion::of( 'mcp-ai-agent/' . $name, array( 'product_id' => $pid ) ), $name );
 		}
-		$before = StateVersion::of( 'mcp-ai-agent/update-woo-product', array( 'product_id' => $pid ) );
+		$price  = array(
+			'product_id'    => $pid,
+			'regular_price' => '30.00',
+		);
+		$before = StateVersion::of( 'mcp-ai-agent/update-woo-product', $price );
 		$product->set_regular_price( '25.00' );
 		$product->save();
-		$this->assertNotSame( $before, StateVersion::of( 'mcp-ai-agent/update-woo-product', array( 'product_id' => $pid ) ) );
+		$this->assertNotSame( $before, StateVersion::of( 'mcp-ai-agent/update-woo-product', $price ) );
 
 		$coupon = new \WC_Coupon();
 		$coupon->set_code( 'bind-' . wp_rand() );

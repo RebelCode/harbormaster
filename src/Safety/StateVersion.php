@@ -55,7 +55,11 @@ final class StateVersion {
 		$short = substr( $ability, strlen( Registry::PREFIX ) );
 		if ( in_array( $short, self::POST_ABILITIES, true ) ) {
 			$post = Posts::allowed_post( (int) ( $input['post_id'] ?? 0 ) );
-			return null === $post ? '' : 'post:' . $post->ID . ':' . Write::post_version( $post->ID );
+			if ( 'replace-in-post' === $short ) {
+				$fields = ! empty( $input['fields'] ) && is_array( $input['fields'] ) ? $input['fields'] : array( 'content' );
+				$input  = array_fill_keys( array_map( 'strval', $fields ), true );
+			}
+			return null === $post ? '' : 'post:' . $post->ID . ':' . Write::post_version( $post->ID, $input );
 		}
 		return Packs::state_version( $ability, $input );
 	}

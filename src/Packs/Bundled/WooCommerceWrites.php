@@ -29,6 +29,24 @@ final class WooCommerceWrites {
 	 */
 	private const PRODUCT_MONEY = array( 'regular_price', 'sale_price', 'date_on_sale_from', 'date_on_sale_to', 'manage_stock', 'stock_quantity', 'stock_status', 'backorders' );
 	private const COUPON_MONEY  = array( 'code', 'discount_type', 'amount', 'date_expires', 'usage_limit', 'usage_limit_per_user', 'free_shipping', 'product_ids', 'excluded_product_ids', 'product_categories', 'excluded_product_categories', 'email_restrictions' );
+	private const PRODUCT_STATE = array(
+		'name'              => 'name',
+		'description'       => 'description',
+		'short_description' => 'short_description',
+		'sku'               => 'sku',
+		'regular_price'     => 'regular_price',
+		'sale_price'        => 'sale_price',
+		'sale_from'         => 'date_on_sale_from',
+		'sale_to'           => 'date_on_sale_to',
+		'categories'        => 'category_ids',
+		'tags'              => 'tag_ids',
+		'image_id'          => 'image_id',
+		'gallery'           => 'gallery_image_ids',
+		'manage_stock'      => 'manage_stock',
+		'stock_quantity'    => 'stock_quantity',
+		'stock_status'      => 'stock_status',
+		'backorders'        => 'backorders',
+	);
 
 	public static function skill(): string {
 		return __( 'Changing products: update-woo-product edits name, descriptions, SKU, prices, sale dates, categories, tags and images (attachment IDs; categories, tags and gallery take add, remove or set, and a set that drops items needs confirm_replace). create-woo-product makes a simple draft; publishing it, or changing the price, sale dates or stock of a live product or variation, always waits for approval, and other edits to a live product wait when the connection asks for approval of published edits. update-woo-product-variation changes one variation. Orders and money: update-woo-order-status and create-woo-refund always wait for the site owner, whatever the session; a refund only records the refund in WooCommerce unless api_refund and confirm_api_refund are both true, and it cannot be undone. Coupons: create-woo-coupon starts as a draft; a published coupon is live to shoppers, so publishing it, or changing its code, discount, expiry, usage limits or restrictions while it is published, waits for approval. Many products at once: bulk-update-prices and bulk-update-stock first return a preview of every old and new value and a token; repeat the call with confirm true and that token to apply it, and show the user the preview before you do. find-stuck-orders lists orders that have sat in processing, on-hold or pending for days. Pass expected (the version from the read tool) on every single-product change. Nothing here deletes.', 'mcp-ai-agent' );
@@ -331,14 +349,23 @@ final class WooCommerceWrites {
 	}
 
 	/**
-	 * What an approval of a product or variation write is bound to: status, prices and stock.
+	 * What an approval of a product or variation write is bound to: its
+	 * status and the fields the call changes.
 	 *
 	 * @param mixed $input
 	 */
 	public static function product_state( $input = null ): string {
 		$input   = Support::arr( $input );
 		$product = wc_get_product( (int) ( $input['product_id'] ?? $input['variation_id'] ?? 0 ) );
-		return $product ? implode( '|', array( $product->get_status( 'edit' ), $product->get_regular_price( 'edit' ), $product->get_sale_price( 'edit' ), (string) $product->get_stock_quantity( 'edit' ), $product->get_stock_status( 'edit' ) ) ) : '';
+		if ( ! $product ) {
+			return '';
+		}
+		$state = array( 'status' => $product->get_status( 'edit' ) );
+		foreach ( array_intersect_key( self::PRODUCT_STATE, $input ) as $key => $prop ) {
+			$value         = $product->{'get_' . $prop}( 'edit' );
+			$state[ $key ] = $value instanceof \WC_DateTime ? (string) $value->getTimestamp() : $value;
+		}
+		return (string) wp_json_encode( $state );
 	}
 
 	/**

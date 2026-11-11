@@ -14,6 +14,14 @@ final class Write {
 
 	private const LIST_OPS = array( 'add', 'remove', 'set' );
 
+	private const POST_COLUMNS = array(
+		'title'   => 'post_title',
+		'content' => 'post_content',
+		'excerpt' => 'post_excerpt',
+		'status'  => 'post_status',
+		'slug'    => 'post_name',
+	);
+
 	/** @var array<string,array<int,string>> Full ability name => accepted argument names. */
 	private static array $registered = array();
 
@@ -161,9 +169,34 @@ final class Write {
 		return substr( hash( 'sha256', (string) wp_json_encode( $value ) ), 0, 16 );
 	}
 
-	public static function post_version( int $post_id ): string {
-		$post = get_post( $post_id );
-		return self::hash( array( $post instanceof \WP_Post ? $post->post_modified_gmt : '', Journal::snapshot_post( $post_id ) ) );
+	/**
+	 * With $input, only the post fields, custom fields and taxonomies the
+	 * call names count besides the modified time, so a view counter or
+	 * another plugin's meta doesn't move it.
+	 *
+	 * @param array<string,mixed>|null $input
+	 */
+	public static function post_version( int $post_id, ?array $input = null ): string {
+		$post     = get_post( $post_id );
+		$modified = $post instanceof \WP_Post ? $post->post_modified_gmt : '';
+		$snapshot = Journal::snapshot_post( $post_id );
+		if ( null === $input || null === $snapshot ) {
+			return self::hash( array( $modified, $snapshot ) );
+		}
+		$touched = array(
+			'fields' => array(),
+			'meta'   => array(),
+			'terms'  => array(),
+		);
+		foreach ( array_intersect_key( self::POST_COLUMNS, $input ) as $column ) {
+			$touched['fields'][ $column ] = $snapshot['fields'][ $column ] ?? null;
+		}
+		foreach ( array( 'meta' => 'meta', 'meta_changes' => 'meta', 'terms' => 'terms', 'term_changes' => 'terms' ) as $key => $part ) {
+			foreach ( isset( $input[ $key ] ) && is_array( $input[ $key ] ) ? array_keys( $input[ $key ] ) : array() as $name ) {
+				$touched[ $part ][ (string) $name ] = $snapshot[ $part ][ $name ] ?? null;
+			}
+		}
+		return self::hash( array( $modified, $touched ) );
 	}
 
 	/**
