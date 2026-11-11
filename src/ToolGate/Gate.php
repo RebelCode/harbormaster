@@ -7,7 +7,9 @@ namespace RebelCode\McpAiAgent\ToolGate;
 use RebelCode\McpAiAgent\Abilities\Catalog;
 use RebelCode\McpAiAgent\Abilities\Registry;
 use RebelCode\McpAiAgent\Compat;
+use RebelCode\McpAiAgent\Auth\RoleCeiling;
 use RebelCode\McpAiAgent\Packs\Packs;
+use RebelCode\McpAiAgent\Profiles\Profiles;
 use RebelCode\McpAiAgent\Profiles\Repository;
 use RebelCode\McpAiAgent\Safety\Audit;
 use RebelCode\McpAiAgent\Safety\Context;
@@ -356,13 +358,15 @@ final class Gate {
 			'at'          => $now,
 			'client_id'   => $context->client_id(),
 			'user_id'     => $context->user_id(),
+			'profile_id'  => Profiles::active_id(),
+			'ceiling'     => RoleCeiling::active_role(),
 		);
 		uasort( $connections, static fn( $a, $b ) => (int) $b['at'] <=> (int) $a['at'] );
 		update_option( self::CONNECTIONS_OPTION, array_slice( $connections, 0, self::MAX_CONNECTIONS, true ), false );
 	}
 
 	/**
-	 * @return array<string,array{fingerprint:string,at:int,client_id:string,user_id:int}>
+	 * @return array<string,array{fingerprint:string,at:int,client_id:string,user_id:int,profile_id?:int,ceiling?:string}>
 	 */
 	public static function connections(): array {
 		$stored = get_option( self::CONNECTIONS_OPTION, array() );
@@ -372,14 +376,51 @@ final class Gate {
 	/**
 	 * Connections that last received a different list from the one served now.
 	 *
-	 * @return array<string,array{fingerprint:string,at:int,client_id:string,user_id:int}>
+	 * @return array<string,array{fingerprint:string,at:int,client_id:string,user_id:int,profile_id?:int,ceiling?:string}>
 	 */
 	public static function stale_connections(): array {
-		$current = self::current_fingerprint();
+		$expected = array();
 		return array_filter(
 			self::connections(),
-			static fn( $connection ) => $connection['fingerprint'] !== $current
+			static function ( $connection ) use ( &$expected ) {
+				$key = (int) ( $connection['profile_id'] ?? 0 ) . '|' . (int) $connection['user_id'] . '|' . (string) ( $connection['ceiling'] ?? '' );
+				if ( ! isset( $expected[ $key ] ) ) {
+					$expected[ $key ] = self::fingerprint_for( $connection );
+				}
+				return null !== $expected[ $key ] && $connection['fingerprint'] !== $expected[ $key ];
+			}
 		);
+	}
+
+	/**
+	 * The fingerprint of the list a connection would receive now, worked out
+	 * for its own profile and role ceiling rather than for whoever is looking.
+	 * Null when its profile no longer exists.
+	 *
+	 * @param array{user_id:int,profile_id?:int,ceiling?:string} $connection
+	 */
+	private static function fingerprint_for( array $connection ): ?string {
+		$user_id    = (int) $connection['user_id'];
+		$profile_id = (int) ( $connection['profile_id'] ?? 0 );
+		$profile    = $profile_id > 0 ? Profiles::resolve( $profile_id, $user_id ) : null;
+		if ( $profile_id > 0 && null === $profile ) {
+			return null;
+		}
+		$ceiling  = (string) ( $connection['ceiling'] ?? '' );
+		$previous = get_current_user_id();
+		$raised   = '' !== $ceiling && 0 === RoleCeiling::active_user_id();
+		if ( $raised ) {
+			wp_set_current_user( $user_id );
+			RoleCeiling::activate( $user_id, $ceiling );
+		}
+		try {
+			return self::fingerprint( Server::tools_for( $profile ) );
+		} finally {
+			if ( $raised ) {
+				RoleCeiling::deactivate();
+				wp_set_current_user( $previous );
+			}
+		}
 	}
 
 	public static function session_is_stale(): bool {

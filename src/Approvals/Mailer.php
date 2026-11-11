@@ -24,12 +24,12 @@ defined( 'ABSPATH' ) || exit;
  * request is emailed once.
  *
  * Approvers are site users who can manage the plugin, plus optional external
- * addresses. The links decide low-risk and other plugins' non-destructive
- * changes only; destructive and forced changes need a signed-in administrator
- * on the Approvals screen. A site user's link also needs that user's own
- * WordPress session, so reading their mail is not enough to approve. A link
- * held by an external address is a bearer token: anything that reads that
- * mailbox can use it. A request too long to show whole in the email gets no
+ * addresses. A site user, including one listed by an external address, gets
+ * a link to the Approvals screen and decides there, signed in, so reading
+ * their mail is not enough to approve. Other addresses get buttons for
+ * low-risk edits, which can be undone; everything else needs a signed-in
+ * administrator. Those buttons are bearer tokens: anything that reads that
+ * mailbox can use them. A request the email can't show whole gets no
  * buttons at all.
  *
  * phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -98,7 +98,7 @@ final class Mailer {
 	}
 
 	/**
-	 * @return array<int,array{email:string,user_id:int}> Users first; user_id 0 marks an external approver.
+	 * @return array<int,array{email:string,user_id:int}> Users first; user_id 0 marks an approver who isn't a site user.
 	 */
 	public static function recipients(): array {
 		$list = array();
@@ -112,10 +112,12 @@ final class Mailer {
 			}
 		}
 		foreach ( Settings::valid_emails( Settings::get( 'approval_email_external' ) ) as $email ) {
-			$key          = strtolower( $email );
+			$key  = strtolower( $email );
+			$user = get_user_by( 'email', $email );
+			// An address that belongs to a site user decides on the Approvals screen like any user.
 			$list[ $key ] = $list[ $key ] ?? array(
 				'email'   => $email,
-				'user_id' => 0,
+				'user_id' => $user ? (int) $user->ID : 0,
 			);
 		}
 		return array_values( $list );
@@ -264,7 +266,7 @@ final class Mailer {
 	 */
 	public static function connection( array $row ): string {
 		$profile = (int) $row['profile_id'] > 0 ? Repository::get( (int) $row['profile_id'] ) : null;
-		return null !== $profile ? (string) $profile['name'] : Screens::client_label( (string) $row['client_id'] );
+		return null !== $profile ? (string) $profile['name'] : Screens::client_label( (string) $row['client_id'], (int) ( $row['user_id'] ?? 0 ) );
 	}
 
 	/**
@@ -327,13 +329,13 @@ final class Mailer {
 	 */
 	private static function html( array $items, string $site, bool $site_user ): string {
 		$labels = self::labels();
-		$out  = '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.5;color:#1d2327;max-width:640px">';
+		$out    = '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.5;color:#1d2327;max-width:640px">';
 		/* translators: %s: site name */
 		$out .= '<p>' . esc_html( sprintf( _n( 'An AI agent on %s is waiting for approval:', 'AI agents on %s are waiting for approval:', count( $items ), 'mcp-ai-agent' ), $site ) ) . '</p>';
 		foreach ( $items as $item ) {
 			$row  = $item['row'];
 			$out .= '<div style="border:1px solid #c3c4c7;padding:12px 16px;margin:0 0 16px">';
-			$out .= '<p style="margin:0 0 6px"><strong>' . esc_html__( 'Tool', 'mcp-ai-agent' ) . ':</strong> <code>' . esc_html( (string) $row['ability'] ) . '</code><br>';
+			$out .= '<p style="margin:0 0 6px"><strong>' . esc_html__( 'Tool', 'mcp-ai-agent' ) . ':</strong> ' . wp_kses_post( Screens::tool_html( (string) $row['ability'] ) ) . '<br>';
 			$out .= '<strong>' . esc_html__( 'Connection', 'mcp-ai-agent' ) . ':</strong> ' . esc_html( self::connection( $row ) ) . '<br>';
 			$out .= '<strong>' . esc_html__( 'Risk', 'mcp-ai-agent' ) . ':</strong> ' . esc_html( Tier::label( $item['tier'] ) ) . '</p>';
 			if ( '' !== $item['preview'] ) {
@@ -354,7 +356,7 @@ final class Mailer {
 			}
 			$out .= '</div>';
 		}
-		$out .= '<p style="color:#646970;font-size:13px">' . esc_html( $site_user ? __( 'Each button works once, asks you to sign in to WordPress if you aren\'t, and asks you to confirm before anything happens.', 'mcp-ai-agent' ) : __( 'Each button works once and asks you to confirm before anything happens. Anyone who can read this email can use them.', 'mcp-ai-agent' ) );
+		$out .= '<p style="color:#646970;font-size:13px">' . esc_html( $site_user ? __( 'You decide each request signed in to WordPress, on the Approvals screen.', 'mcp-ai-agent' ) : __( 'Each button works once and asks you to confirm before anything happens. Anyone who can read this email can use them.', 'mcp-ai-agent' ) );
 		if ( $site_user ) {
 			$out .= ' <a href="' . esc_url( Screens::url( 'approvals' ) ) . '">' . esc_html__( 'Open all approvals', 'mcp-ai-agent' ) . '</a>';
 		}
@@ -383,7 +385,8 @@ final class Mailer {
 		$lines = array( sprintf( _n( 'An AI agent on %s is waiting for approval:', 'AI agents on %s are waiting for approval:', count( $items ), 'mcp-ai-agent' ), $site ), '' );
 		foreach ( $items as $item ) {
 			$row     = $item['row'];
-			$lines[] = __( 'Tool', 'mcp-ai-agent' ) . ': ' . $row['ability'];
+			$tool    = Screens::tool_label( (string) $row['ability'] );
+			$lines[] = __( 'Tool', 'mcp-ai-agent' ) . ': ' . $tool . ( $tool === $row['ability'] ? '' : ' (' . $row['ability'] . ')' );
 			$lines[] = __( 'Connection', 'mcp-ai-agent' ) . ': ' . self::connection( $row );
 			$lines[] = __( 'Risk', 'mcp-ai-agent' ) . ': ' . Tier::label( $item['tier'] );
 			if ( '' !== $item['preview'] ) {

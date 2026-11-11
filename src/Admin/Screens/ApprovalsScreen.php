@@ -38,8 +38,6 @@ final class ApprovalsScreen {
 
 		Screens::header( __( 'Approvals', 'mcp-ai-agent' ) );
 
-		RunBanner::panel();
-
 		echo '<nav class="nav-tab-wrapper mcpaa-tabs">';
 		printf(
 			'<a href="%1$s" class="nav-tab%2$s">%3$s%4$s</a>',
@@ -61,6 +59,7 @@ final class ApprovalsScreen {
 		} else {
 			self::history( $paged );
 		}
+		RunBanner::panel();
 		Screens::footer();
 	}
 
@@ -76,7 +75,7 @@ final class ApprovalsScreen {
 		echo '<div class="mcpaa-cards">';
 		foreach ( $rows['items'] as $row ) {
 			echo '<div class="mcpaa-card' . ( (int) $row['id'] === $highlight ? ' is-highlighted' : '' ) . '" id="mcpaa-approval-' . (int) $row['id'] . '">';
-			echo '<div class="mcpaa-card-head"><code>' . esc_html( (string) $row['ability'] ) . '</code>';
+			echo '<div class="mcpaa-card-head"><strong>' . wp_kses_post( Screens::tool_html( (string) $row['ability'] ) ) . '</strong>';
 			echo '<span class="mcpaa-muted">' . esc_html( Screens::age( (string) $row['created_at'] ) ) . '</span></div>';
 			echo '<p><span class="mcpaa-badge mcpaa-badge-held">' . esc_html( ApprovalMode::label( (string) $row['mode'] ) ) . '</span>';
 			$profile = (int) $row['profile_id'] > 0 ? Repository::get( (int) $row['profile_id'] ) : null;
@@ -96,7 +95,7 @@ final class ApprovalsScreen {
 			} else {
 				echo '<p class="mcpaa-summary">' . esc_html( Screens::summarize( (string) $row['input'] ) ) . '</p>';
 			}
-			echo '<p class="mcpaa-muted">' . esc_html( Screens::client_label( (string) $row['client_id'] ) );
+			echo '<p class="mcpaa-muted">' . esc_html( Screens::client_label( (string) $row['client_id'], (int) $row['user_id'] ) );
 			$user = Screens::user_label( (int) $row['user_id'] );
 			if ( '' !== $user ) {
 				echo ' &middot; ' . esc_html( $user );
@@ -199,9 +198,9 @@ final class ApprovalsScreen {
 			$status = (string) $row['status'];
 			echo '<tr>';
 			echo '<td data-label="' . esc_attr__( 'Requested', 'mcp-ai-agent' ) . '">' . wp_kses_post( Screens::time_html( (string) $row['created_at'] ) ) . '</td>';
-			echo '<td data-label="' . esc_attr__( 'Tool', 'mcp-ai-agent' ) . '"><code>' . esc_html( (string) $row['ability'] ) . '</code></td>';
+			echo '<td data-label="' . esc_attr__( 'Tool', 'mcp-ai-agent' ) . '">' . wp_kses_post( Screens::tool_html( (string) $row['ability'] ) ) . '</td>';
 			echo '<td data-label="' . esc_attr__( 'Input', 'mcp-ai-agent' ) . '">' . esc_html( Screens::summarize( (string) $row['input'], 40, 3 ) ) . '</td>';
-			echo '<td data-label="' . esc_attr__( 'Client', 'mcp-ai-agent' ) . '">' . esc_html( Screens::client_label( (string) $row['client_id'] ) ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Client', 'mcp-ai-agent' ) . '">' . esc_html( Screens::client_label( (string) $row['client_id'], (int) $row['user_id'] ) ) . '</td>';
 			echo '<td data-label="' . esc_attr__( 'Result', 'mcp-ai-agent' ) . '"><span class="mcpaa-badge mcpaa-badge-' . esc_attr( $status ) . '">' . esc_html( $labels[ $status ] ?? $status ) . '</span>' . ( Guard::SCOPE_SESSION === ( $row['scope'] ?? '' ) && Guard::STATUS_REJECTED !== $status ? ' <span class="mcpaa-muted">' . esc_html__( 'with low-risk edits for the session', 'mcp-ai-agent' ) . '</span>' : '' ) . '</td>';
 			$by = ! empty( $row['decided_by'] ) ? Screens::user_label( (int) $row['decided_by'] ) : '';
 			if ( 'email' === ( $row['decided_via'] ?? '' ) ) {

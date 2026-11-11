@@ -273,6 +273,40 @@ class Test_Abilities_Media extends AbilitiesTestCase {
 		$this->assertSame( 0, $requests );
 	}
 
+	/**
+	 * @return array<string,array{0:string}>
+	 */
+	public static function addresses_that_are_not_public(): array {
+		return array(
+			'carrier-grade NAT'       => array( '100.64.0.1' ),
+			'end of carrier-grade NAT' => array( '100.127.255.254' ),
+			'benchmarking range'      => array( '198.18.0.5' ),
+			'mapped loopback'         => array( '::ffff:127.0.0.1' ),
+			'mapped loopback in hex'  => array( '::ffff:7f00:1' ),
+			'mapped carrier-grade NAT' => array( '::ffff:100.64.0.1' ),
+		);
+	}
+
+	/**
+	 * @dataProvider addresses_that_are_not_public
+	 */
+	public function test_from_url_refuses_addresses_the_php_flags_miss( string $ip ): void {
+		add_filter( 'mcpaa_resolve_host', static fn() => array( $ip ), 20 );
+		$result = $this->run_ability( 'upload-media-from-url', array( 'url' => 'https://93.184.215.14/a.png' ) );
+		$this->assertSame( 'mcpaa_bad_url', $result->get_error_code() );
+	}
+
+	public function test_from_url_still_allows_addresses_next_to_the_refused_ranges(): void {
+		foreach ( array( '100.63.255.255', '100.128.0.1', '198.20.0.1' ) as $ip ) {
+			add_filter( 'mcpaa_resolve_host', static fn() => array( $ip ), 20 );
+			add_filter( 'pre_http_request', static fn() => new \WP_Error( 'stop', 'stub' ), 20 );
+			$result = $this->run_ability( 'upload-media-from-url', array( 'url' => 'https://93.184.215.14/a.png' ) );
+			$this->assertNotSame( 'mcpaa_bad_url', $result->get_error_code(), $ip );
+			remove_all_filters( 'mcpaa_resolve_host', 20 );
+			remove_all_filters( 'pre_http_request', 20 );
+		}
+	}
+
 	public function test_from_url_refuses_a_host_with_any_private_address(): void {
 		add_filter( 'mcpaa_resolve_host', static fn() => array( '93.184.215.14', '10.0.0.7' ), 20 );
 		$result = $this->run_ability( 'upload-media-from-url', array( 'url' => 'https://mixed.example.org/a.png' ) );

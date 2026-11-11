@@ -246,6 +246,10 @@ class Test_Doctor extends TestCase {
 	}
 
 	public function test_probe_inspect_and_route(): void {
+		$this->assertWPError( Probe::respond( new \WP_REST_Request( 'GET', '/mcp-ai-agent/probe' ) ), 'no hash, no answer' );
+		$with = new \WP_REST_Request( 'GET', '/mcp-ai-agent/probe' );
+		$with->set_param( 'h', hash( 'sha256', 'x' ) );
+		$this->assertSame( 'mcp-ai-agent', Probe::respond( $with )->get_data()['plugin'] );
 		$value = Probe::test_value( 'abc123' );
 		$hash  = hash( 'sha256', $value );
 		$this->assertSame( 'missing', Probe::inspect( array(), $hash )['state'] );

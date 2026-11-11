@@ -29,6 +29,7 @@ final class AppPasswordAuth {
 	public static function boot(): void {
 		add_filter( 'determine_current_user', array( __CLASS__, 'determine_current_user' ), 25 );
 		add_action( 'wp_authenticate_application_password_errors', array( __CLASS__, 'refuse_off_route' ), 10, 3 );
+		add_filter( 'rest_pre_dispatch', array( Server::class, 'reject_odd_route' ), 0, 3 );
 		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'restrict_routes' ), 1, 3 );
 		add_filter( 'mcpaa_transport_capability', array( __CLASS__, 'transport_capability' ), 999 );
 		add_action( 'wp_delete_application_password', array( __CLASS__, 'forget' ), 10, 2 );
@@ -222,7 +223,7 @@ final class AppPasswordAuth {
 		if ( self::is_ours( (int) $user_id, self::uuid() ) && ! BearerAuth::is_exact_mcp_request() ) {
 			return false;
 		}
-		if ( ! BearerAuth::is_mcp_request() ) {
+		if ( ! BearerAuth::is_mcp_request() && ! Server::is_mcp_request() ) {
 			return $user_id;
 		}
 		// Capability checks below can call wp_get_current_user() again through other plugins' map_meta_cap filters.

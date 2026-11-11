@@ -53,6 +53,10 @@ final class Context {
 		 * @param \WP_REST_Request $request
 		 */
 		$client_id = (string) apply_filters( 'mcpaa_context_client_id', 'app-password', $request );
+		$uuid      = function_exists( 'rest_get_authenticated_app_password' ) ? (string) rest_get_authenticated_app_password() : '';
+		if ( 'app-password' === $client_id && '' !== $uuid ) {
+			$client_id = 'app-password:' . $uuid;
+		}
 
 		$credential = self::credential();
 		$session_id = sanitize_text_field( (string) $request->get_header( 'Mcp-Session-Id' ) );

@@ -2,6 +2,7 @@
 
 namespace RebelCode\McpAiAgent\Tests;
 
+use RebelCode\McpAiAgent\Safety\Context;
 use RebelCode\McpAiAgent\Safety\Guard;
 use RebelCode\McpAiAgent\Safety\GuardException;
 use RebelCode\McpAiAgent\Safety\Journal;
@@ -98,6 +99,33 @@ class Test_Guard extends TestCase {
 		$e = $this->reason_for( static fn() => Guard::check( 'mcp-ai-agent/delete-post', array( 'post_id' => 9 ), true ) );
 		Guard::decide( (int) $e->approval_id(), 'rejected', $this->admin_id );
 		$again = $this->reason_for( static fn() => Guard::check( 'mcp-ai-agent/delete-post', array( 'post_id' => 9 ), true ) );
+		$this->assertSame( GuardException::APPROVAL_REQUIRED, $again->reason() );
+	}
+
+	public function test_an_approval_is_not_consumed_by_another_application_password_of_the_same_user(): void {
+		$input = array( 'post_id' => 7 );
+		Context::set( new Context( 's-a', 'app-password:uuid-a', $this->admin_id, 'cred-a' ) );
+		$e = $this->reason_for( static fn() => Guard::check( 'mcp-ai-agent/delete-post', $input, true ) );
+		Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id );
+
+		Context::set( new Context( 's-b', 'app-password:uuid-b', $this->admin_id, 'cred-b' ) );
+		$other = $this->reason_for( static fn() => Guard::check( 'mcp-ai-agent/delete-post', $input, true ) );
+		$this->assertSame( GuardException::APPROVAL_REQUIRED, $other->reason(), 'the second password asks for its own approval' );
+		$this->assertNotSame( $e->approval_id(), $other->approval_id() );
+
+		Context::set( new Context( 's-a', 'app-password:uuid-a', $this->admin_id, 'cred-a' ) );
+		Guard::check( 'mcp-ai-agent/delete-post', $input, true );
+		$this->assertSame( 'executed', Guard::get_approval( (int) $e->approval_id() )['status'], 'control: the password that was asked can use it' );
+	}
+
+	public function test_an_approval_belongs_to_the_profile_it_was_requested_under(): void {
+		global $wpdb;
+		$input = array( 'post_id' => 9 );
+		$e     = $this->reason_for( static fn() => Guard::check( 'mcp-ai-agent/delete-post', $input, true ) );
+		Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id );
+		$wpdb->update( \RebelCode\McpAiAgent\Schema::table( 'approvals' ), array( 'profile_id' => 99 ), array( 'id' => (int) $e->approval_id() ) );
+
+		$again = $this->reason_for( static fn() => Guard::check( 'mcp-ai-agent/delete-post', $input, true ) );
 		$this->assertSame( GuardException::APPROVAL_REQUIRED, $again->reason() );
 	}
 

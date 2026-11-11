@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Approvals;
 
+use RebelCode\McpAiAgent\Admin\Screens\Screens;
 use RebelCode\McpAiAgent\Safety\Guard;
 use RebelCode\McpAiAgent\Safety\Tier;
 
@@ -15,9 +16,11 @@ defined( 'ABSPATH' ) || exit;
  * with a nonce, so mail scanners that fetch links can't approve anything.
  * Wrong, used and expired tokens all get the same page.
  *
- * A link sent to a site user works only in that user's own WordPress session:
- * signed out, it goes to the login screen and back. Whoever reads the email,
- * an AI assistant with mail access included, can't approve with it alone.
+ * Site users decide on the Approvals screen, so a link held by one, from an
+ * earlier version's email, only opens in that user's own WordPress session
+ * (signed out, it goes to the login screen and back) and then points there.
+ * Whoever reads the email, an AI assistant with mail access included, can't
+ * approve with it.
  */
 final class Endpoint {
 
@@ -101,7 +104,9 @@ final class Endpoint {
 		$action  = (string) $link['action'];
 		$allowed = Mailer::enabled() && Mailer::is_approver( (string) $link['recipient'], $user_id ) && in_array( $action, Mailer::actions_for( $row, $user_id ), true );
 		if ( ! $allowed ) {
-			$page         = self::page( 403, 'refused', __( 'Sign in to decide this change', 'mcp-ai-agent' ), __( 'This change has to be approved by a site administrator signed in to WordPress.', 'mcp-ai-agent' ), $row );
+			$page         = $user_id > 0
+				? self::page( 403, 'refused', __( 'Decide this change in WordPress', 'mcp-ai-agent' ), __( 'Requests sent to site users are decided on the Approvals screen.', 'mcp-ai-agent' ), $row )
+				: self::page( 403, 'refused', __( 'Sign in to decide this change', 'mcp-ai-agent' ), __( 'This change has to be approved by a site administrator signed in to WordPress.', 'mcp-ai-agent' ), $row );
 			$page['link'] = $user_id > 0 ? Mailer::screen_url( (int) $row['id'] ) : '';
 			return $page;
 		}
@@ -164,7 +169,7 @@ final class Endpoint {
 		$out .= '<p>' . esc_html( $page['message'] ) . '</p>';
 		if ( null !== $page['approval'] ) {
 			$row     = $page['approval'];
-			$out    .= '<dl><dt>' . esc_html__( 'Tool', 'mcp-ai-agent' ) . '</dt><dd><code>' . esc_html( (string) $row['ability'] ) . '</code></dd>';
+			$out    .= '<dl><dt>' . esc_html__( 'Tool', 'mcp-ai-agent' ) . '</dt><dd>' . wp_kses_post( Screens::tool_html( (string) $row['ability'] ) ) . '</dd>';
 			$out    .= '<dt>' . esc_html__( 'Connection', 'mcp-ai-agent' ) . '</dt><dd>' . esc_html( Mailer::connection( $row ) ) . '</dd>';
 			$out    .= '<dt>' . esc_html__( 'Risk', 'mcp-ai-agent' ) . '</dt><dd>' . esc_html( Tier::label( Mailer::tier( $row ) ) ) . '</dd></dl>';
 			$preview = 'confirm' === $page['state'] ? Mailer::preview_text( $row ) : '';

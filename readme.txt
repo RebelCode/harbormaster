@@ -103,13 +103,18 @@ Run the connection doctor under MCP AI Agent → Connect. It tests the path a cl
 == Changelog ==
 
 = 0.3.1 =
-* Security: Application Passwords issued by the plugin work only on the MCP endpoint, under the connection's role ceiling and profile, on every URL form.
-* Security: approvals match the exact request and the current state of the post, order, product or coupon, and stay valid across OAuth token refreshes.
-* Security: approval links sent to site users need that user to be signed in. Outside approvers can approve everyday edits that can be undone.
+* SEO tools work with Rank Math, SEOPress and All in One SEO as well as Yoast, and follow each plugin's own permissions.
+* Each Application Password is its own connection, listed by name on the plugin's screens.
+* Approval cards and emails show the tool's name, and pending requests sit above the unattended run panel.
+* Editing a menu visitors see, approving a held comment, and creating or editing terms ask for approval in the default mode.
+* Security: Application Passwords issued by the plugin work only on the MCP endpoint, under the connection's role ceiling and profile, on every URL form. Any other Application Password gets the role ceiling on every form of the MCP route.
+* Security: approvals match the exact request and the current state of the post, its SEO fields, the order, product or coupon, and stay valid across OAuth token refreshes.
+* Security: approval emails to site users link to the Approvals screen, where they decide signed in. Outside approvers can approve everyday edits that can be undone.
+* Security: find and replace previews ask for approval after 20 in an hour from one connection, the connection doctor's probe answers only requests that carry its hash, and revoke attempts with another client's id are logged.
 * Security: changes to live prices, stock and coupon terms always ask for approval, and the approval shows what will change.
 * Security: write limits hold under parallel calls.
 * Multisite: issuing Application Passwords needs the plugin network-active and permission to manage that user, and uninstall cleans every site.
-* Customer contact details stay masked in content, custom fields, logs, search and find-and-replace while sharing is off.
+* Customer contact details stay masked in content, custom fields, SEO fields, logs, search and find-and-replace while sharing is off.
 * Safer find and replace with regular expressions, private taxonomies left alone, and media downloads limited to public addresses.
 * Yoast redirects can't start from login or admin paths, and migration runs the exact plan you reviewed.
 

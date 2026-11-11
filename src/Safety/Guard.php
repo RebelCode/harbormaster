@@ -357,16 +357,15 @@ final class Guard {
 
 	/**
 	 * Whether an email link may decide this request: low-risk edits, which
-	 * can be undone, and for a site user also other plugins' non-destructive
-	 * changes. Destructive and forced requests are decided by a signed-in
-	 * administrator on the Approvals screen.
+	 * can be undone, for an approver outside the site. Site users decide
+	 * every request signed in on the Approvals screen, since an agent that
+	 * can read their inbox could otherwise open the link itself.
 	 *
 	 * @param array<string,mixed> $row
 	 * @param int                 $user_id The link's site user, 0 for an approver outside the site.
 	 */
 	public static function link_decidable( array $row, int $user_id ): bool {
-		$tiers = $user_id > 0 ? array( Tier::LOW, Tier::BRIDGED ) : array( Tier::LOW );
-		return empty( $row['forced'] ) && in_array( (string) ( $row['tier'] ?? '' ), $tiers, true );
+		return 0 === $user_id && empty( $row['forced'] ) && Tier::LOW === (string) ( $row['tier'] ?? '' );
 	}
 
 	private static function settle( int $approval_id, string $status, int $decided_by, string $scope, string $email ): bool {

@@ -2,6 +2,12 @@
 
 namespace RebelCode\McpAiAgent\Tests;
 
+use RebelCode\McpAiAgent\Profiles\Presets;
+use RebelCode\McpAiAgent\Profiles\Profiles;
+use RebelCode\McpAiAgent\Profiles\Repository;
+use RebelCode\McpAiAgent\Safety\Context;
+use RebelCode\McpAiAgent\Safety\Guard;
+use RebelCode\McpAiAgent\Safety\GuardException;
 use RebelCode\McpAiAgent\Schema;
 
 class Test_Schema_Upgrade extends TestCase {
@@ -189,5 +195,77 @@ class Test_Schema_Upgrade extends TestCase {
 			$this->assertSame( 'always', $row['tier'] );
 		}
 		$this->assertNotSame( $rows[0]['input_hash'], $rows[1]['input_hash'] );
+	}
+
+	public function test_an_approval_from_the_version_nine_schema_does_not_run_a_call_after_the_upgrade(): void {
+		global $wpdb;
+		$this->create_version_nine_tables();
+		$approvals = Schema::table( 'approvals' );
+		$post_id   = self::factory()->post->create();
+		$input     = array( 'post_id' => $post_id );
+		$profile   = Repository::get(
+			Repository::create(
+				array(
+					'name'          => 'Upgrade' . wp_rand(),
+					'preset'        => Presets::FULL,
+					'approval_mode' => 'ask-all-writes',
+					'user_id'       => $this->admin_id,
+				)
+			)
+		);
+		Profiles::activate( $profile );
+		$context = new Context( 'upgrade-session', 'app-password:' . wp_generate_uuid4(), $this->admin_id, 'cred-upgrade' );
+		$wpdb->query( "DELETE FROM `{$approvals}`" );
+		$wpdb->insert(
+			$approvals,
+			array(
+				'session_id' => $context->session_id(),
+				'client_id'  => $context->client_id(),
+				'user_id'    => $this->admin_id,
+				'profile_id' => (int) $profile['id'],
+				'ability'    => 'mcp-ai-agent/update-post',
+				'input'      => (string) wp_json_encode( $input ),
+				'status'     => 'approved',
+				'writes'     => 1,
+				'tier'       => 'low',
+				'created_at' => gmdate( 'Y-m-d H:i:s' ),
+			)
+		);
+		$old = (int) $wpdb->insert_id;
+
+		Schema::maybe_upgrade();
+		$this->assertSame( hash( 'sha256', (string) wp_json_encode( $input ) ), $wpdb->get_var( $wpdb->prepare( 'SELECT input_hash FROM %i WHERE id = %d', $approvals, $old ) ), 'the old row matches the call by hash' );
+
+		Context::set( $context );
+		$held = $this->held( $input );
+		$this->assertNotNull( $held, 'the call asks again: the 0.3.0 approval carries no credential or state binding' );
+		$this->assertSame( GuardException::APPROVAL_REQUIRED, $held->reason() );
+		$this->assertNotSame( $old, (int) $held->approval_id() );
+		$this->assertSame( 'approved', (string) Guard::get_approval( $old )['status'], 'the 0.3.0 approval was not spent' );
+		$this->assertNotSame( '', (string) Guard::get_approval( (int) $held->approval_id() )['state_version'], 'the new request is bound to the post as it is now' );
+
+		$wpdb->update(
+			$approvals,
+			array(
+				'grant_key'     => $context->grant_key(),
+				'state_version' => (string) Guard::get_approval( (int) $held->approval_id() )['state_version'],
+			),
+			array( 'id' => $old )
+		);
+		$this->assertNull( $this->held( $input ), 'control: the same row with this call\'s binding runs it' );
+		$this->assertSame( 'executed', (string) Guard::get_approval( $old )['status'] );
+		Context::set( null );
+	}
+
+	private function held( array $input ): ?GuardException {
+		Guard::end_call();
+		try {
+			Guard::check( 'mcp-ai-agent/update-post', $input, false );
+		} catch ( GuardException $e ) {
+			return $e;
+		} finally {
+			Guard::end_call();
+		}
+		return null;
 	}
 }

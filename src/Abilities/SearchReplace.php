@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
+use RebelCode\McpAiAgent\Safety\Context;
 use RebelCode\McpAiAgent\Schema;
 
 defined( 'ABSPATH' ) || exit;
@@ -13,6 +14,8 @@ final class SearchReplace {
 	public const RUN = 'mcp-ai-agent/search-replace-run';
 
 	private const SNIPPET = 160;
+
+	private const PREVIEWS_PER_HOUR = 20;
 
 	private const CONTENT_TABLES = 'posts|comments|terms|term_taxonomy|term_relationships|links';
 
@@ -181,6 +184,17 @@ final class SearchReplace {
 	}
 
 	/**
+	 * Match counts per table are a side channel for values that can't be searched for directly, so a connection that keeps previewing is asked to get approval.
+	 */
+	private static function previews_used_up(): bool {
+		$context = Context::current();
+		$key     = 'mcpaa_sr_prev_' . md5( get_current_user_id() . '|' . ( $context ? $context->client_id() : '' ) );
+		$count   = (int) get_transient( $key ) + 1;
+		set_transient( $key, $count, HOUR_IN_SECONDS );
+		return $count > self::PREVIEWS_PER_HOUR;
+	}
+
+	/**
 	 * Every table this plugin has created, found by name so new tables are covered.
 	 *
 	 * @param array<int,string> $tables
@@ -338,7 +352,7 @@ final class SearchReplace {
 		if ( ! empty( $input['regex'] ) && ! Redact::shares_contact_details() ) {
 			return Redact::regex_refused_error();
 		}
-		if ( self::needs_approval( $input ) ) {
+		if ( self::needs_approval( $input ) || self::previews_used_up() ) {
 			$denied = Write::guard( 'mcp-ai-agent/search-replace-preview', $input, true, true );
 			if ( $denied ) {
 				return $denied;
@@ -506,7 +520,7 @@ final class SearchReplace {
 		$out = array();
 		foreach ( $tables as $table ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$row             = $wpdb->get_row( $wpdb->prepare( 'CHECKSUM TABLE %i', $table ), ARRAY_A );
+			$row           = $wpdb->get_row( $wpdb->prepare( 'CHECKSUM TABLE %i', $table ), ARRAY_A );
 			$out[ $table ] = is_array( $row ) ? (string) $row['Checksum'] : '';
 		}
 		return $out;

@@ -63,8 +63,15 @@ final class Probe {
 		);
 	}
 
-	public static function respond( \WP_REST_Request $request ): \WP_REST_Response {
-		$found = self::inspect( $_SERVER, sanitize_key( (string) $request->get_param( 'h' ) ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+	/**
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public static function respond( \WP_REST_Request $request ) {
+		$hash = sanitize_key( (string) $request->get_param( 'h' ) );
+		if ( 1 !== preg_match( '/^[a-f0-9]{64}$/', $hash ) ) {
+			return new \WP_Error( 'rest_no_route', __( 'No route was found matching the URL and request method.', 'mcp-ai-agent' ), array( 'status' => 404 ) );
+		}
+		$found = self::inspect( $_SERVER, $hash ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 		return new \WP_REST_Response(
 			array(
 				'plugin'        => 'mcp-ai-agent',
