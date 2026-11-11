@@ -134,8 +134,11 @@ final class Server {
 		return rest_url( self::NAMESPACE . '/' . self::ROUTE );
 	}
 
+	/**
+	 * WordPress matches the route with a regex ending in `$`, which also accepts a final line break, so trailing whitespace is dropped the way it matches.
+	 */
 	public static function is_server_route( string $route ): bool {
-		return '/' . self::NAMESPACE . '/' . self::ROUTE === strtolower( untrailingslashit( $route ) );
+		return '/' . self::NAMESPACE . '/' . self::ROUTE === strtolower( untrailingslashit( rtrim( $route ) ) );
 	}
 
 	/**
@@ -155,6 +158,13 @@ final class Server {
 			? (string) wp_parse_url( home_url( '/' . rest_get_url_prefix() . '/' ), PHP_URL_PATH )
 			: (string) wp_parse_url( rest_url(), PHP_URL_PATH );
 		return '' !== $base && 0 === stripos( $path, $base ) && self::is_server_route( '/' . substr( $path, strlen( $base ) ) );
+	}
+
+	public static function reject_odd_route( $result, $server, $request ) {
+		if ( $request instanceof \WP_REST_Request && self::is_server_route( (string) $request->get_route() ) && 1 === preg_match( '/[\x00-\x20\x7f]/', (string) $request->get_route() ) ) {
+			return new \WP_Error( 'mcpaa_bad_route', __( 'That is not a valid MCP endpoint address.', 'mcp-ai-agent' ), array( 'status' => 400 ) );
+		}
+		return $result;
 	}
 
 	/**

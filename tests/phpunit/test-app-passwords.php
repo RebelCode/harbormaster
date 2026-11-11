@@ -305,6 +305,39 @@ class Test_App_Passwords extends TestCase {
 		$this->assertNotFalse( has_filter( 'content_save_pre', 'wp_filter_post_kses' ) );
 	}
 
+	/**
+	 * @return array<string,array{0:string}>
+	 */
+	public static function routes_with_trailing_junk(): array {
+		return array(
+			'line feed'       => array( "/mcp-ai-agent/mcp\n" ),
+			'crlf'            => array( "/mcp-ai-agent/mcp\r\n" ),
+			'tab'             => array( "/mcp-ai-agent/mcp\t" ),
+			'space'           => array( '/mcp-ai-agent/mcp ' ),
+			'slash, line feed' => array( "/mcp-ai-agent/mcp/\n" ),
+		);
+	}
+
+	/**
+	 * @dataProvider routes_with_trailing_junk
+	 */
+	public function test_a_route_with_trailing_whitespace_is_classified_as_the_mcp_route_and_refused( string $route ): void {
+		$this->assertTrue( Server::is_server_route( $route ) );
+		$this->assertInstanceOf( \WP_Error::class, Server::reject_odd_route( null, rest_get_server(), new \WP_REST_Request( 'POST', $route ) ) );
+		$this->assertNull( Server::reject_odd_route( null, rest_get_server(), new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp/' ) ) );
+	}
+
+	/**
+	 * @dataProvider routes_with_trailing_junk
+	 */
+	public function test_a_core_password_on_a_route_with_trailing_whitespace_gets_the_ceiling( string $route ): void {
+		list( $password ) = \WP_Application_Passwords::create_new_application_password( $this->admin_id, array( 'name' => 'their own' ) );
+		$_GET             = array( 'rest_route' => $route );
+		$this->sign_in_with_app_password( $password, '/wp-json/?rest_route=' . rawurlencode( $route ) );
+		$this->assertTrue( AppPasswordAuth::ceiling_active() );
+		$this->assertFalse( current_user_can( 'manage_options' ) );
+	}
+
 	public function test_each_application_password_is_its_own_client(): void {
 		$one = $this->connect_page_password();
 		$two = $this->connect_page_password();

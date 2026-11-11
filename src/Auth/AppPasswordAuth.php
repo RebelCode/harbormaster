@@ -27,6 +27,7 @@ final class AppPasswordAuth {
 
 	public static function boot(): void {
 		add_filter( 'determine_current_user', array( __CLASS__, 'determine_current_user' ), 25 );
+		add_filter( 'rest_pre_dispatch', array( Server::class, 'reject_odd_route' ), 0, 3 );
 		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'restrict_routes' ), 1, 3 );
 		add_filter( 'authenticate', array( __CLASS__, 'block_xmlrpc' ), 25 );
 		add_filter( 'mcpaa_transport_capability', array( __CLASS__, 'transport_capability' ), 999 );
