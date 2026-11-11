@@ -19,6 +19,7 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 
 	public function set_up(): void {
 		parent::set_up();
+		$this->grant_network_power();
 		Screens::boot();
 		get_role( 'administrator' )->add_cap( 'wpseo_manage_options' );
 		wp_get_current_user()->get_role_caps();

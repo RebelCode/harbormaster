@@ -404,6 +404,7 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 	}
 
 	public function test_acf_fields_read_write_undo_for_post_term_and_user(): void {
+		$this->grant_network_power();
 		$this->assertTrue( function_exists( 'acf_add_local_field_group' ), 'ACF is installed in the test site' );
 		acf_add_local_field_group(
 			array(
@@ -688,6 +689,7 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 	}
 
 	public function test_acf_journal_names_real_fields_for_terms_and_users_and_undo_removes_new_ones(): void {
+		$this->grant_network_power();
 		acf_add_local_field_group(
 			array(
 				'key'      => 'group_jrx',

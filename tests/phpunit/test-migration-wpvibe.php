@@ -274,6 +274,7 @@ class Test_Migration_Wpvibe extends TestCase {
 	}
 
 	public function test_the_screen_lists_it_and_offers_deactivation_without_a_chatbot_warning(): void {
+		$this->grant_network_power();
 		$this->log();
 		update_option( 'active_plugins', array( 'vibe-ai/vibe-ai.php' ) );
 		$this->assertSame( 'vibe-ai/vibe-ai.php', $this->source->plugin_file() );

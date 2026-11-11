@@ -498,6 +498,7 @@ class Test_Migration_Ai_Engine extends TestCase {
 	}
 
 	public function test_the_screen_warns_that_deactivating_also_turns_off_the_chatbot(): void {
+		$this->grant_network_power();
 		$this->options( array( 'module_mcp' => true ) );
 		update_option( 'active_plugins', array( 'ai-engine/ai-engine.php' ) );
 		$this->assertSame( 'ai-engine/ai-engine.php', $this->source->plugin_file() );

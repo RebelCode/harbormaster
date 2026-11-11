@@ -854,6 +854,7 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 	}
 
 	public function test_deactivating_the_source_deactivates_only(): void {
+		$this->grant_network_power();
 		Screens::boot();
 		update_option( 'active_plugins', array( 'easy-mcp-ai/easy-mcp-ai.php' ) );
 		$this->assertTrue( $this->source->is_active() );

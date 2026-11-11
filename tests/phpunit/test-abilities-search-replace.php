@@ -10,6 +10,11 @@ use RebelCode\McpAiAgent\Settings;
 
 class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 
+	public function set_up(): void {
+		parent::set_up();
+		$this->grant_network_power();
+	}
+
 	private const OLD = 'https://old.example.com';
 	private const NEW = 'https://new.example.com';
 

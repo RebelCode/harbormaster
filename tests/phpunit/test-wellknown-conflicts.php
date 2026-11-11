@@ -141,6 +141,7 @@ class Test_WellKnown_Conflicts extends TestCase {
 	}
 
 	public function test_migrate_screen_warns_and_offers_the_deactivate_button(): void {
+		$this->grant_network_power();
 		update_option( 'active_plugins', array( 'easy-mcp-ai/easy-mcp-ai.php' ) );
 		update_option( 'easy_mcp_ai_rate_limit_per_minute', 120 );
 		WellKnownConflicts::remember( true );

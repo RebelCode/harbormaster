@@ -522,4 +522,15 @@ class Test_Bridging_Safety extends TestCase {
 		$this->assertSame( array( 'do_not_allow' ), RoleCeiling::filter_map_meta_cap( array( 'unfiltered_html' ), 'unfiltered_html', $this->admin_id, array() ) );
 		$this->assertSame( array( 'edit_posts' ), RoleCeiling::filter_map_meta_cap( array( 'edit_posts' ), 'edit_posts', $this->admin_id, array() ) );
 	}
+
+	public function test_the_super_admin_map_keeps_site_health_for_a_ceiling_that_can_install_plugins(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		grant_super_admin( $this->admin_id );
+		RoleCeiling::activate( $this->admin_id, 'administrator' );
+		$this->assertSame( array( 'view_site_health_checks' ), RoleCeiling::filter_map_meta_cap( array( 'view_site_health_checks' ), 'view_site_health_checks', $this->admin_id, array() ) );
+		RoleCeiling::activate( $this->admin_id, 'editor' );
+		$this->assertSame( array( 'do_not_allow' ), RoleCeiling::filter_map_meta_cap( array( 'view_site_health_checks' ), 'view_site_health_checks', $this->admin_id, array() ) );
+	}
 }

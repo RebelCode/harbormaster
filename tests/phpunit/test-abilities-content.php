@@ -463,6 +463,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 	}
 
 	public function test_literal_replace_skips_tags_attribute_values_and_entities(): void {
+		$this->grant_network_power();
 		$content = '<!-- wp:paragraph {"className":"review"} --><p class="review">A <a href="https://example.com/review/" title="Read the review">review</a> of R&amp;D tools, amp and more.</p><!-- /wp:paragraph -->'
 			. '<!-- wp:image {"alt":"review"} --><figure class="wp-block-image"><img src="https://example.com/review.png" alt="review"/></figure><!-- /wp:image -->';
 		$id      = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => $content ) );

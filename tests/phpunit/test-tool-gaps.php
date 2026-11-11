@@ -63,6 +63,7 @@ class Test_Tool_Gaps extends TestCase {
 	}
 
 	public function test_the_full_site_preset_lists_site_health_and_it_runs(): void {
+		$this->grant_network_power();
 		$user    = get_userdata( $this->admin_id );
 		$profile = Profiles::from_preset( Presets::FULL, $user, '' );
 		RoleCeiling::activate( $user->ID, (string) $profile['ceiling_role'] );

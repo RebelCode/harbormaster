@@ -139,6 +139,9 @@ final class RoleCeiling {
 		}
 		$ceiling = self::ceiling_caps();
 		foreach ( (array) $caps as $primitive ) {
+			if ( 'view_site_health_checks' === $primitive && ! empty( $ceiling['install_plugins'] ) ) {
+				continue;
+			}
 			if ( 'exist' !== $primitive && empty( $ceiling[ $primitive ] ) ) {
 				return array( 'do_not_allow' );
 			}
