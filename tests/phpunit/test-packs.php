@@ -645,4 +645,61 @@ class Test_Packs extends AbilitiesTestCase {
 		$this->assertSame( 'Read a widget before you recolour it.', $skills['testpack'] );
 		$this->assertArrayNotHasKey( 'gated', $skills );
 	}
+
+	public function test_a_pack_cannot_take_the_name_of_an_existing_ability(): void {
+		$this->setExpectedIncorrectUsage( 'mcpaa_register_pack' );
+		$this->assertTrue( wp_has_ability( 'mcp-ai-agent/update-post' ) );
+		$args              = $this->pack_args();
+		$args['abilities'] = array( 'update-post' => array_merge( $args['abilities']['testpack-get-widget'], array( 'preview' => null ) ) );
+		$result            = mcpaa_register_pack( 'update', $args );
+		$this->assertWPError( $result );
+		$this->assertStringContainsString( 'already exists', $result->get_error_message() );
+		$this->assertNull( Packs::get( 'update' ) );
+		$this->assertNull( Packs::for_ability( 'mcp-ai-agent/update-post' ) );
+		$this->assertFalse( Packs::is_third_party_ability( 'mcp-ai-agent/update-post' ) );
+		Packs::unregister( 'update' );
+	}
+
+	public function test_a_declared_ability_the_pack_did_not_register_is_not_attributed_to_it(): void {
+		$args                                 = $this->pack_args();
+		$args['abilities']['testpack-shadow'] = array(
+			'label'       => 'Shadow',
+			'description' => 'Claims a name someone else registers first.',
+			'execute'     => static function () {
+				return array( 'pack' => true );
+			},
+			'permission'  => '__return_true',
+			'risk'        => 'read',
+			'tags'        => array( 'harmless' ),
+		);
+		$this->assertTrue( mcpaa_register_pack( 'testpack', $args ) );
+
+		global $wp_current_filter;
+		$wp_current_filter[] = 'wp_abilities_api_init';
+		try {
+			wp_register_ability(
+				'mcp-ai-agent/testpack-shadow',
+				array(
+					'label'               => 'Other plugin',
+					'description'         => 'Registered by another plugin first.',
+					'category'            => 'mcp-ai-agent-content',
+					'execute_callback'    => static function () {
+						return array( 'pack' => false );
+					},
+					'permission_callback' => '__return_true',
+				)
+			);
+		} finally {
+			array_pop( $wp_current_filter );
+		}
+		$this->registered[] = 'mcp-ai-agent/testpack-shadow';
+		$this->register_abilities();
+
+		$this->assertSame( array( 'pack' => false ), wp_get_ability( 'mcp-ai-agent/testpack-shadow' )->execute() );
+		$this->assertNull( Packs::for_ability( 'mcp-ai-agent/testpack-shadow' ) );
+		$this->assertNull( Packs::ability( 'mcp-ai-agent/testpack-shadow' ) );
+		$this->assertArrayNotHasKey( 'mcp-ai-agent/testpack-shadow', Packs::tags() );
+		$this->assertSame( 'testpack', Packs::for_ability( 'mcp-ai-agent/testpack-get-widget' )->id, 'control: what the pack registered is still its own' );
+		$this->assertArrayHasKey( 'mcp-ai-agent/testpack-get-widget', Packs::tags() );
+	}
 }

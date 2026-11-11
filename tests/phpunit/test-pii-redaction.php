@@ -354,7 +354,7 @@ class Test_Pii_Redaction extends AbilitiesTestCase {
 		$this->assertSame( $id, $one['id'] );
 		$this->assertSame( 'C.', $one['customer_first_name'] );
 		$this->assertSame( 'Stone', $one['customer_last_name'] );
-		$this->assertSame( 'cust', $one['customer_username'] );
+		$this->assertSame( 'c***', $one['customer_username'] );
 		$this->assertSame( 'Sliema', $one['billing_address']['city'] );
 		$encoded = (string) wp_json_encode( $one );
 		foreach ( array( 'cust@example.com', 'carla.bill@', '9999 1234', 'Sea Road', 'SLM 1234', 'Carla' ) as $secret ) {
@@ -391,5 +391,200 @@ class Test_Pii_Redaction extends AbilitiesTestCase {
 		);
 		$this->assertEqualsCanonicalizing( array( 'vip@example.com', 'loyal@example.com' ), ( new \WC_Coupon( $coupon->get_id() ) )->get_email_restrictions() );
 		$this->assertStringNotContainsString( 'loyal@example.com', (string) wp_json_encode( $result ), 'the write result is masked too' );
+	}
+
+	public function test_post_content_and_meta_mask_contact_details_unless_shared(): void {
+		$content = '<p>Write to jane.doe@example.com or ping 203.0.113.42.</p>';
+		$id      = self::factory()->post->create( array( 'post_content' => $content ) );
+		update_post_meta( $id, 'mcpaa_contact', 'jane.doe@example.com' );
+		update_post_meta( $id, 'mcpaa_note', 'Call from 198.51.100.7 by sam@example.org' );
+
+		$post = $this->assertOk( $this->run_ability( 'get-post', array( 'post_id' => $id, 'fields' => array( 'content', 'meta' ) ) ) );
+		$meta = $this->assertOk( $this->run_ability( 'get-post-meta', array( 'post_id' => $id ) ) );
+		$blocks = $this->assertOk( $this->run_ability( 'get-post-blocks', array( 'post_id' => $id ) ) );
+		$encoded = (string) wp_json_encode( array( $post, $meta, $blocks ) );
+		foreach ( array( 'jane.doe@example.com', '203.0.113.42', '198.51.100.7', 'sam@example.org' ) as $secret ) {
+			$this->assertStringNotContainsString( $secret, $encoded, $secret );
+		}
+		$this->assertStringContainsString( 'j***@e***.com', $post['content'] );
+		$this->assertStringContainsString( '203.0.x.x', $post['content'] );
+		$this->assertSame( 'j***@e***.com', $meta['meta']->mcpaa_contact );
+
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$this->assertSame( $content, $this->assertOk( $this->run_ability( 'get-post', array( 'post_id' => $id, 'fields' => array( 'content' ) ) ) )['content'] );
+		$this->assertSame( 'jane.doe@example.com', $this->assertOk( $this->run_ability( 'get-post-meta', array( 'post_id' => $id ) ) )['meta']->mcpaa_contact );
+	}
+
+	public function test_a_value_read_masked_cannot_be_written_back_over_the_real_one(): void {
+		$content = '<p>Write to jane.doe@example.com today.</p>';
+		$id      = self::factory()->post->create( array( 'post_content' => $content ) );
+		$read    = $this->assertOk( $this->run_ability( 'get-post', array( 'post_id' => $id ) ) );
+
+		$back = $this->run_ability( 'update-post', array( 'post_id' => $id, 'content' => str_replace( 'today', 'tomorrow', $read['content'] ) ) );
+		$this->assertWPError( $back );
+		$this->assertSame( 'mcpaa_masked_value', $back->get_error_code() );
+		$this->assertSame( $content, get_post( $id )->post_content );
+
+		update_post_meta( $id, 'mcpaa_contact', 'jane.doe@example.com' );
+		$meta = $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'mcpaa_contact' => 'j***@e***.com' ) ) );
+		$this->assertSame( 'mcpaa_masked_value', $meta->get_error_code() );
+		$this->assertSame( 'jane.doe@example.com', get_post_meta( $id, 'mcpaa_contact', true ) );
+
+		$this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'today', 'replace' => 'tomorrow' ) ) );
+		$this->assertSame( '<p>Write to jane.doe@example.com tomorrow.</p>', get_post( $id )->post_content, 'control: a targeted edit keeps the address' );
+		$this->assertOk( $this->run_ability( 'update-post', array( 'post_id' => $id, 'title' => 'New title' ) ) );
+	}
+
+	public function test_replace_in_post_hits_are_masked(): void {
+		$id  = self::factory()->post->create( array( 'post_content' => 'Mail jane.doe@example.com now' ) );
+		$out = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'now', 'replace' => 'later', 'dry_run' => true ) ) );
+		$hits = (string) wp_json_encode( $out['fields'] );
+		$this->assertStringContainsString( 'j***@e***.com', $hits );
+		$this->assertStringNotContainsString( 'jane.doe@example.com', $hits );
+	}
+
+	public function test_private_post_types_need_the_owners_opt_in(): void {
+		register_post_type( 'mcpaa_entry', array( 'public' => false, 'show_ui' => true, 'show_in_rest' => false ) );
+		register_post_type( 'mcpaa_rest_only', array( 'public' => false, 'show_ui' => true, 'show_in_rest' => true ) );
+		$entry = self::factory()->post->create( array( 'post_type' => 'mcpaa_entry', 'post_content' => 'Form entry' ) );
+		$rest  = self::factory()->post->create( array( 'post_type' => 'mcpaa_rest_only', 'post_content' => 'Visible' ) );
+
+		$this->assertWPError( $this->run_ability( 'get-post', array( 'post_id' => $entry ) ) );
+		$this->assertWPError( $this->run_ability( 'get-post-meta', array( 'post_id' => $entry ) ) );
+		$this->assertWPError( $this->run_ability( 'list-posts', array( 'post_type' => 'mcpaa_entry' ) ) );
+		$this->assertOk( $this->run_ability( 'get-post', array( 'post_id' => $rest ) ) );
+
+		$allow = static function () {
+			return array( 'mcpaa_entry' );
+		};
+		add_filter( 'mcpaa_private_post_types', $allow );
+		$this->assertSame( 'Form entry', $this->assertOk( $this->run_ability( 'get-post', array( 'post_id' => $entry ) ) )['content'] );
+		remove_filter( 'mcpaa_private_post_types', $allow );
+		unregister_post_type( 'mcpaa_entry' );
+		unregister_post_type( 'mcpaa_rest_only' );
+	}
+
+	public function test_acf_values_are_masked_including_user_targets(): void {
+		$this->grant_network_power();
+		$this->assertTrue( function_exists( 'acf_add_local_field_group' ), 'ACF is installed in the test site' );
+		acf_add_local_field_group(
+			array(
+				'key'      => 'group_mcpaa_pii',
+				'title'    => 'Mcpaa pii',
+				'fields'   => array(
+					array( 'key' => 'field_mcpaa_pii_backup', 'label' => 'Backup contact', 'name' => 'mcpaa_backup_contact', 'type' => 'text' ),
+					array( 'key' => 'field_mcpaa_pii_phone', 'label' => 'Phone', 'name' => 'mcpaa_phone', 'type' => 'text' ),
+				),
+				'location' => array(
+					array( array( 'param' => 'post_type', 'operator' => '==', 'value' => 'post' ) ),
+					array( array( 'param' => 'user_form', 'operator' => '==', 'value' => 'all' ) ),
+				),
+			)
+		);
+		$user = self::factory()->user->create( array( 'role' => 'author' ) );
+		update_field( 'field_mcpaa_pii_backup', 'Reach me at rob@example.net from 192.0.2.55', 'user_' . $user );
+		update_field( 'field_mcpaa_pii_phone', '+356 2123 4567', 'user_' . $user );
+		$post = self::factory()->post->create();
+		update_field( 'field_mcpaa_pii_backup', 'owner@example.com', $post );
+
+		$on_user = $this->assertOk( $this->run_ability( 'get-acf-fields', array( 'user_id' => $user ) ) );
+		$on_post = $this->assertOk( $this->run_ability( 'get-acf-fields', array( 'post_id' => $post, 'fields' => array( 'mcpaa_backup_contact' ) ) ) );
+		$encoded = (string) wp_json_encode( array( $on_user, $on_post ) );
+		foreach ( array( 'rob@example.net', '192.0.2.55', '2123 4567', 'owner@example.com' ) as $secret ) {
+			$this->assertStringNotContainsString( $secret, $encoded, $secret );
+		}
+		$this->assertSame( '***67', $on_user['values']->mcpaa_phone );
+
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$shared = $this->assertOk( $this->run_ability( 'get-acf-fields', array( 'user_id' => $user ) ) );
+		$this->assertSame( '+356 2123 4567', $shared['values']->mcpaa_phone );
+		acf_remove_local_field_group( 'group_mcpaa_pii' );
+	}
+
+	public function test_logins_and_slugs_keep_only_their_first_character_unless_shared(): void {
+		$user = self::factory()->user->create(
+			array(
+				'role'          => 'editor',
+				'user_login'    => 'kramer42',
+				'user_nicename' => 'kramer42',
+				'display_name'  => 'Cosmo Kramer',
+			)
+		);
+		$one = $this->assertOk( $this->run_ability( 'get-user', array( 'user_id' => $user, 'fields' => array( 'id', 'login' ) ) ) );
+		$this->assertSame( 'k***', $one['login'] );
+		$list = $this->assertOk( $this->run_ability( 'list-users', array( 'fields' => array( 'id', 'login' ) ) ) );
+		$this->assertStringNotContainsString( 'kramer42', (string) wp_json_encode( $list ) );
+
+		$this->assertSame( array( 'login' => 'k***', 'user_nicename' => 'k***', 'customer_username' => 'k***', 'slug' => 'kramer42' ), Redact::personal( array( 'login' => 'kramer42', 'user_nicename' => 'kramer42', 'customer_username' => 'kramer42', 'slug' => 'kramer42' ) ) );
+		$this->assertSame( array( 'slug' => 'k***' ), Redact::personal( array( 'slug' => 'kramer42' ), array(), false, array( 'slug' ) ) );
+
+		Settings::update( array( 'rest_read_routes' => array( '/wp/v2/users' ) ) );
+		$this->grant_network_power();
+		$rest = $this->assertOk( $this->run_ability( 'rest-read', array( 'route' => '/wp/v2/users', 'params' => array( 'context' => 'edit', 'search' => 'Cosmo' ) ) ) );
+		$this->assertSame( 200, $rest['status'], (string) wp_json_encode( $rest ) );
+		$this->assertNotEmpty( $rest['data'], (string) wp_json_encode( $rest ) );
+		$this->assertSame( 'k***', $rest['data'][0]['slug'] );
+		$this->assertStringNotContainsString( 'kramer42', (string) wp_json_encode( $rest ) );
+
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$this->assertSame( 'kramer42', $this->assertOk( $this->run_ability( 'get-user', array( 'user_id' => $user, 'fields' => array( 'login' ) ) ) )['login'] );
+	}
+
+	public function test_error_log_masks_dumps_hashes_auth_values_and_contact_details(): void {
+		$file = wp_tempnam( 'mcpaa-log' );
+		$log  = $file . '.log';
+		rename( $file, $log );
+		$lines = array(
+			'[x] Array',
+			'(',
+			'    [user_pass] => hunter2-print-r',
+			'    [nested] => Array',
+			')',
+			'array(1) {',
+			'  ["api_token"]=>',
+			'  string(14) "vardump-secret"',
+			'}',
+			'[x] stored hash $P$BZlPX7NIx8MYpXokBW2AGsN7i.aUOt0 for admin',
+			'[x] bcrypt $2y$10$abcdefghijklmnopqrstuuJw1y8oXaVlD1bXQ2Ty7Q4d3gZbYz9Wq',
+			'[x] wp hash $wp$2y$10$abcdefghijklmnopqrstuuJw1y8oXaVlD1bXQ2Ty7Q4d3gZbYz9Wq',
+			'[x] header Authorization: Token tok-value-123',
+			'[x] header Authorization: Basic dXNlcjpwYXNz',
+			'[x] login failed for mary@example.com from 203.0.113.9',
+		);
+		file_put_contents( $log, implode( "\n", $lines ) . "\n" );
+		$path = static function () use ( $log ) {
+			return $log;
+		};
+		add_filter( 'mcpaa_error_log_path', $path );
+
+		$out  = $this->assertOk( $this->run_ability( 'get-error-log', array( 'lines' => 50 ) ) );
+		$text = implode( "\n", $out['lines'] );
+		$this->assertCount( count( $lines ), $out['lines'] );
+		foreach ( array( 'hunter2-print-r', 'vardump-secret', '$P$BZlPX7NIx8MYpXokBW2AGsN7i', 'abcdefghijklmnopqrstuuJw1y8', 'tok-value-123', 'dXNlcjpwYXNz', 'mary@example.com', '203.0.113.9' ) as $secret ) {
+			$this->assertStringNotContainsString( $secret, $text, $secret );
+		}
+		$this->assertStringContainsString( '[nested] => Array', $text, 'nested arrays keep their shape' );
+		$this->assertStringContainsString( 'm***@e***.com', $text );
+
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$shared = implode( "\n", $this->assertOk( $this->run_ability( 'get-error-log', array( 'lines' => 50 ) ) )['lines'] );
+		$this->assertStringContainsString( 'mary@example.com', $shared );
+		$this->assertStringNotContainsString( 'hunter2-print-r', $shared, 'credentials stay masked when contact details are shared' );
+		remove_filter( 'mcpaa_error_log_path', $path );
+		unlink( $log );
+	}
+
+	public function test_get_user_on_multisite_hides_users_of_other_sites(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		$outsider = self::factory()->user->create( array( 'role' => 'editor' ) );
+		remove_user_from_blog( $outsider, get_current_blog_id() );
+		$member = self::factory()->user->create( array( 'role' => 'editor' ) );
+
+		$out = $this->run_ability( 'get-user', array( 'user_id' => $outsider ) );
+		$this->assertWPError( $out );
+		$this->assertSame( 'mcpaa_not_found', $out->get_error_code() );
+		$this->assertOk( $this->run_ability( 'get-user', array( 'user_id' => $member ) ) );
 	}
 }

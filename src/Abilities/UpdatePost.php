@@ -132,6 +132,9 @@ final class UpdatePost {
 		foreach ( self::FIELD_MAP as $key => $field ) {
 			if ( array_key_exists( $key, $input ) ) {
 				$postarr[ $field ] = (string) $input[ $key ];
+				if ( Redact::adds_masked( $postarr[ $field ], (string) $post->$field ) ) {
+					return Redact::masked_write_error();
+				}
 			}
 		}
 		if ( 1 === count( $postarr ) && ! Write::has_extras( $input ) ) {

@@ -450,6 +450,14 @@ class Test_Approval_Modes extends TestCase {
 		$draft = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => 'Hello' ) );
 		$this->assertTrue( $this->approval_needed( $this->ability( 'replace-in-post', array( 'post_id' => $draft, 'find' => 'Hello', 'replace' => 'Bye' ) ) ) );
 		$this->assertTrue( $this->approval_needed( $this->ability( 'replace-in-post', array( 'post_id' => $draft, 'find' => 'Hel+o', 'replace' => 'Bye', 'regex' => true ) ) ) );
+
+		$this->assertNotWPError( $this->ability( 'replace-in-post', array( 'post_id' => $draft, 'find' => 'Hello', 'replace' => 'Bye', 'dry_run' => true ) ), 'a preview never waits for approval' );
+
+		$input = array( 'post_id' => $draft, 'find' => 'Hello', 'replace' => 'Bye' );
+		$held  = $this->ability( 'replace-in-post', $input );
+		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
+		$this->assertNotWPError( $this->ability( 'replace-in-post', $input ), 'one approval is enough' );
+		$this->assertSame( 'Bye', get_post( $draft )->post_content );
 	}
 
 	public function test_an_editorial_editor_gets_the_same_approval_rule_for_regex_as_for_plain_replace(): void {

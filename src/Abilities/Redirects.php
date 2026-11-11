@@ -87,6 +87,7 @@ final class Redirects {
 					'risk'        => 'write',
 					'object_type' => self::TYPE,
 					'always_approve' => true,
+					'preview'     => array( __CLASS__, 'preview' ),
 				),
 			),
 		);
@@ -170,6 +171,52 @@ final class Redirects {
 	}
 
 	/**
+	 * Login, admin, XML-RPC and REST addresses must keep working, so they
+	 * can't be redirected.
+	 */
+	private static function protected_origin( string $origin ): bool {
+		$path = strtolower( rawurldecode( $origin ) );
+		$path = (string) preg_replace( '#^(?:\.?/)+#', '', $path );
+		return 1 === preg_match( '#^(?:wp-login\.php|xmlrpc\.php|wp-admin|wp-json)(?:[/?\#]|$)#', $path ) || 1 === preg_match( '#[?&]rest_route=#', $path );
+	}
+
+	private static function is_external( string $target ): bool {
+		if ( 0 === strpos( $target, '/' ) && 0 !== strpos( $target, '//' ) ) {
+			return false;
+		}
+		return strtolower( (string) wp_parse_url( $target, PHP_URL_HOST ) ) !== strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+	}
+
+	/**
+	 * What create-redirect will add, for its approval request.
+	 *
+	 * @param mixed $input
+	 * @return array<string,mixed>
+	 */
+	public static function preview( $input = null ): array {
+		$input    = Support::arr( $input );
+		$origin   = self::normalise_origin( (string) ( $input['origin'] ?? '' ) );
+		$target   = self::normalise_target( (string) ( $input['target'] ?? '' ) );
+		$type     = (int) ( $input['type'] ?? 301 );
+		$external = '' !== $target && self::is_external( $target );
+		$facts    = array(
+			array( __( 'Old URL', 'mcp-ai-agent' ), '/' . $origin ),
+			array( __( 'Goes to', 'mcp-ai-agent' ), $target ),
+			array( __( 'Type', 'mcp-ai-agent' ), 302 === $type ? __( '302, temporary', 'mcp-ai-agent' ) : __( '301, permanent', 'mcp-ai-agent' ) ),
+		);
+		if ( $external ) {
+			/* translators: %s: host name of the target */
+			$facts[] = array( __( 'External site', 'mcp-ai-agent' ), sprintf( __( 'Visitors are sent away from this site, to %s. Check that you trust it.', 'mcp-ai-agent' ), (string) wp_parse_url( $target, PHP_URL_HOST ) ) );
+		}
+		return array(
+			'kind'  => 'yoast_redirect',
+			/* translators: 1: old path, 2: target */
+			'title' => sprintf( __( 'Redirect /%1$s to %2$s', 'mcp-ai-agent' ), $origin, $target ),
+			'facts' => $facts,
+		);
+	}
+
+	/**
 	 * @param array<string,mixed> $input
 	 * @return array<string,mixed>|\WP_Error
 	 */
@@ -184,6 +231,9 @@ final class Redirects {
 		}
 		if ( ! in_array( $type, self::CODES, true ) ) {
 			return Support::error( 'bad_redirect', __( 'type must be 301 or 302.', 'mcp-ai-agent' ) );
+		}
+		if ( self::protected_origin( $origin ) ) {
+			return Support::error( 'protected_origin', __( 'Login, admin, XML-RPC and REST API addresses cannot be redirected. Nothing was changed.', 'mcp-ai-agent' ), 403 );
 		}
 		$existing = self::all();
 		if ( isset( $existing[ $origin ] ) ) {

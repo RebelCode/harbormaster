@@ -4,6 +4,8 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
+use RebelCode\McpAiAgent\Safety\ApprovalMode;
+
 defined( 'ABSPATH' ) || exit;
 
 final class ReplaceInPost {
@@ -16,6 +18,9 @@ final class ReplaceInPost {
 	private const DELIM       = "\x1f";
 	private const MAX_SNIPPET = 5;
 	private const CONTEXT     = 40;
+	private const MAX_PATTERN = 100;
+	private const MAX_TEXT    = 204800;
+	private const MAX_REPEAT  = 5;
 	private const MARKUP      = '/<!--.*?-->|<(script|style)\b[^>]*>.*?<\/\1\s*>|<!\[CDATA\[.*?\]\]>|<\/?[a-z](?:[^>"\']|"[^"]*"|\'[^\']*\')*>|<\/?[a-z][^>]*>|<![a-z][^>]*>|&(?:[a-z][a-z0-9]*|#[0-9]+|#x[0-9a-f]+);/is';
 
 	public static function register(): void {
@@ -72,11 +77,11 @@ final class ReplaceInPost {
 	 */
 	private static function pattern( string $find, bool $regex, bool $case_sensitive ) {
 		if ( $regex ) {
-			if ( strlen( $find ) > 300 || false !== strpos( $find, self::DELIM ) ) {
+			if ( strlen( $find ) > self::MAX_PATTERN || false !== strpos( $find, self::DELIM ) ) {
 				return Support::error( 'unsafe_pattern', __( 'The pattern is too long or contains control characters.', 'mcp-ai-agent' ) );
 			}
-			if ( 1 === preg_match( '/\((?:[^()\\\\]|\\\\.)*[+*}](?:[^()\\\\]|\\\\.)*\)\s*[+*{]/', $find ) || 1 === preg_match( '/\(\?(?:R|\d|&|P>)/', $find ) ) {
-				return Support::error( 'unsafe_pattern', __( 'That pattern nests repeating groups or recurses, which can hang the server. Simplify it.', 'mcp-ai-agent' ) );
+			if ( 1 === preg_match( '/\((?:[^()\\\\]|\\\\.)*[+*}](?:[^()\\\\]|\\\\.)*\)\s*[+*{]/', $find ) || 1 === preg_match( '/\(\?(?:R|\d|&|P>)/', $find ) || self::repeats_alternation( $find ) ) {
+				return Support::error( 'unsafe_pattern', __( 'That pattern nests repeating groups, repeats a group with alternatives or more than five times, or recurses, which can hang the server. Simplify it.', 'mcp-ai-agent' ) );
 			}
 			$body = $find;
 		} else {
@@ -84,16 +89,62 @@ final class ReplaceInPost {
 		}
 		$pattern = self::DELIM . $body . self::DELIM . 'u' . ( $case_sensitive ? '' : 'i' );
 		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-		if ( false === @preg_match( $pattern, '' ) ) {
+		$empty = @preg_match( $pattern, '' );
+		if ( false === $empty ) {
 			return Support::error( 'bad_pattern', __( 'That is not a valid pattern.', 'mcp-ai-agent' ) );
 		}
+		if ( 1 === $empty ) {
+			return Support::error( 'unsafe_pattern', __( 'That pattern matches empty text, so it would insert the replacement everywhere. Make it match at least one character.', 'mcp-ai-agent' ) );
+		}
 		return $pattern;
+	}
+
+	/**
+	 * Whether a group that contains alternatives is repeated, or any group is
+	 * repeated more than MAX_REPEAT times. Both multiply the paths the regex
+	 * engine tries on text that almost matches.
+	 */
+	private static function repeats_alternation( string $find ): bool {
+		$open = array();
+		$len  = strlen( $find );
+		for ( $i = 0; $i < $len; $i++ ) {
+			$char = $find[ $i ];
+			if ( '\\' === $char ) {
+				++$i;
+			} elseif ( '[' === $char ) {
+				$i += ( '^' === ( $find[ $i + 1 ] ?? '' ) ? 1 : 0 );
+				$i += ( ']' === ( $find[ $i + 1 ] ?? '' ) ? 1 : 0 );
+				for ( ++$i; $i < $len && ']' !== $find[ $i ]; $i++ ) {
+					$i += '\\' === $find[ $i ] ? 1 : 0;
+				}
+			} elseif ( '(' === $char ) {
+				$open[] = false;
+			} elseif ( '|' === $char && $open ) {
+				$open[ count( $open ) - 1 ] = true;
+			} elseif ( ')' === $char && $open ) {
+				$alternatives = array_pop( $open );
+				if ( $alternatives && $open ) {
+					$open[ count( $open ) - 1 ] = true;
+				}
+				$after = substr( $find, $i + 1 );
+				if ( $alternatives && 1 === preg_match( '/^(?:[*+?]|\{\d*,?\d*\})/', $after ) ) {
+					return true;
+				}
+				if ( 1 === preg_match( '/^\{(\d+)(,(\d*))?\}/', $after, $count ) && ( (int) $count[1] > self::MAX_REPEAT || ( isset( $count[2] ) && ( '' === $count[3] || (int) $count[3] > self::MAX_REPEAT ) ) ) ) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/**
 	 * @return array{0:string,1:int,2:array<int,string>}|\WP_Error
 	 */
 	private static function apply( string $pattern, bool $regex, string $replace, string $text, bool $text_only = false ) {
+		if ( $regex && strlen( $text ) > self::MAX_TEXT ) {
+			return Support::error( 'text_too_large', __( 'This field is too long for a regular expression. Use a plain find instead.', 'mcp-ai-agent' ), 413 );
+		}
 		$limit = ini_get( 'pcre.backtrack_limit' );
 		// phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.IniSet.Risky
 		ini_set( 'pcre.backtrack_limit', '200000' );
@@ -103,6 +154,11 @@ final class ReplaceInPost {
 				return Support::error( 'pattern_failed', __( 'The pattern could not be run on this text.', 'mcp-ai-agent' ) );
 			}
 			$hits = $found[0];
+			foreach ( $hits as $hit ) {
+				if ( '' === $hit[0] ) {
+					return Support::error( 'unsafe_pattern', __( 'That pattern matches empty text, so it would insert the replacement everywhere. Make it match at least one character.', 'mcp-ai-agent' ) );
+				}
+			}
 			if ( $text_only && $count > 0 ) {
 				$hits  = self::outside_markup( $hits, $text );
 				$count = count( $hits );
@@ -195,6 +251,12 @@ final class ReplaceInPost {
 		if ( is_wp_error( $pattern ) ) {
 			return $pattern;
 		}
+		if ( ApprovalMode::ASK_ALL_WRITES !== ApprovalMode::current() ) {
+			$denied = Write::guard( Registry::PREFIX . 'replace-in-post', $input, false );
+			if ( $denied ) {
+				return $denied;
+			}
+		}
 		$replace   = (string) ( $input['replace'] ?? '' );
 		$text_only = ! $regex && false === strpos( $find, '<' );
 		if ( $text_only && ( false !== strpos( $replace, '<!--' ) || false !== strpos( $replace, '-->' ) ) ) {
@@ -222,7 +284,7 @@ final class ReplaceInPost {
 			$updates[ $column ] = $new;
 			$report[ $name ]  = array(
 				'count' => $count,
-				'hits'  => $snippets,
+				'hits'  => Redact::personal( $snippets, array(), true ),
 			);
 		}
 

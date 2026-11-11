@@ -96,7 +96,9 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		$one = $this->assertOk( $this->run_ability( 'get-post-meta', array( 'post_id' => $id, 'keys' => array( 'color', 'missing' ) ) ) );
 		$this->assertNull( $one['meta']->missing );
 
+		register_post_meta( 'post', 'size', array( 'type' => 'array', 'single' => true ) );
 		$result = $this->assertOk( $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'color' => 'blue', 'size' => array( 1, 2 ), 'long' => null ) ) ) );
+		unregister_post_meta( 'post', 'size' );
 		$this->assertSame( 'blue', get_post_meta( $id, 'color', true ) );
 		$this->assertSame( array( 1, 2 ), get_post_meta( $id, 'size', true ) );
 		$this->assertSame( '', get_post_meta( $id, 'long', true ) );

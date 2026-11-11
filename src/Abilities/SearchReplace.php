@@ -290,6 +290,9 @@ final class SearchReplace {
 		if ( self::looks_like_probe( $input ) ) {
 			return Support::error( 'credential_search', __( 'Searching for text shaped like a credential is not allowed.', 'mcp-ai-agent' ), 403 );
 		}
+		if ( Redact::refuses_search( (string) ( $input['search'] ?? '' ) ) ) {
+			return Redact::search_refused_error();
+		}
 		if ( self::needs_approval( $input ) ) {
 			$denied = Write::guard( 'mcp-ai-agent/search-replace-preview', $input, true, true );
 			if ( $denied ) {
@@ -307,8 +310,9 @@ final class SearchReplace {
 		}
 
 		$samples = array();
+		$masking = ! Redact::shares_contact_details();
 		foreach ( $result['samples'] as $sample ) {
-			if ( self::sample_is_sensitive( $sample ) ) {
+			if ( self::sample_is_sensitive( $sample ) || ( $masking && in_array( strtolower( (string) $sample['column'] ), array( 'comment_author_email', 'comment_author_ip' ), true ) ) ) {
 				continue;
 			}
 			list( $before, $after ) = self::snippets( (string) $sample['before'], (string) $sample['after'] );
@@ -316,8 +320,8 @@ final class SearchReplace {
 				'table'  => $sample['table'],
 				'row'    => $sample['row'],
 				'column' => $sample['column'],
-				'before' => $before,
-				'after'  => $after,
+				'before' => Redact::personal( $before, array(), true ),
+				'after'  => Redact::personal( $after, array(), true ),
 			);
 		}
 

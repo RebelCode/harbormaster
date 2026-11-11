@@ -255,4 +255,37 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 		$this->assertDeniedFor( 'editor', 'search-replace-run', array( 'search' => 'a', 'replace' => 'b' ) );
 		$this->assertSame( 0, $this->count_rows( 'approvals' ) );
 	}
+
+	public function test_preview_hides_contact_details_unless_shared(): void {
+		$post = self::factory()->post->create( array( 'post_content' => 'Ping carol@example.com from 203.0.113.77 about zebrafish-marker', 'post_status' => 'draft' ) );
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'      => $post,
+				'comment_author_email' => 'carol@example.com',
+				'comment_author_IP'    => '203.0.113.77',
+				'comment_content'      => 'zebrafish-marker from carol@example.com',
+			)
+		);
+
+		$refused = $this->run_ability( 'search-replace-preview', array( 'search' => 'carol@example.com', 'replace' => 'x' ) );
+		$this->assertWPError( $refused );
+		$this->assertSame( 'mcpaa_search_refused', $refused->get_error_code() );
+
+		$preview = $this->assertOk( $this->run_ability( 'search-replace-preview', array( 'search' => 'zebrafish-marker', 'replace' => 'x', 'samples' => 20 ) ) );
+		$this->assertNotEmpty( $preview['samples'] );
+		$text = (string) wp_json_encode( $preview );
+		$this->assertStringNotContainsString( 'carol@example.com', $text );
+		$this->assertStringNotContainsString( '203.0.113.77', $text );
+		$this->assertStringContainsString( 'c***@e***.com', $text );
+
+		$by_ip = $this->assertOk( $this->run_ability( 'search-replace-preview', array( 'search' => '203.0.113.77', 'replace' => 'x', 'samples' => 20 ) ) );
+		$this->assertGreaterThanOrEqual( 2, $by_ip['rows'], 'the comment IP column and the post both match' );
+		$this->assertSame( array(), array_values( array_intersect( array( 'comment_author_IP', 'comment_author_email' ), array_column( $by_ip['samples'], 'column' ) ) ) );
+		$this->assertStringNotContainsString( '203.0.113.77', (string) wp_json_encode( $by_ip ) );
+
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$shared = $this->assertOk( $this->run_ability( 'search-replace-preview', array( 'search' => '203.0.113.77', 'replace' => 'x', 'samples' => 20 ) ) );
+		$this->assertContains( 'comment_author_IP', array_column( $shared['samples'], 'column' ), 'control: with sharing on the IP column is sampled' );
+		$this->assertOk( $this->run_ability( 'search-replace-preview', array( 'search' => 'carol@example.com', 'replace' => 'x' ) ) );
+	}
 }
