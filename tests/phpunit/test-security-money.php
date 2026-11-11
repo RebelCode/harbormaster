@@ -198,7 +198,7 @@ class Test_Security_Money extends TestCase {
 		$this->assertSame( '1', wc_get_product( $variation )->get_regular_price( 'edit' ) );
 	}
 
-	public function test_live_coupon_terms_ask_with_the_flag_off_and_a_code_change_does_not(): void {
+	public function test_live_coupon_terms_and_code_ask_with_the_flag_off(): void {
 		$id      = $this->coupon( 'live-terms' );
 		$product = $this->product( 'draft', 'Target' );
 		$this->woo_profile( false );
@@ -218,8 +218,12 @@ class Test_Security_Money extends TestCase {
 		$this->assertSame( 0, (int) $coupon->get_usage_limit( 'edit' ) );
 		$this->assertSame( array(), $coupon->get_email_restrictions( 'edit' ) );
 
-		$this->assertRan( $this->run_ability( 'update-woo-coupon', array( 'coupon_id' => $id, 'code' => 'live-renamed' ) ), 'the code alone follows the flag' );
-		$this->assertSame( 'live-renamed', ( new \WC_Coupon( $id ) )->get_code( 'edit' ) );
+		$this->assertAsks( $this->run_ability( 'update-woo-coupon', array( 'coupon_id' => $id, 'code' => 'live-renamed' ) ), 'renaming the code shoppers type' );
+		$this->assertSame( 'live-terms', ( new \WC_Coupon( $id ) )->get_code( 'edit' ) );
+
+		$draft = $this->coupon( 'draft-name', 'draft' );
+		$this->assertRan( $this->run_ability( 'update-woo-coupon', array( 'coupon_id' => $draft, 'code' => 'draft-renamed' ) ), 'control: a draft coupon renames freely' );
+		$this->assertSame( 'draft-renamed', ( new \WC_Coupon( $draft ) )->get_code( 'edit' ) );
 	}
 
 	public function test_a_draft_coupon_amount_does_not_ask(): void {
