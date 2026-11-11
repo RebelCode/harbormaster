@@ -111,4 +111,83 @@ class Test_Schema_Upgrade extends TestCase {
 		$this->assertSame( hash( 'sha256', '{}' ), $wpdb->get_var( 'SELECT input_hash FROM `' . Schema::table( 'approvals' ) . '`' ), 'an existing approval gets the hash of its stored input' );
 		$this->assertSame( array( 'bucket', 'used', 'expires_at' ), $this->columns( 'counters' ) );
 	}
+
+	private function create_version_nine_tables(): void {
+		global $wpdb;
+		$approvals = Schema::table( 'approvals' );
+		$counters  = Schema::table( 'counters' );
+		$charset   = $wpdb->get_charset_collate();
+		$wpdb->query( "DROP TABLE IF EXISTS `{$approvals}`, `{$counters}`" );
+		$wpdb->query(
+			"CREATE TABLE `{$approvals}` (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				session_id varchar(191) NOT NULL DEFAULT '',
+				client_id varchar(191) NOT NULL DEFAULT '',
+				user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				profile_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				grant_key varchar(64) NOT NULL DEFAULT '',
+				mode varchar(32) NOT NULL DEFAULT 'ask',
+				forced tinyint(1) unsigned NOT NULL DEFAULT 0,
+				scope varchar(16) NOT NULL DEFAULT 'once',
+				tier varchar(16) NOT NULL DEFAULT '',
+				writes int(10) unsigned NOT NULL DEFAULT 1,
+				ability varchar(191) NOT NULL DEFAULT '',
+				input longtext NULL,
+				preview longtext NULL,
+				status varchar(20) NOT NULL DEFAULT 'pending',
+				created_at datetime NOT NULL,
+				decided_by bigint(20) unsigned NULL DEFAULT NULL,
+				decided_at datetime NULL DEFAULT NULL,
+				decided_via varchar(16) NOT NULL DEFAULT '',
+				decided_email varchar(191) NOT NULL DEFAULT '',
+				notice varchar(16) NOT NULL DEFAULT '',
+				PRIMARY KEY  (id),
+				KEY status (status),
+				KEY notice (notice),
+				KEY session_id (session_id)
+			) {$charset}"
+		);
+		foreach ( array( '{"post_id":5}', '{"post_id":6}' ) as $input ) {
+			$wpdb->insert(
+				$approvals,
+				array(
+					'ability'    => 'mcp-ai-agent/update-post',
+					'input'      => $input,
+					'status'     => 'approved',
+					'writes'     => 3,
+					'tier'       => 'always',
+					'created_at' => gmdate( 'Y-m-d H:i:s' ),
+				)
+			);
+		}
+		update_option( Schema::VERSION_OPTION, 9, false );
+	}
+
+	public function test_a_site_on_the_version_nine_schema_gets_the_hash_backfill_counters_and_state_column(): void {
+		global $wpdb;
+		$this->create_version_nine_tables();
+		$approvals = Schema::table( 'approvals' );
+		$this->assertNotContains( 'input_hash', $this->columns( 'approvals' ), 'the fixture is the old schema' );
+		$this->assertNotContains( 'state_version', $this->columns( 'approvals' ) );
+		$this->assertNull( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', Schema::table( 'counters' ) ) ), 'the fixture has no counters table' );
+
+		Schema::maybe_upgrade();
+
+		$this->assertSame( 10, Schema::VERSION );
+		$this->assertSame( Schema::VERSION, (int) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", Schema::VERSION_OPTION ) ) );
+		foreach ( array( 'input_hash', 'state_version' ) as $column ) {
+			$this->assertContains( $column, $this->columns( 'approvals' ), "approvals.{$column}" );
+		}
+		$this->assertSame( array( 'bucket', 'used', 'expires_at' ), $this->columns( 'counters' ) );
+		$this->assertSame( 2, (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$approvals}`" ), 'existing approvals survive' );
+		$rows = $wpdb->get_results( "SELECT input, input_hash, state_version, writes, tier FROM `{$approvals}` ORDER BY id", ARRAY_A );
+		$this->assertCount( 2, $rows );
+		foreach ( $rows as $row ) {
+			$this->assertSame( hash( 'sha256', $row['input'] ), $row['input_hash'], 'the hash of the stored input is backfilled' );
+			$this->assertSame( '', $row['state_version'], 'old approvals carry no state binding' );
+			$this->assertSame( '3', $row['writes'] );
+			$this->assertSame( 'always', $row['tier'] );
+		}
+		$this->assertNotSame( $rows[0]['input_hash'], $rows[1]['input_hash'] );
+	}
 }
