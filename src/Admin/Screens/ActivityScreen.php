@@ -74,7 +74,7 @@ final class ActivityScreen {
 
 		echo '<details class="mcpaa-session"' . ( $open ? ' open' : '' ) . '>';
 		echo '<summary><span class="mcpaa-session-main">';
-		echo '<strong>' . esc_html( Screens::client_label( (string) $session['client_id'] ) ) . '</strong>';
+		echo '<strong>' . esc_html( Screens::client_label( (string) $session['client_id'], (int) $session['user_id'] ) ) . '</strong>';
 		$user = Screens::user_label( (int) $session['user_id'] );
 		if ( '' !== $user ) {
 			echo ' <span class="mcpaa-muted">' . esc_html( $user ) . '</span>';

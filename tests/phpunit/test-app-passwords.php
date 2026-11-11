@@ -260,6 +260,19 @@ class Test_App_Passwords extends TestCase {
 		$_GET = array();
 	}
 
+	public function test_each_application_password_is_its_own_client(): void {
+		$one = $this->connect_page_password();
+		$two = $this->connect_page_password();
+		$this->sign_in_with_app_password( $one['password'], '/wp-json/mcp-ai-agent/mcp' );
+		$first = \RebelCode\McpAiAgent\Safety\Context::from_request( new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' ) );
+		$this->sign_in_with_app_password( $two['password'], '/wp-json/mcp-ai-agent/mcp' );
+		$second = \RebelCode\McpAiAgent\Safety\Context::from_request( new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' ) );
+
+		$this->assertStringStartsWith( 'app-password:', $first->client_id() );
+		$this->assertNotSame( $first->client_id(), $second->client_id() );
+		$this->assertStringStartsWith( 'Application Password: ', \RebelCode\McpAiAgent\Admin\Screens\Screens::client_label( $first->client_id(), $this->admin_id ) );
+	}
+
 	public function test_a_case_variant_of_the_mcp_route_is_the_mcp_route(): void {
 		$this->assertTrue( Server::is_server_route( '/MCP-AI-AGENT/mcp' ) );
 		$this->assertTrue( Server::is_server_route( '/mcp-ai-agent/MCP/' ) );

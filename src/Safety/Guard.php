@@ -106,7 +106,7 @@ final class Guard {
 		}
 
 		$encoded = self::encode_input( $input );
-		if ( self::consume_approval( $user_id, $client_id, $ability, $encoded, $writes ) ) {
+		if ( self::consume_approval( $user_id, $client_id, Profiles::active_id(), $ability, $encoded, $writes ) ) {
 			return;
 		}
 
@@ -354,12 +354,12 @@ final class Guard {
 		return array_map( array( __CLASS__, 'canonical' ), $value );
 	}
 
-	private static function consume_approval( int $user_id, string $client_id, string $ability, string $encoded, int $writes = 1 ): bool {
+	private static function consume_approval( int $user_id, string $client_id, int $profile_id, string $ability, string $encoded, int $writes = 1 ): bool {
 		global $wpdb;
 		self::expire_stale();
 		$table = Schema::table( 'approvals' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE user_id = %d AND client_id = %s AND ability = %s AND status = %s AND input = %s AND writes >= %d ORDER BY id ASC LIMIT 1', $table, $user_id, $client_id, $ability, self::STATUS_APPROVED, $encoded, $writes ) );
+		$id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE user_id = %d AND client_id = %s AND profile_id = %d AND ability = %s AND status = %s AND input = %s AND writes >= %d ORDER BY id ASC LIMIT 1', $table, $user_id, $client_id, $profile_id, $ability, self::STATUS_APPROVED, $encoded, $writes ) );
 		if ( ! $id ) {
 			return false;
 		}

@@ -220,7 +220,7 @@ final class Mailer {
 	 */
 	public static function connection( array $row ): string {
 		$profile = (int) $row['profile_id'] > 0 ? Repository::get( (int) $row['profile_id'] ) : null;
-		return null !== $profile ? (string) $profile['name'] : Screens::client_label( (string) $row['client_id'] );
+		return null !== $profile ? (string) $profile['name'] : Screens::client_label( (string) $row['client_id'], (int) ( $row['user_id'] ?? 0 ) );
 	}
 
 	/**
