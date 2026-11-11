@@ -60,8 +60,12 @@ final class Upgrade {
 	}
 
 	/**
-	 * Password-to-profile entries saved before they carried a site id go to
-	 * this site, the one running the update.
+	 * Password-to-profile entries saved before they carried a site id. On a
+	 * single site they belong to it. On a network the profile id alone can't
+	 * say which site issued the password, so an entry is only claimed when
+	 * this site's profile with that id was issued to the same user for an
+	 * Application Password. The rest stay unclaimed, are refused, and Site
+	 * Health asks for them to be reissued.
 	 */
 	public static function scope_app_password_profiles(): void {
 		foreach ( get_users(
@@ -73,11 +77,26 @@ final class Upgrade {
 			)
 		) as $user_id ) {
 			foreach ( AppPasswordAuth::entries( (int) $user_id ) as $uuid => $entry ) {
-				if ( 0 === $entry['blog'] ) {
+				if ( 0 === $entry['blog'] && ( ! is_multisite() || self::issued_here_for_password( $entry['profile'], (int) $user_id ) ) ) {
 					AppPasswordAuth::assign_profile( (int) $user_id, $uuid, $entry['profile'] );
 				}
 			}
 		}
+	}
+
+	/**
+	 * A profile made for one user's Application Password: issued from the
+	 * Connections screen, or picked on the Connect page, and never used by
+	 * an OAuth connection.
+	 */
+	private static function issued_here_for_password( int $profile_id, int $user_id ): bool {
+		global $wpdb;
+		$profile = Repository::get( $profile_id );
+		if ( null === $profile || $user_id !== $profile['user_id'] || ! in_array( $profile['origin'], array( 'issued', 'consent' ), true ) ) {
+			return false;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return 0 === (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE profile_id = %d', Schema::table( 'oauth_grants' ), $profile_id ) );
 	}
 
 	/**

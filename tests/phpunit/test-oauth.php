@@ -321,41 +321,24 @@ class Test_OAuth extends TestCase {
 		$this->assertSame( 1, $this->count_rows( 'audit', "event = 'oauth_refresh_replay'" ) );
 	}
 
-	public function test_a_refresh_retried_within_seconds_gets_the_same_new_tokens(): void {
+	public function test_a_refresh_reused_within_seconds_gets_no_token_and_keeps_the_connection(): void {
 		$first  = $this->connect();
 		$second = $this->refresh( $first );
-		$again  = $this->refresh( $first );
 
-		$this->assertSame( $second['refresh_token'], $again['refresh_token'] );
-		$this->assertSame( $second['access_token'], $again['access_token'] );
-		$this->assertSame( $this->admin_id, $this->bearer_request( $second['access_token'], '/wp-json/mcp-ai-agent/mcp' ) );
+		try {
+			$this->refresh( $first );
+			$this->fail( 'Expected OAuthError invalid_grant' );
+		} catch ( OAuthError $e ) {
+			$this->assertSame( 'invalid_grant', $e->error() );
+			$this->assertStringContainsString( 'newest refresh token', $e->getMessage() );
+		}
+		$this->assertSame( 1, $this->count_rows( 'audit', "event = 'oauth_refresh_reuse'" ) );
 		$this->assertSame( 0, $this->count_rows( 'audit', "event = 'oauth_refresh_replay'" ) );
+		$this->assertCount( 1, Store::list_grants(), 'the connection stays' );
+		$this->assertSame( $this->admin_id, $this->bearer_request( $second['access_token'], '/wp-json/mcp-ai-agent/mcp' ) );
 
 		$third = $this->refresh( $second );
-		$this->assertNotSame( $second['refresh_token'], $third['refresh_token'] );
-	}
-
-	public function test_the_kept_refresh_response_opens_only_with_the_token_it_answered(): void {
-		global $wpdb;
-		$first = $this->connect();
-		$this->refresh( $first );
-		$stored = (string) get_transient( 'mcpaa_rt_next_' . Store::hash( $first['refresh_token'] ) );
-		$this->assertNotSame( '', $stored, 'control: the response is kept' );
-		$this->assertStringNotContainsString( 'mcpaa_rt_', (string) base64_decode( $stored ) );
-
-		// Another connection's token, pointed at the kept response, gets nothing out of it.
-		$other = $this->connect();
-		$wpdb->update( Schema::table( 'oauth_tokens' ), array( 'used_at' => time() ), array( 'token_hash' => Store::hash( $other['refresh_token'] ) ) );
-		set_transient( 'mcpaa_rt_next_' . Store::hash( $other['refresh_token'] ), $stored, 10 );
-		$this->assertOAuthError( 'invalid_grant', fn() => $this->refresh( $other ) );
-	}
-
-	public function test_a_refresh_retried_too_quickly_to_have_a_response_does_not_revoke(): void {
-		$first = $this->connect();
-		$this->refresh( $first );
-		delete_transient( 'mcpaa_rt_next_' . Store::hash( $first['refresh_token'] ) );
-		$this->assertOAuthError( 'invalid_grant', fn() => $this->refresh( $first ) );
-		$this->assertCount( 1, Store::list_grants() );
+		$this->assertNotSame( $second['refresh_token'], $third['refresh_token'], 'the newest token still refreshes' );
 	}
 
 	public function test_authorization_code_is_single_use(): void {

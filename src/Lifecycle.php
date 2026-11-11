@@ -123,6 +123,24 @@ final class Lifecycle {
 		return $orphans;
 	}
 
+	/**
+	 * Passwords held by this site's users whose entry has no site, which
+	 * sign in nowhere.
+	 *
+	 * @return array<int,array<int,string>>
+	 */
+	public static function unclaimed_passwords(): array {
+		$unclaimed = array();
+		foreach ( self::users_with_passwords( get_current_blog_id() ) as $user_id ) {
+			foreach ( AppPasswordAuth::entries( $user_id ) as $uuid => $entry ) {
+				if ( 0 === $entry['blog'] ) {
+					$unclaimed[ $user_id ][] = $uuid;
+				}
+			}
+		}
+		return $unclaimed;
+	}
+
 	public static function network_active(): bool {
 		if ( ! is_multisite() ) {
 			return false;
@@ -170,6 +188,11 @@ final class Lifecycle {
 			if ( $listed ) {
 				$problems[] = __( 'On a multisite network an Application Password works on every site its user belongs to, including sites where MCP AI Agent is not active to limit it. Revoke these from each user\'s profile and connect with OAuth instead, or network-activate the plugin:', 'mcp-ai-agent' );
 			}
+		}
+		$unclaimed = self::unclaimed_passwords();
+		if ( $unclaimed ) {
+			$problems[] = __( 'Reissue needed: these were issued before passwords recorded their site, and the site could not be worked out, so they no longer sign in. Revoke them from each user\'s profile and issue new ones:', 'mcp-ai-agent' );
+			$listed     = array_merge( $listed, self::password_labels( array_keys( $unclaimed ), $unclaimed ) );
 		}
 		$orphans = self::orphaned_passwords();
 		if ( $orphans ) {

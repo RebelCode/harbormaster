@@ -60,6 +60,7 @@ class Test_Auth_Hardening extends TestCase {
 				'name'    => 'Issued',
 				'preset'  => 'read-only',
 				'user_id' => $user_id,
+				'origin'  => 'issued',
 			)
 		);
 		$created = AppPassword::issue( get_userdata( $user_id ), $profile_id );
@@ -223,6 +224,48 @@ class Test_Auth_Hardening extends TestCase {
 		);
 		$this->assertSame( $this->admin_id, $this->sign_in( $this->admin_id, $created['password'] ) );
 		$this->assertSame( $profile_id, Profiles::active_id() );
+	}
+
+	public function test_multisite_leaves_an_entry_unclaimed_when_this_sites_profile_is_someone_elses(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		list( $profile_id, $created ) = $this->issued( $this->admin_id );
+		$uuid = (string) array_key_first( AppPasswordAuth::profile_map( $this->admin_id ) );
+		$site_b = (int) self::factory()->blog->create();
+		add_user_to_blog( $site_b, $this->admin_id, 'administrator' );
+		$other = self::factory()->user->create( array( 'role' => 'editor' ) );
+
+		switch_to_blog( $site_b );
+		\RebelCode\McpAiAgent\Schema::install();
+		global $wpdb;
+		$wpdb->query( 'DELETE FROM `' . \RebelCode\McpAiAgent\Schema::table( 'profiles' ) . '`' );
+		$on_b = 0;
+		while ( $on_b < $profile_id ) {
+			$on_b = Repository::create(
+				array(
+					'name'    => 'Someone else on site B',
+					'preset'  => Presets::FULL,
+					'user_id' => $other,
+					'origin'  => 'issued',
+				)
+			);
+		}
+		$this->assertSame( $profile_id, $on_b, 'precondition: the same profile id exists on site B for another user' );
+		update_user_meta( $this->admin_id, AppPasswordAuth::META_PROFILES, array( $uuid => $profile_id ) );
+
+		Upgrade::scope_app_password_profiles();
+		$entry     = AppPasswordAuth::entry( $this->admin_id, $uuid );
+		$signed_in = $this->sign_in( $this->admin_id, $created['password'] );
+		$health    = Lifecycle::health_test();
+		restore_current_blog();
+
+		$this->assertSame( 0, $entry['blog'], 'left unclaimed' );
+		$this->assertSame( 0, $signed_in, 'not valid on site B' );
+		$this->assertStringContainsString( 'Reissue needed', $health['description'] );
+
+		Upgrade::scope_app_password_profiles();
+		$this->assertSame( get_current_blog_id(), AppPasswordAuth::entry( $this->admin_id, $uuid )['blog'], 'control: the issuing site claims it' );
 	}
 
 	public function test_multisite_profile_ids_do_not_cross_sites(): void {
