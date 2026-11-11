@@ -238,7 +238,7 @@ final class Journal {
 	public static function undo_change( int $change_id, bool $force = false ): bool {
 		global $wpdb;
 		self::$last_error = '';
-		$change = self::get_change( $change_id );
+		$change           = self::get_change( $change_id );
 		if ( null === $change || null !== $change['undone_at'] || Importer::READ_ONLY === $change['object_type'] ) {
 			return false;
 		}
@@ -511,7 +511,7 @@ final class Journal {
 				'reason'      => $reason,
 			);
 		}
-		self::$skipped    = $skipped;
+		self::$skipped = $skipped;
 		if ( ! $skipped ) {
 			self::$last_error = '';
 		} elseif ( $changed_since ) {
@@ -571,7 +571,7 @@ final class Journal {
 			$fields['post_date'] = self::NO_DATE;
 		}
 
-		$meta = array();
+		$meta    = array();
 		$ignored = self::ignored_meta();
 		foreach ( (array) get_post_meta( $post_id ) as $key => $values ) {
 			if ( in_array( (string) $key, $ignored, true ) ) {
@@ -653,7 +653,7 @@ final class Journal {
 			if ( isset( $fields['post_date'] ) && self::NO_DATE !== $fields['post_date'] ) {
 				$fields['edit_date'] = true;
 			}
-			$result       = wp_update_post( wp_slash( $fields ), true );
+			$result = wp_update_post( wp_slash( $fields ), true );
 			if ( is_wp_error( $result ) || (int) $result !== $post_id ) {
 				return false;
 			}

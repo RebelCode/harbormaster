@@ -336,7 +336,7 @@ final class Seo {
 		if ( null === $post ) {
 			return Support::not_found( 'post' );
 		}
-		$out = array(
+		$out    = array(
 			'id'      => $post->ID,
 			'version' => Write::post_version( $post->ID ),
 		);
@@ -501,11 +501,11 @@ final class Seo {
 			if ( isset( $input['noindex'] ) && ! isset( self::NOINDEX[ $input['noindex'] ] ) ) {
 				return Support::error( 'bad_value', __( 'noindex must be default, index or noindex.', 'mcp-ai-agent' ) );
 			}
-			$was      = $state['default'] ? 'default' : ( $state['noindex'] ? 'noindex' : 'index' );
-			$index    = isset( $input['noindex'] ) ? (string) $input['noindex'] : $was;
-			$nofollow = array_key_exists( 'nofollow', $input ) ? (bool) $input['nofollow'] : ( ! $state['default'] && $state['nofollow'] );
-			$default  = 'default' === $index && ! $nofollow;
-			$data     = array_merge(
+			$was              = $state['default'] ? 'default' : ( $state['noindex'] ? 'noindex' : 'index' );
+			$index            = isset( $input['noindex'] ) ? (string) $input['noindex'] : $was;
+			$nofollow         = array_key_exists( 'nofollow', $input ) ? (bool) $input['nofollow'] : ( ! $state['default'] && $state['nofollow'] );
+			$default          = 'default' === $index && ! $nofollow;
+			$data             = array_merge(
 				$data,
 				array(
 					'default'  => $default,

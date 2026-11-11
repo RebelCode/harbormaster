@@ -350,7 +350,7 @@ final class SearchReplace {
 	 * @return array<string,mixed>|\WP_Error
 	 */
 	public static function run( $input = null ) {
-		$input = Support::arr( $input );
+		$input  = Support::arr( $input );
 		$denied = Write::guard( self::RUN, $input, true, true );
 		if ( $denied ) {
 			return $denied;
@@ -454,7 +454,7 @@ final class SearchReplace {
 		$out = array();
 		foreach ( $tables as $table ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$row             = $wpdb->get_row( $wpdb->prepare( 'CHECKSUM TABLE %i', $table ), ARRAY_A );
+			$row           = $wpdb->get_row( $wpdb->prepare( 'CHECKSUM TABLE %i', $table ), ARRAY_A );
 			$out[ $table ] = is_array( $row ) ? (string) $row['Checksum'] : '';
 		}
 		return $out;

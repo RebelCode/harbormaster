@@ -288,7 +288,7 @@ final class Mailer {
 	 */
 	private static function html( array $items, string $site, bool $site_user ): string {
 		$labels = self::labels();
-		$out  = '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.5;color:#1d2327;max-width:640px">';
+		$out    = '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.5;color:#1d2327;max-width:640px">';
 		/* translators: %s: site name */
 		$out .= '<p>' . esc_html( sprintf( _n( 'An AI agent on %s is waiting for approval:', 'AI agents on %s are waiting for approval:', count( $items ), 'mcp-ai-agent' ), $site ) ) . '</p>';
 		foreach ( $items as $item ) {
