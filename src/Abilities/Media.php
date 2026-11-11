@@ -492,7 +492,13 @@ final class Media {
 			return array();
 		}
 		foreach ( $ips as $ip ) {
-			if ( false === filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) ) {
+			$packed = inet_pton( (string) $ip );
+			if ( false !== $packed && 16 === strlen( $packed ) && "\0\0\0\0\0\0\0\0\0\0\xff\xff" === substr( $packed, 0, 12 ) ) {
+				$ip = inet_ntop( substr( $packed, 12 ) );
+			}
+			$long = ip2long( (string) $ip );
+			// Carrier-grade NAT (100.64.0.0/10) and the benchmarking range (198.18.0.0/15) sit outside what the filter flags cover.
+			if ( false === filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) || ( false !== $long && ( 0x64400000 === ( $long & 0xFFC00000 ) || 0xC6120000 === ( $long & 0xFFFE0000 ) ) ) ) {
 				return array();
 			}
 		}
