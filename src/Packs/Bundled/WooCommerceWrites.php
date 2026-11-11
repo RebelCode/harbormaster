@@ -29,6 +29,8 @@ final class WooCommerceWrites {
 	 */
 	private const PRODUCT_MONEY = array( 'regular_price', 'sale_price', 'date_on_sale_from', 'date_on_sale_to', 'manage_stock', 'stock_quantity', 'stock_status', 'backorders' );
 	private const COUPON_MONEY  = array( 'code', 'discount_type', 'amount', 'date_expires', 'usage_limit', 'usage_limit_per_user', 'free_shipping', 'product_ids', 'excluded_product_ids', 'product_categories', 'excluded_product_categories', 'email_restrictions' );
+	private const PRICE_FIELDS  = array( 'regular_price', 'sale_price', 'sale_from', 'sale_to' );
+	private const STOCK_FIELDS  = array( 'manage_stock', 'stock_quantity', 'stock_status', 'backorders' );
 	private const PRODUCT_STATE = array(
 		'name'              => 'name',
 		'description'       => 'description',
@@ -350,7 +352,8 @@ final class WooCommerceWrites {
 
 	/**
 	 * What an approval of a product or variation write is bound to: its
-	 * status and the fields the call changes.
+	 * status and modified time, the fields the call changes, and all prices
+	 * or all stock settings when it changes any of them.
 	 *
 	 * @param mixed $input
 	 */
@@ -360,9 +363,19 @@ final class WooCommerceWrites {
 		if ( ! $product ) {
 			return '';
 		}
-		$state = array( 'status' => $product->get_status( 'edit' ) );
-		foreach ( array_intersect_key( self::PRODUCT_STATE, $input ) as $key => $prop ) {
-			$value         = $product->{'get_' . $prop}( 'edit' );
+		$keys = array_keys( array_intersect_key( self::PRODUCT_STATE, $input ) );
+		foreach ( array( self::PRICE_FIELDS, self::STOCK_FIELDS ) as $group ) {
+			if ( array_intersect( $group, $keys ) ) {
+				$keys = array_merge( $keys, $group );
+			}
+		}
+		$modified = $product->get_date_modified( 'edit' );
+		$state    = array(
+			'status'   => $product->get_status( 'edit' ),
+			'modified' => $modified instanceof \WC_DateTime ? $modified->getTimestamp() : 0,
+		);
+		foreach ( array_unique( $keys ) as $key ) {
+			$value         = $product->{'get_' . self::PRODUCT_STATE[ $key ]}( 'edit' );
 			$state[ $key ] = $value instanceof \WC_DateTime ? (string) $value->getTimestamp() : $value;
 		}
 		return (string) wp_json_encode( $state );

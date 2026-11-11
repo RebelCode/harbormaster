@@ -170,9 +170,10 @@ final class Write {
 	}
 
 	/**
-	 * With $input, only the post fields, custom fields and taxonomies the
-	 * call names count besides the modified time, so a view counter or
-	 * another plugin's meta doesn't move it.
+	 * With $input, the post's status, password, type and parent count, plus
+	 * only the post fields, custom fields and taxonomies the call names, so a
+	 * view counter or another plugin's meta doesn't move it. A taxonomy that
+	 * doesn't resolve falls back to the whole post.
 	 *
 	 * @param array<string,mixed>|null $input
 	 */
@@ -188,12 +189,22 @@ final class Write {
 			'meta'   => array(),
 			'terms'  => array(),
 		);
-		foreach ( array_intersect_key( self::POST_COLUMNS, $input ) as $column ) {
+		$columns = array_merge( array( 'post_status', 'post_password', 'post_type', 'post_parent' ), array_values( array_intersect_key( self::POST_COLUMNS, $input ) ) );
+		foreach ( $columns as $column ) {
 			$touched['fields'][ $column ] = $snapshot['fields'][ $column ] ?? null;
 		}
-		foreach ( array( 'meta' => 'meta', 'meta_changes' => 'meta', 'terms' => 'terms', 'term_changes' => 'terms' ) as $key => $part ) {
+		foreach ( array( 'meta', 'meta_changes' ) as $key ) {
 			foreach ( isset( $input[ $key ] ) && is_array( $input[ $key ] ) ? array_keys( $input[ $key ] ) : array() as $name ) {
-				$touched[ $part ][ (string) $name ] = $snapshot[ $part ][ $name ] ?? null;
+				$touched['meta'][ (string) $name ] = $snapshot['meta'][ (string) $name ] ?? null;
+			}
+		}
+		foreach ( array( 'terms', 'term_changes' ) as $key ) {
+			foreach ( isset( $input[ $key ] ) && is_array( $input[ $key ] ) ? array_keys( $input[ $key ] ) : array() as $name ) {
+				$tax = get_taxonomy( sanitize_key( (string) $name ) );
+				if ( ! $tax ) {
+					return self::hash( array( $modified, $snapshot ) );
+				}
+				$touched['terms'][ $tax->name ] = $snapshot['terms'][ $tax->name ] ?? null;
 			}
 		}
 		return self::hash( array( $modified, $touched ) );

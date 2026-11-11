@@ -292,6 +292,60 @@ class Test_Approval_Binding extends TestCase {
 		$this->assertSame( Guard::STATUS_EXECUTED, $this->status( $approval ) );
 	}
 
+	public function test_a_post_approval_always_covers_status_and_resolves_taxonomy_names(): void {
+		$post_id = self::factory()->post->create( array( 'post_title' => 'Draft', 'post_status' => 'draft' ) );
+		$input   = array( 'post_id' => $post_id, 'title' => 'Agent title' );
+		$before  = StateVersion::of( 'mcp-ai-agent/update-post', $input );
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_status' => 'publish' ), array( 'ID' => $post_id ) );
+		clean_post_cache( $post_id );
+		$this->assertNotSame( $before, StateVersion::of( 'mcp-ai-agent/update-post', $input ), 'publishing the draft in between expires it' );
+
+		$cat = self::factory()->category->create();
+		foreach ( array( 'Category', ' category', 'category' ) as $name ) {
+			$terms  = array( 'post_id' => $post_id, 'terms' => array( $name => array( $cat ) ) );
+			$before = StateVersion::of( 'mcp-ai-agent/update-post', $terms );
+			update_post_meta( $post_id, 'mcpaa_bind_views', wp_rand() );
+			$this->assertSame( $before, StateVersion::of( 'mcp-ai-agent/update-post', $terms ), "{$name}: a view counter leaves it" );
+			wp_set_object_terms( $post_id, array( (int) $cat ), 'category', true );
+			wp_remove_object_terms( $post_id, 1, 'category' );
+			wp_set_object_terms( $post_id, array( wp_rand( 1000, 9999 ) . '-tag' ), 'post_tag' );
+			$moved = StateVersion::of( 'mcp-ai-agent/update-post', $terms );
+			wp_set_object_terms( $post_id, array(), 'category' );
+			$this->assertNotSame( $moved, StateVersion::of( 'mcp-ai-agent/update-post', $terms ), "{$name}: the category's terms are bound" );
+		}
+
+		$unknown = array( 'post_id' => $post_id, 'terms' => array( 'no_such_taxonomy' => array( 1 ) ) );
+		$before  = StateVersion::of( 'mcp-ai-agent/update-post', $unknown );
+		update_post_meta( $post_id, 'mcpaa_bind_views', 'unresolved' );
+		$this->assertNotSame( $before, StateVersion::of( 'mcp-ai-agent/update-post', $unknown ), 'an unknown taxonomy binds the whole post' );
+	}
+
+	public function test_a_product_approval_covers_every_price_or_stock_field_once_one_is_touched(): void {
+		$this->assertNotNull( wp_get_ability( 'mcp-ai-agent/update-woo-product-price' ) );
+		$product = new \WC_Product_Simple();
+		$product->set_name( 'Desk' );
+		$product->set_regular_price( '50.00' );
+		$product->set_manage_stock( true );
+		$product->set_stock_quantity( 5 );
+		$product->save();
+		$id    = $product->get_id();
+		$price = array( 'product_id' => $id, 'regular_price' => '55.00' );
+		$stock = array( 'product_id' => $id, 'stock_quantity' => 3 );
+
+		$before = StateVersion::of( 'mcp-ai-agent/update-woo-product-price', $price );
+		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->postmeta, array( 'meta_value' => '40.00' ), array( 'post_id' => $id, 'meta_key' => '_sale_price' ) );
+		if ( 0 === $GLOBALS['wpdb']->rows_affected ) {
+			add_post_meta( $id, '_sale_price', '40.00' );
+		}
+		wp_cache_flush();
+		$this->assertNotSame( $before, StateVersion::of( 'mcp-ai-agent/update-woo-product-price', $price ), 'a sale price set in between expires a regular price approval' );
+
+		$before = StateVersion::of( 'mcp-ai-agent/update-woo-product-stock', $stock );
+		update_post_meta( $id, '_backorders', 'notify' );
+		wp_cache_flush();
+		$this->assertNotSame( $before, StateVersion::of( 'mcp-ai-agent/update-woo-product-stock', $stock ), 'backorders changed in between expire a stock approval' );
+	}
+
 	public function test_a_product_approval_is_bound_to_the_fields_the_call_changes(): void {
 		$product = new \WC_Product_Simple();
 		$product->set_name( 'Lamp' );
