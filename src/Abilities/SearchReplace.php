@@ -268,6 +268,73 @@ final class SearchReplace {
 	}
 
 	/**
+	 * With contact details hidden, matches in contact columns and contact
+	 * meta rows must not show in the counts either, or a search for a
+	 * fragment of an address would still say whether it exists.
+	 *
+	 * @param array<string,array<string,int>> $tables
+	 * @return array<string,array<string,int>>
+	 */
+	private static function hide_contact_counts( array $tables, string $search ): array {
+		global $wpdb;
+		if ( Redact::shares_contact_details() || '' === $search ) {
+			return $tables;
+		}
+		$term = strtolower( $search );
+		foreach ( $tables as $name => $counts ) {
+			if ( 1 !== preg_match( self::table_pattern( 'comments|users|postmeta|usermeta|commentmeta|termmeta|sitemeta' ), (string) $name, $found ) ) {
+				continue;
+			}
+			$rows = (int) $counts['rows_matched'];
+			$reps = (int) $counts['replacements'];
+			$kind = $found[2];
+			if ( 'users' === $kind ) {
+				$rows = 0;
+				$reps = 0;
+			} elseif ( 'comments' === $kind ) {
+				$contact = array( 'comment_author_email', 'comment_author_IP' );
+				$others  = array( 'comment_author', 'comment_author_url', 'comment_content', 'comment_agent', 'comment_type', 'comment_approved' );
+				$has     = static function ( array $columns ) {
+					return '(' . implode( ' OR ', array_map( static function ( $column ) {
+						return 'INSTR(LOWER(`' . $column . '`), %s) > 0';
+					}, $columns ) ) . ')';
+				};
+				$args = array_merge( array_fill( 0, count( $contact ), $term ), array_fill( 0, count( $others ), $term ) );
+				// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+				$only = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . esc_sql( (string) $name ) . ' WHERE ' . $has( $contact ) . ' AND NOT ' . $has( $others ), $args ) );
+				$occ  = 0;
+				foreach ( $contact as $column ) {
+					$occ += (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COALESCE(SUM((LENGTH(`' . $column . '`) - LENGTH(REPLACE(LOWER(`' . $column . '`), %s, \'\'))) / %d), 0) FROM ' . esc_sql( (string) $name ), $term, max( 1, strlen( $term ) ) ) );
+				}
+				// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+				$rows -= $only;
+				$reps -= $occ;
+			} else {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$found_rows = $wpdb->get_results( $wpdb->prepare( 'SELECT meta_key, COUNT(*) AS n, SUM((LENGTH(meta_value) - LENGTH(REPLACE(LOWER(meta_value), %s, \'\'))) / %d) AS occ FROM %i WHERE INSTR(LOWER(meta_value), %s) > 0 GROUP BY meta_key', $term, max( 1, strlen( $term ) ), (string) $name, $term ), ARRAY_A );
+				foreach ( (array) $found_rows as $row ) {
+					if ( Redact::is_contact_meta_key( (string) $row['meta_key'] ) ) {
+						$rows -= (int) $row['n'];
+						$reps -= (int) $row['occ'];
+					}
+				}
+			}
+			$tables[ $name ]['rows_matched']  = max( 0, $rows );
+			$tables[ $name ]['replacements'] = max( 0, $reps );
+		}
+		return $tables;
+	}
+
+	/**
+	 * @param array<string,array<string,int>> $tables
+	 */
+	private static function sum_counts( array $tables, string $key ): int {
+		return (int) array_sum( array_map( static function ( $counts ) use ( $key ) {
+			return (int) $counts[ $key ];
+		}, $tables ) );
+	}
+
+	/**
 	 * @param array<string,array<string,int>> $tables
 	 * @return array<string,array<string,int>>
 	 */
@@ -294,6 +361,9 @@ final class SearchReplace {
 		if ( Redact::refuses_search( (string) ( $input['search'] ?? '' ) ) ) {
 			return Redact::search_refused_error();
 		}
+		if ( ! empty( $input['regex'] ) && ! Redact::shares_contact_details() ) {
+			return Redact::regex_refused_error();
+		}
 		if ( self::needs_approval( $input ) ) {
 			$denied = Write::guard( 'mcp-ai-agent/search-replace-preview', $input, true, true );
 			if ( $denied ) {
@@ -310,6 +380,7 @@ final class SearchReplace {
 			return $result;
 		}
 
+		$tables  = self::hide_contact_counts( $result['tables'], (string) ( $input['search'] ?? '' ) );
 		$samples = array();
 		$masking = ! Redact::shares_contact_details();
 		foreach ( $result['samples'] as $sample ) {
@@ -327,10 +398,10 @@ final class SearchReplace {
 		}
 
 		return array(
-			'rows'            => (int) $result['totals']['rows_matched'],
-			'replacements'    => (int) $result['totals']['replacements'],
+			'rows'            => $masking ? self::sum_counts( $tables, 'rows_matched' ) : (int) $result['totals']['rows_matched'],
+			'replacements'    => $masking ? self::sum_counts( $tables, 'replacements' ) : (int) $result['totals']['replacements'],
 			'unparsed'        => (int) $result['totals']['failures'],
-			'tables'          => (object) self::table_summary( $result['tables'] ),
+			'tables'          => (object) self::table_summary( $tables ),
 			'searched_tables' => $input['tables'],
 			'samples'         => $samples,
 		);
@@ -342,6 +413,12 @@ final class SearchReplace {
 	 */
 	public static function run( $input = null ) {
 		$input = Support::arr( $input );
+		if ( Redact::refuses_search( (string) ( $input['search'] ?? '' ) ) ) {
+			return Redact::search_refused_error();
+		}
+		if ( ! empty( $input['regex'] ) && ! Redact::shares_contact_details() ) {
+			return Redact::regex_refused_error();
+		}
 		$denied = Write::guard( self::RUN, $input, true, true );
 		if ( $denied ) {
 			return $denied;
@@ -392,10 +469,16 @@ final class SearchReplace {
 		}
 		$change_id = Write::record( self::RUN, 'search_replace', (string) $result['backup'], $before, $after );
 
+		$shown = self::hide_contact_counts( $run['tables'], (string) ( $input['search'] ?? '' ) );
+		if ( ! Redact::shares_contact_details() ) {
+			$summary['rows']         = self::sum_counts( $shown, 'rows_matched' );
+			$summary['replacements'] = self::sum_counts( $shown, 'replacements' );
+		}
+
 		return array_merge(
 			$summary,
 			array(
-				'tables'          => (object) self::table_summary( $run['tables'] ),
+				'tables'          => (object) self::table_summary( $shown ),
 				'searched_tables' => $searched['tables'],
 				'change_id'       => $change_id,
 			)

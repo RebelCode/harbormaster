@@ -90,7 +90,7 @@ final class Redact {
 	}
 
 	public static function is_contact_meta_key( string $key ): bool {
-		return 1 === preg_match( '/(?:^|_)(?:email|phone|ip|ip_address)$/i', $key );
+		return '' !== self::kind( $key, array(), array() );
 	}
 
 	/**
@@ -116,6 +116,10 @@ final class Redact {
 			$query->query_where .= " AND {$wpdb->users}.display_name <> {$wpdb->users}.user_login AND {$wpdb->users}.display_name <> {$wpdb->users}.user_email AND LOCATE('@', {$wpdb->users}.display_name) = 0";
 		};
 		add_action( 'pre_user_query', $limit );
+	}
+
+	public static function regex_refused_error(): \WP_Error {
+		return Support::error( 'regex_refused', __( 'Regular expression search is not available while the site hides customer contact details. Turn on contact sharing to use regex search.', 'mcp-ai-agent' ) );
 	}
 
 	public static function search_refused_error(): \WP_Error {

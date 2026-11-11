@@ -123,6 +123,7 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 			array( 'regex' => true ),
 		) as $extra ) {
 			$input   = array_merge( array( 'search' => 'USERMETA[A-Z]+', 'replace' => 'x' ), $extra );
+			Settings::update( array( 'share_customer_contact' => ! empty( $extra['regex'] ) ) );
 			$blocked = $this->run_ability( 'search-replace-preview', $input );
 			$this->assertWPError( $blocked );
 			$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
@@ -327,5 +328,45 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 		}
 		$this->assertSame( array( 'color' ), $keys );
 		$this->assertNotEmpty( $user );
+	}
+
+	public function test_regex_searches_are_refused_while_contact_details_are_hidden(): void {
+		foreach ( array( '\d+\.\d+', '[@]', '\x40', '@', '2001:[0-9a-f]+' ) as $pattern ) {
+			foreach ( array( 'search-replace-preview', 'search-replace-run' ) as $name ) {
+				$result = $this->run_ability( $name, array( 'search' => $pattern, 'replace' => 'x', 'regex' => true ) );
+				$this->assertWPError( $result, $name . ' ' . $pattern );
+				$this->assertContains( $result->get_error_code(), array( 'mcpaa_regex_refused', 'mcpaa_search_refused' ), $name . ' ' . $pattern );
+			}
+		}
+		$this->assertSame( 0, $this->count_rows( 'approvals' ), 'refused before any approval is asked for' );
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$input = array( 'search' => '\d+\.\d+', 'replace' => 'x', 'regex' => true );
+		$held  = $this->run_ability( 'search-replace-preview', $input );
+		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code(), 'control: with sharing on it is a normal approval-gated search' );
+	}
+
+	public function test_counts_leave_out_matches_in_contact_columns_and_contact_meta(): void {
+		global $wpdb;
+		$post = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => 'unrelated' ) );
+		self::factory()->comment->create( array( 'comment_post_ID' => $post, 'comment_author_email' => 'okapi-hidden', 'comment_content' => 'ok' ) );
+		update_post_meta( $post, 'billing_phone', 'okapi-hidden' );
+		update_post_meta( $post, '_billing_phone', 'okapi-hidden' );
+		update_post_meta( $post, 'billing_address_1', 'okapi-hidden' );
+		update_post_meta( $post, 'color', 'okapi-hidden' );
+
+		$input = array( 'search' => 'okapi-hidden', 'replace' => 'x', 'samples' => 20, 'tables' => array( $wpdb->postmeta, $wpdb->comments ) );
+		$held  = $this->run_ability( 'search-replace-preview', $input );
+		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
+		$hidden = $this->assertOk( $this->run_ability( 'search-replace-preview', $input ) );
+		$this->assertSame( 1, $hidden['rows'], 'only the colour meta row counts' );
+		$this->assertSame( 1, $hidden['replacements'] );
+		$this->assertSame( 0, $hidden['tables']->{$wpdb->comments}['rows'] );
+		$this->assertSame( 1, $hidden['tables']->{$wpdb->postmeta}['rows'] );
+
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$held = $this->run_ability( 'search-replace-preview', $input );
+		$this->assertTrue( is_wp_error( $held ) ? Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) : true );
+		$shown = $this->assertOk( $this->run_ability( 'search-replace-preview', $input ) );
+		$this->assertSame( 5, $shown['rows'], 'control: with sharing on every row counts' );
 	}
 }
