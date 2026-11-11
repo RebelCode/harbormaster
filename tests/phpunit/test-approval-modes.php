@@ -97,6 +97,32 @@ class Test_Approval_Modes extends TestCase {
 		$this->assertNotNull( $this->asks( 'mcp-ai-agent/search-replace-run', true, true ), 'forced approvals' );
 	}
 
+	public function test_menus_visitors_see_and_held_comments_need_approval_by_default(): void {
+		require_once ABSPATH . 'wp-admin/includes/nav-menu.php';
+		$live   = wp_create_nav_menu( 'Primary' );
+		$draft  = wp_create_nav_menu( 'Scratch' );
+		$item   = wp_update_nav_menu_item( $live, 0, array( 'menu-item-title' => 'Home', 'menu-item-url' => 'https://example.com/', 'menu-item-type' => 'custom', 'menu-item-status' => 'publish' ) );
+		set_theme_mod( 'nav_menu_locations', array( 'primary' => $live ) );
+		$post = self::factory()->post->create();
+		$held = self::factory()->comment->create( array( 'comment_post_ID' => $post, 'comment_approved' => '0' ) );
+		$this->use_profile( Profiles::legacy( 'administrator' ) );
+
+		$add = array( 'menu_id' => $live, 'title' => 'Login', 'url' => 'https://example.com/login' );
+		$this->assertTrue( $this->approval_needed( $this->ability( 'add-menu-item', $add ) ), 'add to a menu in a theme location' );
+		$this->assertTrue( $this->approval_needed( $this->ability( 'update-menu-item', array( 'menu_item_id' => $item, 'url' => 'https://example.com/other' ) ) ), 'edit an item of that menu' );
+		$this->assertCount( 1, wp_get_nav_menu_items( $live ) );
+		$this->assertNotWPError( $this->ability( 'add-menu-item', array( 'menu_id' => $draft, 'title' => 'Later', 'url' => 'https://example.com/later' ) ), 'a menu nothing shows is not live' );
+
+		$this->assertTrue( $this->approval_needed( $this->ability( 'moderate-comment', array( 'comment_id' => $held, 'action' => 'approve' ) ) ), 'approving a held comment' );
+		$this->assertTrue( $this->approval_needed( $this->ability( 'update-comment', array( 'comment_id' => $held, 'status' => 'approve' ) ) ), 'approving through update-comment' );
+		$this->assertSame( '0', get_comment( $held )->comment_approved );
+
+		$this->use_profile( $this->profile( 'default', array( 'approve_published_edits' => false ) ) );
+		$this->assertNotWPError( $this->ability( 'add-menu-item', array_merge( $add, array( 'title' => 'Relaxed' ) ) ), 'the profile switch relaxes menus' );
+		$this->assertNotWPError( $this->ability( 'moderate-comment', array( 'comment_id' => $held, 'action' => 'approve' ) ), 'and comment approval' );
+		$this->assertSame( '1', get_comment( $held )->comment_approved );
+	}
+
 	public function test_status_changes_into_or_out_of_live_states_always_ask(): void {
 		$this->use_profile( $this->profile( 'default', array( 'approve_published_edits' => false ) ) );
 		$cases = array(

@@ -4,6 +4,8 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
+use RebelCode\McpAiAgent\Safety\ApprovalMode;
+
 defined( 'ABSPATH' ) || exit;
 
 final class Comments {
@@ -216,7 +218,7 @@ final class Comments {
 				'type'        => 'comment',
 				'id'          => (string) $id,
 				'input'       => $input,
-				'destructive' => in_array( $action, array( 'spam', 'trash' ), true ),
+				'destructive' => in_array( $action, array( 'spam', 'trash' ), true ) || self::publishes( $comment, $action ),
 				'snapshot'    => static function () use ( $id ) {
 					return self::snapshot( $id );
 				},
@@ -269,7 +271,7 @@ final class Comments {
 				'type'        => 'comment',
 				'id'          => (string) $id,
 				'input'       => $input,
-				'destructive' => in_array( $status, array( 'spam', 'trash' ), true ) && self::row( $comment, array( 'status' ) )['status'] !== $status,
+				'destructive' => ( in_array( $status, array( 'spam', 'trash' ), true ) && self::row( $comment, array( 'status' ) )['status'] !== $status ) || self::publishes( $comment, $status ),
 				'snapshot'    => static function () use ( $id ) {
 					return self::snapshot( $id );
 				},
@@ -290,6 +292,10 @@ final class Comments {
 				},
 			)
 		);
+	}
+
+	private static function publishes( \WP_Comment $comment, string $status ): bool {
+		return 'approve' === $status && '1' !== (string) $comment->comment_approved && ApprovalMode::published_edits_need_approval();
 	}
 
 	public static function version( int $id ): string {
