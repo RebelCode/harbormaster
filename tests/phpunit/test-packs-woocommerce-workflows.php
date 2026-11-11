@@ -498,7 +498,7 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 
 		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code() );
 		$this->assertSame( array( 'once' ), $held->get_error_data()['approval_options'] );
-		$this->assertStringContainsString( '10 changes', $held->get_error_message() );
+		$this->assertStringContainsString( '11 changes', $held->get_error_message(), 'the batch header counts as one write' );
 		$this->assertSame( 0, $this->session_changes( 'bulk-over' ), 'nothing is written while it waits' );
 		$this->assertSame( '10.00', $this->stored( $ids[0] )->get_regular_price() );
 
@@ -506,7 +506,7 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 		$preview  = Preview::decode( (string) $approval['preview'] );
 		$facts    = array_column( $preview['facts'], 'value', 'label' );
 		$this->assertSame( '10 items', $facts['Items'] );
-		$this->assertStringContainsString( 'Exceeds the remaining allowance: 10 items, 8 changes left', $facts['Allowance'] );
+		$this->assertStringContainsString( 'Exceeds the remaining allowance: 11 changes, 8 left', $facts['Allowance'] );
 		$this->assertSame( 1, (int) $approval['forced'] );
 
 		$this->assertTrue( Guard::decide( (int) $approval['id'], 'approved', $this->admin_id ) );
@@ -516,8 +516,21 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 		$this->assertSame( '15.00', $this->stored( $ids[9] )->get_regular_price() );
 	}
 
-	public function test_an_exhausted_session_is_still_refused_outright(): void {
+	public function test_a_batch_that_exactly_fills_the_allowance_goes_to_approval_because_its_header_is_a_write(): void {
 		Settings::update( array( 'writes_per_session' => 3 ) );
+		Context::set( new Context( 'bulk-exact', 'client-a', $this->admin_id ) );
+		$input   = array( 'product_ids' => $this->drafts( 3 ), 'mode' => 'set', 'value' => 13 );
+		$preview = $this->assertOk( $this->run_ability( 'bulk-update-prices', $input ) );
+
+		$held = $this->run_ability( 'bulk-update-prices', array_merge( $input, array( 'confirm' => true, 'token' => $preview['token'] ) ) );
+
+		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code() );
+		$this->assertStringContainsString( '4 changes', $held->get_error_message() );
+		$this->assertSame( 0, $this->session_changes( 'bulk-exact' ) );
+	}
+
+	public function test_an_exhausted_session_is_still_refused_outright(): void {
+		Settings::update( array( 'writes_per_session' => 4 ) );
 		Context::set( new Context( 'bulk-spent', 'client-a', $this->admin_id ) );
 		$this->assertOk( $this->apply( 'bulk-update-stock', array( 'product_ids' => $this->drafts( 3 ), 'mode' => 'set', 'quantity' => 1, 'manage_stock' => true ) ) );
 
@@ -551,7 +564,7 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 		$grant = "kind = 'session' AND tier = 'low'";
 
 		$this->assertOk( $this->apply( 'bulk-update-prices', array( 'product_ids' => $this->drafts( 3 ), 'mode' => 'set', 'value' => 11 ) ) );
-		$this->assertSame( 1, $this->count_rows( 'grants', $grant . ' AND writes = 3' ), 'the batch took three of the five' );
+		$this->assertSame( 1, $this->count_rows( 'grants', $grant . ' AND writes = 4' ), 'the batch took its three items and its header out of the five' );
 
 		$input   = array( 'product_ids' => $this->drafts( 3 ), 'mode' => 'set', 'value' => 11 );
 		$preview = $this->assertOk( $this->run_ability( 'bulk-update-prices', $input ) );
@@ -560,7 +573,7 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 
 		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code() );
 		$this->assertSame( array( 'once' ), $held->get_error_data()['approval_options'], 'a grant cannot be made for a batch that exceeds it' );
-		$this->assertSame( 1, $this->count_rows( 'grants', $grant . ' AND writes = 3' ), 'the grant was not touched' );
+		$this->assertSame( 1, $this->count_rows( 'grants', $grant . ' AND writes = 4' ), 'the grant was not touched' );
 		$this->assertSame( 3, $this->session_changes( 'bulk-grant' ) );
 
 		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );

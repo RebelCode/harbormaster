@@ -98,16 +98,16 @@ final class Preview {
 				__( 'Items', 'mcp-ai-agent' ),
 				sprintf(
 					/* translators: %d: number of items the call changes */
-					_n( '%d item', '%d items', $writes, 'mcp-ai-agent' ),
-					$writes
+					_n( '%d item', '%d items', max( 1, $writes - 1 ), 'mcp-ai-agent' ),
+					max( 1, $writes - 1 )
 				),
 			),
 			array(
 				__( 'Allowance', 'mcp-ai-agent' ),
 				$left < PHP_INT_MAX
 					? sprintf(
-						/* translators: 1: number of items, 2: changes the session has left */
-						__( 'Exceeds the remaining allowance: %1$d items, %2$d changes left in this session. Needs a one-off approval.', 'mcp-ai-agent' ),
+						/* translators: 1: number of changes the call makes, 2: changes the session has left */
+						__( 'Exceeds the remaining allowance: %1$d changes, %2$d left in this session. Needs a one-off approval.', 'mcp-ai-agent' ),
 						$writes,
 						$left
 					)
