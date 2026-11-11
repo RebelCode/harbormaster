@@ -143,17 +143,22 @@ final class Mailer {
 
 	/**
 	 * Whether an approver can decide this request from the email, without
-	 * signing in. Site users decide destructive and forced requests on the
-	 * Approvals screen.
+	 * signing in. Site users always decide on the Approvals screen: an agent
+	 * that can read their inbox could otherwise open the link itself. Other
+	 * approvers decide low-risk and bridged requests from the email, and
+	 * destructive ones when the site allows it.
 	 *
 	 * @param array<string,mixed> $row
 	 */
 	public static function link_allowed( array $row, int $user_id ): bool {
+		if ( $user_id > 0 ) {
+			return false;
+		}
 		$tier = self::tier( $row );
 		if ( in_array( $tier, array( Tier::LOW, Tier::BRIDGED ), true ) ) {
 			return true;
 		}
-		return 0 === $user_id && (bool) Settings::get( 'approval_email_external_destructive' );
+		return (bool) Settings::get( 'approval_email_external_destructive' );
 	}
 
 	/**

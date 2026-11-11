@@ -330,6 +330,21 @@ class Test_Approval_Links extends TestCase {
 		remove_filter( 'mcpaa_approval_link_rate', $limit );
 	}
 
+	public function test_a_site_users_link_never_decides_even_low_risk_requests(): void {
+		foreach ( array( 'low' => $this->low(), 'bridged' => $this->bridged() ) as $label => $approval ) {
+			foreach ( array( Links::APPROVE, Links::APPROVE_SESSION, Links::REJECT ) as $action ) {
+				$token = $this->token( $approval, $action, $this->owner_email, $this->admin_id );
+				$page  = $this->get( $token );
+				$this->assertSame( 'refused', $page['state'], $label . ' ' . $action );
+				$this->assertNull( $page['form'] );
+				$this->assertStringContainsString( 'mcpaa_highlight=', $page['link'] );
+				$post = Endpoint::process( 'POST', array( 'k' => $token, 'decision' => $action, '_wpnonce' => wp_create_nonce( Endpoint::ACTION . '_' . explode( '.', $token )[0] ) ) );
+				$this->assertSame( 'refused', $post['state'] );
+			}
+			$this->assertSame( Guard::STATUS_PENDING, $this->status( $approval ), $label );
+		}
+	}
+
 	public function test_external_approvers_decide_low_and_bridged_requests(): void {
 		foreach ( array( 'low' => $this->low(), 'bridged' => $this->bridged() ) as $label => $approval ) {
 			$this->assertSame( 'done', $this->confirm( $this->token( $approval, Links::APPROVE ) )['state'], $label );
@@ -450,12 +465,6 @@ class Test_Approval_Links extends TestCase {
 		$this->assertSame( 'email', $audit['decided_via'] );
 		$this->assertSame( self::CLIENT, $audit['recipient'] );
 
-		$user = $this->low();
-		$this->confirm( $this->token( $user, Links::APPROVE, $this->owner_email, $this->admin_id ) );
-		$row = Guard::get_approval( $user );
-		$this->assertSame( (string) $this->admin_id, (string) $row['decided_by'] );
-		$this->assertSame( 'email', $row['decided_via'] );
-
 		$screen = $this->low();
 		Guard::decide( $screen, Guard::STATUS_APPROVED, $this->admin_id );
 		$this->assertSame( '', Guard::get_approval( $screen )['decided_via'] );
@@ -525,7 +534,7 @@ class Test_Approval_Links extends TestCase {
 		$this->assertStringContainsString( 'A site administrator approves changes like this', $client );
 		$this->assertStringNotContainsString( 'wp-admin/admin.php', $client );
 
-		$this->assertSame( 1, substr_count( $owner, '>Approve<' ) );
+		$this->assertSame( 0, substr_count( $owner, '>Approve<' ), 'a site user decides signed in, never from the email' );
 		$this->assertStringContainsString( 'mcpaa_highlight=', $owner );
 		$this->assertStringContainsString( '>Review in WordPress<', $owner );
 
