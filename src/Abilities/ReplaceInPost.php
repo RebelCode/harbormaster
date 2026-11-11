@@ -228,11 +228,15 @@ final class ReplaceInPost {
 	}
 
 	/**
-	 * @return array{0:string,1:int,2:array<int,string>,3:array<int,array{0:string,1:int}>}|\WP_Error
+	 * @return array{0:string,1:int,2:array<int,string>}|\WP_Error
 	 */
-	private static function apply( string $pattern, bool $regex, string $replace, string $text, bool $text_only = false ) {
+	private static function apply( string $pattern, bool $regex, string $replace, string $text, bool $text_only = false, bool $masking = false ) {
 		if ( $regex && strlen( $text ) > self::MAX_TEXT ) {
 			return Support::error( 'text_too_large', __( 'This field is too long for a regular expression. Use a plain find instead.', 'mcp-ai-agent' ), 413 );
+		}
+		$contacts = $masking ? Redact::contact_spans( $text ) : array();
+		if ( null === $contacts ) {
+			return Support::error( 'pattern_failed', __( 'The pattern could not be run on this text.', 'mcp-ai-agent' ) );
 		}
 		$limit = ini_get( 'pcre.backtrack_limit' );
 		// phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.IniSet.Risky
@@ -252,8 +256,12 @@ final class ReplaceInPost {
 				$hits  = self::outside_markup( $hits, $text );
 				$count = count( $hits );
 			}
+			if ( $contacts && $count > 0 ) {
+				$hits  = self::clear_of( $hits, $contacts );
+				$count = count( $hits );
+			}
 			if ( 0 === $count ) {
-				return array( $text, 0, array(), array() );
+				return array( $text, 0, array() );
 			}
 			$snippets = array();
 			foreach ( array_slice( $hits, 0, self::MAX_SNIPPET ) as $hit ) {
@@ -274,7 +282,7 @@ final class ReplaceInPost {
 
 				$snippets[] = ( $from > 0 ? '...' : '' ) . $piece . ( $from + $len < $chars ? '...' : '' );
 			}
-			if ( $text_only ) {
+			if ( $text_only || $masking ) {
 				$new    = '';
 				$cursor = 0;
 				foreach ( $hits as $hit ) {
@@ -296,7 +304,7 @@ final class ReplaceInPost {
 			if ( null === $new || PREG_NO_ERROR !== preg_last_error() ) {
 				return self::run_failed();
 			}
-			return array( $new, $count, $snippets, $hits );
+			return array( $new, $count, $snippets );
 		} finally {
 			// phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.IniSet.Risky
 			ini_set( 'pcre.backtrack_limit', (string) $limit );
@@ -308,6 +316,31 @@ final class ReplaceInPost {
 			return Support::error( 'unsafe_pattern', __( 'That pattern takes too long to run on this text, so it was stopped. Simplify it or use a plain find.', 'mcp-ai-agent' ) );
 		}
 		return Support::error( 'pattern_failed', __( 'The pattern could not be run on this text.', 'mcp-ai-agent' ) );
+	}
+
+	/**
+	 * Drops the hits that overlap an email or IP address, so a find can't
+	 * tell what masking hides.
+	 *
+	 * @param array<int,array{0:string,1:int}> $hits
+	 * @param array<int,array{0:int,1:int}>    $spans
+	 * @return array<int,array{0:string,1:int}>
+	 */
+	private static function clear_of( array $hits, array $spans ): array {
+		return array_values(
+			array_filter(
+				$hits,
+				static function ( array $hit ) use ( $spans ): bool {
+					$end = $hit[1] + strlen( $hit[0] );
+					foreach ( $spans as $span ) {
+						if ( $hit[1] < $span[1] && $end > $span[0] ) {
+							return false;
+						}
+					}
+					return true;
+				}
+			)
+		);
 	}
 
 	/**
@@ -381,14 +414,11 @@ final class ReplaceInPost {
 		$report  = array();
 		foreach ( $chosen as $name ) {
 			$column = self::FIELDS[ $name ];
-			$result = self::apply( $pattern, $regex, $replace, (string) $post->$column, $text_only );
+			$result = self::apply( $pattern, $regex, $replace, (string) $post->$column, $text_only, $masking );
 			if ( is_wp_error( $result ) ) {
 				return $result;
 			}
-			list( $new, $count, $snippets, $hits ) = $result;
-			if ( $masking && Redact::touches_contact( $hits, (string) $post->$column ) ) {
-				return Support::error( 'contact_overlap', __( 'That find matches part of an email or IP address, which this site hides from AI agents, so nothing was changed. Use a find that stays clear of contact details, or ask the site owner to share them.', 'mcp-ai-agent' ), 403 );
-			}
+			list( $new, $count, $snippets ) = $result;
 			if ( 0 === $count ) {
 				continue;
 			}

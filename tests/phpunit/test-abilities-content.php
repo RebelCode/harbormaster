@@ -590,28 +590,34 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		$content = 'Write to jane.doe@example.com or 203.0.113.77 about the jane plan.';
 		$id      = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => $content ) );
 
-		$cases = array(
-			'mcpaa_search_refused'   => array( 'find' => '@' ),
-			'mcpaa_regex_refused'    => array( 'find' => 'j\w*\x40example\.com', 'regex' => true ),
-			'mcpaa_contact_overlap'  => array( 'find' => 'doe' ),
+		$refused = array(
+			'mcpaa_search_refused' => array( 'find' => '@' ),
+			'mcpaa_regex_refused'  => array( 'find' => 'j\w*\x40example\.com', 'regex' => true ),
 		);
-		$cases['mcpaa_search_refused '] = array( 'find' => 'Write', 'replace' => 'a@b.co' );
-		$cases['mcpaa_contact_overlap '] = array( 'find' => '77 about' );
-		$cases['mcpaa_contact_overlap  '] = array( 'find' => 'example' );
-		foreach ( $cases as $code => $input ) {
-			foreach ( array( true, false ) as $dry ) {
-				$out = $this->run_ability( 'replace-in-post', array_merge( array( 'post_id' => $id, 'replace' => 'x', 'dry_run' => $dry ), $input ) );
-				$this->assertWPError( $out, $code );
-				$this->assertSame( trim( $code ), $out->get_error_code(), wp_json_encode( $input ) );
+		$refused['mcpaa_search_refused '] = array( 'find' => 'Write', 'replace' => 'a@b.co' );
+		foreach ( $refused as $code => $input ) {
+			$out = $this->run_ability( 'replace-in-post', array_merge( array( 'post_id' => $id, 'replace' => 'x', 'dry_run' => true ), $input ) );
+			$this->assertWPError( $out, $code );
+			$this->assertSame( trim( $code ), $out->get_error_code(), (string) wp_json_encode( $input ) );
+		}
+
+		foreach ( array( true, false ) as $dry ) {
+			$nothing = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'zzqqzz', 'replace' => 'x', 'dry_run' => $dry ) );
+			$this->assertOk( $nothing );
+			$this->assertSame( 0, $nothing['replaced'] );
+			foreach ( array( 'doe', 'example', '77 about', 'jane.d', 'e.com or 203' ) as $probe ) {
+				$out = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => $probe, 'replace' => 'x', 'dry_run' => $dry ) );
+				$this->assertSame( wp_json_encode( $nothing ), wp_json_encode( $out ), "{$probe} answers like a find that matches nothing" );
 			}
 		}
 		$this->assertSame( $content, get_post( $id )->post_content );
 
-		$ok = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'jane plan', 'replace' => 'June plan' ) ) );
-		$this->assertSame( 1, $ok['replaced'], 'control: a find clear of the address runs' );
+		$ok = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'jane', 'replace' => 'June' ) ) );
+		$this->assertSame( 1, $ok['replaced'], 'only the hit clear of the address counts' );
+		$this->assertSame( 'Write to jane.doe@example.com or 203.0.113.77 about the June plan.', get_post( $id )->post_content );
 
 		Settings::update( array( 'share_customer_contact' => true ) );
-		$this->assertSame( 1, $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'doe', 'replace' => 'x', 'dry_run' => true ) ) )['replaced'], 'control: allowed when shared' );
+		$this->assertSame( 1, $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'doe', 'replace' => 'x', 'dry_run' => true ) ) )['replaced'], 'control: matched when shared' );
 	}
 
 	public function test_replace_in_post_takes_one_write_of_the_allowance(): void {
