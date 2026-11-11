@@ -366,6 +366,17 @@ class Test_Abilities_Media extends AbilitiesTestCase {
 		}
 	}
 
+	public function test_from_url_refuses_ipv6_forms_that_embed_or_hide_an_internal_address(): void {
+		$public_ips = new \ReflectionMethod( \RebelCode\McpAiAgent\Abilities\Media::class, 'public_ips' );
+		$public_ips->setAccessible( true );
+		foreach ( array( '::a00:1', '::7f00:1', '64:ff9b:1::a00:1', '2001:0:4136:e378:8000:63bf:3fff:fdd2', 'fec0::1', 'feff::1' ) as $ip ) {
+			$this->assertSame( array(), $public_ips->invoke( null, 'https://[' . $ip . ']/a.png' ), $ip );
+		}
+		foreach ( array( '2001:4860::8888', '2606:4700::1', '64:ff9c::1' ) as $ip ) {
+			$this->assertSame( array( $ip ), $public_ips->invoke( null, 'https://[' . $ip . ']/a.png' ), 'control: ' . $ip . ' is public' );
+		}
+	}
+
 	public function test_from_url_refuses_a_redirect_into_a_blocked_range(): void {
 		add_filter( 'http_request_host_is_external', '__return_true' );
 		$urls = array();

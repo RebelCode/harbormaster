@@ -17,7 +17,7 @@ final class Media {
 	private const DEFAULT_FIELDS = array( 'id', 'title', 'mime_type', 'date', 'url' );
 	private const TOKEN_PREFIX   = 'mcpaa_upl_';
 	private const TOKEN_TTL      = 900;
-	private const BLOCKED_RANGES = array( '100.64.0.0/10', '198.18.0.0/15', '192.0.0.0/24', '64:ff9b::/96', '2002::/16', '::ffff:0:0/96' );
+	private const BLOCKED_RANGES = array( '100.64.0.0/10', '198.18.0.0/15', '192.0.0.0/24', '64:ff9b::/96', '64:ff9b:1::/48', '2002::/16', '2001::/32', '::ffff:0:0/96', '::/96', 'fec0::/10' );
 
 	public static function register(): void {
 		$meta_props = array(
@@ -502,8 +502,9 @@ final class Media {
 
 	/**
 	 * Ranges PHP's private and reserved flags miss on some versions: carrier
-	 * NAT, benchmarking, IETF protocol assignments, and the IPv6 forms that
-	 * embed an IPv4 address (NAT64, 6to4, IPv4-mapped).
+	 * NAT, benchmarking, IETF protocol assignments, the IPv6 forms that embed
+	 * an IPv4 address (NAT64, local NAT64, 6to4, Teredo, IPv4-mapped and
+	 * IPv4-compatible) and deprecated site-local IPv6.
 	 */
 	private static function in_blocked_range( string $ip ): bool {
 		$packed = inet_pton( $ip );
