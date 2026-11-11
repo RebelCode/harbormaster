@@ -209,18 +209,35 @@ final class Mailer {
 
 	/**
 	 * The preview for an email, and whether it is the whole of it. A shortened
-	 * one gets no buttons: nobody decides from a part of the request.
+	 * one, or one with part of the input blanked out as a secret, gets no
+	 * buttons: nobody decides from a part of the request.
 	 *
 	 * @param array<string,mixed> $row
-	 * @return array{text:string,complete:bool}
+	 * @return array{text:string,complete:bool,hidden:bool}
 	 */
 	public static function email_preview( array $row ): array {
-		$text     = self::preview_text( $row );
-		$complete = mb_strlen( $text ) <= self::EMAIL_PREVIEW_MAX;
+		$text   = self::preview_text( $row );
+		$fits   = mb_strlen( $text ) <= self::EMAIL_PREVIEW_MAX;
+		$hidden = self::input_scrubbed( $row );
 		return array(
-			'text'     => $complete ? $text : mb_substr( $text, 0, self::EMAIL_PREVIEW_MAX ) . '…',
-			'complete' => $complete,
+			'text'     => $fits ? $text : mb_substr( $text, 0, self::EMAIL_PREVIEW_MAX ) . '…',
+			'complete' => $fits && ! $hidden,
+			'hidden'   => $hidden,
 		);
+	}
+
+	/**
+	 * @param array<string,mixed> $row
+	 */
+	private static function input_scrubbed( array $row ): bool {
+		$stored = (string) ( $row['input'] ?? '' );
+		if ( '' === $stored ) {
+			return false;
+		}
+		$decoded   = json_decode( $stored, true );
+		$value     = null === $decoded ? $stored : $decoded;
+		$truncated = false;
+		return Journal::scrub( $value, $truncated, 0, 0 ) !== $value || $truncated;
 	}
 
 	/**
@@ -266,6 +283,7 @@ final class Mailer {
 				'tier'     => self::tier( $row ),
 				'preview'  => $preview['text'],
 				'complete' => $preview['complete'],
+				'hidden'   => $preview['hidden'],
 				'links'    => $links,
 				'screen'   => $recipient['user_id'] > 0 ? self::screen_url( (int) $row['id'] ) : '',
 			);
@@ -325,9 +343,9 @@ final class Mailer {
 				$out .= '</p>';
 			} elseif ( '' !== $item['screen'] ) {
 				$out .= '<p style="margin:12px 0 0"><a href="' . esc_url( $item['screen'] ) . '" style="display:inline-block;padding:8px 14px;text-decoration:none;border-radius:3px;background:#2271b1;color:#fff">' . esc_html__( 'Review in WordPress', 'mcp-ai-agent' ) . '</a></p>';
-				$out .= '<p style="margin:4px 0 0;color:#646970;font-size:13px">' . esc_html( $item['complete'] ? __( 'Changes like this are approved by a signed-in administrator.', 'mcp-ai-agent' ) : __( 'This request is too long to show here in full, so it is decided in WordPress.', 'mcp-ai-agent' ) ) . '</p>';
+				$out .= '<p style="margin:4px 0 0;color:#646970;font-size:13px">' . esc_html( $item['complete'] ? __( 'Changes like this are approved by a signed-in administrator.', 'mcp-ai-agent' ) : self::partial_note( $item ) ) . '</p>';
 			} else {
-				$out .= '<p style="margin:8px 0 0;color:#646970;font-size:13px">' . esc_html( $item['complete'] ? __( 'A site administrator approves changes like this in WordPress.', 'mcp-ai-agent' ) : __( 'This request is too long to show here in full, so a site administrator decides it in WordPress.', 'mcp-ai-agent' ) ) . '</p>';
+				$out .= '<p style="margin:8px 0 0;color:#646970;font-size:13px">' . esc_html( $item['complete'] ? __( 'A site administrator approves changes like this in WordPress.', 'mcp-ai-agent' ) : self::partial_note( $item, true ) ) . '</p>';
 			}
 			$out .= '</div>';
 		}
@@ -337,6 +355,18 @@ final class Mailer {
 		}
 		$out .= '</p></div>';
 		return $out;
+	}
+
+	/**
+	 * Why an email shows no buttons for a request it can't show whole.
+	 *
+	 * @param array<string,mixed> $item
+	 */
+	private static function partial_note( array $item, bool $outside = false ): string {
+		if ( $item['hidden'] ) {
+			return $outside ? __( 'Part of this request is blanked out in email, so a site administrator decides it in WordPress.', 'mcp-ai-agent' ) : __( 'Part of this request is blanked out in email, so it is decided in WordPress.', 'mcp-ai-agent' );
+		}
+		return $outside ? __( 'This request is too long to show here in full, so a site administrator decides it in WordPress.', 'mcp-ai-agent' ) : __( 'This request is too long to show here in full, so it is decided in WordPress.', 'mcp-ai-agent' );
 	}
 
 	/**
@@ -358,7 +388,7 @@ final class Mailer {
 				$lines[] = $labels[ $action ] . ': ' . $url;
 			}
 			if ( ! $item['complete'] ) {
-				$lines[] = __( 'This request is too long to show here in full, so it is decided in WordPress.', 'mcp-ai-agent' );
+				$lines[] = self::partial_note( $item );
 			}
 			if ( ! $item['links'] && '' !== $item['screen'] ) {
 				$lines[] = __( 'Review in WordPress', 'mcp-ai-agent' ) . ': ' . $item['screen'];

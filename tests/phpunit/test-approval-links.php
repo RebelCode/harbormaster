@@ -724,6 +724,28 @@ class Test_Approval_Links extends TestCase {
 		$this->assertStringContainsString( '[redacted]', $html );
 	}
 
+	public function test_a_request_with_a_blanked_secret_gets_no_buttons(): void {
+		$secret = $this->low_with( array( 'post_id' => 4, 'meta' => array( 'api_key' => 'live-key-should-not-show' ) ) );
+		$plain  = $this->low_with( array( 'post_id' => 4, 'meta' => array( 'colour' => 'blue' ) ) );
+		$this->assertFalse( Mailer::email_preview( Guard::get_approval( $secret ) )['complete'] );
+		$this->assertTrue( Mailer::email_preview( Guard::get_approval( $plain ) )['complete'], 'control: nothing blanked' );
+
+		Mailer::flush();
+		$owner  = $this->mails[0]['message'];
+		$client = $this->mails[1]['message'];
+		foreach ( array( $owner, $client ) as $message ) {
+			$this->assertSame( 1, substr_count( $message, '>Approve<' ), 'only the request shown whole gets buttons' );
+			$this->assertStringNotContainsString( 'live-key-should-not-show', $message );
+			$this->assertStringContainsString( 'blanked out in email', $message );
+		}
+		$this->assertStringContainsString( '>Review in WordPress<', $owner );
+		$this->assertCount( 2, $this->tokens_in_mail( self::CLIENT ), 'buttons for the plain request only' );
+	}
+
+	private function low_with( array $input ): int {
+		return $this->request( 'mcp-ai-agent/update-post', false, false, $input );
+	}
+
 	public function test_a_request_too_long_for_the_email_gets_no_buttons(): void {
 		$long = $this->request( 'other-plugin/tag-item', false, false, array( 'title' => str_repeat( 'word ', 700 ) . 'TAIL-MARKER' ) );
 		$this->assertFalse( Mailer::email_preview( Guard::get_approval( $long ) )['complete'] );
