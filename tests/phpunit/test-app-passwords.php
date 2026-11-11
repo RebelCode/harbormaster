@@ -24,6 +24,7 @@ class Test_App_Passwords extends TestCase {
 
 	public function tear_down(): void {
 		$_SERVER = $this->server_backup;
+		$_GET    = array();
 		$GLOBALS['wp_rest_application_password_uuid']   = null;
 		$GLOBALS['wp_rest_application_password_status'] = null;
 		BearerAuth::reset();
@@ -221,6 +222,77 @@ class Test_App_Passwords extends TestCase {
 
 		AppPasswordAuth::reset();
 		$this->assertTrue( current_user_can( 'manage_options' ) );
+	}
+
+	/**
+	 * @return array<string,array{0:string,1:array<string,string>}>
+	 */
+	public static function url_forms_reaching_the_mcp_route(): array {
+		return array(
+			'wp-json with rest_route'  => array( '/wp-json/?rest_route=/mcp-ai-agent/mcp', array( 'rest_route' => '/mcp-ai-agent/mcp' ) ),
+			'index.php with rest_route' => array( '/index.php?rest_route=/mcp-ai-agent/mcp', array( 'rest_route' => '/mcp-ai-agent/mcp' ) ),
+			'upper case path'          => array( '/wp-json/MCP-AI-AGENT/mcp', array() ),
+			'mixed case path'          => array( '/wp-json/Mcp-Ai-Agent/MCP/', array() ),
+			'upper case prefix'        => array( '/WP-JSON/mcp-ai-agent/mcp', array() ),
+			'case variant rest_route'  => array( '/index.php?rest_route=/MCP-ai-agent/mcp', array( 'rest_route' => '/MCP-ai-agent/mcp' ) ),
+		);
+	}
+
+	/**
+	 * @dataProvider url_forms_reaching_the_mcp_route
+	 * @param array<string,string> $get
+	 */
+	public function test_every_url_form_that_reaches_the_mcp_route_gets_the_profile_and_ceiling( string $uri, array $get ): void {
+		$created = AppPassword::create( wp_create_nonce( AppPassword::NONCE ), 'preset:read-only' );
+		$this->assertIsArray( $created );
+		$route = isset( $get['rest_route'] ) ? $get['rest_route'] : (string) preg_replace( '#^/wp-json#i', '', (string) wp_parse_url( $uri, PHP_URL_PATH ) );
+		$_GET  = $get;
+		$this->sign_in_with_app_password( $created['password'], $uri );
+
+		$request = new \WP_REST_Request( 'POST', $route );
+		$gate    = AppPasswordAuth::restrict_routes( null, rest_get_server(), $request );
+
+		$this->assertNull( $gate, 'the request reaches the MCP server' );
+		$this->assertTrue( AppPasswordAuth::ceiling_active(), 'the ceiling is on for ' . $uri );
+		$this->assertGreaterThan( 0, \RebelCode\McpAiAgent\Profiles\Profiles::active_id(), 'the read-only profile is active for ' . $uri );
+		$this->assertFalse( \RebelCode\McpAiAgent\Profiles\Profiles::allows( 'mcp-ai-agent/create-post' ) );
+		$this->assertFalse( current_user_can( 'manage_options' ) );
+		$_GET = array();
+	}
+
+	public function test_a_case_variant_of_the_mcp_route_is_the_mcp_route(): void {
+		$this->assertTrue( Server::is_server_route( '/MCP-AI-AGENT/mcp' ) );
+		$this->assertTrue( Server::is_server_route( '/mcp-ai-agent/MCP/' ) );
+		$this->assertFalse( Server::is_server_route( '/mcp-ai-agent/mcp-other' ) );
+		$this->assertFalse( Server::is_server_route( '/mcp-ai-agent/probe' ) );
+
+		$request = new \WP_REST_Request( 'POST', '/MCP-AI-AGENT/mcp' );
+		\RebelCode\McpAiAgent\Safety\Context::on_rest_request( null, array(), $request );
+		$this->assertNotNull( \RebelCode\McpAiAgent\Safety\Context::current(), 'limits and the bridged-write gate see the call' );
+		\RebelCode\McpAiAgent\Safety\Context::on_rest_response( null, array(), $request );
+		$this->assertNull( \RebelCode\McpAiAgent\Safety\Context::current() );
+	}
+
+	public function test_a_core_password_on_a_case_variant_route_gets_the_default_ceiling(): void {
+		list( $password ) = \WP_Application_Passwords::create_new_application_password( $this->admin_id, array( 'name' => 'their own' ) );
+		$this->sign_in_with_app_password( $password, '/wp-json/MCP-AI-AGENT/mcp' );
+		$this->assertTrue( AppPasswordAuth::ceiling_active() );
+		$this->assertFalse( current_user_can( 'manage_options' ) );
+	}
+
+	public function test_the_backstop_leaves_other_routes_and_cookie_sessions_alone(): void {
+		$_GET['rest_route'] = '/wp/v2/users/me';
+		list( $password )   = \WP_Application_Passwords::create_new_application_password( $this->admin_id, array( 'name' => 'their own' ) );
+		$this->sign_in_with_app_password( $password, '/index.php?rest_route=/wp/v2/users/me' );
+		$this->assertNull( AppPasswordAuth::restrict_routes( null, rest_get_server(), new \WP_REST_Request( 'GET', '/wp/v2/users/me' ) ) );
+		$this->assertFalse( AppPasswordAuth::ceiling_active() );
+		$_GET = array();
+
+		AppPasswordAuth::reset();
+		$GLOBALS['wp_rest_application_password_uuid'] = null;
+		wp_set_current_user( $this->admin_id );
+		$this->assertNull( AppPasswordAuth::restrict_routes( null, rest_get_server(), new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' ) ) );
+		$this->assertFalse( AppPasswordAuth::ceiling_active(), 'no Application Password, no ceiling' );
 	}
 
 	public function test_a_plugin_that_reads_the_current_user_inside_map_meta_cap_does_not_loop(): void {

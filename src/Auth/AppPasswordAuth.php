@@ -201,7 +201,17 @@ final class AppPasswordAuth {
 	 */
 	public static function restrict_routes( $result, $server, $request ) {
 		$uuid = self::uuid();
-		if ( '' === $uuid || ! $request instanceof \WP_REST_Request || Server::is_server_route( (string) $request->get_route() ) || RestRead::is_own_dispatch( $request ) ) {
+		if ( '' === $uuid || ! $request instanceof \WP_REST_Request ) {
+			return $result;
+		}
+		if ( Server::is_server_route( (string) $request->get_route() ) ) {
+			// WordPress can reach this route through URL forms the sign-in step didn't recognise (?rest_route=, other casing), so the ceiling is applied here, on the route actually dispatched.
+			if ( 0 === self::$ceiling_user && ! self::$resolving && ! BearerAuth::is_authenticated() && false === self::resolve_user( get_current_user_id() ) ) {
+				return new \WP_Error( 'mcpaa_app_password_scope', __( 'This Application Password is no longer valid for the MCP endpoint.', 'mcp-ai-agent' ), array( 'status' => 401 ) );
+			}
+			return $result;
+		}
+		if ( RestRead::is_own_dispatch( $request ) ) {
 			return $result;
 		}
 		if ( self::$ceiling_user > 0 || self::is_ours( get_current_user_id(), $uuid ) ) {

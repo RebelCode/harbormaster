@@ -135,7 +135,7 @@ final class Server {
 	}
 
 	public static function is_server_route( string $route ): bool {
-		return '/' . self::NAMESPACE . '/' . self::ROUTE === untrailingslashit( $route );
+		return '/' . self::NAMESPACE . '/' . self::ROUTE === strtolower( untrailingslashit( $route ) );
 	}
 
 	/**

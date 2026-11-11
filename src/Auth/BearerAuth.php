@@ -215,7 +215,7 @@ final class BearerAuth {
 		$base = empty( $GLOBALS['wp_rewrite'] )
 			? (string) wp_parse_url( home_url( '/' . rest_get_url_prefix() . '/' ), PHP_URL_PATH )
 			: (string) wp_parse_url( rest_url(), PHP_URL_PATH );
-		if ( '' === $base || 0 !== strpos( $path, $base ) ) {
+		if ( '' === $base || 0 !== stripos( $path, $base ) ) {
 			return '';
 		}
 		return '/' . trim( substr( $path, strlen( $base ) ), '/' );
@@ -228,7 +228,7 @@ final class BearerAuth {
 	 */
 	private static function is_front_controller( string $path ): bool {
 		$home = trailingslashit( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ) );
-		return in_array( $path, array( $home, $home . 'index.php', rtrim( $home, '/' ) ), true );
+		return in_array( strtolower( $path ), array_map( 'strtolower', array( $home, $home . 'index.php', rtrim( $home, '/' ) ) ), true );
 	}
 
 	/**
