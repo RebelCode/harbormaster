@@ -241,6 +241,13 @@ final class AuthorizationServer {
 				continue;
 			}
 			if ( '' !== $client_id && ! hash_equals( (string) $row['client_id'], $client_id ) ) {
+				Audit::log(
+					'oauth_revoke_mismatch',
+					array(
+						'client_id' => $client_id,
+						'type'      => $type,
+					)
+				);
 				return;
 			}
 			if ( Store::TYPE_REFRESH === $type ) {
