@@ -187,6 +187,89 @@ class Test_Data_Lifecycle extends TestCase {
 		$this->assertSame( array(), $this->uuids( $this->admin_id ) );
 	}
 
+	public function test_uninstall_cleans_every_site_of_a_network(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Needs multisite (WP_MULTISITE=1).' );
+		}
+		global $wpdb;
+		$site = (int) self::factory()->blog->create();
+		$main = get_current_blog_id();
+
+		switch_to_blog( $site );
+		Schema::install();
+		Store::install_tables();
+		$family = Store::create_grant(
+			array(
+				'client_id'    => Store::create_client( 'Agent', array( 'http://127.0.0.1/cb' ), array() ),
+				'user_id'      => $this->admin_id,
+				'ceiling_role' => 'editor',
+				'resource'     => 'https://example.com',
+				'scope'        => 'mcp',
+			)
+		);
+		update_option( 'mcpaa_uninstall_marker', 'site b' );
+		wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'mcpaa_prune_audit' );
+		$site_prefix = $wpdb->prefix;
+		restore_current_blog();
+		update_option( 'mcpaa_uninstall_marker', 'site a' );
+		$main_prefix = $wpdb->prefix;
+		$this->assertNotSame( $main_prefix, $site_prefix );
+
+		$log   = array();
+		$guard = static function ( $query ) use ( &$log, $main_prefix ) {
+			if ( false !== stripos( $query, 'mcpaa' ) && 1 === preg_match( '/^\s*(DROP|DELETE|UPDATE)\b/i', $query ) ) {
+				$log[] = $query;
+			}
+			// The main site's tables and options stay for the rest of the suite; the other site's go for real.
+			if ( 1 === preg_match( '/^\s*DROP\b/i', $query ) && false !== strpos( $query, '`' . $main_prefix . 'mcpaa_' ) ) {
+				return 'SELECT 1';
+			}
+			if ( false !== strpos( $query, "DELETE FROM {$main_prefix}options WHERE option_name LIKE" ) ) {
+				return 'SELECT 1';
+			}
+			return $query;
+		};
+		add_filter( 'query', $guard );
+		if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
+			define( 'WP_UNINSTALL_PLUGIN', plugin_basename( MCPAA_FILE ) );
+		}
+		include dirname( __DIR__, 2 ) . '/uninstall.php';
+		remove_filter( 'query', $guard );
+
+		$this->assertSame( $main, get_current_blog_id(), 'back on the site it started on' );
+		$joined = implode( "\n", $log );
+		foreach ( array( $main_prefix, $site_prefix ) as $prefix ) {
+			$this->assertStringContainsString( '`' . $prefix . 'mcpaa_changes`', $joined, 'tables dropped for ' . $prefix );
+			$this->assertStringContainsString( "DELETE FROM {$prefix}options WHERE option_name LIKE", $joined, 'options deleted for ' . $prefix );
+		}
+
+		$revoked = null;
+		$dropped = null;
+		foreach ( $log as $index => $query ) {
+			if ( null === $revoked && 0 === stripos( ltrim( $query ), 'UPDATE `' . $site_prefix . 'mcpaa_oauth_grants`' ) && false !== strpos( $query, 'revoked_at' ) ) {
+				$revoked = $index;
+			}
+			if ( null === $dropped && 1 === preg_match( '/^\s*DROP\b/i', $query ) && false !== strpos( $query, '`' . $site_prefix . 'mcpaa_oauth_grants`' ) ) {
+				$dropped = $index;
+			}
+		}
+		$this->assertNotNull( $revoked, 'OAuth grants were revoked on the other site' );
+		$this->assertNotNull( $dropped );
+		$this->assertLessThan( $dropped, $revoked, 'revoked before the table went' );
+		$this->assertGreaterThan( 0, $family );
+
+		switch_to_blog( $site );
+		wp_cache_flush();
+		$left   = $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $site_prefix . 'mcpaa_' ) . '%' ) );
+		$marker = get_option( 'mcpaa_uninstall_marker' );
+		$cron   = wp_next_scheduled( 'mcpaa_prune_audit' );
+		restore_current_blog();
+		$this->assertSame( array(), $left, 'no table left on the other site' );
+		$this->assertFalse( $marker, 'the other site\'s options are gone' );
+		$this->assertFalse( $cron, 'the other site\'s events are gone' );
+		$this->assertSame( 'site a', get_option( 'mcpaa_uninstall_marker' ), 'the guard kept the main site for the suite' );
+	}
+
 	public function test_privacy_exporter_and_eraser_are_registered(): void {
 		$this->assertArrayHasKey( Privacy::ID, apply_filters( 'wp_privacy_personal_data_exporters', array() ) );
 		$this->assertArrayHasKey( Privacy::ID, apply_filters( 'wp_privacy_personal_data_erasers', array() ) );
