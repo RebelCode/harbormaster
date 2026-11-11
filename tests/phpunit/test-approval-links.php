@@ -350,11 +350,23 @@ class Test_Approval_Links extends TestCase {
 		remove_filter( 'mcpaa_approval_link_rate', $limit );
 	}
 
-	public function test_external_approvers_decide_low_and_bridged_requests(): void {
-		foreach ( array( 'low' => $this->low(), 'bridged' => $this->bridged() ) as $label => $approval ) {
-			$this->assertSame( 'done', $this->confirm( $this->token( $approval, Links::APPROVE ) )['state'], $label );
-			$this->assertSame( Guard::STATUS_APPROVED, $this->status( $approval ), $label );
-		}
+	public function test_external_approvers_decide_only_low_risk_requests(): void {
+		$low = $this->low();
+		$this->assertSame( 'done', $this->confirm( $this->token( $low, Links::APPROVE ) )['state'] );
+		$this->assertSame( Guard::STATUS_APPROVED, $this->status( $low ) );
+
+		wp_set_current_user( 0 );
+		$bridged = $this->bridged();
+		$token   = $this->token( $bridged, Links::APPROVE );
+		$this->assertSame( 'refused', $this->get( $token )['state'], 'another plugin\'s change' );
+		$post = Endpoint::process( 'POST', array( 'k' => $token, 'decision' => Links::APPROVE, '_wpnonce' => wp_create_nonce( Endpoint::ACTION . '_' . explode( '.', $token )[0] ) ) );
+		$this->assertSame( 'refused', $post['state'] );
+		$this->assertFalse( Guard::decide_by_link( $bridged, Guard::STATUS_APPROVED, 0, self::CLIENT ) );
+		$this->assertSame( Guard::STATUS_PENDING, $this->status( $bridged ) );
+
+		wp_set_current_user( $this->admin_id );
+		$this->assertSame( 'done', $this->confirm( $this->token( $bridged, Links::APPROVE, $this->owner_email, $this->admin_id ) )['state'], 'control: a signed-in site approver decides it' );
+		$this->assertSame( Guard::STATUS_APPROVED, $this->status( $bridged ) );
 	}
 
 	public function test_external_approvers_are_refused_destructive_and_forced_requests_by_default(): void {
@@ -453,9 +465,10 @@ class Test_Approval_Links extends TestCase {
 		global $wpdb;
 		$low = Guard::get_approval( $this->low() );
 		$this->assertTrue( Guard::session_grantable( $low ), 'precondition: the screen could grant a session for it' );
-		$this->assertSame( array( Links::APPROVE, Links::REJECT ), Mailer::actions_for( $low ) );
-		$this->assertSame( array( Links::APPROVE, Links::REJECT ), Mailer::actions_for( Guard::get_approval( $this->bridged() ) ) );
-		$this->assertSame( array(), Mailer::actions_for( Guard::get_approval( $this->destructive() ) ) );
+		$this->assertSame( array( Links::APPROVE, Links::REJECT ), Mailer::actions_for( $low, 0 ) );
+		$this->assertSame( array( Links::APPROVE, Links::REJECT ), Mailer::actions_for( Guard::get_approval( $this->bridged() ), $this->admin_id ) );
+		$this->assertSame( array(), Mailer::actions_for( Guard::get_approval( $this->bridged() ), 0 ) );
+		$this->assertSame( array(), Mailer::actions_for( Guard::get_approval( $this->destructive() ), $this->admin_id ) );
 		$this->assertSame( '', Links::create( (int) $low['id'], 'approve_session', self::CLIENT, 0, time() + HOUR_IN_SECONDS ), 'no session link can be made' );
 
 		$wpdb->insert(
@@ -536,7 +549,8 @@ class Test_Approval_Links extends TestCase {
 		$this->assertSame( array( $this->owner_email ), (array) $this->mails[0]['to'] );
 		$this->assertSame( array( self::CLIENT ), (array) $this->mails[1]['to'] );
 		$this->assertStringContainsString( '3 changes waiting for approval', $this->mails[0]['subject'] );
-		$this->assertSame( 3, substr_count( $this->mails[1]['message'], '>Approve<' ) );
+		$this->assertSame( 2, substr_count( $this->mails[1]['message'], '>Approve<' ), 'the outside approver gets buttons for the low-risk requests only' );
+		$this->assertSame( 3, substr_count( $this->mails[0]['message'], '>Approve<' ) );
 
 		$this->assertSame( 0, Mailer::flush(), 'each request is emailed once' );
 		$this->assertCount( 2, $this->mails );
@@ -614,7 +628,7 @@ class Test_Approval_Links extends TestCase {
 			$this->assertStringNotContainsString( '203.0.113.9', $mail['message'] );
 			$this->assertStringContainsString( 'j***@e***.org', $mail['message'] );
 		}
-		$token = array_values( $this->tokens_in_mail( self::CLIENT ) )[0];
+		$token = array_values( $this->tokens_in_mail( $this->owner_email ) )[0];
 		$this->assertStringNotContainsString( 'jane.doe@example.org', Endpoint::render( $this->get( $token ) ) );
 
 		$this->mails = array();
@@ -704,7 +718,7 @@ class Test_Approval_Links extends TestCase {
 			'api_key' => 'live-key-should-not-show',
 		);
 		$approval = $this->request( 'other-plugin/tag-item', false, false, $input );
-		$html     = Endpoint::render( $this->get( $this->token( $approval, Links::APPROVE ) ) );
+		$html     = Endpoint::render( $this->get( $this->token( $approval, Links::APPROVE, $this->owner_email, $this->admin_id ) ) );
 		$this->assertStringContainsString( 'TAIL-MARKER', $html, 'the end of a long value is on the page' );
 		$this->assertStringNotContainsString( 'live-key-should-not-show', $html );
 		$this->assertStringContainsString( '[redacted]', $html );
@@ -728,6 +742,6 @@ class Test_Approval_Links extends TestCase {
 		$this->mails = array();
 		$this->request( 'other-plugin/tag-item', false, false, array( 'title' => 'short' ) );
 		Mailer::flush();
-		$this->assertSame( 1, substr_count( $this->mails[1]['message'], '>Approve<' ), 'control: a short request keeps its buttons' );
+		$this->assertSame( 1, substr_count( $this->mails[0]['message'], '>Approve<' ), 'control: a short request keeps its buttons' );
 	}
 }

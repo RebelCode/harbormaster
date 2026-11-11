@@ -148,14 +148,15 @@ final class Mailer {
 	}
 
 	/**
-	 * What a link may do for this request: approve or reject it once, for
-	 * low-risk edits and other plugins' non-destructive changes, else nothing.
+	 * What a link may do for this request: approve or reject it once when
+	 * Guard::link_decidable() allows it, else nothing.
 	 *
 	 * @param array<string,mixed> $row
+	 * @param int                 $user_id The recipient's site user, 0 for an approver outside the site.
 	 * @return array<int,string>
 	 */
-	public static function actions_for( array $row ): array {
-		return Guard::link_decidable( $row ) ? array( Links::APPROVE, Links::REJECT ) : array();
+	public static function actions_for( array $row, int $user_id ): array {
+		return Guard::link_decidable( $row, $user_id ) ? array( Links::APPROVE, Links::REJECT ) : array();
 	}
 
 	/**
@@ -254,7 +255,7 @@ final class Mailer {
 			$links   = array();
 			$expires = self::link_expiry( $row );
 			$preview = self::email_preview( $row );
-			foreach ( $preview['complete'] ? self::actions_for( $row ) : array() as $action ) {
+			foreach ( $preview['complete'] ? self::actions_for( $row, (int) $recipient['user_id'] ) : array() as $action ) {
 				$token = Links::create( (int) $row['id'], $action, $recipient['email'], $recipient['user_id'], $expires );
 				if ( '' !== $token ) {
 					$links[ $action ] = self::url( $token );

@@ -99,7 +99,7 @@ final class Endpoint {
 		}
 
 		$action  = (string) $link['action'];
-		$allowed = Mailer::enabled() && Mailer::is_approver( (string) $link['recipient'], $user_id ) && in_array( $action, Mailer::actions_for( $row ), true );
+		$allowed = Mailer::enabled() && Mailer::is_approver( (string) $link['recipient'], $user_id ) && in_array( $action, Mailer::actions_for( $row, $user_id ), true );
 		if ( ! $allowed ) {
 			$page         = self::page( 403, 'refused', __( 'Sign in to decide this change', 'mcp-ai-agent' ), __( 'This change has to be approved by a site administrator signed in to WordPress.', 'mcp-ai-agent' ), $row );
 			$page['link'] = $user_id > 0 ? Mailer::screen_url( (int) $row['id'] ) : '';

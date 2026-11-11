@@ -114,7 +114,7 @@ final class SettingsScreen {
 
 		echo '<tr><th scope="row"><label for="mcpaa-approval-external">' . esc_html__( 'Other approvers', 'mcp-ai-agent' ) . '</label></th><td>';
 		echo '<textarea id="mcpaa-approval-external" name="approval_email_external" rows="3" class="large-text code">' . esc_textarea( implode( "\n", (array) $s['approval_email_external'] ) ) . '</textarea>';
-		echo '<p class="description">' . esc_html__( 'One email address per line, such as a client\'s. They can approve or reject low-risk edits and other plugins\' non-destructive changes from the email. Everything else is decided by an administrator in WordPress.', 'mcp-ai-agent' ) . '</p></td></tr>';
+		echo '<p class="description">' . esc_html__( 'One email address per line, such as a client\'s. They can approve or reject low-risk edits, which can be undone, from the email. Everything else, including other plugins\' changes, is decided by an administrator in WordPress.', 'mcp-ai-agent' ) . '</p></td></tr>';
 		echo '</tbody></table>';
 		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Save approval email settings', 'mcp-ai-agent' ) . '</button></p></form>';
 	}

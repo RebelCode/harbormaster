@@ -352,18 +352,21 @@ final class Guard {
 	 */
 	public static function decide_by_link( int $approval_id, string $status, int $user_id, string $email ): bool {
 		$row = self::get_approval( $approval_id );
-		return '' !== $email && null !== $row && self::link_decidable( $row ) && self::settle( $approval_id, $status, $user_id, self::SCOPE_ONCE, $email );
+		return '' !== $email && null !== $row && self::link_decidable( $row, $user_id ) && self::settle( $approval_id, $status, $user_id, self::SCOPE_ONCE, $email );
 	}
 
 	/**
-	 * Whether an email link may decide this request: low-risk edits and other
-	 * plugins' non-destructive changes. Destructive and forced requests are
-	 * decided by a signed-in administrator on the Approvals screen.
+	 * Whether an email link may decide this request: low-risk edits, which
+	 * can be undone, and for a site user also other plugins' non-destructive
+	 * changes. Destructive and forced requests are decided by a signed-in
+	 * administrator on the Approvals screen.
 	 *
 	 * @param array<string,mixed> $row
+	 * @param int                 $user_id The link's site user, 0 for an approver outside the site.
 	 */
-	public static function link_decidable( array $row ): bool {
-		return empty( $row['forced'] ) && in_array( (string) ( $row['tier'] ?? '' ), array( Tier::LOW, Tier::BRIDGED ), true );
+	public static function link_decidable( array $row, int $user_id ): bool {
+		$tiers = $user_id > 0 ? array( Tier::LOW, Tier::BRIDGED ) : array( Tier::LOW );
+		return empty( $row['forced'] ) && in_array( (string) ( $row['tier'] ?? '' ), $tiers, true );
 	}
 
 	private static function settle( int $approval_id, string $status, int $decided_by, string $scope, string $email ): bool {
