@@ -840,13 +840,13 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 		update_option( 'easy_mcp_ai_disabled_tools', array( 'wp_update_post' ) );
 		$this->audit();
 
-		$location = $this->run_action( Actions::RUN_MIGRATION, array( 'source' => 'easy-mcp-ai', 'sections' => array( 'settings' ) ) );
+		$location = $this->run_action( Actions::RUN_MIGRATION, array( 'source' => 'easy-mcp-ai', 'sections' => array( 'settings' ), 'plan' => $this->source->plan()->digest() ) );
 		$this->assertStringContainsString( 'mcpaa_notice=migrated', $location );
 		$this->assertSame( 120, Settings::get( 'calls_per_minute' ) );
 		$this->assertSame( array(), Settings::get( 'disabled_abilities' ) );
 		$this->assertSame( 0, $this->count_rows( 'audit', "event = 'imported_tool_call'" ) );
 
-		$location = $this->run_action( Actions::RUN_MIGRATION, array( 'source' => 'easy-mcp-ai', 'sections' => array() ) );
+		$location = $this->run_action( Actions::RUN_MIGRATION, array( 'source' => 'easy-mcp-ai', 'sections' => array(), 'plan' => $this->source->plan()->digest() ) );
 		$this->assertStringContainsString( 'mcpaa_notice=migrate_nothing', $location );
 
 		$location = $this->run_action( Actions::RUN_MIGRATION, array( 'source' => 'nope', 'sections' => array( 'settings' ) ) );
@@ -880,5 +880,88 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 		} catch ( \WPDieException $e ) {
 			$this->assertContains( 'easy-mcp-ai/easy-mcp-ai.php', (array) get_option( 'active_plugins' ) );
 		}
+	}
+
+	public function test_the_plan_names_each_ability_it_releases_from_the_hold(): void {
+		Settings::update( array( 'abilities_baselined' => true, 'known_abilities' => array(), 'held_abilities' => array() ) );
+		\RebelCode\McpAiAgent\ToolGate\Gate::reset();
+		$this->register_bridged();
+		\RebelCode\McpAiAgent\Server::tools();
+		update_option( 'easy_mcp_ai_enabled_abilities', array( 'other-plugin/allowed-one' ) );
+
+		$plan  = $this->source->plan();
+		$items = array_column( $plan->sections[ Plan::SECTION_TOOLS ]['items'], null, 'label' );
+
+		$this->assertSame( array( 'other-plugin/allowed-one' ), $plan->data['release'] );
+		$this->assertSame( 'released', $items['other-plugin/allowed-one']['to'] ?? null );
+		$this->assertSame( 'held for review', $items['other-plugin/allowed-one']['from'] );
+		$this->assertStringContainsString( 'Released from hold: other-plugin/allowed-one.', implode( ' ', $plan->sections[ Plan::SECTION_TOOLS ]['notes'] ) );
+		$this->assertContains( 'other-plugin/allowed-one', \RebelCode\McpAiAgent\ToolGate\Gate::held(), 'planning releases nothing' );
+
+		Screens::boot();
+		ob_start();
+		MigrateScreen::render();
+		$this->assertStringContainsString( 'Released from hold: other-plugin/allowed-one.', (string) ob_get_clean() );
+	}
+
+	public function test_nothing_held_means_nothing_listed_as_released(): void {
+		$this->register_bridged();
+		Settings::update( array( 'abilities_baselined' => true, 'known_abilities' => array( 'other-plugin/allowed-one', 'other-plugin/not-allowed' ), 'held_abilities' => array() ) );
+		update_option( 'easy_mcp_ai_enabled_abilities', array( 'other-plugin/allowed-one' ) );
+		$plan = $this->source->plan();
+		$this->assertSame( array(), $plan->data['release'] );
+		$this->assertStringNotContainsString( 'Released from hold', implode( ' ', $plan->sections[ Plan::SECTION_TOOLS ]['notes'] ) );
+	}
+
+	public function test_the_run_is_refused_when_the_plan_changed_after_review(): void {
+		Screens::boot();
+		update_option( 'easy_mcp_ai_rate_limit_per_minute', 120 );
+		ob_start();
+		MigrateScreen::render();
+		$html = (string) ob_get_clean();
+		$this->assertSame( 1, preg_match( '/name="plan" value="([a-f0-9]{64})"/', $html, $match ), 'the form carries the reviewed plan' );
+		$reviewed = $match[1];
+		$this->assertSame( $this->source->plan()->digest(), $reviewed );
+
+		update_option( 'easy_mcp_ai_rate_limit_per_minute', 900 );
+		$location = $this->run_action( Actions::RUN_MIGRATION, array( 'source' => 'easy-mcp-ai', 'sections' => array( 'settings' ), 'plan' => $reviewed ) );
+		$this->assertStringContainsString( 'mcpaa_notice=migrate_changed', $location );
+		$this->assertSame( 60, Settings::get( 'calls_per_minute' ), 'nothing was imported' );
+
+		$location = $this->run_action( Actions::RUN_MIGRATION, array( 'source' => 'easy-mcp-ai', 'sections' => array( 'settings' ) ) );
+		$this->assertStringContainsString( 'mcpaa_notice=migrate_changed', $location, 'a form without the plan is refused' );
+		$this->assertSame( 60, Settings::get( 'calls_per_minute' ) );
+
+		$location = $this->run_action( Actions::RUN_MIGRATION, array( 'source' => 'easy-mcp-ai', 'sections' => array( 'settings' ), 'plan' => $this->source->plan()->digest() ) );
+		$this->assertStringContainsString( 'mcpaa_notice=migrated', $location );
+		$this->assertSame( 900, Settings::get( 'calls_per_minute' ) );
+	}
+
+	public function test_a_newly_held_ability_changes_the_plan(): void {
+		$this->register_bridged();
+		Settings::update( array( 'abilities_baselined' => true, 'known_abilities' => array( 'other-plugin/allowed-one', 'other-plugin/not-allowed' ), 'held_abilities' => array() ) );
+		update_option( 'easy_mcp_ai_enabled_abilities', array( 'other-plugin/allowed-one' ) );
+		$reviewed = $this->source->plan()->digest();
+		$this->assertSame( $reviewed, $this->source->plan()->digest(), 'the same state plans the same' );
+
+		Settings::update( array( 'held_abilities' => array( 'other-plugin/allowed-one' ) ) );
+		$this->assertNotSame( $reviewed, $this->source->plan()->digest(), 'releasing an ability the owner was not shown needs a new review' );
+	}
+
+	public function test_turning_published_edit_approvals_off_is_a_warning_on_the_form(): void {
+		update_option( 'easy_mcp_ai_rate_limit_per_minute', 120 );
+		$plan = $this->source->plan();
+		$this->assertCount( 1, $plan->warnings );
+		$this->assertStringContainsString( 'turns off approval for edits to published content', $plan->warnings[0] );
+		$this->assertSame( $plan->warnings, $plan->to_array()['warnings'] );
+
+		Screens::boot();
+		ob_start();
+		MigrateScreen::render();
+		$html = (string) ob_get_clean();
+		$this->assertStringContainsString( '<p class="description mcpaa-migrate-warning"><strong>Importing Settings turns off approval for edits to published content', str_replace( '&quot;', '"', $html ) );
+
+		update_option( 'easy_mcp_ai_approval_required', true );
+		$this->assertSame( array(), $this->source->plan()->warnings, 'no warning when the source held edits' );
 	}
 }
