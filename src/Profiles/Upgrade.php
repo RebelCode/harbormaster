@@ -49,15 +49,35 @@ final class Upgrade {
 				'fields'   => 'ID',
 			)
 		) as $user_id ) {
-			$map = AppPasswordAuth::profile_map( (int) $user_id );
 			foreach ( AppPasswordAuth::recorded( (int) $user_id ) as $uuid ) {
-				if ( ! isset( $map[ $uuid ] ) ) {
+				if ( null === AppPasswordAuth::entry( (int) $user_id, $uuid ) ) {
 					AppPasswordAuth::assign_profile( (int) $user_id, $uuid, Repository::legacy_for_role( $default ) );
 				}
 			}
 		}
 
 		update_option( self::VERSION_OPTION, self::VERSION, false );
+	}
+
+	/**
+	 * Password-to-profile entries saved before they carried a site id go to
+	 * this site, the one running the update.
+	 */
+	public static function scope_app_password_profiles(): void {
+		foreach ( get_users(
+			array(
+				'blog_id'  => 0,
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- runs once per update.
+				'meta_key' => AppPasswordAuth::META_PROFILES,
+				'fields'   => 'ID',
+			)
+		) as $user_id ) {
+			foreach ( AppPasswordAuth::entries( (int) $user_id ) as $uuid => $entry ) {
+				if ( 0 === $entry['blog'] ) {
+					AppPasswordAuth::assign_profile( (int) $user_id, $uuid, $entry['profile'] );
+				}
+			}
+		}
 	}
 
 	/**

@@ -9,6 +9,7 @@ use RebelCode\McpAiAgent\Abilities\Registry;
 use RebelCode\McpAiAgent\Abilities\Support;
 use RebelCode\McpAiAgent\Auth\RoleCeiling;
 use RebelCode\McpAiAgent\Profiles\Profiles;
+use RebelCode\McpAiAgent\Safety\Context;
 use RebelCode\McpAiAgent\ToolGate\Gate;
 
 defined( 'ABSPATH' ) || exit;
@@ -134,7 +135,14 @@ final class Server {
 		return rest_url( self::NAMESPACE . '/' . self::ROUTE );
 	}
 
+	/**
+	 * WordPress matches REST routes without regard to case, so this does too.
+	 */
 	public static function is_server_route( string $route ): bool {
+		return 0 === strcasecmp( '/' . self::NAMESPACE . '/' . self::ROUTE, untrailingslashit( $route ) );
+	}
+
+	public static function is_exact_server_route( string $route ): bool {
 		return '/' . self::NAMESPACE . '/' . self::ROUTE === untrailingslashit( $route );
 	}
 
@@ -261,9 +269,15 @@ final class Server {
 
 	/**
 	 * The transport only lets in users who can manage the site. Every ability
-	 * re-checks its own permission as well.
+	 * re-checks its own permission as well. A dispatched request that arrives
+	 * here without an agent Context would run with no Guard, so it is refused.
+	 *
+	 * @param \WP_REST_Request|null $request
 	 */
-	public static function transport_permission_check(): bool {
+	public static function transport_permission_check( $request = null ): bool {
+		if ( $request instanceof \WP_REST_Request && null === Context::current() ) {
+			return false;
+		}
 		/**
 		 * Filters the capability required to connect to the MCP endpoint.
 		 *

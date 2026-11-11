@@ -33,6 +33,10 @@ class Test_Profiles extends AbilitiesTestCase {
 		$this->set_permalink_structure( '/%postname%/' );
 		BearerAuth::reset();
 		$this->server_backup = $_SERVER;
+		if ( is_multisite() ) {
+			// On a network the plugin only issues Application Passwords while network-active.
+			update_site_option( 'active_sitewide_plugins', array( plugin_basename( MCPAA_FILE ) => time() ) );
+		}
 		global $wpdb;
 		$wpdb->query( 'DELETE FROM `' . \RebelCode\McpAiAgent\Schema::table( 'oauth_grants' ) . '`' );
 		$wpdb->query( 'DELETE FROM `' . \RebelCode\McpAiAgent\Schema::table( 'oauth_tokens' ) . '`' );

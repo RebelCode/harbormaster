@@ -5,6 +5,7 @@ declare( strict_types=1 );
 namespace RebelCode\McpAiAgent\Auth;
 
 use RebelCode\McpAiAgent\Admin\Menu;
+use RebelCode\McpAiAgent\Doctor\AppPassword;
 use RebelCode\McpAiAgent\Profiles\Admin as ProfilesAdmin;
 use RebelCode\McpAiAgent\Profiles\Repository;
 use RebelCode\McpAiAgent\Safety\Audit;
@@ -160,12 +161,14 @@ final class ConnectionsPage {
 	 */
 	private static function profile_notices(): array {
 		return array(
-			'saved'           => array( 'success', __( 'Profile saved.', 'mcp-ai-agent' ) ),
-			'created'         => array( 'success', __( 'Profile created.', 'mcp-ai-agent' ) ),
-			'profile_revoked' => array( 'success', __( 'Profile revoked. Every connection that used it stopped working.', 'mcp-ai-agent' ) ),
-			'missing'         => array( 'error', __( 'That profile or user no longer exists.', 'mcp-ai-agent' ) ),
-			'need_user'       => array( 'error', __( 'Pick the person the Application Password is for.', 'mcp-ai-agent' ) ),
-			'password_failed' => array( 'error', __( 'The profile was created, but the Application Password could not be.', 'mcp-ai-agent' ) ),
+			'saved'              => array( 'success', __( 'Profile saved.', 'mcp-ai-agent' ) ),
+			'created'            => array( 'success', __( 'Profile created.', 'mcp-ai-agent' ) ),
+			'profile_revoked'    => array( 'success', __( 'Profile revoked. Every connection that used it stopped working.', 'mcp-ai-agent' ) ),
+			'missing'            => array( 'error', __( 'That profile or user no longer exists.', 'mcp-ai-agent' ) ),
+			'need_user'          => array( 'error', __( 'Pick the person the Application Password is for.', 'mcp-ai-agent' ) ),
+			'password_failed'    => array( 'error', __( 'The profile was created, but the Application Password could not be.', 'mcp-ai-agent' ) ),
+			'password_forbidden' => array( 'error', __( 'You are not allowed to create an Application Password for that user.', 'mcp-ai-agent' ) ),
+			'network_password'   => array( 'error', AppPassword::network_message() ),
 		);
 	}
 

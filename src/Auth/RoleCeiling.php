@@ -22,8 +22,8 @@ final class RoleCeiling {
 	private static bool $raw_html = false;
 
 	public static function boot(): void {
-		add_filter( 'user_has_cap', array( __CLASS__, 'filter_user_has_cap' ), 999, 4 );
-		add_filter( 'map_meta_cap', array( __CLASS__, 'filter_map_meta_cap' ), 999, 4 );
+		add_filter( 'user_has_cap', array( __CLASS__, 'filter_user_has_cap' ), PHP_INT_MAX, 4 );
+		add_filter( 'map_meta_cap', array( __CLASS__, 'filter_map_meta_cap' ), PHP_INT_MAX, 4 );
 	}
 
 	public static function activate( int $user_id, string $role ): void {

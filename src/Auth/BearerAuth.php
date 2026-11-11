@@ -193,42 +193,50 @@ final class BearerAuth {
 	}
 
 	/**
-	 * The REST route of the current request, worked out from the URL so it
-	 * also works before WordPress has parsed the request.
+	 * The REST route WordPress will dispatch this request to, worked out the
+	 * way WP::parse_request() does so it also works before the request is
+	 * parsed: a POSTed rest_route, then one in the query string, then the
+	 * pretty /wp-json/ path. Empty when the request won't reach the REST API.
 	 */
 	public static function request_route(): string {
-		// phpcs:disable WordPress.Security.NonceVerification
-		// WordPress lets a POSTed rest_route override the URL, so a token
-		// scoped to the MCP route is never honoured when one is present.
-		if ( isset( $_POST['rest_route'] ) ) {
+		// phpcs:disable WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- only compared against our route; sanitizing would make it differ from what WordPress dispatches.
+		$uri  = isset( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '';
+		$path = (string) wp_parse_url( $uri, PHP_URL_PATH );
+		if ( ! self::is_front_controller( $path ) ) {
 			return '';
 		}
-		$uri  = isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
-		$path = (string) wp_parse_url( $uri, PHP_URL_PATH );
-		if ( isset( $_GET['rest_route'] ) ) {
-			if ( ! is_string( $_GET['rest_route'] ) || ! self::is_front_controller( $path ) ) {
-				return '';
-			}
-			return '/' . trim( sanitize_text_field( wp_unslash( $_GET['rest_route'] ) ), '/' );
-		}
+		$post = isset( $_POST['rest_route'] ) ? wp_unslash( $_POST['rest_route'] ) : null;
+		$get  = isset( $_GET['rest_route'] ) ? wp_unslash( $_GET['rest_route'] ) : null;
 		// phpcs:enable
+		if ( null !== $post && null !== $get && $post !== $get ) {
+			return '';
+		}
+		if ( null !== $post || null !== $get ) {
+			$route = $post ?? $get;
+			return is_string( $route ) ? untrailingslashit( $route ) : '';
+		}
+
+		$home = trailingslashit( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ) );
 		$base = empty( $GLOBALS['wp_rewrite'] )
 			? (string) wp_parse_url( home_url( '/' . rest_get_url_prefix() . '/' ), PHP_URL_PATH )
 			: (string) wp_parse_url( rest_url(), PHP_URL_PATH );
-		if ( '' === $base || 0 !== strpos( $path, $base ) ) {
+		// The home path is matched without regard to case and the rest of the prefix exactly, as the rewrite rules do.
+		if ( '' === $base || 0 !== stripos( $path, $home ) || 0 !== stripos( $base, $home ) || 0 !== strpos( substr( $path, strlen( $home ) ), substr( $base, strlen( $home ) ) ) ) {
 			return '';
 		}
-		return '/' . trim( substr( $path, strlen( $base ) ), '/' );
+		return '/' . trim( urldecode( substr( $path, strlen( $base ) ) ), '/' );
 	}
 
 	/**
-	 * A ?rest_route= request only reaches the REST API through the site's
-	 * front controller; anywhere else (admin-ajax.php, wp-login.php) it's
-	 * just a query string, and must not carry a bearer token in.
+	 * Only the site's front controller parses rest_route and dispatches the
+	 * REST API; on admin-ajax.php, wp-login.php, xmlrpc.php and the like it's
+	 * just a query string.
 	 */
 	private static function is_front_controller( string $path ): bool {
-		$home = trailingslashit( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ) );
-		return in_array( $path, array( $home, $home . 'index.php', rtrim( $home, '/' ) ), true );
+		if ( is_admin() || ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST ) || 'index.php' !== ( $GLOBALS['pagenow'] ?? '' ) ) {
+			return false;
+		}
+		return 1 !== preg_match( '#([^/]+\.php)(/.*)?$#i', $path, $matches ) || 'index.php' === strtolower( $matches[1] );
 	}
 
 	/**
@@ -249,6 +257,14 @@ final class BearerAuth {
 
 	public static function is_mcp_request(): bool {
 		return Server::is_server_route( self::request_route() );
+	}
+
+	/**
+	 * The MCP route exactly as this plugin publishes it. Credentials the
+	 * plugin issued are only honoured here, not on a case variant of it.
+	 */
+	public static function is_exact_mcp_request(): bool {
+		return Server::is_exact_server_route( self::request_route() );
 	}
 
 	private static function fail( string $message ): int {
