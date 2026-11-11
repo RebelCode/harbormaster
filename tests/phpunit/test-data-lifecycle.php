@@ -187,6 +187,25 @@ class Test_Data_Lifecycle extends TestCase {
 		$this->assertSame( array(), $this->uuids( $this->admin_id ) );
 	}
 
+	public function test_network_uninstall_clears_every_site(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Needs a multisite install.' );
+		}
+		$other = self::factory()->blog->create();
+		switch_to_blog( $other );
+		update_option( 'mcpaa_marker', '1' );
+		restore_current_blog();
+
+		if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
+			define( 'WP_UNINSTALL_PLUGIN', plugin_basename( MCPAA_FILE ) );
+		}
+		include dirname( __DIR__, 2 ) . '/uninstall.php';
+
+		switch_to_blog( $other );
+		$this->assertFalse( get_option( 'mcpaa_marker' ), 'the other site\'s options went too' );
+		restore_current_blog();
+	}
+
 	public function test_privacy_exporter_and_eraser_are_registered(): void {
 		$this->assertArrayHasKey( Privacy::ID, apply_filters( 'wp_privacy_personal_data_exporters', array() ) );
 		$this->assertArrayHasKey( Privacy::ID, apply_filters( 'wp_privacy_personal_data_erasers', array() ) );

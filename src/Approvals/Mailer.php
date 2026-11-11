@@ -92,7 +92,7 @@ final class Mailer {
 	}
 
 	/**
-	 * @return array<int,array{email:string,user_id:int}> Users first; user_id 0 marks an external approver.
+	 * @return array<int,array{email:string,user_id:int}> Users first; user_id 0 marks an approver who isn't a site user.
 	 */
 	public static function recipients(): array {
 		$list = array();
@@ -106,10 +106,12 @@ final class Mailer {
 			}
 		}
 		foreach ( Settings::valid_emails( Settings::get( 'approval_email_external' ) ) as $email ) {
-			$key          = strtolower( $email );
+			$key  = strtolower( $email );
+			$user = get_user_by( 'email', $email );
+			// An address that belongs to a site user decides on the Approvals screen like any user.
 			$list[ $key ] = $list[ $key ] ?? array(
 				'email'   => $email,
-				'user_id' => 0,
+				'user_id' => $user ? (int) $user->ID : 0,
 			);
 		}
 		return array_values( $list );
@@ -143,17 +145,22 @@ final class Mailer {
 
 	/**
 	 * Whether an approver can decide this request from the email, without
-	 * signing in. Site users decide destructive and forced requests on the
-	 * Approvals screen.
+	 * signing in. Site users always decide on the Approvals screen: an agent
+	 * that can read their inbox could otherwise open the link itself. Other
+	 * approvers decide low-risk and bridged requests from the email, and
+	 * destructive ones when the site allows it.
 	 *
 	 * @param array<string,mixed> $row
 	 */
 	public static function link_allowed( array $row, int $user_id ): bool {
+		if ( $user_id > 0 ) {
+			return false;
+		}
 		$tier = self::tier( $row );
 		if ( in_array( $tier, array( Tier::LOW, Tier::BRIDGED ), true ) ) {
 			return true;
 		}
-		return 0 === $user_id && (bool) Settings::get( 'approval_email_external_destructive' );
+		return (bool) Settings::get( 'approval_email_external_destructive' );
 	}
 
 	/**
@@ -220,7 +227,7 @@ final class Mailer {
 	 */
 	public static function connection( array $row ): string {
 		$profile = (int) $row['profile_id'] > 0 ? Repository::get( (int) $row['profile_id'] ) : null;
-		return null !== $profile ? (string) $profile['name'] : Screens::client_label( (string) $row['client_id'] );
+		return null !== $profile ? (string) $profile['name'] : Screens::client_label( (string) $row['client_id'], (int) ( $row['user_id'] ?? 0 ) );
 	}
 
 	/**
@@ -281,13 +288,13 @@ final class Mailer {
 	 */
 	private static function html( array $items, string $site, bool $site_user ): string {
 		$labels = self::labels();
-		$out  = '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.5;color:#1d2327;max-width:640px">';
+		$out    = '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.5;color:#1d2327;max-width:640px">';
 		/* translators: %s: site name */
 		$out .= '<p>' . esc_html( sprintf( _n( 'An AI agent on %s is waiting for approval:', 'AI agents on %s are waiting for approval:', count( $items ), 'mcp-ai-agent' ), $site ) ) . '</p>';
 		foreach ( $items as $item ) {
 			$row  = $item['row'];
 			$out .= '<div style="border:1px solid #c3c4c7;padding:12px 16px;margin:0 0 16px">';
-			$out .= '<p style="margin:0 0 6px"><strong>' . esc_html__( 'Tool', 'mcp-ai-agent' ) . ':</strong> <code>' . esc_html( (string) $row['ability'] ) . '</code><br>';
+			$out .= '<p style="margin:0 0 6px"><strong>' . esc_html__( 'Tool', 'mcp-ai-agent' ) . ':</strong> ' . wp_kses_post( Screens::tool_html( (string) $row['ability'] ) ) . '<br>';
 			$out .= '<strong>' . esc_html__( 'Connection', 'mcp-ai-agent' ) . ':</strong> ' . esc_html( self::connection( $row ) ) . '<br>';
 			$out .= '<strong>' . esc_html__( 'Risk', 'mcp-ai-agent' ) . ':</strong> ' . esc_html( Tier::label( $item['tier'] ) ) . '</p>';
 			if ( '' !== $item['preview'] ) {
@@ -325,7 +332,8 @@ final class Mailer {
 		$lines = array( sprintf( _n( 'An AI agent on %s is waiting for approval:', 'AI agents on %s are waiting for approval:', count( $items ), 'mcp-ai-agent' ), $site ), '' );
 		foreach ( $items as $item ) {
 			$row     = $item['row'];
-			$lines[] = __( 'Tool', 'mcp-ai-agent' ) . ': ' . $row['ability'];
+			$tool    = Screens::tool_label( (string) $row['ability'] );
+			$lines[] = __( 'Tool', 'mcp-ai-agent' ) . ': ' . $tool . ( $tool === $row['ability'] ? '' : ' (' . $row['ability'] . ')' );
 			$lines[] = __( 'Connection', 'mcp-ai-agent' ) . ': ' . self::connection( $row );
 			$lines[] = __( 'Risk', 'mcp-ai-agent' ) . ': ' . Tier::label( $item['tier'] );
 			if ( '' !== $item['preview'] ) {

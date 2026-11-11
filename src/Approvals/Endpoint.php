@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Approvals;
 
+use RebelCode\McpAiAgent\Admin\Screens\Screens;
 use RebelCode\McpAiAgent\Safety\Grants;
 use RebelCode\McpAiAgent\Safety\Guard;
 use RebelCode\McpAiAgent\Safety\Tier;
@@ -146,7 +147,7 @@ final class Endpoint {
 		$out .= '<p>' . esc_html( $page['message'] ) . '</p>';
 		if ( null !== $page['approval'] ) {
 			$row     = $page['approval'];
-			$out    .= '<dl><dt>' . esc_html__( 'Tool', 'mcp-ai-agent' ) . '</dt><dd><code>' . esc_html( (string) $row['ability'] ) . '</code></dd>';
+			$out    .= '<dl><dt>' . esc_html__( 'Tool', 'mcp-ai-agent' ) . '</dt><dd>' . wp_kses_post( Screens::tool_html( (string) $row['ability'] ) ) . '</dd>';
 			$out    .= '<dt>' . esc_html__( 'Connection', 'mcp-ai-agent' ) . '</dt><dd>' . esc_html( Mailer::connection( $row ) ) . '</dd>';
 			$out    .= '<dt>' . esc_html__( 'Risk', 'mcp-ai-agent' ) . '</dt><dd>' . esc_html( Tier::label( Mailer::tier( $row ) ) ) . '</dd></dl>';
 			$preview = 'confirm' === $page['state'] ? Mailer::preview_text( $row ) : '';

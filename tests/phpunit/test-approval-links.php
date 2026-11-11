@@ -330,11 +330,39 @@ class Test_Approval_Links extends TestCase {
 		remove_filter( 'mcpaa_approval_link_rate', $limit );
 	}
 
+	public function test_a_site_users_link_never_decides_even_low_risk_requests(): void {
+		foreach ( array( 'low' => $this->low(), 'bridged' => $this->bridged() ) as $label => $approval ) {
+			foreach ( array( Links::APPROVE, Links::APPROVE_SESSION, Links::REJECT ) as $action ) {
+				$token = $this->token( $approval, $action, $this->owner_email, $this->admin_id );
+				$page  = $this->get( $token );
+				$this->assertSame( 'refused', $page['state'], $label . ' ' . $action );
+				$this->assertNull( $page['form'] );
+				$this->assertStringContainsString( 'mcpaa_highlight=', $page['link'] );
+				$post = Endpoint::process( 'POST', array( 'k' => $token, 'decision' => $action, '_wpnonce' => wp_create_nonce( Endpoint::ACTION . '_' . explode( '.', $token )[0] ) ) );
+				$this->assertSame( 'refused', $post['state'] );
+			}
+			$this->assertSame( Guard::STATUS_PENDING, $this->status( $approval ), $label );
+		}
+	}
+
 	public function test_external_approvers_decide_low_and_bridged_requests(): void {
 		foreach ( array( 'low' => $this->low(), 'bridged' => $this->bridged() ) as $label => $approval ) {
 			$this->assertSame( 'done', $this->confirm( $this->token( $approval, Links::APPROVE ) )['state'], $label );
 			$this->assertSame( Guard::STATUS_APPROVED, $this->status( $approval ), $label );
 		}
+	}
+
+	public function test_an_external_address_that_belongs_to_a_site_user_gets_no_sign_in_free_link(): void {
+		$editor = self::factory()->user->create( array( 'role' => 'administrator', 'user_email' => 'colleague@example.com' ) );
+		Settings::update( array( 'approval_email_users' => array(), 'approval_email_external' => array( 'Colleague@Example.com', self::CLIENT ) ) );
+
+		$by_email = array();
+		foreach ( Mailer::recipients() as $recipient ) {
+			$by_email[ strtolower( $recipient['email'] ) ] = $recipient['user_id'];
+		}
+		$this->assertSame( $editor, $by_email['colleague@example.com'] );
+		$this->assertSame( 0, $by_email[ self::CLIENT ] );
+		$this->assertSame( array(), Mailer::actions_for( array( 'tier' => 'low' ), $by_email['colleague@example.com'] ) );
 	}
 
 	public function test_external_approvers_are_refused_destructive_and_forced_requests_by_default(): void {
@@ -450,12 +478,6 @@ class Test_Approval_Links extends TestCase {
 		$this->assertSame( 'email', $audit['decided_via'] );
 		$this->assertSame( self::CLIENT, $audit['recipient'] );
 
-		$user = $this->low();
-		$this->confirm( $this->token( $user, Links::APPROVE, $this->owner_email, $this->admin_id ) );
-		$row = Guard::get_approval( $user );
-		$this->assertSame( (string) $this->admin_id, (string) $row['decided_by'] );
-		$this->assertSame( 'email', $row['decided_via'] );
-
 		$screen = $this->low();
 		Guard::decide( $screen, Guard::STATUS_APPROVED, $this->admin_id );
 		$this->assertSame( '', Guard::get_approval( $screen )['decided_via'] );
@@ -525,7 +547,7 @@ class Test_Approval_Links extends TestCase {
 		$this->assertStringContainsString( 'A site administrator approves changes like this', $client );
 		$this->assertStringNotContainsString( 'wp-admin/admin.php', $client );
 
-		$this->assertSame( 1, substr_count( $owner, '>Approve<' ) );
+		$this->assertSame( 0, substr_count( $owner, '>Approve<' ), 'a site user decides signed in, never from the email' );
 		$this->assertStringContainsString( 'mcpaa_highlight=', $owner );
 		$this->assertStringContainsString( '>Review in WordPress<', $owner );
 

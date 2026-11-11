@@ -9,6 +9,8 @@ defined( 'ABSPATH' ) || exit;
 final class Restore {
 
 	public static function boot(): void {
+		add_filter( 'mcpaa_journal_post_meta_snapshot', array( Seo::class, 'journal_meta' ), 10, 2 );
+		add_filter( 'mcpaa_journal_restore_post_meta', array( Seo::class, 'restore_meta' ), 10, 4 );
 		add_filter( 'mcpaa_journal_restore_term', array( __CLASS__, 'term' ), 10, 4 );
 		add_filter( 'mcpaa_journal_restore_menu_item', array( __CLASS__, 'menu_item' ), 10, 4 );
 		add_filter( 'mcpaa_journal_restore_comment', array( __CLASS__, 'comment' ), 10, 4 );

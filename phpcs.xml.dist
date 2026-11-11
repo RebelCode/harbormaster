@@ -34,6 +34,32 @@
 			</property>
 		</properties>
 	</rule>
+	<rule ref="WordPress.WP.Capabilities">
+		<properties>
+			<property name="custom_capabilities" type="array">
+				<element value="edit_products"/>
+				<element value="edit_shop_coupons"/>
+				<element value="edit_shop_orders"/>
+				<element value="manage_product_terms"/>
+				<element value="manage_woocommerce"/>
+				<element value="publish_products"/>
+				<element value="publish_shop_coupons"/>
+				<element value="read_private_products"/>
+				<element value="read_private_shop_coupons"/>
+				<element value="read_private_shop_orders"/>
+				<element value="view_woocommerce_reports"/>
+				<element value="wpseo_edit_advanced_metadata"/>
+				<element value="wpseo_manage_options"/>
+				<element value="wpseo_manage_redirects"/>
+				<element value="rank_math_onpage_general"/>
+				<element value="rank_math_onpage_social"/>
+				<element value="rank_math_onpage_advanced"/>
+				<element value="aioseo_page_general_settings"/>
+				<element value="aioseo_page_social_settings"/>
+				<element value="aioseo_page_advanced_settings"/>
+			</property>
+		</properties>
+	</rule>
 	<rule ref="WordPress.WP.I18n">
 		<properties>
 			<property name="text_domain" type="array">

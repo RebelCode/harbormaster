@@ -271,6 +271,18 @@ class Test_OAuth extends TestCase {
 		$this->assertSame( array(), Store::list_grants() );
 	}
 
+	public function test_revoking_with_another_clients_id_is_refused_and_logged(): void {
+		$tokens = $this->connect();
+		AuthorizationServer::revoke(
+			array(
+				'token'     => $tokens['refresh_token'],
+				'client_id' => 'someone-else',
+			)
+		);
+		$this->assertNotSame( array(), Store::list_grants(), 'the grant stays' );
+		$this->assertSame( 1, $this->count_rows( 'audit', "event = 'oauth_revoke_mismatch'" ) );
+	}
+
 	public function test_admin_revoke_ends_the_connection(): void {
 		$tokens = $this->connect();
 		$grants = Store::list_grants();

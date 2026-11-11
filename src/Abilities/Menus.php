@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
+use RebelCode\McpAiAgent\Safety\ApprovalMode;
 use RebelCode\McpAiAgent\Safety\Journal;
 
 defined( 'ABSPATH' ) || exit;
@@ -199,6 +200,21 @@ final class Menus {
 	}
 
 	/**
+	 * Whether visitors see this menu: it sits in a theme location or in a Navigation Menu widget.
+	 */
+	private static function is_live( int $menu_id ): bool {
+		if ( in_array( $menu_id, array_map( 'intval', get_nav_menu_locations() ), true ) ) {
+			return true;
+		}
+		foreach ( (array) get_option( 'widget_nav_menu', array() ) as $widget ) {
+			if ( is_array( $widget ) && (int) ( $widget['nav_menu'] ?? 0 ) === $menu_id ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * @param mixed $input
 	 * @return array<string,mixed>|\WP_Error
 	 */
@@ -226,7 +242,7 @@ final class Menus {
 		} else {
 			return Support::error( 'bad_menu_item', __( 'Pass a url, or an object and object_id.', 'mcp-ai-agent' ) );
 		}
-		$denied = Write::guard( Registry::PREFIX . 'add-menu-item', $input, false );
+		$denied = Write::guard( Registry::PREFIX . 'add-menu-item', $input, self::is_live( $menu_id ) && ApprovalMode::published_edits_need_approval() );
 		if ( $denied ) {
 			return $denied;
 		}
@@ -278,7 +294,7 @@ final class Menus {
 				'type'        => 'menu_item',
 				'id'          => (string) $id,
 				'input'       => $input,
-				'destructive' => false,
+				'destructive' => self::is_live( $menu_id ) && ApprovalMode::published_edits_need_approval(),
 				'snapshot'    => static function () use ( $id ) {
 					return Journal::snapshot_post( $id );
 				},

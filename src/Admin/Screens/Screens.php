@@ -192,9 +192,30 @@ final class Screens {
 		return $ts ? sprintf( __( '%s ago', 'mcp-ai-agent' ), human_time_diff( $ts ) ) : '';
 	}
 
-	public static function client_label( string $client_id ): string {
+	public static function tool_label( string $ability ): string {
+		$tool  = function_exists( 'wp_has_ability' ) && wp_has_ability( $ability ) ? wp_get_ability( $ability ) : null;
+		$label = $tool ? (string) $tool->get_label() : '';
+		return '' === $label ? $ability : $label;
+	}
+
+	public static function tool_html( string $ability ): string {
+		$label = self::tool_label( $ability );
+		return esc_html( $label ) . ( $label === $ability ? '' : ' <code class="mcpaa-muted">' . esc_html( $ability ) . '</code>' );
+	}
+
+	public static function client_label( string $client_id, int $user_id = 0 ): string {
 		if ( 'app-password' === $client_id ) {
 			return __( 'Application Password', 'mcp-ai-agent' );
+		}
+		if ( 0 === strpos( $client_id, 'app-password:' ) ) {
+			$uuid     = substr( $client_id, strlen( 'app-password:' ) );
+			$password = $user_id > 0 ? \WP_Application_Passwords::get_user_application_password( $user_id, $uuid ) : null;
+			if ( is_array( $password ) && '' !== (string) $password['name'] ) {
+				/* translators: %s: the name given to the Application Password */
+				return sprintf( __( 'Application Password: %s', 'mcp-ai-agent' ), $password['name'] );
+			}
+			/* translators: %s: first characters of the Application Password id */
+			return sprintf( __( 'Application Password (%s)', 'mcp-ai-agent' ), substr( $uuid, 0, 8 ) );
 		}
 		if ( 'local' === $client_id || '' === $client_id ) {
 			return __( 'Local', 'mcp-ai-agent' );

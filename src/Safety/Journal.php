@@ -238,7 +238,7 @@ final class Journal {
 	public static function undo_change( int $change_id, bool $force = false ): bool {
 		global $wpdb;
 		self::$last_error = '';
-		$change = self::get_change( $change_id );
+		$change           = self::get_change( $change_id );
 		if ( null === $change || null !== $change['undone_at'] || Importer::READ_ONLY === $change['object_type'] ) {
 			return false;
 		}
@@ -511,7 +511,7 @@ final class Journal {
 				'reason'      => $reason,
 			);
 		}
-		self::$skipped    = $skipped;
+		self::$skipped = $skipped;
 		if ( ! $skipped ) {
 			self::$last_error = '';
 		} elseif ( $changed_since ) {
@@ -571,7 +571,7 @@ final class Journal {
 			$fields['post_date'] = self::NO_DATE;
 		}
 
-		$meta = array();
+		$meta    = array();
 		$ignored = self::ignored_meta();
 		foreach ( (array) get_post_meta( $post_id ) as $key => $values ) {
 			if ( in_array( (string) $key, $ignored, true ) ) {
@@ -579,6 +579,13 @@ final class Journal {
 			}
 			$meta[ $key ] = array_map( 'maybe_unserialize', (array) $values );
 		}
+		/**
+		 * Adds state kept outside post meta to a post snapshot, as extra meta entries.
+		 *
+		 * @param array<string,array<int,mixed>> $meta
+		 * @param int                            $post_id
+		 */
+		$meta = (array) apply_filters( 'mcpaa_journal_post_meta_snapshot', $meta, $post_id );
 
 		$terms = array();
 		foreach ( get_object_taxonomies( $post->post_type ) as $taxonomy ) {
@@ -646,7 +653,7 @@ final class Journal {
 			if ( isset( $fields['post_date'] ) && self::NO_DATE !== $fields['post_date'] ) {
 				$fields['edit_date'] = true;
 			}
-			$result       = wp_update_post( wp_slash( $fields ), true );
+			$result = wp_update_post( wp_slash( $fields ), true );
 			if ( is_wp_error( $result ) || (int) $result !== $post_id ) {
 				return false;
 			}
@@ -657,6 +664,17 @@ final class Journal {
 		foreach ( $meta as $key => $values ) {
 			$key = (string) $key;
 			if ( in_array( $key, $ignored, true ) ) {
+				continue;
+			}
+			/**
+			 * Restores a snapshot meta entry that isn't stored as post meta. Return true once it's handled.
+			 *
+			 * @param bool   $handled
+			 * @param int    $post_id
+			 * @param string $key
+			 * @param mixed  $values
+			 */
+			if ( apply_filters( 'mcpaa_journal_restore_post_meta', false, $post_id, $key, $values ) ) {
 				continue;
 			}
 			delete_post_meta( $post_id, wp_slash( $key ) );
