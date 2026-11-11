@@ -442,7 +442,7 @@ final class ReplaceInPost {
 			if ( $masking ) {
 				$before = self::addresses( $old );
 				// A change that reshapes an address, such as text added right after it, reads as no match so it can't be used to probe one.
-				if ( null === $before || $before !== self::addresses( $new ) ) {
+				if ( null === $before || self::addresses( $new ) !== $before ) {
 					continue;
 				}
 			}
