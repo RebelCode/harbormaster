@@ -270,26 +270,23 @@ final class SearchReplace {
 	/**
 	 * With contact details hidden, only tables known to hold no contact
 	 * columns show counts or samples. Anything else, comments and users
-	 * included, reports that its matches are hidden, with no number.
+	 * included, are left out whether or not they matched.
 	 *
 	 * @param array<string,array<string,int>> $tables
-	 * @return array{0:array<string,array<string,int>>,1:array<int,string>}
+	 * @return array<string,array<string,int>>
 	 */
 	private static function visible_tables( array $tables ): array {
 		if ( Redact::shares_contact_details() ) {
-			return array( $tables, array() );
+			return $tables;
 		}
 		$pattern = self::table_pattern( 'posts|terms|term_taxonomy|term_relationships|links|options' );
 		$shown   = array();
-		$hidden  = array();
 		foreach ( $tables as $name => $counts ) {
 			if ( 1 === preg_match( $pattern, (string) $name ) ) {
 				$shown[ $name ] = $counts;
-			} elseif ( (int) $counts['rows_matched'] > 0 ) {
-				$hidden[] = (string) $name;
 			}
 		}
-		return array( $shown, $hidden );
+		return $shown;
 	}
 
 	private static function table_is_visible( string $table ): bool {
@@ -305,14 +302,10 @@ final class SearchReplace {
 	}
 
 	/**
-	 * @param array<int,string> $hidden
 	 * @return array<string,string>
 	 */
-	private static function hidden_note( array $hidden ): array {
-		return array() === $hidden ? array() : array(
-			'matches_hidden_in' => $hidden,
-			'matches_hidden'    => __( 'Matches in these tables are hidden while contact sharing is off.', 'mcp-ai-agent' ),
-		);
+	private static function hidden_note(): array {
+		return Redact::shares_contact_details() ? array() : array( 'matches_hidden' => __( 'Matches in comments, users, meta and plugin tables are hidden while contact sharing is off.', 'mcp-ai-agent' ) );
 	}
 
 	/**
@@ -361,7 +354,7 @@ final class SearchReplace {
 			return $result;
 		}
 
-		list( $tables, $hidden ) = self::visible_tables( $result['tables'] );
+		$tables = self::visible_tables( $result['tables'] );
 		$samples = array();
 		$masking = ! Redact::shares_contact_details();
 		foreach ( $result['samples'] as $sample ) {
@@ -387,7 +380,7 @@ final class SearchReplace {
 				'searched_tables' => $input['tables'],
 				'samples'         => $samples,
 			),
-			self::hidden_note( $hidden )
+			self::hidden_note()
 		);
 	}
 
@@ -453,7 +446,7 @@ final class SearchReplace {
 		}
 		$change_id = Write::record( self::RUN, 'search_replace', (string) $result['backup'], $before, $after );
 
-		list( $shown, $hidden ) = self::visible_tables( $run['tables'] );
+		$shown = self::visible_tables( $run['tables'] );
 		$counts                 = array(
 			'rows'         => Redact::shares_contact_details() ? $summary['rows'] : self::sum_counts( $shown, 'rows_matched' ),
 			'replacements' => Redact::shares_contact_details() ? $summary['replacements'] : self::sum_counts( $shown, 'replacements' ),
@@ -466,7 +459,7 @@ final class SearchReplace {
 				'searched_tables' => $searched['tables'],
 				'change_id'       => $change_id,
 			),
-			self::hidden_note( $hidden )
+			self::hidden_note()
 		);
 	}
 

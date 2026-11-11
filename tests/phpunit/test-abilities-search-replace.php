@@ -334,7 +334,7 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 		$this->assertSame( array( $wpdb->posts ), array_keys( (array) $hidden['tables'] ), 'only the posts table shows a count' );
 		$this->assertSame( 1, $hidden['rows'] );
 		$this->assertSame( 1, $hidden['replacements'] );
-		$this->assertEqualsCanonicalizing( array( $wpdb->postmeta, $wpdb->comments, $wpdb->users ), $hidden['matches_hidden_in'] );
+		$this->assertArrayNotHasKey( 'matches_hidden_in', $hidden );
 		$this->assertNotEmpty( $hidden['matches_hidden'] );
 		foreach ( $hidden['samples'] as $sample ) {
 			$this->assertSame( $wpdb->posts, $sample['table'] );
@@ -348,7 +348,7 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 		}
 		$shown = $this->assertOk( $this->run_ability( 'search-replace-preview', $input ) );
 		$this->assertGreaterThanOrEqual( 6, $shown['rows'], 'control: with sharing on every table counts' );
-		$this->assertArrayNotHasKey( 'matches_hidden_in', $shown );
+		$this->assertArrayNotHasKey( 'matches_hidden', $shown );
 	}
 
 	public function test_run_reports_hidden_tables_without_numbers(): void {
@@ -361,6 +361,27 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 		$run = $this->assertOk( $this->run_ability( 'search-replace-run', $input ) );
 		$this->assertSame( array( $wpdb->posts ), array_keys( (array) $run['tables'] ) );
 		$this->assertSame( 1, $run['rows'] );
-		$this->assertSame( array( $wpdb->comments ), $run['matches_hidden_in'] );
+		$this->assertNotEmpty( $run['matches_hidden'] );
+		$this->assertArrayNotHasKey( 'matches_hidden_in', $run );
+	}
+
+	public function test_output_is_identical_whether_a_hidden_table_has_no_matches_or_several(): void {
+		global $wpdb;
+		$post  = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => 'lemur-token in the post' ) );
+		$input = array( 'search' => 'lemur-token', 'replace' => 'x', 'samples' => 20, 'tables' => array( $wpdb->posts, $wpdb->comments, $wpdb->users, $wpdb->postmeta ) );
+		$held  = $this->run_ability( 'search-replace-preview', $input );
+		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
+		$none = $this->assertOk( $this->run_ability( 'search-replace-preview', $input ) );
+
+		for ( $n = 0; $n < 5; $n++ ) {
+			self::factory()->comment->create( array( 'comment_post_ID' => $post, 'comment_author_email' => 'lemur-token', 'comment_content' => 'lemur-token ' . $n ) );
+		}
+		update_post_meta( $post, 'billing_phone', 'lemur-token' );
+		$held = $this->run_ability( 'search-replace-preview', $input );
+		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
+		$many = $this->assertOk( $this->run_ability( 'search-replace-preview', $input ) );
+
+		$this->assertSame( wp_json_encode( $none ), wp_json_encode( $many ) );
+		$this->assertSame( 1, $many['rows'] );
 	}
 }
