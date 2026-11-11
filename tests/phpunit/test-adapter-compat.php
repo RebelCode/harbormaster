@@ -526,14 +526,21 @@ class Test_Adapter_Compat extends TestCase {
 			}
 		);
 		$this->trust_all();
-		list( $server, $session ) = $this->connect();
-		$this->raw_post( $server, $session, $this->write_call() );
-		$this->assertFalse( $this->wipe_ran, 'a destructive bridged write asks even in a trusted run' );
+		// Both calls come over the same connection, as an MCP client's would: an approval binds to the credential.
+		$expires                     = time() + HOUR_IN_SECONDS;
+		$_COOKIE[ LOGGED_IN_COOKIE ] = wp_generate_auth_cookie( $this->admin_id, $expires, 'logged_in', \WP_Session_Tokens::get_instance( $this->admin_id )->create( $expires ) );
+		try {
+			list( $server, $session ) = $this->connect();
+			$this->raw_post( $server, $session, $this->write_call() );
+			$this->assertFalse( $this->wipe_ran, 'a destructive bridged write asks even in a trusted run' );
 
-		global $wpdb;
-		$approval = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE ability = %s AND status = %s', \RebelCode\McpAiAgent\Schema::table( 'approvals' ), 'compat-gate/shape-wipe', 'pending' ) );
-		$this->assertTrue( \RebelCode\McpAiAgent\Safety\Guard::decide( $approval, 'approved', $this->admin_id ) );
-		$response = $this->raw_post( $server, $session, $this->write_call() );
+			global $wpdb;
+			$approval = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE ability = %s AND status = %s', \RebelCode\McpAiAgent\Schema::table( 'approvals' ), 'compat-gate/shape-wipe', 'pending' ) );
+			$this->assertTrue( \RebelCode\McpAiAgent\Safety\Guard::decide( $approval, 'approved', $this->admin_id ) );
+			$response = $this->raw_post( $server, $session, $this->write_call() );
+		} finally {
+			unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		}
 
 		$this->assertTrue( $this->wipe_ran, wp_json_encode( $response ) . ' control: the same call succeeds without a profile once approved' );
 	}
