@@ -24,6 +24,8 @@ use RebelCode\McpAiAgent\Settings;
  */
 class Test_Approval_Binding extends TestCase {
 
+	private string $login_cookie = '';
+
 	private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 	public function set_up(): void {
@@ -141,6 +143,71 @@ class Test_Approval_Binding extends TestCase {
 		Profiles::activate( $first );
 		$this->assertNull( $this->asks( 'mcp-ai-agent/update-post', $input, false ), 'control: the session it was asked in can use it' );
 		$this->assertSame( Guard::STATUS_EXECUTED, $this->status( $approval ) );
+	}
+
+	/**
+	 * A context built the way an MCP request builds it, signed in through a
+	 * login cookie, an Application Password, or nothing the plugin knows.
+	 */
+	private function request_context( string $via, string $session = 'same-label' ): Context {
+		$_COOKIE = array();
+		$GLOBALS['wp_rest_application_password_uuid'] = null;
+		if ( 'cookie' === $via ) {
+			if ( '' === $this->login_cookie ) {
+				$expires            = time() + HOUR_IN_SECONDS;
+				$token              = \WP_Session_Tokens::get_instance( $this->admin_id )->create( $expires );
+				$this->login_cookie = wp_generate_auth_cookie( $this->admin_id, $expires, 'logged_in', $token );
+			}
+			$_COOKIE[ LOGGED_IN_COOKIE ] = $this->login_cookie;
+		} elseif ( 'app' === $via ) {
+			$GLOBALS['wp_rest_application_password_uuid'] = 'uuid-binding-test';
+		}
+		$request = new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' );
+		$request->set_header( 'Mcp-Session-Id', $session );
+		$context = Context::from_request( $request );
+		$_COOKIE = array();
+		$GLOBALS['wp_rest_application_password_uuid'] = null;
+		return $context;
+	}
+
+	public function test_a_cookie_session_approval_is_not_usable_by_an_app_password_connection_and_back(): void {
+		$this->profile();
+		foreach ( array( array( 'cookie', 'app' ), array( 'app', 'cookie' ) ) as $pair ) {
+			list( $asked, $other ) = $pair;
+			$asker = $this->request_context( $asked );
+			$this->assertNotSame( '', $asker->grant_key(), $asked );
+			$input = array( 'post_id' => 40, 'title' => $asked );
+
+			Context::set( $asker );
+			$approval = $this->approve( $this->asks( 'mcp-ai-agent/update-post', $input, false ) );
+
+			Context::set( $this->request_context( $other ) );
+			$this->assertNotNull( $this->asks( 'mcp-ai-agent/update-post', $input, false ), "{$asked} approval, {$other} call" );
+			$this->assertSame( Guard::STATUS_APPROVED, $this->status( $approval ), "{$asked}: the approval is left alone" );
+
+			Context::set( $this->request_context( $asked ) );
+			$this->assertNull( $this->asks( 'mcp-ai-agent/update-post', $input, false ), "control: a later {$asked} call uses it" );
+			$this->assertSame( Guard::STATUS_EXECUTED, $this->status( $approval ) );
+		}
+	}
+
+	public function test_a_request_without_a_known_credential_binds_its_approval_to_itself(): void {
+		$this->profile();
+		$first = $this->request_context( 'none' );
+		$this->assertNotSame( '', $first->grant_key() );
+		$this->assertNotSame( $first->grant_key(), $this->request_context( 'none' )->grant_key() );
+
+		$input = array( 'post_id' => 41, 'title' => 'none' );
+		Context::set( $first );
+		$approval = $this->approve( $this->asks( 'mcp-ai-agent/update-post', $input, false ) );
+
+		foreach ( array( $this->request_context( 'none' ), new Context( 'same-label', 'app-password', $this->admin_id ) ) as $other ) {
+			Context::set( $other );
+			$this->assertNotNull( $this->asks( 'mcp-ai-agent/update-post', $input, false ) );
+			$this->assertSame( Guard::STATUS_APPROVED, $this->status( $approval ) );
+		}
+		Context::set( $first );
+		$this->assertNull( $this->asks( 'mcp-ai-agent/update-post', $input, false ), 'control: the same request context uses it' );
 	}
 
 	/* State ------------------------------------------------------------------ */

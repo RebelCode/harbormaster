@@ -54,12 +54,13 @@ final class Context {
 		 */
 		$client_id = (string) apply_filters( 'mcpaa_context_client_id', 'app-password', $request );
 
+		$credential = self::credential();
 		$session_id = sanitize_text_field( (string) $request->get_header( 'Mcp-Session-Id' ) );
 		if ( '' === $session_id ) {
-			$session_id = self::token_session_id( $user_id, $client_id );
+			$session_id = 'tok-' . substr( self::credential_hash( $user_id, $client_id, $credential ), 0, 32 );
 		}
 
-		return new Context( substr( $session_id, 0, 191 ), substr( sanitize_text_field( $client_id ), 0, 191 ), $user_id, self::credential_binding( $user_id, $client_id ) );
+		return new Context( substr( $session_id, 0, 191 ), substr( sanitize_text_field( $client_id ), 0, 191 ), $user_id, self::credential_hash( $user_id, $client_id, $credential ) );
 	}
 
 	/**
@@ -112,22 +113,15 @@ final class Context {
 		return $this->user_id;
 	}
 
-	private static function credential_binding( int $user_id, string $client_id ): string {
-		$credential = self::credential();
-		return '' === $credential ? '' : hash_hmac( 'sha256', $user_id . '|' . $client_id . '|' . $credential, wp_salt( 'auth' ) );
+	private static function credential_hash( int $user_id, string $client_id, string $credential ): string {
+		return hash_hmac( 'sha256', $user_id . '|' . $client_id . '|' . $credential, wp_salt( 'auth' ) );
 	}
 
 	/**
-	 * A stable id for clients that send no Mcp-Session-Id header, derived from
-	 * the credential without storing it.
-	 */
-	private static function token_session_id( int $user_id, string $client_id ): string {
-		return 'tok-' . substr( hash_hmac( 'sha256', $user_id . '|' . $client_id . '|' . self::credential(), wp_salt( 'auth' ) ), 0, 32 );
-	}
-
-	/**
-	 * The connection behind the request: the Application Password's uuid, or
-	 * the OAuth refresh-token family, which survives access-token refreshes.
+	 * The connection behind the request: the Application Password's uuid, the
+	 * OAuth refresh-token family (which survives access-token refreshes), or
+	 * the login session. A request with none of these gets a one-off value, so
+	 * nothing it is approved for can be used by another connection.
 	 */
 	private static function credential(): string {
 		if ( function_exists( 'rest_get_authenticated_app_password' ) ) {
@@ -137,6 +131,13 @@ final class Context {
 			}
 		}
 		$family = BearerAuth::family_id();
-		return '' === $family ? '' : 'oauth:' . $family;
+		if ( '' !== $family ) {
+			return 'oauth:' . $family;
+		}
+		$session = wp_get_session_token();
+		if ( '' !== $session ) {
+			return 'cookie:' . hash_hmac( 'sha256', $session, wp_salt( 'auth' ) );
+		}
+		return 'none:' . wp_generate_password( 32, false );
 	}
 }

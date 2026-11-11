@@ -577,8 +577,11 @@ final class Guard {
 		self::expire_stale();
 		$table = Schema::table( 'approvals' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, tier, forced, state_version FROM %i WHERE input_hash = %s AND user_id = %d AND client_id = %s AND ability = %s AND status = %s AND profile_id = %d AND grant_key = %s AND writes >= %d ORDER BY id ASC', $table, $call['hash'], $call['user_id'], $call['client_id'], $call['ability'], self::STATUS_APPROVED, $call['profile_id'], $call['grant_key'], $writes ), ARRAY_A );
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, tier, forced, state_version, grant_key FROM %i WHERE input_hash = %s AND user_id = %d AND client_id = %s AND ability = %s AND status = %s AND profile_id = %d AND grant_key = %s AND writes >= %d ORDER BY id ASC', $table, $call['hash'], $call['user_id'], $call['client_id'], $call['ability'], self::STATUS_APPROVED, $call['profile_id'], $call['grant_key'], $writes ), ARRAY_A );
 		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			if ( ! hash_equals( (string) $row['grant_key'], $call['grant_key'] ) ) {
+				continue;
+			}
 			$id     = (int) $row['id'];
 			$covers = Tier::rank( (string) $row['tier'] ) >= Tier::rank( $tier ) && ( ! $forced || ! empty( $row['forced'] ) );
 			$same   = hash_equals( (string) $row['state_version'], $call['state'] );
