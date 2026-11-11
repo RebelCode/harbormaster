@@ -484,4 +484,40 @@ class Test_Approval_Modes extends TestCase {
 		$this->assertNotWPError( $this->ability( 'replace-in-post', array( 'post_id' => $live, 'find' => 'w(or)ld', 'replace' => 'there', 'regex' => true ) ) );
 		$this->assertStringContainsString( '<p>Hello there</p>', get_post( $live )->post_content );
 	}
+
+	public function test_replace_in_post_in_ask_all_writes_still_honours_the_kill_switch_and_limits_before_the_regex_runs(): void {
+		global $wpdb;
+		$this->use_profile( $this->profile( 'ask-all-writes' ) );
+		$draft = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => 'Hello' ) );
+		$input = array( 'post_id' => $draft, 'find' => 'Hel+o', 'replace' => 'Bye', 'regex' => true );
+
+		$this->assertTrue( $this->approval_needed( $this->ability( 'replace-in-post', $input ) ), 'control: with nothing switched on it asks' );
+		$this->assertSame( 1, $this->count_rows( 'approvals' ) );
+
+		Settings::update( array( 'kill_switch' => true ) );
+		$result = $this->ability( 'replace-in-post', $input );
+		$this->assertSame( 'mcpaa_kill_switch', $result->get_error_code() );
+		$this->assertSame( 'mcpaa_kill_switch', $this->ability( 'replace-in-post', array_merge( $input, array( 'dry_run' => true ) ) )->get_error_code() );
+		Settings::update( array( 'kill_switch' => false ) );
+
+		Settings::update( array( 'read_only_mode' => true ) );
+		$this->assertSame( 'mcpaa_forbidden', $this->ability( 'replace-in-post', $input )->get_error_code() );
+		Settings::update( array( 'read_only_mode' => false ) );
+
+		Settings::update( array( 'writes_per_session' => 1 ) );
+		$wpdb->insert(
+			Schema::table( 'changes' ),
+			array(
+				'session_id' => 'agent-session',
+				'client_id'  => 'app-password',
+				'user_id'    => $this->admin_id,
+				'ability'    => 'mcp-ai-agent/update-post',
+				'created_at' => gmdate( 'Y-m-d H:i:s' ),
+			)
+		);
+		$limited = $this->ability( 'replace-in-post', $input );
+		$this->assertSame( 'mcpaa_rate_limited', $limited->get_error_code() );
+		$this->assertSame( 1, $this->count_rows( 'approvals' ), 'a refused call asks for no approval' );
+		$this->assertSame( 'Hello', get_post( $draft )->post_content );
+	}
 }

@@ -137,6 +137,15 @@ final class Write {
 		return null;
 	}
 
+	public static function pre_guard( string $ability ): ?\WP_Error {
+		try {
+			Guard::pre_check( $ability );
+		} catch ( GuardException $e ) {
+			return $e->to_wp_error();
+		}
+		return null;
+	}
+
 	/**
 	 * @param mixed $before
 	 * @param mixed $after

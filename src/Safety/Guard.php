@@ -80,6 +80,50 @@ final class Guard {
 	}
 
 	/**
+	 * The refusals check() makes before it asks for approval: kill switch,
+	 * turned-off tool, profile, read-only mode and used-up limits. It
+	 * reserves nothing and never requests approval, so a call can run it
+	 * before work that must not happen when the call would be refused.
+	 *
+	 * @throws GuardException When the call must not run now.
+	 */
+	public static function pre_check( string $ability ): void {
+		$context    = Context::current();
+		$user_id    = $context ? $context->user_id() : get_current_user_id();
+		$client_id  = $context ? $context->client_id() : 'local';
+		$session_id = $context ? $context->session_id() : '';
+
+		if ( Settings::get( 'kill_switch' ) ) {
+			self::refuse( $ability, GuardException::KILL_SWITCH, __( 'The site owner has paused all AI agent changes.', 'mcp-ai-agent' ) );
+		}
+		if ( in_array( $ability, (array) Settings::get( 'disabled_abilities' ), true ) ) {
+			self::refuse( $ability, GuardException::FORBIDDEN, __( 'This tool is turned off on this site.', 'mcp-ai-agent' ) );
+		}
+		if ( ! Profiles::allows( $ability ) ) {
+			self::refuse( $ability, GuardException::FORBIDDEN, __( 'This connection is not allowed to use this tool.', 'mcp-ai-agent' ) );
+		}
+		if ( Settings::get( 'read_only_mode' ) ) {
+			self::refuse( $ability, GuardException::FORBIDDEN, __( 'The site is in read-only mode. AI agents can read but not change anything.', 'mcp-ai-agent' ) );
+		}
+
+		$per_minute = Profiles::limit( 'calls_per_minute' );
+		if ( $per_minute > 0 ) {
+			$bucket = 'm:' . md5( $user_id . '|' . $client_id . '|' . Profiles::active_id() ) . ':' . (int) floor( time() / MINUTE_IN_SECONDS );
+			$seen   = self::limit( $bucket, $per_minute, 0, 2 * MINUTE_IN_SECONDS )['used'];
+			if ( $seen >= $per_minute ) {
+				self::refuse( $ability, GuardException::RATE_LIMITED, __( 'Too many changes in the last minute. Wait a minute and try again.', 'mcp-ai-agent' ) );
+			}
+		}
+		$per_session = Profiles::limit( 'writes_per_session' );
+		if ( $per_session > 0 && '' !== $session_id && self::session_limit( $session_id, $per_session )['used'] >= $per_session ) {
+			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'This session has reached its limit of changes. Start a new session to continue.', 'mcp-ai-agent' ) );
+		}
+		if ( $per_session > 0 && null !== $context && self::hour_limit( $user_id, $client_id, $per_session )['used'] >= $per_session ) {
+			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'This connection has reached its limit of changes for the last hour. Try again later.', 'mcp-ai-agent' ) );
+		}
+	}
+
+	/**
 	 * @param array<string,mixed> $input
 	 * @param int                 $writes How many writes the call makes. A call that writes more than the session, the connection's hourly limit or a low-risk session grant has left waits for a one-off approval; once approved it runs in full.
 	 * @throws GuardException When the call must not run now.
