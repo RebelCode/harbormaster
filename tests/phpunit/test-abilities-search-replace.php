@@ -302,34 +302,6 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 		$this->assertNotWPError( $this->run_ability( 'search-replace-preview', array( 'search' => '203.0.113.', 'replace' => 'x' ) ), 'control: allowed when shared' );
 	}
 
-	public function test_preview_leaves_out_samples_from_contact_columns_and_meta(): void {
-		global $wpdb;
-		$post = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => 'unrelated' ) );
-		$user = self::factory()->user->create( array( 'user_email' => 'dana-wombat@example.net' ) );
-		self::factory()->comment->create( array( 'comment_post_ID' => $post, 'comment_author_email' => 'wombat-contact', 'comment_content' => 'ok' ) );
-		update_post_meta( $post, 'billing_email', 'wombat-contact' );
-		update_post_meta( $post, 'billing_phone', 'wombat-contact' );
-		update_post_meta( $post, 'shipping_email', 'wombat-contact' );
-		update_post_meta( $post, 'color', 'wombat-contact' );
-
-		$input = array( 'search' => 'wombat', 'replace' => 'x', 'samples' => 20, 'tables' => array( $wpdb->postmeta, $wpdb->comments, $wpdb->users ) );
-		$held  = $this->run_ability( 'search-replace-preview', $input );
-		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
-		$preview = $this->assertOk( $this->run_ability( 'search-replace-preview', $input ) );
-		$text    = (string) wp_json_encode( $preview['samples'] );
-		$this->assertStringContainsString( 'wombat-contact', $text, 'control: the ordinary meta row is sampled' );
-		$keys = array();
-		foreach ( $preview['samples'] as $sample ) {
-			if ( $wpdb->postmeta === $sample['table'] ) {
-				$keys[] = $wpdb->get_var( $wpdb->prepare( "SELECT meta_key FROM {$wpdb->postmeta} WHERE meta_id = %d", $sample['row']['meta_id'] ) );
-			}
-			$this->assertNotContains( $sample['column'], array( 'user_email', 'comment_author_email', 'comment_author_IP' ) );
-			$this->assertNotSame( $wpdb->users, $sample['table'] );
-		}
-		$this->assertSame( array( 'color' ), $keys );
-		$this->assertNotEmpty( $user );
-	}
-
 	public function test_regex_searches_are_refused_while_contact_details_are_hidden(): void {
 		foreach ( array( '\d+\.\d+', '[@]', '\x40', '@', '2001:[0-9a-f]+' ) as $pattern ) {
 			foreach ( array( 'search-replace-preview', 'search-replace-run' ) as $name ) {
@@ -345,28 +317,50 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code(), 'control: with sharing on it is a normal approval-gated search' );
 	}
 
-	public function test_counts_leave_out_matches_in_contact_columns_and_contact_meta(): void {
+	public function test_hidden_tables_show_no_counts_or_samples_while_contact_details_are_hidden(): void {
 		global $wpdb;
-		$post = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => 'unrelated' ) );
+		$post = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => 'okapi-hidden in the post' ) );
 		self::factory()->comment->create( array( 'comment_post_ID' => $post, 'comment_author_email' => 'okapi-hidden', 'comment_content' => 'ok' ) );
+		self::factory()->user->create( array( 'user_email' => 'okapi-hidden@example.net' ) );
 		update_post_meta( $post, 'billing_phone', 'okapi-hidden' );
 		update_post_meta( $post, '_billing_phone', 'okapi-hidden' );
 		update_post_meta( $post, 'billing_address_1', 'okapi-hidden' );
 		update_post_meta( $post, 'color', 'okapi-hidden' );
 
-		$input = array( 'search' => 'okapi-hidden', 'replace' => 'x', 'samples' => 20, 'tables' => array( $wpdb->postmeta, $wpdb->comments ) );
+		$input = array( 'search' => 'okapi-hidden', 'replace' => 'x', 'samples' => 20, 'tables' => array( $wpdb->posts, $wpdb->postmeta, $wpdb->comments, $wpdb->users ) );
 		$held  = $this->run_ability( 'search-replace-preview', $input );
 		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
 		$hidden = $this->assertOk( $this->run_ability( 'search-replace-preview', $input ) );
-		$this->assertSame( 1, $hidden['rows'], 'only the colour meta row counts' );
+		$this->assertSame( array( $wpdb->posts ), array_keys( (array) $hidden['tables'] ), 'only the posts table shows a count' );
+		$this->assertSame( 1, $hidden['rows'] );
 		$this->assertSame( 1, $hidden['replacements'] );
-		$this->assertSame( 0, $hidden['tables']->{$wpdb->comments}['rows'] );
-		$this->assertSame( 1, $hidden['tables']->{$wpdb->postmeta}['rows'] );
+		$this->assertEqualsCanonicalizing( array( $wpdb->postmeta, $wpdb->comments, $wpdb->users ), $hidden['matches_hidden_in'] );
+		$this->assertNotEmpty( $hidden['matches_hidden'] );
+		foreach ( $hidden['samples'] as $sample ) {
+			$this->assertSame( $wpdb->posts, $sample['table'] );
+		}
+		$this->assertNotEmpty( $hidden['samples'], 'control: the posts sample still shows' );
 
 		Settings::update( array( 'share_customer_contact' => true ) );
 		$held = $this->run_ability( 'search-replace-preview', $input );
-		$this->assertTrue( is_wp_error( $held ) ? Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) : true );
+		if ( is_wp_error( $held ) ) {
+			$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
+		}
 		$shown = $this->assertOk( $this->run_ability( 'search-replace-preview', $input ) );
-		$this->assertSame( 5, $shown['rows'], 'control: with sharing on every row counts' );
+		$this->assertGreaterThanOrEqual( 6, $shown['rows'], 'control: with sharing on every table counts' );
+		$this->assertArrayNotHasKey( 'matches_hidden_in', $shown );
+	}
+
+	public function test_run_reports_hidden_tables_without_numbers(): void {
+		global $wpdb;
+		$post = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => 'quokka-hidden here' ) );
+		self::factory()->comment->create( array( 'comment_post_ID' => $post, 'comment_author_email' => 'quokka-hidden', 'comment_content' => 'ok' ) );
+		$input = array( 'search' => 'quokka-hidden', 'replace' => 'x', 'tables' => array( $wpdb->posts, $wpdb->comments ) );
+		$held  = $this->run_ability( 'search-replace-run', $input );
+		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
+		$run = $this->assertOk( $this->run_ability( 'search-replace-run', $input ) );
+		$this->assertSame( array( $wpdb->posts ), array_keys( (array) $run['tables'] ) );
+		$this->assertSame( 1, $run['rows'] );
+		$this->assertSame( array( $wpdb->comments ), $run['matches_hidden_in'] );
 	}
 }

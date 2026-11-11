@@ -85,10 +85,6 @@ final class Redact {
 			|| 1 === preg_match( '/[0-9a-f]{1,4}:[0-9a-f]{1,4}/i', $term );
 	}
 
-	public static function is_contact_column( string $column ): bool {
-		return in_array( strtolower( $column ), array( 'comment_author_email', 'comment_author_ip', 'user_email' ), true );
-	}
-
 	public static function is_contact_meta_key( string $key ): bool {
 		return '' !== self::kind( $key, array(), array() );
 	}
