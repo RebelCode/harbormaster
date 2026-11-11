@@ -352,6 +352,19 @@ class Test_Approval_Links extends TestCase {
 		}
 	}
 
+	public function test_an_external_address_that_belongs_to_a_site_user_gets_no_sign_in_free_link(): void {
+		$editor = self::factory()->user->create( array( 'role' => 'administrator', 'user_email' => 'colleague@example.com' ) );
+		Settings::update( array( 'approval_email_users' => array(), 'approval_email_external' => array( 'Colleague@Example.com', self::CLIENT ) ) );
+
+		$by_email = array();
+		foreach ( Mailer::recipients() as $recipient ) {
+			$by_email[ strtolower( $recipient['email'] ) ] = $recipient['user_id'];
+		}
+		$this->assertSame( $editor, $by_email['colleague@example.com'] );
+		$this->assertSame( 0, $by_email[ self::CLIENT ] );
+		$this->assertSame( array(), Mailer::actions_for( array( 'tier' => 'low' ), $by_email['colleague@example.com'] ) );
+	}
+
 	public function test_external_approvers_are_refused_destructive_and_forced_requests_by_default(): void {
 		wp_set_current_user( 0 );
 		foreach ( array( 'destructive' => $this->destructive(), 'always' => $this->forced() ) as $label => $approval ) {

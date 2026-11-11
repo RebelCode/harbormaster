@@ -92,7 +92,7 @@ final class Mailer {
 	}
 
 	/**
-	 * @return array<int,array{email:string,user_id:int}> Users first; user_id 0 marks an external approver.
+	 * @return array<int,array{email:string,user_id:int}> Users first; user_id 0 marks an approver who isn't a site user.
 	 */
 	public static function recipients(): array {
 		$list = array();
@@ -106,10 +106,12 @@ final class Mailer {
 			}
 		}
 		foreach ( Settings::valid_emails( Settings::get( 'approval_email_external' ) ) as $email ) {
-			$key          = strtolower( $email );
+			$key  = strtolower( $email );
+			$user = get_user_by( 'email', $email );
+			// An address that belongs to a site user decides on the Approvals screen like any user.
 			$list[ $key ] = $list[ $key ] ?? array(
 				'email'   => $email,
-				'user_id' => 0,
+				'user_id' => $user ? (int) $user->ID : 0,
 			);
 		}
 		return array_values( $list );
