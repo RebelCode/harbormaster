@@ -454,6 +454,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 	}
 
 	public function test_regex_replace_can_still_target_block_markup(): void {
+		Settings::update( array( 'share_customer_contact' => true ) );
 		$id = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => "<!-- wp:paragraph -->\n<p>Text</p>\n<!-- /wp:paragraph -->" ) );
 
 		$dry = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '(<!-- wp:paragraph) -->', 'replace' => '$1 {"className":"x"} -->', 'regex' => true, 'dry_run' => true ) ) );
@@ -488,6 +489,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 	}
 
 	public function test_a_replacement_that_changes_the_block_structure_is_refused(): void {
+		Settings::update( array( 'share_customer_contact' => true ) );
 		$content = "<!-- wp:paragraph -->\n<p>Text</p>\n<!-- /wp:paragraph -->";
 		$id      = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => $content ) );
 		$changes = $this->count_rows( 'changes' );
@@ -510,6 +512,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 	}
 
 	public function test_replace_in_post_refuses_a_catastrophic_pattern_quickly(): void {
+		Settings::update( array( 'share_customer_contact' => true ) );
 		$id = self::factory()->post->create( array( 'post_content' => str_repeat( 'a', 20 * 1024 ) ) );
 
 		$start  = microtime( true );
@@ -541,7 +544,91 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		$this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '[|(]a', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) ) );
 	}
 
+	public function test_replace_in_post_refuses_a_pattern_that_multiplies_repeats(): void {
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$text = str_repeat( 'a', 20 * 1024 );
+		$id   = self::factory()->post->create( array( 'post_content' => $text ) );
+
+		$start  = microtime( true );
+		$result = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '\w{0,30}\w{0,30}\w{0,30}\w{0,30}!|\w', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) );
+		$this->assertLessThan( 1.0, microtime( true ) - $start );
+		$this->assertWPError( $result );
+		$this->assertSame( 'mcpaa_unsafe_pattern', $result->get_error_code() );
+
+		$refused = array(
+			'\w{0,30}\w{0,30}!'  => 'ranges multiplying past 100 choices',
+			'a?b?c?d?e?f?g?'     => 'seven optional parts',
+			'\w+\s+\w+\s+\w+' => 'more than two open-ended repeats',
+			'a{0,20}b{0,20}c*'   => 'wide and open-ended repeats',
+			'\w+!|\w'           => 'a top-level alternative beside a repeat',
+			'x|a{2}'             => 'a counted repeat in an alternative',
+		);
+		foreach ( $refused as $pattern => $why ) {
+			$out = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => (string) $pattern, 'replace' => 'x', 'regex' => true, 'dry_run' => true ) );
+			$this->assertWPError( $out, $why );
+			$this->assertSame( 'mcpaa_unsafe_pattern', $out->get_error_code(), $why );
+		}
+		foreach ( array( 'colou?r', '\d{4}-\d{2}-\d{2}', 'w(or)ld|planet', '\x{61}{2}b', 'a{1,9}b{1,9}' ) as $pattern ) {
+			$this->assertNotWPError( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => $pattern, 'replace' => 'x', 'regex' => true, 'dry_run' => true ) ), 'control: ' . $pattern );
+		}
+
+		$over = self::factory()->post->create( array( 'post_content' => $text . 'a' ) );
+		$out  = $this->run_ability( 'replace-in-post', array( 'post_id' => $over, 'find' => 'a', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) );
+		$this->assertSame( 'mcpaa_text_too_large', $out->get_error_code(), 'regex mode stops at 20 KB a field' );
+		$this->assertSame( 20 * 1024, $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'a', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) ) )['replaced'], 'control: 20 KB runs' );
+	}
+
+	public function test_replace_in_post_stops_a_pattern_at_the_backtrack_limit(): void {
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$id  = self::factory()->post->create( array( 'post_content' => str_repeat( 'ab', 10 * 1024 ) ) );
+		$out = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '\\w*\\w*[!?]', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) );
+		$this->assertWPError( $out );
+		$this->assertSame( 'mcpaa_unsafe_pattern', $out->get_error_code() );
+	}
+
+	public function test_replace_in_post_cannot_probe_hidden_contact_details(): void {
+		$content = 'Write to jane.doe@example.com or 203.0.113.77 about the jane plan.';
+		$id      = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => $content ) );
+
+		$cases = array(
+			'mcpaa_search_refused'   => array( 'find' => '@' ),
+			'mcpaa_regex_refused'    => array( 'find' => 'j\w*\x40example\.com', 'regex' => true ),
+			'mcpaa_contact_overlap'  => array( 'find' => 'doe' ),
+		);
+		$cases['mcpaa_search_refused '] = array( 'find' => 'Write', 'replace' => 'a@b.co' );
+		$cases['mcpaa_contact_overlap '] = array( 'find' => '77 about' );
+		$cases['mcpaa_contact_overlap  '] = array( 'find' => 'example' );
+		foreach ( $cases as $code => $input ) {
+			foreach ( array( true, false ) as $dry ) {
+				$out = $this->run_ability( 'replace-in-post', array_merge( array( 'post_id' => $id, 'replace' => 'x', 'dry_run' => $dry ), $input ) );
+				$this->assertWPError( $out, $code );
+				$this->assertSame( trim( $code ), $out->get_error_code(), wp_json_encode( $input ) );
+			}
+		}
+		$this->assertSame( $content, get_post( $id )->post_content );
+
+		$ok = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'jane plan', 'replace' => 'June plan' ) ) );
+		$this->assertSame( 1, $ok['replaced'], 'control: a find clear of the address runs' );
+
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$this->assertSame( 1, $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'doe', 'replace' => 'x', 'dry_run' => true ) ) )['replaced'], 'control: allowed when shared' );
+	}
+
+	public function test_replace_in_post_takes_one_write_of_the_allowance(): void {
+		Settings::update( array( 'writes_per_session' => 1 ) );
+		$id = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => 'Hello world' ) );
+
+		$out = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'world', 'replace' => 'there' ) );
+		$this->assertOk( $out );
+		$this->assertSame( 'Hello there', get_post( $id )->post_content );
+
+		$next = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'there', 'replace' => 'world' ) );
+		$this->assertWPError( $next, 'control: the allowance is used up' );
+		$this->assertSame( 'mcpaa_rate_limited', $next->get_error_code() );
+	}
+
 	public function test_replace_in_post_caps_the_text_a_regex_runs_on(): void {
+		Settings::update( array( 'share_customer_contact' => true ) );
 		$big = self::factory()->post->create( array( 'post_content' => str_repeat( 'word ', 41000 ) ) );
 		$out = $this->run_ability( 'replace-in-post', array( 'post_id' => $big, 'find' => 'wor+d', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) );
 		$this->assertWPError( $out );
@@ -551,6 +638,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 	}
 
 	public function test_replace_in_post_dry_runs_respect_the_kill_switch_and_disabled_tools(): void {
+		Settings::update( array( 'share_customer_contact' => true ) );
 		$id = self::factory()->post->create( array( 'post_content' => 'Hello world' ) );
 		$this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'w(or)ld', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) ) );
 

@@ -24,6 +24,10 @@ final class Redact {
 
 	private const SECRET_NAMES = '[\w-]*(?:pass(?:word|wd|phrase)?|pwd|secret|token|api[_-]?key|apikey|auth(?:orization)?|access[_-]?key|private[_-]?key|client[_-]?secret|signature|salt|license[_-]?key)[\w-]*';
 
+	private const EMAIL_TEXT = '/[A-Za-z0-9._%+\'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/';
+	private const IPV4_TEXT  = '/(?<!\d)(?<!\d\.)(?:\d{1,3}\.){3}\d{1,3}(?!\.?\d)/';
+	private const IPV6_TEXT  = '/(?<![\w:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![\w:])/';
+
 	private const MASKED = '/[^\s*]\*\*\*@[^\s*]\*\*\*(?:\.[A-Za-z0-9-]+)?|(?<![\d.])\d{1,3}\.\d{1,3}\.x\.x(?!\w)|\b[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}::x\b/';
 
 	/**
@@ -80,9 +84,42 @@ final class Redact {
 			return false;
 		}
 		return false !== strpos( $term, '@' )
-			|| 1 === preg_match( '/\d{1,3}\.\d{1,3}/', $term )
+			|| 1 === preg_match( '/\d\.\d+\.|(?<!\d)\d{3}\.\d/', $term )
 			|| false !== strpos( $term, '::' )
-			|| 1 === preg_match( '/[0-9a-f]{1,4}:[0-9a-f]{1,4}/i', $term );
+			|| 1 === preg_match( '/[0-9a-f]{1,4}:[0-9a-f]{1,4}:|(?<!\w)(?:(?=[0-9a-f]{0,3}[a-f])[0-9a-f]{1,4}:[0-9a-f]{1,4}|[0-9a-f]{1,4}:(?=[0-9a-f]{0,3}[a-f])[0-9a-f]{1,4})(?!\w)/i', $term );
+	}
+
+	/**
+	 * Whether any hit (text and byte offset) overlaps an email or IP address
+	 * in $text. Fails closed when the text can't be scanned.
+	 *
+	 * @param array<int,array{0:string,1:int}> $hits
+	 */
+	public static function touches_contact( array $hits, string $text ): bool {
+		if ( ! $hits ) {
+			return false;
+		}
+		$spans = array();
+		foreach ( array( array( self::EMAIL_TEXT, 0 ), array( self::IPV4_TEXT, FILTER_FLAG_IPV4 ), array( self::IPV6_TEXT, FILTER_FLAG_IPV6 ) ) as list( $pattern, $flag ) ) {
+			$found = preg_match_all( $pattern, $text, $matches, PREG_OFFSET_CAPTURE );
+			if ( false === $found ) {
+				return true;
+			}
+			foreach ( $found ? $matches[0] : array() as $match ) {
+				if ( 0 === $flag || false !== filter_var( $match[0], FILTER_VALIDATE_IP, $flag ) ) {
+					$spans[] = array( $match[1], $match[1] + strlen( $match[0] ) );
+				}
+			}
+		}
+		foreach ( $hits as $hit ) {
+			$end = $hit[1] + strlen( $hit[0] );
+			foreach ( $spans as $span ) {
+				if ( $hit[1] < $span[1] && $end > $span[0] ) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	public static function is_contact_meta_key( string $key ): bool {
@@ -294,21 +331,21 @@ final class Redact {
 
 	private static function text( string $text ): string {
 		$text = (string) preg_replace_callback(
-			'/[A-Za-z0-9._%+\'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/',
+			self::EMAIL_TEXT,
 			static function ( array $match ): string {
 				return self::email( $match[0] );
 			},
 			$text
 		);
 		$text = (string) preg_replace_callback(
-			'/(?<!\d)(?<!\d\.)(?:\d{1,3}\.){3}\d{1,3}(?!\.?\d)/',
+			self::IPV4_TEXT,
 			static function ( array $match ): string {
 				return false !== filter_var( $match[0], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ) ? self::ip( $match[0] ) : $match[0];
 			},
 			$text
 		);
 		return (string) preg_replace_callback(
-			'/(?<![\w:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![\w:])/',
+			self::IPV6_TEXT,
 			static function ( array $match ): string {
 				return false !== filter_var( $match[0], FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 ) ? self::ip( $match[0] ) : $match[0];
 			},

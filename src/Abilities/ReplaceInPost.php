@@ -4,8 +4,6 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
-use RebelCode\McpAiAgent\Safety\ApprovalMode;
-
 defined( 'ABSPATH' ) || exit;
 
 final class ReplaceInPost {
@@ -19,8 +17,12 @@ final class ReplaceInPost {
 	private const MAX_SNIPPET = 5;
 	private const CONTEXT     = 40;
 	private const MAX_PATTERN = 100;
-	private const MAX_TEXT    = 204800;
+	private const MAX_TEXT    = 20480;
 	private const MAX_REPEAT  = 5;
+	private const MAX_CHOICES = 100;
+	private const MAX_WIDE    = 2;
+	private const WIDE_REPEAT = 10;
+	private const BACKTRACKS  = '100000';
 	private const MARKUP      = '/<!--.*?-->|<(script|style)\b[^>]*>.*?<\/\1\s*>|<!\[CDATA\[.*?\]\]>|<\/?[a-z](?:[^>"\']|"[^"]*"|\'[^\']*\')*>|<\/?[a-z][^>]*>|<![a-z][^>]*>|&(?:[a-z][a-z0-9]*|#[0-9]+|#x[0-9a-f]+);/is';
 
 	public static function register(): void {
@@ -83,6 +85,9 @@ final class ReplaceInPost {
 			if ( 1 === preg_match( '/\((?:[^()\\\\]|\\\\.)*[+*}](?:[^()\\\\]|\\\\.)*\)\s*[+*{]/', $find ) || 1 === preg_match( '/\(\?(?:R|\d|&|P>)/', $find ) || self::repeats_alternation( $find ) ) {
 				return Support::error( 'unsafe_pattern', __( 'That pattern nests repeating groups, repeats a group with alternatives or more than five times, or recurses, which can hang the server. Simplify it.', 'mcp-ai-agent' ) );
 			}
+			if ( self::too_many_choices( $find ) ) {
+				return Support::error( 'unsafe_pattern', __( 'That pattern has too many open-ended or wide repeats, or alternatives next to a repeat, which can hang the server. Simplify it.', 'mcp-ai-agent' ) );
+			}
 			$body = $find;
 		} else {
 			$body = preg_quote( $find, self::DELIM );
@@ -139,7 +144,91 @@ final class ReplaceInPost {
 	}
 
 	/**
-	 * @return array{0:string,1:int,2:array<int,string>}|\WP_Error
+	 * Whether the repeats in a pattern multiply into more ways to match than
+	 * the engine can try on every position of a long text: the ranges and
+	 * optional parts allow over MAX_CHOICES combinations, there are more than
+	 * MAX_WIDE open-ended or wide repeats, or a top-level alternative sits
+	 * beside a repeat, which restarts the whole search at every character.
+	 */
+	private static function too_many_choices( string $find ): bool {
+		$choices    = 1;
+		$wide       = 0;
+		$repeats    = false;
+		$branches   = 1;
+		$depth      = 0;
+		$len        = strlen( $find );
+		$quantified = false;
+		for ( $i = 0; $i < $len; $i++ ) {
+			$char  = $find[ $i ];
+			$upper = null;
+			$open  = false;
+			if ( '\\' === $char ) {
+				$next = $find[ $i + 1 ] ?? '';
+				++$i;
+				if ( '' !== $next && false !== strpos( 'xpPNogk', $next ) && '{' === ( $find[ $i + 1 ] ?? '' ) ) {
+					$close = strpos( $find, '}', $i + 1 );
+					$i     = false === $close ? $len : $close;
+				}
+				$quantified = true;
+				continue;
+			} elseif ( '[' === $char ) {
+				$i += ( '^' === ( $find[ $i + 1 ] ?? '' ) ? 1 : 0 );
+				$i += ( ']' === ( $find[ $i + 1 ] ?? '' ) ? 1 : 0 );
+				for ( ++$i; $i < $len && ']' !== $find[ $i ]; $i++ ) {
+					$i += '\\' === $find[ $i ] ? 1 : 0;
+				}
+				$quantified = true;
+				continue;
+			} elseif ( '(' === $char ) {
+				++$depth;
+				$i         += '?' === ( $find[ $i + 1 ] ?? '' ) ? 1 : 0;
+				$quantified = false;
+				continue;
+			} elseif ( ')' === $char ) {
+				$depth      = max( 0, $depth - 1 );
+				$quantified = true;
+				continue;
+			} elseif ( '|' === $char ) {
+				$branches  += 0 === $depth ? 1 : 0;
+				$quantified = false;
+				continue;
+			} elseif ( '*' === $char || '+' === $char ) {
+				$open = true;
+			} elseif ( '?' === $char ) {
+				$upper = 2;
+			} elseif ( '{' === $char && 1 === preg_match( '/\G\{(\d+)(,(\d*))?\}/', $find, $count, 0, $i ) ) {
+				$i += strlen( $count[0] ) - 1;
+				if ( ! isset( $count[2] ) ) {
+					$upper = 1;
+				} elseif ( '' === $count[3] ) {
+					$open = true;
+				} else {
+					$upper = max( 1, (int) $count[3] );
+				}
+			} else {
+				$quantified = true;
+				continue;
+			}
+			if ( ! $quantified ) {
+				continue;
+			}
+			$repeats = true;
+			if ( $open ) {
+				++$wide;
+			} else {
+				$choices *= $upper;
+				$wide    += $upper > self::WIDE_REPEAT ? 1 : 0;
+			}
+			if ( false !== strpos( '?+', $find[ $i + 1 ] ?? '' ) ) {
+				++$i;
+			}
+			$quantified = false;
+		}
+		return $choices > self::MAX_CHOICES || $wide > self::MAX_WIDE || ( $branches > 1 && $repeats );
+	}
+
+	/**
+	 * @return array{0:string,1:int,2:array<int,string>,3:array<int,array{0:string,1:int}>}|\WP_Error
 	 */
 	private static function apply( string $pattern, bool $regex, string $replace, string $text, bool $text_only = false ) {
 		if ( $regex && strlen( $text ) > self::MAX_TEXT ) {
@@ -147,11 +236,11 @@ final class ReplaceInPost {
 		}
 		$limit = ini_get( 'pcre.backtrack_limit' );
 		// phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.IniSet.Risky
-		ini_set( 'pcre.backtrack_limit', '200000' );
+		ini_set( 'pcre.backtrack_limit', self::BACKTRACKS );
 		try {
 			$count = preg_match_all( $pattern, $text, $found, PREG_OFFSET_CAPTURE );
 			if ( false === $count || PREG_NO_ERROR !== preg_last_error() ) {
-				return Support::error( 'pattern_failed', __( 'The pattern could not be run on this text.', 'mcp-ai-agent' ) );
+				return self::run_failed();
 			}
 			$hits = $found[0];
 			foreach ( $hits as $hit ) {
@@ -164,7 +253,7 @@ final class ReplaceInPost {
 				$count = count( $hits );
 			}
 			if ( 0 === $count ) {
-				return array( $text, 0, array() );
+				return array( $text, 0, array(), array() );
 			}
 			$snippets = array();
 			foreach ( array_slice( $hits, 0, self::MAX_SNIPPET ) as $hit ) {
@@ -205,13 +294,20 @@ final class ReplaceInPost {
 				);
 			}
 			if ( null === $new || PREG_NO_ERROR !== preg_last_error() ) {
-				return Support::error( 'pattern_failed', __( 'The pattern could not be run on this text.', 'mcp-ai-agent' ) );
+				return self::run_failed();
 			}
-			return array( $new, $count, $snippets );
+			return array( $new, $count, $snippets, $hits );
 		} finally {
 			// phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.IniSet.Risky
 			ini_set( 'pcre.backtrack_limit', (string) $limit );
 		}
+	}
+
+	private static function run_failed(): \WP_Error {
+		if ( in_array( preg_last_error(), array( PREG_BACKTRACK_LIMIT_ERROR, PREG_RECURSION_LIMIT_ERROR, PREG_JIT_STACKLIMIT_ERROR ), true ) ) {
+			return Support::error( 'unsafe_pattern', __( 'That pattern takes too long to run on this text, so it was stopped. Simplify it or use a plain find.', 'mcp-ai-agent' ) );
+		}
+		return Support::error( 'pattern_failed', __( 'The pattern could not be run on this text.', 'mcp-ai-agent' ) );
 	}
 
 	/**
@@ -261,15 +357,19 @@ final class ReplaceInPost {
 		if ( is_wp_error( $pattern ) ) {
 			return $pattern;
 		}
-		if ( ApprovalMode::ASK_ALL_WRITES !== ApprovalMode::current() ) {
-			$denied = Write::guard( Registry::PREFIX . 'replace-in-post', $input, false );
-		} else {
-			$denied = Write::pre_guard( Registry::PREFIX . 'replace-in-post' );
-		}
+		$denied = Write::pre_guard( Registry::PREFIX . 'replace-in-post' );
 		if ( $denied ) {
 			return $denied;
 		}
-		$replace   = (string) ( $input['replace'] ?? '' );
+		$replace = (string) ( $input['replace'] ?? '' );
+		$masking = ! Redact::shares_contact_details();
+		if ( Redact::refuses_search( $find ) || Redact::refuses_search( $replace ) ) {
+			return Redact::search_refused_error();
+		}
+		if ( $regex && $masking ) {
+			return Redact::regex_refused_error();
+		}
+		$text_only = ! $regex && false === strpos( $find, '<' );
 		$text_only = ! $regex && false === strpos( $find, '<' );
 		if ( $text_only && ( false !== strpos( $replace, '<!--' ) || false !== strpos( $replace, '-->' ) ) ) {
 			return Support::error( 'breaks_blocks', __( 'A text replacement cannot add comment markers such as <!-- or -->. To change block markup, include it in find or use update-post-blocks.', 'mcp-ai-agent' ) );
@@ -285,7 +385,10 @@ final class ReplaceInPost {
 			if ( is_wp_error( $result ) ) {
 				return $result;
 			}
-			list( $new, $count, $snippets ) = $result;
+			list( $new, $count, $snippets, $hits ) = $result;
+			if ( $masking && Redact::touches_contact( $hits, (string) $post->$column ) ) {
+				return Support::error( 'contact_overlap', __( 'That find matches part of an email or IP address, which this site hides from AI agents, so nothing was changed. Use a find that stays clear of contact details, or ask the site owner to share them.', 'mcp-ai-agent' ), 403 );
+			}
 			if ( 0 === $count ) {
 				continue;
 			}

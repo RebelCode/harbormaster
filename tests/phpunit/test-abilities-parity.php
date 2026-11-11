@@ -42,6 +42,7 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 	}
 
 	public function test_replace_regex_title_and_excerpt_and_case(): void {
+		Settings::update( array( 'share_customer_contact' => true ) );
 		$id = $this->blocks_post( array( 'post_excerpt' => 'Old excerpt' ) );
 		$this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '(Hello|Inner) old', 'replace' => '$1 fresh', 'regex' => true ) ) );
 		$this->assertStringContainsString( 'Inner fresh text', get_post( $id )->post_content );

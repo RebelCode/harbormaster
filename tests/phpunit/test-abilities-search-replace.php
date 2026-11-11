@@ -290,12 +290,12 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 	}
 
 	public function test_ip_and_ipv6_shaped_terms_are_refused_unless_contact_details_are_shared(): void {
-		foreach ( array( '203.0.113.', '203.0.113.77', '2001:db8::1', '::1', 'fe80:12ab', '10.0' ) as $term ) {
+		foreach ( array( '203.0.113.', '203.0.113.77', '203.0.113', '203.0.', '10.0.0', '113.7', '2001:db8::1', '::1', 'fe80:12ab', '2001:0db8:85a3' ) as $term ) {
 			$refused = $this->run_ability( 'search-replace-preview', array( 'search' => $term, 'replace' => 'x' ) );
 			$this->assertWPError( $refused, $term );
 			$this->assertSame( 'mcpaa_search_refused', $refused->get_error_code(), $term );
 		}
-		foreach ( array( 'zebrafish', 'version 3', 'ratio 4' ) as $term ) {
+		foreach ( array( 'zebrafish', 'version 3', 'ratio 4', '3.99', '10:30', 'from 10.0 to 12.5', 'Note:' ) as $term ) {
 			$this->assertNotWPError( $this->run_ability( 'search-replace-preview', array( 'search' => $term, 'replace' => 'x' ) ), 'control: ' . $term );
 		}
 		Settings::update( array( 'share_customer_contact' => true ) );

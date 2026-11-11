@@ -432,6 +432,7 @@ class Test_Approval_Modes extends TestCase {
 	}
 
 	public function test_replace_in_post_asks_by_the_same_rule_for_plain_and_regex(): void {
+		Settings::update( array( 'share_customer_contact' => true ) );
 		$this->use_profile( $this->profile( 'ask' ) );
 		$draft = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => 'Hello world Hello' ) );
 		$live  = self::factory()->post->create( array( 'post_status' => 'publish', 'post_content' => 'Hello world' ) );
@@ -446,6 +447,7 @@ class Test_Approval_Modes extends TestCase {
 	}
 
 	public function test_replace_in_post_on_a_draft_still_asks_when_every_write_asks(): void {
+		Settings::update( array( 'share_customer_contact' => true ) );
 		$this->use_profile( $this->profile( 'ask-all-writes' ) );
 		$draft = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => 'Hello' ) );
 		$this->assertTrue( $this->approval_needed( $this->ability( 'replace-in-post', array( 'post_id' => $draft, 'find' => 'Hello', 'replace' => 'Bye' ) ) ) );
@@ -461,6 +463,7 @@ class Test_Approval_Modes extends TestCase {
 	}
 
 	public function test_an_editorial_editor_gets_the_same_approval_rule_for_regex_as_for_plain_replace(): void {
+		Settings::update( array( 'share_customer_contact' => true ) );
 		$editor = self::factory()->user->create( array( 'role' => 'editor' ) );
 		wp_set_current_user( $editor );
 		$content = "<!-- wp:paragraph -->\n<p>Hello world</p>\n<!-- /wp:paragraph -->";
@@ -487,6 +490,7 @@ class Test_Approval_Modes extends TestCase {
 
 	public function test_replace_in_post_in_ask_all_writes_still_honours_the_kill_switch_and_limits_before_the_regex_runs(): void {
 		global $wpdb;
+		Settings::update( array( 'share_customer_contact' => true ) );
 		$this->use_profile( $this->profile( 'ask-all-writes' ) );
 		$draft = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => 'Hello' ) );
 		$input = array( 'post_id' => $draft, 'find' => 'Hel+o', 'replace' => 'Bye', 'regex' => true );
