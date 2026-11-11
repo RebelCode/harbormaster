@@ -4,6 +4,8 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
+use RebelCode\McpAiAgent\Safety\ApprovalMode;
+
 defined( 'ABSPATH' ) || exit;
 
 final class Terms {
@@ -201,7 +203,7 @@ final class Terms {
 		if ( ! $tax ) {
 			return Support::error( 'bad_taxonomy', __( 'That taxonomy is not available.', 'mcp-ai-agent' ) );
 		}
-		$denied = Write::guard( Registry::PREFIX . 'create-term', $input, false );
+		$denied = Write::guard( Registry::PREFIX . 'create-term', $input, ApprovalMode::published_edits_need_approval() );
 		if ( $denied ) {
 			return $denied;
 		}
@@ -246,7 +248,7 @@ final class Terms {
 				'type'        => 'term',
 				'id'          => (string) $id,
 				'input'       => $input,
-				'destructive' => false,
+				'destructive' => ApprovalMode::published_edits_need_approval(),
 				'snapshot'    => static function () use ( $id ) {
 					return self::snapshot( $id );
 				},

@@ -123,6 +123,19 @@ class Test_Approval_Modes extends TestCase {
 		$this->assertSame( '1', get_comment( $held )->comment_approved );
 	}
 
+	public function test_creating_and_editing_terms_need_approval_by_default(): void {
+		$tag = self::factory()->tag->create( array( 'name' => 'Old' ) );
+		$this->use_profile( Profiles::legacy( 'administrator' ) );
+		$this->assertTrue( $this->approval_needed( $this->ability( 'create-term', array( 'taxonomy' => 'category', 'name' => 'Held' ) ) ), 'create-term' );
+		$this->assertTrue( $this->approval_needed( $this->ability( 'update-term', array( 'term_id' => $tag, 'taxonomy' => 'post_tag', 'name' => 'New' ) ) ), 'update-term' );
+		$this->assertNull( term_exists( 'Held', 'category' ) );
+		$this->assertSame( 'Old', get_term( $tag )->name );
+
+		$this->use_profile( $this->profile( 'default', array( 'approve_published_edits' => false ) ) );
+		$this->assertNotWPError( $this->ability( 'create-term', array( 'taxonomy' => 'category', 'name' => 'Relaxed' ) ), 'the profile switch relaxes terms' );
+		$this->assertNotWPError( $this->ability( 'update-term', array( 'term_id' => $tag, 'taxonomy' => 'post_tag', 'name' => 'New' ) ) );
+	}
+
 	public function test_status_changes_into_or_out_of_live_states_always_ask(): void {
 		$this->use_profile( $this->profile( 'default', array( 'approve_published_edits' => false ) ) );
 		$cases = array(
