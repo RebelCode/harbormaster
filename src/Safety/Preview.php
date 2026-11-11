@@ -177,8 +177,9 @@ final class Preview {
 	 * The pretty-printed input stays on the approvals screen, the agent sent it.
 	 *
 	 * @param array<string,mixed>|null $preview
+	 * @param int                      $max     Longest text returned; 0 returns all of it.
 	 */
-	public static function text( ?array $preview ): string {
+	public static function text( ?array $preview, int $max = self::TEXT_MAX ): string {
 		if ( null === $preview ) {
 			return '';
 		}
@@ -193,6 +194,6 @@ final class Preview {
 			$lines[] = $list['label'] . ': ' . ( $list['items'] ? implode( '; ', $list['items'] ) : __( 'none', 'mcp-ai-agent' ) );
 		}
 		$text = implode( "\n", $lines );
-		return mb_strlen( $text ) > self::TEXT_MAX ? mb_substr( $text, 0, self::TEXT_MAX ) . '…' : $text;
+		return $max > 0 && mb_strlen( $text ) > $max ? mb_substr( $text, 0, $max ) . '…' : $text;
 	}
 }

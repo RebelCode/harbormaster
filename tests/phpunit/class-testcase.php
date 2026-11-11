@@ -13,7 +13,7 @@ abstract class TestCase extends \WP_UnitTestCase {
 	public function set_up(): void {
 		parent::set_up();
 		global $wpdb;
-		foreach ( array( 'changes', 'approvals', 'audit', 'profiles', 'grants' ) as $table ) {
+		foreach ( array( 'changes', 'approvals', 'audit', 'profiles', 'grants', 'counters' ) as $table ) {
 			$wpdb->query( 'DELETE FROM `' . Schema::table( $table ) . '`' );
 		}
 		delete_option( Settings::OPTION );

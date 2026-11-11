@@ -127,6 +127,9 @@ final class Journal {
 			array( '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%d', '%s' )
 		);
 		$change_id = (int) $wpdb->insert_id;
+		if ( ! ( self::BRIDGED === $object_type && is_array( $after ) && ! empty( $after['failed'] ) ) ) {
+			Guard::writes_done();
+		}
 
 		Audit::log(
 			'change_recorded',
@@ -189,14 +192,15 @@ final class Journal {
 	 * and long strings are cut.
 	 *
 	 * @param mixed $value
+	 * @param int   $max_string Longest string kept whole; 0 keeps every string whole.
 	 * @return mixed
 	 */
-	public static function scrub( $value, bool &$truncated, int $depth = 0 ) {
+	public static function scrub( $value, bool &$truncated, int $depth = 0, int $max_string = self::BRIDGED_MAX_STRING ) {
 		if ( is_string( $value ) ) {
 			$value = Redact::mask( $value );
-			if ( mb_strlen( $value ) > self::BRIDGED_MAX_STRING ) {
+			if ( $max_string > 0 && mb_strlen( $value ) > $max_string ) {
 				$truncated = true;
-				$value     = mb_substr( $value, 0, self::BRIDGED_MAX_STRING ) . '…';
+				$value     = mb_substr( $value, 0, $max_string ) . '…';
 			}
 			return $value;
 		}
@@ -208,7 +212,7 @@ final class Journal {
 			return '[…]';
 		}
 		foreach ( $value as $key => $item ) {
-			$value[ $key ] = is_string( $key ) && self::is_secret_key( $key ) && null !== $item && '' !== $item ? '[redacted]' : self::scrub( $item, $truncated, $depth + 1 );
+			$value[ $key ] = is_string( $key ) && self::is_secret_key( $key ) && null !== $item && '' !== $item ? '[redacted]' : self::scrub( $item, $truncated, $depth + 1, $max_string );
 		}
 		return $value;
 	}

@@ -145,6 +145,7 @@ final class WooCommerceWrites {
 				),
 				'required'    => array( 'product_id' ),
 				'write'       => array( __CLASS__, 'plan_update' ),
+				'state_version' => array( __CLASS__, 'product_state' ),
 				'permission'  => array( __CLASS__, 'can_update_product' ),
 				'risk'        => 'write',
 				'object_type' => 'woo_product',
@@ -180,6 +181,7 @@ final class WooCommerceWrites {
 				),
 				'required'    => array( 'variation_id' ),
 				'write'       => array( __CLASS__, 'plan_variation' ),
+				'state_version' => array( __CLASS__, 'product_state' ),
 				'permission'  => array( __CLASS__, 'can_edit_variation' ),
 				'risk'        => 'write',
 				'object_type' => 'woo_product',
@@ -202,6 +204,7 @@ final class WooCommerceWrites {
 				'required'       => array( 'order_id', 'status' ),
 				'write'          => array( __CLASS__, 'plan_order_status' ),
 				'preview'        => array( __CLASS__, 'preview_order_status' ),
+				'state_version'  => array( __CLASS__, 'order_state' ),
 				'permission'     => array( WooCommerce::class, 'can_edit_order' ),
 				'risk'           => 'write',
 				'object_type'    => 'woo_order',
@@ -228,6 +231,7 @@ final class WooCommerceWrites {
 				'required'       => array( 'order_id', 'amount' ),
 				'write'          => array( __CLASS__, 'plan_refund' ),
 				'preview'        => array( __CLASS__, 'preview_refund' ),
+				'state_version'  => array( __CLASS__, 'order_state' ),
 				'permission'     => array( WooCommerce::class, 'can_refund_order' ),
 				'risk'           => 'write',
 				'object_type'    => 'woo_refund',
@@ -293,6 +297,7 @@ final class WooCommerceWrites {
 				),
 				'required'    => array( 'coupon_id' ),
 				'write'       => array( __CLASS__, 'plan_coupon' ),
+				'state_version' => array( __CLASS__, 'coupon_state' ),
 				'permission'  => array( __CLASS__, 'can_edit_coupon' ),
 				'risk'        => 'write',
 				'object_type' => 'woo_coupon',
@@ -300,6 +305,43 @@ final class WooCommerceWrites {
 				'versioned'   => true,
 			),
 		);
+	}
+
+	/**
+	 * What an approval of an order write is bound to: its status and money.
+	 *
+	 * @param mixed $input
+	 */
+	public static function order_state( $input = null ): string {
+		$input = Support::arr( $input );
+		$order = wc_get_order( (int) ( $input['order_id'] ?? 0 ) );
+		return $order instanceof \WC_Order ? implode( '|', array( $order->get_status( 'edit' ), wc_format_decimal( $order->get_total( 'edit' ) ), wc_format_decimal( $order->get_total_refunded() ) ) ) : '';
+	}
+
+	/**
+	 * What an approval of a product or variation write is bound to: status, prices and stock.
+	 *
+	 * @param mixed $input
+	 */
+	public static function product_state( $input = null ): string {
+		$input   = Support::arr( $input );
+		$product = wc_get_product( (int) ( $input['product_id'] ?? $input['variation_id'] ?? 0 ) );
+		return $product ? implode( '|', array( $product->get_status( 'edit' ), $product->get_regular_price( 'edit' ), $product->get_sale_price( 'edit' ), (string) $product->get_stock_quantity( 'edit' ), $product->get_stock_status( 'edit' ) ) ) : '';
+	}
+
+	/**
+	 * What an approval of a coupon write is bound to: code, discount and status.
+	 *
+	 * @param mixed $input
+	 */
+	public static function coupon_state( $input = null ): string {
+		$input = Support::arr( $input );
+		$id    = (int) ( $input['coupon_id'] ?? 0 );
+		if ( $id <= 0 || 'shop_coupon' !== get_post_type( $id ) ) {
+			return '';
+		}
+		$coupon = new \WC_Coupon( $id );
+		return implode( '|', array( (string) get_post_status( $id ), $coupon->get_code( 'edit' ), $coupon->get_discount_type( 'edit' ), (string) $coupon->get_amount( 'edit' ) ) );
 	}
 
 	/**

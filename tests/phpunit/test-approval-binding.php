@@ -1,0 +1,472 @@
+<?php
+
+namespace RebelCode\McpAiAgent\Tests;
+
+use RebelCode\McpAiAgent\Admin\Screens\Actions;
+use RebelCode\McpAiAgent\Profiles\Presets;
+use RebelCode\McpAiAgent\Profiles\Profiles;
+use RebelCode\McpAiAgent\Profiles\Repository;
+use RebelCode\McpAiAgent\Safety\Context;
+use RebelCode\McpAiAgent\Safety\ExecutionGate;
+use RebelCode\McpAiAgent\Safety\Grants;
+use RebelCode\McpAiAgent\Safety\Guard;
+use RebelCode\McpAiAgent\Safety\GuardException;
+use RebelCode\McpAiAgent\Safety\Journal;
+use RebelCode\McpAiAgent\Safety\StateVersion;
+use RebelCode\McpAiAgent\Schema;
+use RebelCode\McpAiAgent\Settings;
+
+/**
+ * An approval covers one call, by one connection and session, for the object
+ * as the approver saw it and under the classification it was asked under.
+ * Write limits are taken before a call runs, so parallel calls can't overrun
+ * them.
+ */
+class Test_Approval_Binding extends TestCase {
+
+	private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+	public function set_up(): void {
+		parent::set_up();
+		Guard::end_call();
+		add_filter( 'pre_wp_mail', '__return_true' );
+	}
+
+	public function tear_down(): void {
+		Guard::end_call();
+		$_POST    = array();
+		$_REQUEST = array();
+		parent::tear_down();
+	}
+
+	/**
+	 * @return array<string,mixed>
+	 */
+	private function profile( string $mode = 'ask-all-writes', string $name = 'Binding' ): array {
+		$profile = Repository::get(
+			Repository::create(
+				array(
+					'name'          => $name . wp_rand(),
+					'preset'        => Presets::FULL,
+					'approval_mode' => $mode,
+					'user_id'       => $this->admin_id,
+				)
+			)
+		);
+		Profiles::activate( $profile );
+		return $profile;
+	}
+
+	private function asks( string $ability, array $input, bool $destructive, bool $forced = false ): ?GuardException {
+		Guard::end_call();
+		try {
+			Guard::check( $ability, $input, $destructive, $forced );
+		} catch ( GuardException $e ) {
+			return $e;
+		}
+		return null;
+	}
+
+	private function approve( ?GuardException $e ): int {
+		$this->assertNotNull( $e, 'the call was held for approval' );
+		$this->assertSame( GuardException::APPROVAL_REQUIRED, $e->reason() );
+		$this->assertTrue( Guard::decide( (int) $e->approval_id(), Guard::STATUS_APPROVED, $this->admin_id ) );
+		return (int) $e->approval_id();
+	}
+
+	private function status( int $approval_id ): string {
+		return (string) Guard::get_approval( $approval_id )['status'];
+	}
+
+	/**
+	 * @return mixed
+	 */
+	private function ability( string $name, array $input ) {
+		Guard::end_call();
+		$ability = wp_get_ability( 'mcp-ai-agent/' . $name );
+		$this->assertNotNull( $ability, $name . ' is registered' );
+		return $ability->execute( $input );
+	}
+
+	/* Classification ------------------------------------------------------ */
+
+	public function test_an_approval_given_as_low_risk_does_not_cover_the_call_once_it_is_destructive(): void {
+		$this->profile();
+		Context::set( new Context( 'tier-a', 'app-password', $this->admin_id, 'cred' ) );
+		$input    = array( 'post_id' => 4, 'title' => 'x' );
+		$approval = $this->approve( $this->asks( 'mcp-ai-agent/update-post', $input, false ) );
+		$this->assertSame( 'low', Guard::get_approval( $approval )['tier'] );
+
+		$again = $this->asks( 'mcp-ai-agent/update-post', $input, true );
+		$this->assertNotNull( $again, 'the destructive repeat is held' );
+		$this->assertNotSame( $approval, (int) $again->approval_id() );
+		$this->assertSame( Guard::STATUS_EXPIRED, $this->status( $approval ), 'the low-risk approval is spent' );
+		$this->assertStringContainsString( 'no longer applies', $again->getMessage() );
+		$this->assertSame( 'destructive', Guard::get_approval( (int) $again->approval_id() )['tier'] );
+	}
+
+	public function test_an_approval_given_under_a_stricter_classification_covers_a_lower_one(): void {
+		$this->profile();
+		Context::set( new Context( 'tier-b', 'app-password', $this->admin_id, 'cred' ) );
+		$input    = array( 'post_id' => 5, 'title' => 'y' );
+		$approval = $this->approve( $this->asks( 'mcp-ai-agent/update-post', $input, true ) );
+		$this->assertNull( $this->asks( 'mcp-ai-agent/update-post', $input, false ) );
+		$this->assertSame( Guard::STATUS_EXECUTED, $this->status( $approval ) );
+	}
+
+	public function test_an_approval_for_a_non_forced_call_does_not_cover_it_when_forced(): void {
+		$this->profile();
+		Context::set( new Context( 'forced', 'app-password', $this->admin_id, 'cred' ) );
+		$input    = array( 'post_id' => 6 );
+		$approval = $this->approve( $this->asks( 'mcp-ai-agent/delete-post', $input, true ) );
+		$this->assertNotNull( $this->asks( 'mcp-ai-agent/delete-post', $input, true, true ) );
+		$this->assertSame( Guard::STATUS_EXPIRED, $this->status( $approval ) );
+	}
+
+	public function test_an_approval_stays_with_the_profile_and_session_it_was_asked_in(): void {
+		$first = $this->profile( 'ask-all-writes', 'First' );
+		Context::set( new Context( 'sess-1', 'app-password', $this->admin_id, 'cred' ) );
+		$input    = array( 'post_id' => 7, 'title' => 'z' );
+		$approval = $this->approve( $this->asks( 'mcp-ai-agent/update-post', $input, false ) );
+
+		Context::set( new Context( 'sess-2', 'app-password', $this->admin_id, 'cred' ) );
+		$this->assertNotNull( $this->asks( 'mcp-ai-agent/update-post', $input, false ), 'another session of the same connection asks again' );
+		$this->assertSame( Guard::STATUS_APPROVED, $this->status( $approval ), 'and leaves the approval alone' );
+
+		$this->profile( 'ask-all-writes', 'Second' );
+		Context::set( new Context( 'sess-1', 'app-password', $this->admin_id, 'cred' ) );
+		$this->assertNotNull( $this->asks( 'mcp-ai-agent/update-post', $input, false ), 'another profile asks again' );
+		$this->assertSame( Guard::STATUS_APPROVED, $this->status( $approval ) );
+
+		Profiles::activate( $first );
+		$this->assertNull( $this->asks( 'mcp-ai-agent/update-post', $input, false ), 'control: the session it was asked in can use it' );
+		$this->assertSame( Guard::STATUS_EXECUTED, $this->status( $approval ) );
+	}
+
+	/* State ------------------------------------------------------------------ */
+
+	public function test_an_update_post_approval_lapses_when_the_post_changes_before_the_repeat(): void {
+		$this->profile();
+		Context::set( new Context( 'drift', 'app-password', $this->admin_id, 'cred' ) );
+		$post_id = self::factory()->post->create( array( 'post_title' => 'Original', 'post_content' => 'Body one', 'post_status' => 'draft' ) );
+		$input   = array( 'post_id' => $post_id, 'title' => 'Agent title' );
+
+		$held = $this->ability( 'update-post', $input );
+		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code() );
+		$approval = (int) $held->get_error_data()['approval_id'];
+		$this->assertNotSame( '', Guard::get_approval( $approval )['state_version'] );
+		$this->assertTrue( Guard::decide( $approval, Guard::STATUS_APPROVED, $this->admin_id ) );
+
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => 'Someone rewrote the body after the approval',
+			)
+		);
+
+		$again = $this->ability( 'update-post', $input );
+		$this->assertWPError( $again );
+		$this->assertSame( 'mcpaa_approval_required', $again->get_error_code() );
+		$this->assertSame( 'Original', get_post( $post_id )->post_title );
+		$this->assertSame( Guard::STATUS_EXPIRED, $this->status( $approval ) );
+
+		$this->assertTrue( Guard::decide( (int) $again->get_error_data()['approval_id'], Guard::STATUS_APPROVED, $this->admin_id ) );
+		$this->assertIsArray( $this->ability( 'update-post', $input ), 'control: approved for the post as it is now, it runs' );
+		$this->assertSame( 'Agent title', get_post( $post_id )->post_title );
+	}
+
+	public function test_replace_in_post_is_bound_to_the_post_too(): void {
+		$post_id = self::factory()->post->create( array( 'post_content' => 'one' ) );
+		$before  = StateVersion::of( 'mcp-ai-agent/replace-in-post', array( 'post_id' => $post_id ) );
+		$this->assertNotSame( '', $before );
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => 'two',
+			)
+		);
+		$this->assertNotSame( $before, StateVersion::of( 'mcp-ai-agent/replace-in-post', array( 'post_id' => $post_id ) ) );
+		$this->assertSame( '', StateVersion::of( 'mcp-ai-agent/delete-thing', array( 'post_id' => $post_id ) ), 'abilities without a version have none' );
+	}
+
+	public function test_other_plugins_can_bind_their_approvals_to_state(): void {
+		$this->profile();
+		Context::set( new Context( 'filter', 'app-password', $this->admin_id, 'cred' ) );
+		$version = 'v1';
+		add_filter(
+			'mcpaa_approval_state_version',
+			static function ( $current, $ability ) use ( &$version ) {
+				return 'other/edit-thing' === $ability ? $version : $current;
+			},
+			10,
+			2
+		);
+		$approval = $this->approve( $this->asks( 'other/edit-thing', array( 'id' => 1 ), true ) );
+		$version  = 'v2';
+		$this->assertNotNull( $this->asks( 'other/edit-thing', array( 'id' => 1 ), true ) );
+		$this->assertSame( Guard::STATUS_EXPIRED, $this->status( $approval ) );
+	}
+
+	private function woo_order( string $total = '50' ): \WC_Order {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			$this->markTestSkipped( 'WooCommerce is not loaded.' );
+		}
+		$order = wc_create_order();
+		$item  = new \WC_Order_Item_Fee();
+		$item->set_name( 'Service' );
+		$item->set_total( $total );
+		$order->add_item( $item );
+		$order->calculate_totals( false );
+		$order->set_status( 'processing' );
+		$order->save();
+		return wc_get_order( $order->get_id() );
+	}
+
+	public function test_a_refund_approval_lapses_when_the_order_is_refunded_in_between(): void {
+		$order = $this->woo_order();
+		$id    = $order->get_id();
+		$this->profile( 'ask' );
+		Context::set( new Context( 'refund-drift', 'app-password', $this->admin_id, 'cred' ) );
+		$input = array( 'order_id' => $id, 'amount' => '20.00' );
+
+		$held = $this->ability( 'create-woo-refund', $input );
+		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code() );
+		$approval = (int) $held->get_error_data()['approval_id'];
+		$this->assertTrue( Guard::decide( $approval, Guard::STATUS_APPROVED, $this->admin_id ) );
+
+		wc_create_refund(
+			array(
+				'order_id' => $id,
+				'amount'   => '25.00',
+				'reason'   => 'Refunded by hand in the meantime',
+			)
+		);
+
+		$again = $this->ability( 'create-woo-refund', $input );
+		$this->assertWPError( $again );
+		$this->assertSame( 'mcpaa_approval_required', $again->get_error_code() );
+		$this->assertCount( 1, wc_get_order( $id )->get_refunds(), 'only the manual refund exists' );
+		$this->assertSame( Guard::STATUS_EXPIRED, $this->status( $approval ) );
+
+		$this->assertTrue( Guard::decide( (int) $again->get_error_data()['approval_id'], Guard::STATUS_APPROVED, $this->admin_id ) );
+		$this->assertIsArray( $this->ability( 'create-woo-refund', $input ), 'control: approved for the order as it is now, it runs' );
+		$this->assertCount( 2, wc_get_order( $id )->get_refunds() );
+	}
+
+	public function test_woo_writes_carry_a_state_version(): void {
+		$order = $this->woo_order();
+		$id    = $order->get_id();
+		$state = StateVersion::of( 'mcp-ai-agent/update-woo-order-status', array( 'order_id' => $id ) );
+		$this->assertNotSame( '', $state );
+		$order->set_status( 'on-hold' );
+		$order->save();
+		$this->assertNotSame( $state, StateVersion::of( 'mcp-ai-agent/update-woo-order-status', array( 'order_id' => $id ) ) );
+
+		$product = new \WC_Product_Simple();
+		$product->set_name( 'Mug' );
+		$product->set_regular_price( '20.00' );
+		$product->save();
+		$pid = $product->get_id();
+		foreach ( array( 'update-woo-product', 'update-woo-product-price', 'update-woo-product-stock', 'update-woo-product-status' ) as $name ) {
+			$this->assertNotSame( '', StateVersion::of( 'mcp-ai-agent/' . $name, array( 'product_id' => $pid ) ), $name );
+		}
+		$before = StateVersion::of( 'mcp-ai-agent/update-woo-product', array( 'product_id' => $pid ) );
+		$product->set_regular_price( '25.00' );
+		$product->save();
+		$this->assertNotSame( $before, StateVersion::of( 'mcp-ai-agent/update-woo-product', array( 'product_id' => $pid ) ) );
+
+		$coupon = new \WC_Coupon();
+		$coupon->set_code( 'bind-' . wp_rand() );
+		$coupon->set_discount_type( 'percent' );
+		$coupon->set_amount( '5' );
+		$coupon->save();
+		$before = StateVersion::of( 'mcp-ai-agent/update-woo-coupon', array( 'coupon_id' => $coupon->get_id() ) );
+		$this->assertNotSame( '', $before );
+		$coupon->set_amount( '50' );
+		$coupon->save();
+		$this->assertNotSame( $before, StateVersion::of( 'mcp-ai-agent/update-woo-coupon', array( 'coupon_id' => $coupon->get_id() ) ) );
+	}
+
+	public function test_a_media_upload_approval_is_bound_to_the_file_bytes(): void {
+		$this->profile();
+		Context::set( new Context( 'upload', 'app-password', $this->admin_id, 'cred' ) );
+		$input = array( 'filename' => 'dot.png', 'data' => self::PNG );
+		$held  = $this->ability( 'upload-media', $input );
+		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code() );
+		$approval = (int) $held->get_error_data()['approval_id'];
+		$this->assertTrue( Guard::decide( $approval, Guard::STATUS_APPROVED, $this->admin_id ) );
+		$this->assertArrayHasKey( 'data_sha256', json_decode( (string) Guard::get_approval( $approval )['input'], true ) );
+
+		$swapped = $this->ability( 'upload-media', array( 'filename' => 'dot.png', 'data' => base64_encode( 'GIF89a different bytes' ) ) );
+		$this->assertWPError( $swapped );
+		$this->assertSame( 'mcpaa_approval_required', $swapped->get_error_code(), 'other bytes under the same name need their own approval' );
+		$this->assertSame( Guard::STATUS_APPROVED, $this->status( $approval ) );
+	}
+
+	/* Write limits --------------------------------------------------------- */
+
+	/**
+	 * Two requests in flight at once: the second is checked while the first
+	 * has passed its check but not yet recorded its change.
+	 */
+	private function in_flight( string $session_a, string $session_b ): ?GuardException {
+		Context::set( new Context( $session_a, 'app-password', $this->admin_id ) );
+		Guard::check( 'mcp-ai-agent/update-post', array( 'n' => 1 ), false );
+		Context::set( new Context( $session_b, 'app-password', $this->admin_id ) );
+		try {
+			Guard::check( 'mcp-ai-agent/update-post', array( 'n' => 2 ), false );
+		} catch ( GuardException $e ) {
+			return $e;
+		}
+		return null;
+	}
+
+	public function test_two_calls_in_flight_cannot_both_take_the_last_write_of_a_session(): void {
+		Settings::update( array( 'writes_per_session' => 1 ) );
+		$second = $this->in_flight( 'race', 'race' );
+		$this->assertNotNull( $second, 'the second call is refused while the first holds the last write' );
+		$this->assertSame( GuardException::RATE_LIMITED, $second->reason() );
+	}
+
+	public function test_two_calls_in_flight_cannot_both_take_the_last_write_of_the_hour(): void {
+		Settings::update( array( 'writes_per_session' => 1 ) );
+		$second = $this->in_flight( 'hour-a', 'hour-b' );
+		$this->assertNotNull( $second );
+		$this->assertSame( GuardException::RATE_LIMITED, $second->reason() );
+	}
+
+	public function test_a_call_that_ends_without_recording_a_change_gives_its_write_back(): void {
+		Settings::update( array( 'writes_per_session' => 1 ) );
+		Context::set( new Context( 'no-op', 'app-password', $this->admin_id ) );
+		Guard::check( 'mcp-ai-agent/update-post', array( 'n' => 1 ), false );
+		Guard::end_call();
+		$this->assertNull( $this->asks( 'mcp-ai-agent/update-post', array( 'n' => 2 ), false ) );
+		Journal::record( 'mcp-ai-agent/update-post', 'option', 'mcpaa_binding_test', null, array( 'exists' => true ) );
+		Guard::end_call();
+		$third = $this->asks( 'mcp-ai-agent/update-post', array( 'n' => 3 ), false );
+		$this->assertNotNull( $third, 'a call that recorded its change keeps the write' );
+		$this->assertSame( GuardException::RATE_LIMITED, $third->reason() );
+	}
+
+	public function test_a_call_that_fails_without_writing_gives_its_write_back(): void {
+		Settings::update( array( 'writes_per_session' => 1 ) );
+		Context::set( new Context( 'release', 'app-password', $this->admin_id ) );
+		$failing = ExecutionGate::watch_failures(
+			array(
+				'execute_callback' => static function () {
+					Guard::check( 'mcp-ai-agent/update-post', array( 'n' => 1 ), false );
+					return new \WP_Error( 'mcpaa_nope', 'Nothing changed.' );
+				},
+			),
+			'mcp-ai-agent/update-post'
+		);
+		$this->assertWPError( ( $failing['execute_callback'] )( array() ) );
+		$this->assertNull( $this->asks( 'mcp-ai-agent/update-post', array( 'n' => 2 ), false ), 'the allowance came back' );
+	}
+
+	public function test_a_call_that_wrote_before_failing_keeps_its_write_used(): void {
+		Settings::update( array( 'writes_per_session' => 1 ) );
+		Context::set( new Context( 'partial', 'app-password', $this->admin_id ) );
+		$partial = ExecutionGate::watch_failures(
+			array(
+				'execute_callback' => static function () {
+					Guard::check( 'mcp-ai-agent/update-post', array( 'n' => 1 ), false );
+					Journal::record( 'mcp-ai-agent/update-post', 'option', 'mcpaa_binding_test', null, array( 'exists' => true ) );
+					throw new \RuntimeException( 'Failed halfway.' );
+				},
+			),
+			'mcp-ai-agent/update-post'
+		);
+		try {
+			( $partial['execute_callback'] )( array() );
+			$this->fail( 'Expected the exception to pass through.' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertSame( 'Failed halfway.', $e->getMessage() );
+		}
+		$next = $this->asks( 'mcp-ai-agent/update-post', array( 'n' => 2 ), false );
+		$this->assertNotNull( $next );
+		$this->assertSame( GuardException::RATE_LIMITED, $next->reason() );
+	}
+
+	public function test_a_held_call_does_not_use_up_the_allowance(): void {
+		Settings::update( array( 'writes_per_session' => 1 ) );
+		$this->profile();
+		Context::set( new Context( 'held', 'app-password', $this->admin_id, 'cred' ) );
+		for ( $i = 0; $i < 3; $i++ ) {
+			$e = $this->asks( 'mcp-ai-agent/update-post', array( 'n' => $i ), false );
+			$this->assertSame( GuardException::APPROVAL_REQUIRED, $e->reason(), 'waiting for approval, not out of writes' );
+		}
+	}
+
+	public function test_the_per_minute_limit_is_counted_in_one_guarded_row(): void {
+		Settings::update( array( 'calls_per_minute' => 2 ) );
+		Guard::count_call( 'mcp-ai-agent/get-site-info' );
+		Guard::end_call();
+		Guard::count_call( 'mcp-ai-agent/get-site-info' );
+		Guard::end_call();
+		$this->assertSame( 1, $this->count_rows( 'counters', "bucket LIKE 'm:%'" ) );
+		try {
+			Guard::count_call( 'mcp-ai-agent/get-site-info' );
+			$this->fail( 'The third call in the minute must be refused.' );
+		} catch ( GuardException $e ) {
+			$this->assertSame( GuardException::RATE_LIMITED, $e->reason() );
+		}
+	}
+
+	/* Unattended runs -------------------------------------------------------- */
+
+	public function test_a_run_limited_to_tools_that_filter_to_nothing_does_not_start(): void {
+		$profile = $this->profile( 'trusted-session' );
+		$result  = Grants::start_run( $profile['id'], HOUR_IN_SECONDS, array( '', '<b></b>' ), $this->admin_id );
+		$this->assertWPError( $result );
+		$this->assertSame( 'mcpaa_run_abilities', $result->get_error_code() );
+		$this->assertSame( array(), Grants::active_runs( $profile['id'] ) );
+		$this->assertIsInt( Grants::start_run( $profile['id'], HOUR_IN_SECONDS, array(), $this->admin_id ), 'control: an empty list on purpose covers everything' );
+	}
+
+	public function test_the_run_form_refuses_a_tool_list_of_blanks(): void {
+		$profile               = $this->profile( 'trusted-session' );
+		$_POST                 = array(
+			'profile_id' => (string) $profile['id'],
+			'hours'      => '1',
+			'coverage'   => 'list',
+			'abilities'  => array( '' ),
+			'_wpnonce'   => wp_create_nonce( Actions::START_RUN ),
+		);
+		$_REQUEST['_wpnonce'] = $_POST['_wpnonce'];
+		add_filter(
+			'wp_redirect',
+			static function ( $location ) {
+				throw new \RuntimeException( (string) $location );
+			}
+		);
+		$location = '';
+		try {
+			Actions::handle_start_run();
+		} catch ( \RuntimeException $e ) {
+			$location = $e->getMessage();
+		}
+		$this->assertStringContainsString( 'run_no_abilities', $location );
+		$this->assertSame( array(), Grants::active_runs( $profile['id'] ) );
+	}
+
+	/* Upgrade ---------------------------------------------------------------- */
+
+	public function test_stored_requests_get_their_input_hash_on_upgrade(): void {
+		global $wpdb;
+		$input = '{"search":"\\\\d{4}"}';
+		$wpdb->insert(
+			Schema::table( 'approvals' ),
+			array(
+				'ability'    => 'mcp-ai-agent/search-replace-run',
+				'input'      => $input,
+				'status'     => Guard::STATUS_APPROVED,
+				'created_at' => gmdate( 'Y-m-d H:i:s' ),
+			)
+		);
+		$id = (int) $wpdb->insert_id;
+		$this->assertGreaterThanOrEqual( 1, Guard::backfill_input_hashes() );
+		$this->assertSame( hash( 'sha256', $input ), Guard::get_approval( $id )['input_hash'] );
+		$this->assertSame( 0, $this->count_rows( 'approvals', "input_hash = ''" ) );
+	}
+}

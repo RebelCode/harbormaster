@@ -312,21 +312,41 @@ class Test_Approval_Links extends TestCase {
 		$this->assertNull( $page['form'] );
 	}
 
-	public function test_token_checks_are_rate_limited(): void {
+	public function test_failed_token_checks_are_rate_limited_per_link_and_address(): void {
 		$limit = static function () {
 			return 5;
 		};
 		add_filter( 'mcpaa_approval_link_rate', $limit );
 		$token = $this->token( $this->low(), Links::APPROVE );
+		$id    = explode( '.', $token )[0];
+		$other = $this->token( $this->low(), Links::APPROVE );
+
+		for ( $i = 0; $i < 8; $i++ ) {
+			$this->assertSame( 'confirm', $this->get( $token )['state'], 'opening a good link never counts' );
+		}
 		for ( $i = 0; $i < 5; $i++ ) {
-			$this->assertSame( 'invalid', $this->get( '1.' . str_repeat( 'C', 32 ) )['state'] );
+			$this->assertSame( 'invalid', $this->get( $id . '.' . str_repeat( 'C', 32 ) )['state'] );
 		}
 		$page = $this->get( $token );
-		$this->assertSame( 'limited', $page['state'], 'even a good token waits once the address is over the limit' );
+		$this->assertSame( 'limited', $page['state'], 'once guessing at a link fails too often, that link waits for this address' );
 		$this->assertSame( 429, $page['code'] );
+		$this->assertSame( 'confirm', $this->get( $other )['state'], 'other links are unaffected' );
 
 		$_SERVER['REMOTE_ADDR'] = '192.0.2.77';
 		$this->assertSame( 'confirm', $this->get( $token )['state'], 'another address is unaffected' );
+		remove_filter( 'mcpaa_approval_link_rate', $limit );
+	}
+
+	public function test_a_bad_nonce_counts_as_a_failure(): void {
+		$limit = static function () {
+			return 2;
+		};
+		add_filter( 'mcpaa_approval_link_rate', $limit );
+		$token = $this->token( $this->low(), Links::APPROVE );
+		for ( $i = 0; $i < 2; $i++ ) {
+			$this->assertSame( 'nonce', Endpoint::process( 'POST', array( 'k' => $token, 'decision' => Links::APPROVE, '_wpnonce' => 'bad' ) )['state'] );
+		}
+		$this->assertSame( 'limited', $this->get( $token )['state'] );
 		remove_filter( 'mcpaa_approval_link_rate', $limit );
 	}
 
@@ -352,21 +372,59 @@ class Test_Approval_Links extends TestCase {
 			$this->assertSame( Guard::STATUS_PENDING, $this->status( $approval ), $label );
 		}
 
+		wp_set_current_user( $this->admin_id );
 		$user = $this->token( $this->destructive(), Links::APPROVE, $this->owner_email, $this->admin_id );
 		$page = $this->get( $user );
-		$this->assertSame( 'refused', $page['state'], 'a site user signs in for destructive changes' );
+		$this->assertSame( 'refused', $page['state'], 'a site user decides destructive changes on the Approvals screen' );
 		$this->assertStringContainsString( 'mcpaa_highlight=', $page['link'] );
 	}
 
-	public function test_external_approvers_decide_destructive_and_forced_requests_when_allowed(): void {
-		Settings::update( array( 'approval_email_external_destructive' => true ) );
+	public function test_an_old_setting_cannot_let_external_approvers_decide_destructive_or_forced_requests(): void {
+		$stored = get_option( Settings::OPTION, array() );
+		$stored['approval_email_external_destructive'] = true;
+		update_option( Settings::OPTION, $stored );
 		wp_set_current_user( 0 );
 		$destructive = $this->destructive();
 		$forced      = $this->forced();
-		$this->assertSame( 'done', $this->confirm( $this->token( $destructive, Links::APPROVE ) )['state'] );
-		$this->assertSame( 'done', $this->confirm( $this->token( $forced, Links::REJECT ) )['state'] );
-		$this->assertSame( Guard::STATUS_APPROVED, $this->status( $destructive ) );
-		$this->assertSame( Guard::STATUS_REJECTED, $this->status( $forced ) );
+		foreach ( array( $destructive, $forced ) as $approval ) {
+			$token = $this->token( $approval, Links::APPROVE );
+			$this->assertSame( 'refused', $this->get( $token )['state'] );
+			$post = Endpoint::process( 'POST', array( 'k' => $token, 'decision' => Links::APPROVE, '_wpnonce' => wp_create_nonce( Endpoint::ACTION . '_' . explode( '.', $token )[0] ) ) );
+			$this->assertSame( 'refused', $post['state'] );
+			$this->assertSame( Guard::STATUS_PENDING, $this->status( $approval ) );
+		}
+		$this->assertFalse( Guard::decide_by_link( $destructive, Guard::STATUS_APPROVED, 0, self::CLIENT ), 'Guard refuses a link decision on a destructive request too' );
+		$this->assertSame( Guard::STATUS_PENDING, $this->status( $destructive ) );
+	}
+
+	public function test_an_agent_reading_the_approvers_mail_cannot_approve_without_their_session(): void {
+		$approval = $this->low();
+		Mailer::flush();
+		$tokens = $this->tokens_in_mail( $this->owner_email );
+		$this->assertArrayHasKey( 'Approve', $tokens, 'precondition: the owner\'s email carries an Approve link' );
+		$token = $tokens['Approve'];
+
+		wp_set_current_user( 0 );
+		$page = $this->get( $token );
+		$this->assertSame( 'login', $page['state'], 'opening the link signed out goes to the login screen' );
+		$this->assertNull( $page['form'] );
+		$this->assertNull( $page['approval'], 'nothing about the request shows without the session' );
+		$this->assertStringContainsString( 'wp-login.php', $page['redirect'] );
+		$this->assertStringContainsString( rawurlencode( Endpoint::ACTION ), $page['redirect'], 'and comes back to the link after signing in' );
+
+		$forged = Endpoint::process( 'POST', array( 'k' => $token, 'decision' => Links::APPROVE, '_wpnonce' => wp_create_nonce( Endpoint::ACTION . '_' . explode( '.', $token )[0] ) ) );
+		$this->assertSame( 'login', $forged['state'], 'a POST without the session decides nothing' );
+		$this->assertSame( Guard::STATUS_PENDING, $this->status( $approval ) );
+		$this->assertNotNull( Links::check( $token ), 'the link is not spent' );
+
+		$other = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $other );
+		$this->assertSame( 'wrong_user', $this->get( $token )['state'], 'another signed-in user cannot use it' );
+		$this->assertSame( Guard::STATUS_PENDING, $this->status( $approval ) );
+
+		wp_set_current_user( $this->admin_id );
+		$this->assertSame( 'done', $this->confirm( $token )['state'], 'control: the approver, signed in, can' );
+		$this->assertSame( Guard::STATUS_APPROVED, $this->status( $approval ) );
 	}
 
 	public function test_a_removed_approver_or_a_disabled_feature_stops_old_links(): void {
@@ -387,32 +445,44 @@ class Test_Approval_Links extends TestCase {
 		$editor = self::factory()->user->create( array( 'role' => 'editor', 'user_email' => 'ed@example.com' ) );
 		Settings::update( array( 'approval_email_users' => array( $this->admin_id, $editor ) ) );
 		$this->assertSame( array( $this->owner_email, self::CLIENT ), wp_list_pluck( Mailer::recipients(), 'email' ), 'users without the capability never receive links' );
+		wp_set_current_user( $editor );
 		$this->assertSame( 'refused', $this->get( $this->token( $approval, Links::APPROVE, 'ed@example.com', $editor ) )['state'] );
 	}
 
-	public function test_a_session_approval_by_link_creates_the_same_grant_as_the_screen(): void {
+	public function test_links_never_offer_or_grant_a_session_approval(): void {
 		global $wpdb;
-		$screen = $this->low();
-		$this->assertTrue( Guard::decide( $screen, Guard::STATUS_APPROVED, $this->admin_id, Guard::SCOPE_SESSION ) );
-		$from_screen = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE approval_id = %d', Schema::table( 'grants' ), $screen ), ARRAY_A );
+		$low = Guard::get_approval( $this->low() );
+		$this->assertTrue( Guard::session_grantable( $low ), 'precondition: the screen could grant a session for it' );
+		$this->assertSame( array( Links::APPROVE, Links::REJECT ), Mailer::actions_for( $low ) );
+		$this->assertSame( array( Links::APPROVE, Links::REJECT ), Mailer::actions_for( Guard::get_approval( $this->bridged() ) ) );
+		$this->assertSame( array(), Mailer::actions_for( Guard::get_approval( $this->destructive() ) ) );
+		$this->assertSame( '', Links::create( (int) $low['id'], 'approve_session', self::CLIENT, 0, time() + HOUR_IN_SECONDS ), 'no session link can be made' );
 
-		Context::set( new Context( 'sess-mail-2', 'app-password', $this->admin_id, 'cred-mail-2' ) );
-		$link = $this->low();
+		$wpdb->insert(
+			Schema::table( 'approval_links' ),
+			array(
+				'approval_id' => (int) $low['id'],
+				'action'      => 'approve_session',
+				'recipient'   => self::CLIENT,
+				'user_id'     => 0,
+				'token_hash'  => str_repeat( 'a', 64 ),
+				'created_at'  => gmdate( 'Y-m-d H:i:s' ),
+				'expires_at'  => gmdate( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS ),
+			)
+		);
+		$this->assertSame( 'invalid', $this->get( $wpdb->insert_id . '.' . str_repeat( 'D', 32 ) )['state'] );
+		$this->assertSame( Guard::STATUS_PENDING, $this->status( (int) $low['id'] ) );
+	}
+
+	public function test_a_link_approval_is_for_one_call_only(): void {
+		global $wpdb;
+		$approval = $this->low();
 		wp_set_current_user( 0 );
-		$this->assertSame( 'done', $this->confirm( $this->token( $link, Links::APPROVE_SESSION ) )['state'] );
-		$from_link = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE approval_id = %d', Schema::table( 'grants' ), $link ), ARRAY_A );
-
-		$this->assertIsArray( $from_link );
-		foreach ( array( 'kind', 'profile_id', 'user_id', 'client_id', 'ability', 'tier', 'max_writes', 'writes' ) as $column ) {
-			$this->assertSame( $from_screen[ $column ], $from_link[ $column ], $column );
-		}
-		$this->assertSame( Tier::LOW, $from_link['tier'] );
-		$this->assertNotSame( $from_screen['session_id'], $from_link['session_id'] );
-		$this->assertEqualsWithDelta( strtotime( $from_screen['expires_at'] ) - strtotime( $from_screen['created_at'] ), strtotime( $from_link['expires_at'] ) - strtotime( $from_link['created_at'] ), 2 );
-		$this->assertSame( Guard::SCOPE_SESSION, Guard::get_approval( $link )['scope'] );
-
+		$this->assertSame( 'done', $this->confirm( $this->token( $approval, Links::APPROVE ) )['state'] );
+		$this->assertSame( Guard::SCOPE_ONCE, Guard::get_approval( $approval )['scope'] );
+		$this->assertSame( 0, (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE approval_id = %d', Schema::table( 'grants' ), $approval ) ) );
 		wp_set_current_user( $this->admin_id );
-		$this->assertSame( 0, $this->request_or_zero( 'mcp-ai-agent/update-post-meta' ), 'the grant covers the session\'s next low-risk call' );
+		$this->assertNotSame( 0, $this->request_or_zero( 'mcp-ai-agent/update-post-meta' ), 'the session\'s next low-risk call still asks' );
 	}
 
 	private function request_or_zero( string $ability ): int {
@@ -423,17 +493,6 @@ class Test_Approval_Links extends TestCase {
 			return (int) $e->approval_id();
 		}
 		return 0;
-	}
-
-	public function test_the_session_option_is_only_issued_for_session_grantable_requests(): void {
-		$this->assertSame( array( Links::APPROVE, Links::APPROVE_SESSION, Links::REJECT ), Mailer::actions_for( Guard::get_approval( $this->low() ), 0 ) );
-		$this->assertSame( array( Links::APPROVE, Links::REJECT ), Mailer::actions_for( Guard::get_approval( $this->bridged() ), 0 ) );
-		$this->assertSame( array(), Mailer::actions_for( Guard::get_approval( $this->destructive() ), 0 ) );
-		$this->assertSame( array(), Mailer::actions_for( Guard::get_approval( $this->destructive() ), $this->admin_id ) );
-
-		$bridged = $this->bridged();
-		$this->assertSame( 'refused', $this->get( $this->token( $bridged, Links::APPROVE_SESSION ) )['state'] );
-		$this->assertSame( Guard::STATUS_PENDING, $this->status( $bridged ) );
 	}
 
 	public function test_the_decision_records_who_and_how_in_the_row_and_the_audit_log(): void {
@@ -451,6 +510,7 @@ class Test_Approval_Links extends TestCase {
 		$this->assertSame( self::CLIENT, $audit['recipient'] );
 
 		$user = $this->low();
+		wp_set_current_user( $this->admin_id );
 		$this->confirm( $this->token( $user, Links::APPROVE, $this->owner_email, $this->admin_id ) );
 		$row = Guard::get_approval( $user );
 		$this->assertSame( (string) $this->admin_id, (string) $row['decided_by'] );
@@ -520,8 +580,11 @@ class Test_Approval_Links extends TestCase {
 		$owner  = $this->mails[0]['message'];
 		$client = $this->mails[1]['message'];
 
-		$this->assertSame( 1, substr_count( $client, '>Approve all low-risk edits for this session<' ) );
+		$this->assertStringNotContainsString( 'for this session', $client );
+		$this->assertStringNotContainsString( 'for this session', $owner );
 		$this->assertSame( 1, substr_count( $client, '>Approve<' ), 'only the low-risk request gets buttons for the client' );
+		$this->assertStringContainsString( 'Anyone who can read this email can use them', $client );
+		$this->assertStringContainsString( 'sign in to WordPress', $owner );
 		$this->assertStringContainsString( 'A site administrator approves changes like this', $client );
 		$this->assertStringNotContainsString( 'wp-admin/admin.php', $client );
 
@@ -530,7 +593,7 @@ class Test_Approval_Links extends TestCase {
 		$this->assertStringContainsString( '>Review in WordPress<', $owner );
 
 		$tokens = $this->tokens_in_mail( self::CLIENT );
-		$this->assertCount( 3, $tokens );
+		$this->assertCount( 2, $tokens );
 		$this->assertSame( 'confirm', $this->get( $tokens['Approve'] )['state'] );
 		$this->assertSame( 'done', $this->confirm( $tokens['Reject'] )['state'] );
 		$this->assertSame( 'invalid', $this->get( $tokens['Approve'] )['state'], 'a decision spends the other buttons' );
@@ -596,7 +659,7 @@ class Test_Approval_Links extends TestCase {
 		$this->assertSame( array( $this->admin_id ), Settings::get( 'approval_email_users' ) );
 		$this->assertSame( array( 'Client@Example.com' ), Settings::get( 'approval_email_external' ) );
 		$this->assertFalse( Settings::defaults()['approval_email'] );
-		$this->assertFalse( Settings::defaults()['approval_email_external_destructive'] );
+		$this->assertArrayNotHasKey( 'approval_email_external_destructive', Settings::defaults(), 'nothing widens what external approvers decide' );
 	}
 
 	public function test_privacy_export_and_erase_cover_approver_emails(): void {
@@ -633,5 +696,38 @@ class Test_Approval_Links extends TestCase {
 		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET expires_at = %s WHERE id <> %d', Schema::table( 'approval_links' ), gmdate( 'Y-m-d H:i:s', time() - 2 * DAY_IN_SECONDS ), (int) explode( '.', $keep )[0] ) );
 		$this->assertSame( 1, Links::prune() );
 		$this->assertNotNull( Links::check( $keep ) );
+	}
+
+	public function test_the_confirm_page_shows_the_whole_input_with_secrets_blanked(): void {
+		$input    = array(
+			'title'   => str_repeat( 'Lorem ipsum dolor sit amet. ', 150 ) . 'TAIL-MARKER',
+			'api_key' => 'live-key-should-not-show',
+		);
+		$approval = $this->request( 'other-plugin/tag-item', false, false, $input );
+		$html     = Endpoint::render( $this->get( $this->token( $approval, Links::APPROVE ) ) );
+		$this->assertStringContainsString( 'TAIL-MARKER', $html, 'the end of a long value is on the page' );
+		$this->assertStringNotContainsString( 'live-key-should-not-show', $html );
+		$this->assertStringContainsString( '[redacted]', $html );
+	}
+
+	public function test_a_request_too_long_for_the_email_gets_no_buttons(): void {
+		$long = $this->request( 'other-plugin/tag-item', false, false, array( 'title' => str_repeat( 'word ', 700 ) . 'TAIL-MARKER' ) );
+		$this->assertFalse( Mailer::email_preview( Guard::get_approval( $long ) )['complete'] );
+		Mailer::flush();
+		$owner  = $this->mails[0]['message'];
+		$client = $this->mails[1]['message'];
+		foreach ( array( $owner, $client ) as $message ) {
+			$this->assertStringNotContainsString( '>Approve<', $message );
+			$this->assertStringNotContainsString( '>Reject<', $message );
+			$this->assertStringNotContainsString( 'TAIL-MARKER', $message );
+			$this->assertStringContainsString( 'too long to show here in full', $message );
+		}
+		$this->assertStringContainsString( '>Review in WordPress<', $owner );
+		$this->assertSame( array(), $this->tokens_in_mail( self::CLIENT ) );
+
+		$this->mails = array();
+		$this->request( 'other-plugin/tag-item', false, false, array( 'title' => 'short' ) );
+		Mailer::flush();
+		$this->assertSame( 1, substr_count( $this->mails[1]['message'], '>Approve<' ), 'control: a short request keeps its buttons' );
 	}
 }
