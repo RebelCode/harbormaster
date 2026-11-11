@@ -4,7 +4,7 @@ Tags: mcp, ai agent, claude, chatgpt, abilities api
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.3.0
+Stable tag: 0.3.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -101,6 +101,17 @@ Run the connection doctor under MCP AI Agent → Connect. It tests the path a cl
 6. The connection doctor tests the path an AI client takes to your site and explains anything that would block it.
 
 == Changelog ==
+
+= 0.3.1 =
+* Security: Application Passwords issued by the plugin work only on the MCP endpoint, under the connection's role ceiling and profile, on every URL form.
+* Security: approvals match the exact request and the current state of the post, order, product or coupon, and stay valid across OAuth token refreshes.
+* Security: approval links sent to site users need that user to be signed in. Outside approvers can approve everyday edits that can be undone.
+* Security: changes to live prices, stock and coupon terms always ask for approval, and the approval shows what will change.
+* Security: write limits hold under parallel calls.
+* Multisite: issuing Application Passwords needs the plugin network-active and permission to manage that user, and uninstall cleans every site.
+* Customer contact details stay masked in content, custom fields, logs, search and find-and-replace while sharing is off.
+* Safer find and replace with regular expressions, private taxonomies left alone, and media downloads limited to public addresses.
+* Yoast redirects can't start from login or admin paths, and migration runs the exact plan you reviewed.
 
 = 0.3.0 =
 * Approve all low-risk edits for a session in one click. Deletes, publishing and live edits are approved one at a time, and refunds and order status changes always ask.
