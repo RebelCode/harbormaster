@@ -17,6 +17,7 @@ final class Media {
 	private const DEFAULT_FIELDS = array( 'id', 'title', 'mime_type', 'date', 'url' );
 	private const TOKEN_PREFIX   = 'mcpaa_upl_';
 	private const TOKEN_TTL      = 900;
+	private const BLOCKED_RANGES = array( '100.64.0.0/10', '198.18.0.0/15', '192.0.0.0/24', '64:ff9b::/96', '2002::/16', '::ffff:0:0/96' );
 
 	public static function register(): void {
 		$meta_props = array(
@@ -492,11 +493,40 @@ final class Media {
 			return array();
 		}
 		foreach ( $ips as $ip ) {
-			if ( false === filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) ) {
+			if ( false === filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) || self::in_blocked_range( (string) $ip ) ) {
 				return array();
 			}
 		}
 		return $ips;
+	}
+
+	/**
+	 * Ranges PHP's private and reserved flags miss on some versions: carrier
+	 * NAT, benchmarking, IETF protocol assignments, and the IPv6 forms that
+	 * embed an IPv4 address (NAT64, 6to4, IPv4-mapped).
+	 */
+	private static function in_blocked_range( string $ip ): bool {
+		$packed = inet_pton( $ip );
+		if ( false === $packed ) {
+			return true;
+		}
+		foreach ( self::BLOCKED_RANGES as $range ) {
+			list( $net, $bits ) = explode( '/', $range );
+			$base               = (string) inet_pton( $net );
+			if ( strlen( $base ) !== strlen( $packed ) ) {
+				continue;
+			}
+			$bytes = intdiv( (int) $bits, 8 );
+			$rest  = (int) $bits % 8;
+			if ( substr( $packed, 0, $bytes ) !== substr( $base, 0, $bytes ) ) {
+				continue;
+			}
+			$mask = 0 === $rest ? 0 : ( 0xff << ( 8 - $rest ) ) & 0xff;
+			if ( 0 === $mask || ( ord( $packed[ $bytes ] ) & $mask ) === ( ord( $base[ $bytes ] ) & $mask ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static function too_big( int $limit ): \WP_Error {
