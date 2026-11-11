@@ -420,6 +420,9 @@ final class Write {
 			if ( is_wp_error( $coerced ) ) {
 				return $coerced;
 			}
+			if ( Redact::adds_masked( (string) wp_json_encode( $coerced ), (string) wp_json_encode( get_post_meta( $post->ID, $key, false ) ) ) ) {
+				return Redact::masked_write_error();
+			}
 			$plan['meta'][ $key ] = $coerced;
 		}
 
@@ -441,6 +444,10 @@ final class Write {
 			if ( count( get_post_meta( $post->ID, $key, false ) ) > 1 ) {
 				/* translators: %s: meta key */
 				return Support::error( 'meta_multiple_rows', sprintf( __( '"%s" is stored as several separate values, so it cannot be changed as one list. Use meta to set it.', 'mcp-ai-agent' ), $key ) );
+			}
+			if ( ! self::holds_list( $key, $post ) ) {
+				/* translators: %s: meta key */
+				return Support::error( 'bad_meta_type', sprintf( __( '"%s" takes a single value. Only fields registered as an array or object, or that already hold a list, take a list.', 'mcp-ai-agent' ), $key ) );
 			}
 			$now  = get_post_meta( $post->ID, $key, true );
 			$list = is_array( $now ) ? $now : ( '' === $now || null === $now ? array() : array( $now ) );
@@ -558,7 +565,8 @@ final class Write {
 	/**
 	 * Casts a value to the type its key was registered with, and refuses one
 	 * that cannot be. Arrays and objects are handed to WordPress as they are,
-	 * never serialized here.
+	 * never serialized here, and only for keys registered as array or object
+	 * or that already hold an array.
 	 *
 	 * @param mixed $value
 	 * @return mixed|\WP_Error
@@ -591,7 +599,20 @@ final class Write {
 			case 'object':
 				return is_array( $value ) ? $value : $bad();
 		}
+		if ( ( is_array( $value ) || is_object( $value ) ) && ! self::holds_list( $key, $post ) ) {
+			/* translators: %s: meta key */
+			return Support::error( 'bad_meta_type', sprintf( __( '"%s" takes a single value. Only fields registered as an array or object, or that already hold a list, take a list.', 'mcp-ai-agent' ), $key ) );
+		}
 		return $value;
+	}
+
+	private static function holds_list( string $key, \WP_Post $post ): bool {
+		$registered = array_merge( get_registered_meta_keys( 'post' ), get_registered_meta_keys( 'post', $post->post_type ) );
+		if ( in_array( $registered[ $key ]['type'] ?? '', array( 'array', 'object' ), true ) ) {
+			return true;
+		}
+		$stored = get_post_meta( $post->ID, $key, false );
+		return 1 === count( $stored ) && is_array( $stored[0] );
 	}
 
 	/**

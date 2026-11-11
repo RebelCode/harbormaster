@@ -169,6 +169,14 @@ class Test_Write_Contract extends AbilitiesTestCase {
 				'single' => true,
 			)
 		);
+		register_post_meta(
+			'post',
+			'plain_list',
+			array(
+				'type'   => 'array',
+				'single' => true,
+			)
+		);
 
 		$this->assertOk( $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'mcpaa_count' => '7', 'plain_list' => array( 'x', 'y' ) ) ) ) );
 		$this->assertSame( 7, (int) get_post_meta( $id, 'mcpaa_count', true ) );
@@ -179,6 +187,33 @@ class Test_Write_Contract extends AbilitiesTestCase {
 		$bad = $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'mcpaa_count' => 'many' ) ) );
 		$this->assertSame( 'mcpaa_bad_meta_type', $bad->get_error_code() );
 		$this->assertSame( 7, (int) get_post_meta( $id, 'mcpaa_count', true ) );
+		unregister_post_meta( 'post', 'plain_list' );
+		unregister_post_meta( 'post', 'mcpaa_count' );
+	}
+
+	public function test_only_list_fields_take_arrays_or_objects(): void {
+		list( $id ) = $this->post_with_everything();
+		update_post_meta( $id, 'mcpaa_scalar', 'one' );
+		update_post_meta( $id, 'mcpaa_existing_list', array( 'a' ) );
+		$before = $this->changes();
+
+		foreach ( array( array( 'x', 'y' ), array( 'k' => 'v' ), (object) array( 'k' => 'v' ) ) as $value ) {
+			foreach ( array( 'mcpaa_scalar', 'mcpaa_new_key' ) as $key ) {
+				$refused = $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( $key => $value ) ) );
+				$this->assertWPError( $refused, $key );
+				$this->assertSame( 'mcpaa_bad_meta_type', $refused->get_error_code() );
+			}
+		}
+		$changes = $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta_changes' => array( 'mcpaa_scalar' => array( 'add' => array( 'two' ) ) ) ) );
+		$this->assertSame( 'mcpaa_bad_meta_type', $changes->get_error_code() );
+		$this->assertSame( 'one', get_post_meta( $id, 'mcpaa_scalar', true ) );
+		$this->assertSame( '', get_post_meta( $id, 'mcpaa_new_key', true ) );
+		$this->assertSame( $before, $this->changes() );
+
+		$this->assertOk( $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'mcpaa_existing_list' => array( 'a', 'b' ) ) ) ) );
+		$this->assertSame( array( 'a', 'b' ), get_post_meta( $id, 'mcpaa_existing_list', true ), 'control: a field that already holds a list takes one' );
+		$this->assertOk( $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'mcpaa_scalar' => 'three' ) ) ) );
+		$this->assertSame( 'three', get_post_meta( $id, 'mcpaa_scalar', true ), 'control: a scalar is still accepted' );
 	}
 
 	public function test_stale_expected_is_refused_with_nothing_written_and_no_journal_row(): void {

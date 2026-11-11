@@ -271,7 +271,7 @@ final class CustomFieldGroups {
 		return array(
 			'target'  => $selector,
 			'version' => self::version( $selector ),
-			'values'  => (object) $values,
+			'values'  => (object) Redact::personal( $values, array(), true ),
 		);
 	}
 

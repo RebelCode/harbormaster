@@ -198,9 +198,9 @@ final class Inventory {
 		if ( ! empty( $input['post_types'] ) ) {
 			$types = array_values( array_intersect( array_map( 'sanitize_key', (array) $input['post_types'] ), $public ) );
 		}
-		$query = new \WP_Query(
+		$query = Posts::editable_query(
 			array(
-				'post_type'      => $types ?: 'post',
+				'post_type'      => $types ?: array( 'post' ),
 				'post_status'    => 'any',
 				's'              => (string) $input['query'],
 				'posts_per_page' => $limit,

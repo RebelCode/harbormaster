@@ -319,7 +319,8 @@ final class RestRead {
 			self::$dispatching_request = null;
 		}
 		$status  = $response->get_status();
-		$data    = Redact::personal( self::strip_links( rest_get_server()->response_to_data( $response, false ) ) );
+		$users   = 1 === preg_match( '#^/wp/v2/users(?:/|$)#i', $route );
+		$data    = Redact::personal( self::strip_links( rest_get_server()->response_to_data( $response, false ) ), $users ? array( 'name' ) : array(), false, $users ? array( 'slug', 'link', 'nickname' ) : array() );
 		$encoded = (string) wp_json_encode( $data );
 
 		if ( strlen( $encoded ) > self::MAX_BYTES ) {
