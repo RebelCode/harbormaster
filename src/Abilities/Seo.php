@@ -296,16 +296,17 @@ final class Seo {
 					'idempotent'  => true,
 				),
 				'update-post-seo' => array(
-					'label'       => __( 'Update post SEO', 'mcp-ai-agent' ),
-					'description' => __( 'Set the SEO fields of a post. Only the fields you pass change; an empty string clears a field. Pass expected (the version from get-post-seo) to refuse the change if the post was edited since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
-					'input'       => array_merge( array( 'post_id' => $post_id ), $properties ),
-					'required'    => array( 'post_id' ),
-					'write'       => array( __CLASS__, 'plan' ),
-					'permission'  => array( Posts::class, 'can_edit' ),
-					'risk'        => 'destructive',
-					'object_type' => 'post',
-					'idempotent'  => true,
-					'versioned'   => true,
+					'label'         => __( 'Update post SEO', 'mcp-ai-agent' ),
+					'description'   => __( 'Set the SEO fields of a post. Only the fields you pass change; an empty string clears a field. Pass expected (the version from get-post-seo) to refuse the change if the post was edited since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+					'input'         => array_merge( array( 'post_id' => $post_id ), $properties ),
+					'required'      => array( 'post_id' ),
+					'write'         => array( __CLASS__, 'plan' ),
+					'permission'    => array( Posts::class, 'can_edit' ),
+					'risk'          => 'destructive',
+					'object_type'   => 'post',
+					'idempotent'    => true,
+					'versioned'     => true,
+					'state_version' => array( __CLASS__, 'state' ),
 				),
 			),
 		);
@@ -342,21 +343,62 @@ final class Seo {
 		);
 		$aioseo = 'aioseo' === self::plugin() ? self::aioseo_state( $post->ID ) : array();
 		foreach ( self::adapter()['text'] as $name => $key ) {
-			$out[ $name ] = array() === $aioseo ? (string) get_post_meta( $post->ID, $key, true ) : $aioseo[ $key ];
+			$out[ $name ] = (string) Redact::personal( array() === $aioseo ? (string) get_post_meta( $post->ID, $key, true ) : $aioseo[ $key ], array(), true );
 		}
 		$out['noindex']  = self::noindex_of( $post->ID );
 		$out['nofollow'] = self::nofollow_of( $post->ID );
 
+		$out['primary_terms'] = (object) self::primary_terms( $post, $aioseo );
+		return $out;
+	}
+
+	/**
+	 * What an approval of update-post-seo covers: the post's status and the
+	 * SEO values as stored now.
+	 *
+	 * @param mixed $input
+	 */
+	public static function state( $input = null ): string {
+		$post = Posts::allowed_post( (int) ( Support::arr( $input )['post_id'] ?? 0 ) );
+		if ( null === $post ) {
+			return '';
+		}
+		$aioseo = 'aioseo' === self::plugin() ? self::aioseo_state( $post->ID ) : array();
+		$stored = array();
+		foreach ( self::adapter()['text'] as $key ) {
+			$stored[ $key ] = array() === $aioseo ? get_post_meta( $post->ID, $key, false ) : $aioseo[ $key ];
+		}
+		$stored['noindex']  = self::noindex_of( $post->ID );
+		$stored['nofollow'] = self::nofollow_of( $post->ID );
+		$stored['primary']  = self::primary_terms( $post, $aioseo );
+		if ( 'rank-math' === self::plugin() ) {
+			$stored['twitter_use_facebook'] = get_post_meta( $post->ID, 'rank_math_twitter_use_facebook', false );
+		}
+		if ( array() !== $aioseo ) {
+			$stored['twitter_use_og'] = $aioseo['twitter_use_og'];
+		}
+		return 'post-seo:' . $post->ID . ':' . Write::post_version( $post->ID, array() ) . ':' . wp_json_encode( $stored );
+	}
+
+	/**
+	 * Primary terms in the taxonomies agents may reach.
+	 *
+	 * @param array<string,mixed> $aioseo
+	 * @return array<string,int>
+	 */
+	private static function primary_terms( \WP_Post $post, array $aioseo ): array {
 		$primary = array();
-		foreach ( get_object_taxonomies( $post->post_type ) as $taxonomy ) {
+		foreach ( get_object_taxonomies( $post->post_type, 'objects' ) as $taxonomy => $tax ) {
+			if ( ! Terms::taxonomy_allowed( $tax ) ) {
+				continue;
+			}
 			$key     = self::primary_key( $taxonomy, $post->post_type );
 			$term_id = array() !== $aioseo ? (int) ( $aioseo['primary_term'][ $taxonomy ] ?? 0 ) : ( '' === $key ? 0 : (int) get_post_meta( $post->ID, $key, true ) );
 			if ( $term_id > 0 ) {
 				$primary[ $taxonomy ] = $term_id;
 			}
 		}
-		$out['primary_terms'] = (object) $primary;
-		return $out;
+		return $primary;
 	}
 
 	/**
@@ -381,6 +423,9 @@ final class Seo {
 			if ( array_key_exists( $name, $input ) ) {
 				$changes[ $key ] = (string) $input[ $name ];
 				$groups[ $key ]  = self::GROUPS[ $name ];
+				if ( Redact::adds_masked( $changes[ $key ], (string) get_post_meta( $post->ID, $key, true ) ) ) {
+					return Redact::masked_write_error();
+				}
 			}
 		}
 		if ( 'rank-math' === self::plugin() && ( ( $input['twitter_title'] ?? '' ) !== '' || ( $input['twitter_description'] ?? '' ) !== '' ) ) {
@@ -491,6 +536,9 @@ final class Seo {
 			if ( array_key_exists( $name, $input ) ) {
 				$data[ $column ]   = (string) $input[ $name ];
 				$groups[ $column ] = self::GROUPS[ $name ];
+				if ( Redact::adds_masked( $data[ $column ], (string) $state[ $column ] ) ) {
+					return Redact::masked_write_error();
+				}
 			}
 		}
 		if ( ( ( $input['twitter_title'] ?? '' ) !== '' || ( $input['twitter_description'] ?? '' ) !== '' ) ) {
@@ -586,7 +634,7 @@ final class Seo {
 		}
 		$taxonomy = sanitize_key( (string) $spec['taxonomy'] );
 		$tax      = get_taxonomy( $taxonomy );
-		if ( ! $tax || ! in_array( $taxonomy, get_object_taxonomies( $post->post_type ), true ) ) {
+		if ( ! $tax || ! Terms::taxonomy_allowed( $tax ) || ! in_array( $taxonomy, get_object_taxonomies( $post->post_type ), true ) ) {
 			/* translators: %s: taxonomy slug */
 			return Support::error( 'bad_taxonomy', sprintf( __( 'The taxonomy "%s" does not apply to this post.', 'mcp-ai-agent' ), $taxonomy ) );
 		}

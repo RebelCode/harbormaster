@@ -24,6 +24,14 @@ final class Guard {
 	private static bool $call_counted = false;
 
 	/**
+	 * Allowance the current call reserved, until it writes (kept) or fails
+	 * without writing (given back).
+	 *
+	 * @var array<int,array{bucket:string,amount:int}>
+	 */
+	private static array $reserved = array();
+
+	/**
 	 * Count one tool call of any kind toward the per-minute limit. Guard::check()
 	 * skips its own count for a call already counted here.
 	 *
@@ -36,13 +44,83 @@ final class Guard {
 		}
 		self::$call_counted = true;
 		$per_minute         = Profiles::limit( 'calls_per_minute' );
-		if ( $per_minute > 0 && self::hit_minute_counter( $context->user_id(), $context->client_id() ) > $per_minute ) {
+		if ( $per_minute > 0 && ! self::take_minute( $context->user_id(), $context->client_id(), $per_minute ) ) {
 			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'Too many calls in the last minute. Wait a minute and try again.', 'mcp-ai-agent' ) );
 		}
 	}
 
+	/**
+	 * The call is over. Allowance it reserved but never used, because it
+	 * recorded no change, goes back, so limits count changes as before.
+	 */
 	public static function end_call(): void {
 		self::$call_counted = false;
+		self::release_writes();
+	}
+
+	/**
+	 * The current call recorded a change, so what it reserved stays used.
+	 */
+	public static function writes_done(): void {
+		self::$reserved = array();
+	}
+
+	/**
+	 * Give back what the current call reserved from the session and hourly
+	 * limits, for a call that failed or ended before changing anything.
+	 */
+	public static function release_writes( int $from = 0 ): void {
+		global $wpdb;
+		$table = Schema::table( 'counters' );
+		foreach ( array_slice( self::$reserved, $from ) as $taken ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->query( $wpdb->prepare( 'UPDATE %i SET used = IF(used > %d, used - %d, 0) WHERE bucket = %s', $table, $taken['amount'], $taken['amount'], $taken['bucket'] ) );
+		}
+		self::$reserved = array_slice( self::$reserved, 0, $from );
+	}
+
+	/**
+	 * The refusals check() makes before it asks for approval: kill switch,
+	 * turned-off tool, profile, read-only mode and used-up limits. It
+	 * reserves nothing and never requests approval, so a call can run it
+	 * before work that must not happen when the call would be refused.
+	 *
+	 * @throws GuardException When the call must not run now.
+	 */
+	public static function pre_check( string $ability ): void {
+		$context    = Context::current();
+		$user_id    = $context ? $context->user_id() : get_current_user_id();
+		$client_id  = $context ? $context->client_id() : 'local';
+		$session_id = $context ? $context->session_id() : '';
+
+		if ( Settings::get( 'kill_switch' ) ) {
+			self::refuse( $ability, GuardException::KILL_SWITCH, __( 'The site owner has paused all AI agent changes.', 'mcp-ai-agent' ) );
+		}
+		if ( in_array( $ability, (array) Settings::get( 'disabled_abilities' ), true ) ) {
+			self::refuse( $ability, GuardException::FORBIDDEN, __( 'This tool is turned off on this site.', 'mcp-ai-agent' ) );
+		}
+		if ( ! Profiles::allows( $ability ) ) {
+			self::refuse( $ability, GuardException::FORBIDDEN, __( 'This connection is not allowed to use this tool.', 'mcp-ai-agent' ) );
+		}
+		if ( Settings::get( 'read_only_mode' ) ) {
+			self::refuse( $ability, GuardException::FORBIDDEN, __( 'The site is in read-only mode. AI agents can read but not change anything.', 'mcp-ai-agent' ) );
+		}
+
+		$per_minute = Profiles::limit( 'calls_per_minute' );
+		if ( $per_minute > 0 ) {
+			$bucket = 'm:' . md5( $user_id . '|' . $client_id . '|' . Profiles::active_id() ) . ':' . (int) floor( time() / MINUTE_IN_SECONDS );
+			$seen   = self::limit( $bucket, $per_minute, 0, 2 * MINUTE_IN_SECONDS )['used'];
+			if ( $seen >= $per_minute ) {
+				self::refuse( $ability, GuardException::RATE_LIMITED, __( 'Too many changes in the last minute. Wait a minute and try again.', 'mcp-ai-agent' ) );
+			}
+		}
+		$per_session = Profiles::limit( 'writes_per_session' );
+		if ( $per_session > 0 && '' !== $session_id && self::session_limit( $session_id, $per_session )['used'] >= $per_session ) {
+			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'This session has reached its limit of changes. Start a new session to continue.', 'mcp-ai-agent' ) );
+		}
+		if ( $per_session > 0 && null !== $context && self::hour_limit( $user_id, $client_id, $per_session )['used'] >= $per_session ) {
+			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'This connection has reached its limit of changes for the last hour. Try again later.', 'mcp-ai-agent' ) );
+		}
 	}
 
 	/**
@@ -55,7 +133,6 @@ final class Guard {
 		$user_id    = $context ? $context->user_id() : get_current_user_id();
 		$client_id  = $context ? $context->client_id() : 'local';
 		$session_id = $context ? $context->session_id() : '';
-		$grant_key  = $context ? $context->grant_key() : '';
 
 		if ( Settings::get( 'kill_switch' ) ) {
 			self::refuse( $ability, GuardException::KILL_SWITCH, __( 'The site owner has paused all AI agent changes.', 'mcp-ai-agent' ) );
@@ -74,29 +151,63 @@ final class Guard {
 		}
 
 		$per_minute = Profiles::limit( 'calls_per_minute' );
-		if ( ! ( self::$call_counted && null !== $context ) && $per_minute > 0 && self::hit_minute_counter( $user_id, $client_id ) > $per_minute ) {
+		if ( ! ( self::$call_counted && null !== $context ) && $per_minute > 0 && ! self::take_minute( $user_id, $client_id, $per_minute ) ) {
 			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'Too many changes in the last minute. Wait a minute and try again.', 'mcp-ai-agent' ) );
 		}
 
 		$per_session = Profiles::limit( 'writes_per_session' );
 		$room        = PHP_INT_MAX;
+		$limits      = array();
+		$session_out = __( 'This session has reached its limit of changes. Start a new session to continue.', 'mcp-ai-agent' );
+		$hour_out    = __( 'This connection has reached its limit of changes for the last hour. Try again later.', 'mcp-ai-agent' );
 		if ( $per_session > 0 && '' !== $session_id ) {
-			$used = self::session_writes( $session_id );
-			if ( $used >= $per_session ) {
-				self::refuse( $ability, GuardException::RATE_LIMITED, __( 'This session has reached its limit of changes. Start a new session to continue.', 'mcp-ai-agent' ) );
+			$limit = self::session_limit( $session_id, $per_session );
+			if ( $limit['used'] >= $per_session ) {
+				self::refuse( $ability, GuardException::RATE_LIMITED, $session_out );
 			}
-			$room = min( $room, $per_session - $used );
+			$room     = min( $room, $per_session - $limit['used'] );
+			$limits[] = $limit + array( 'refusal' => $session_out );
 		}
 		if ( $per_session > 0 && null !== $context ) {
-			$used = self::client_writes_last_hour( $user_id, $client_id );
-			if ( $used >= $per_session ) {
-				self::refuse( $ability, GuardException::RATE_LIMITED, __( 'This connection has reached its limit of changes for the last hour. Try again later.', 'mcp-ai-agent' ) );
+			$limit = self::hour_limit( $user_id, $client_id, $per_session );
+			if ( $limit['used'] >= $per_session ) {
+				self::refuse( $ability, GuardException::RATE_LIMITED, $hour_out );
 			}
-			$room = min( $room, $per_session - $used );
+			$room     = min( $room, $per_session - $limit['used'] );
+			$limits[] = $limit + array( 'refusal' => $hour_out );
 		}
 
-		$writes   = max( 1, $writes );
-		$batch    = $writes > 1 && $writes > $room;
+		$writes = max( 1, $writes );
+		$batch  = $writes > 1 && $writes > $room;
+		$from   = count( self::$reserved );
+		if ( ! $batch ) {
+			$full = self::reserve( $limits, $writes, true );
+			if ( '' !== $full ) {
+				self::refuse( $ability, GuardException::RATE_LIMITED, $full );
+			}
+		}
+		try {
+			self::approve_or_ask( $ability, $input, $destructive, $always_approve, $writes, $batch, $room, $limits );
+		} catch ( GuardException $e ) {
+			self::release_writes( $from );
+			throw $e;
+		}
+	}
+
+	/**
+	 * The approval half of check(), once the call fits the limits.
+	 *
+	 * @param array<string,mixed>                                                     $input
+	 * @param array<int,array{bucket:string,cap:int,floor:int,ttl:int,used:int,refusal:string}> $limits
+	 * @throws GuardException When the call must wait for approval.
+	 */
+	private static function approve_or_ask( string $ability, array $input, bool $destructive, bool $always_approve, int $writes, bool $batch, int $room, array $limits ): void {
+		$context    = Context::current();
+		$user_id    = $context ? $context->user_id() : get_current_user_id();
+		$client_id  = $context ? $context->client_id() : 'local';
+		$session_id = $context ? $context->session_id() : '';
+		$grant_key  = $context ? $context->grant_key() : '';
+
 		$forced   = $always_approve || $batch;
 		$mode     = ApprovalMode::current();
 		$tier     = Tier::classify( $ability, $destructive, $forced );
@@ -106,13 +217,27 @@ final class Guard {
 		}
 
 		$encoded = self::encode_input( $input );
-		if ( self::consume_approval( $user_id, $client_id, Profiles::active_id(), $ability, $encoded, $writes ) ) {
+		$call    = array(
+			'user_id'    => $user_id,
+			'client_id'  => $client_id,
+			'ability'    => $ability,
+			'hash'       => hash( 'sha256', $encoded ),
+			'state'      => StateVersion::of( $ability, $input ),
+			'profile_id' => Profiles::active_id(),
+			'grant_key'  => $grant_key,
+		);
+		$stale   = false;
+		if ( self::consume_approval( $call, $writes, $tier, $forced, $stale ) ) {
+			if ( $batch ) {
+				// A batch over the allowance runs in full once someone approved it.
+				self::reserve( $limits, $writes, false );
+			}
 			return;
 		}
 
 		$exhausted = false;
 		if ( ! $forced ) {
-			$profile_id = Profiles::active_id();
+			$profile_id = $call['profile_id'];
 			$grant      = Grants::use_session_grant( $profile_id, $grant_key, $user_id, $client_id, $ability, $tier, $writes );
 			$grant_id   = $grant['id'];
 			$exhausted  = $grant['exhausted'];
@@ -140,7 +265,7 @@ final class Guard {
 			$batch = true;
 			$tier  = Tier::ALWAYS;
 		}
-		$request     = self::request_approval( $session_id, $client_id, $user_id, $ability, $input, $encoded, $mode, $tier, $forced || $batch, $grant_key, $writes, $batch ? $room : null );
+		$request     = self::request_approval( $call, $session_id, $input, $encoded, $mode, $tier, $forced || $batch, $writes, $batch ? $room : null );
 		$approval_id = $request['id'];
 		$grantable   = Tier::session_grantable( $tier ) && Profiles::active_id() > 0 && '' !== $grant_key;
 		Audit::log(
@@ -182,6 +307,9 @@ final class Guard {
 		} elseif ( $exhausted ) {
 			$message = __( 'The session approval for low-risk edits has used all its changes.', 'mcp-ai-agent' ) . ' ' . $message;
 		}
+		if ( $stale ) {
+			$message = __( 'The earlier approval for this call no longer applies: what it changes is different from when it was approved, or the call now carries more risk.', 'mcp-ai-agent' ) . ' ' . $message;
+		}
 		$preview = Preview::text( $request['preview'] );
 		if ( '' !== $preview ) {
 			/* translators: %s: what the change will do, several lines */
@@ -217,12 +345,27 @@ final class Guard {
 	}
 
 	/**
-	 * Approve or reject a pending request from a signed email link. The link
-	 * endpoint has already checked the token and that the recipient may decide
-	 * this request; $user_id is 0 for an approver outside the site.
+	 * Approve or reject a pending request, once, from a signed email link. The
+	 * link endpoint has already checked the token, the recipient and, for a
+	 * site user, their session; $user_id is 0 for an approver outside the site.
+	 * Only requests a link may decide are accepted here.
 	 */
-	public static function decide_by_link( int $approval_id, string $status, string $scope, int $user_id, string $email ): bool {
-		return '' !== $email && self::settle( $approval_id, $status, $user_id, $scope, $email );
+	public static function decide_by_link( int $approval_id, string $status, int $user_id, string $email ): bool {
+		$row = self::get_approval( $approval_id );
+		return '' !== $email && null !== $row && self::link_decidable( $row, $user_id ) && self::settle( $approval_id, $status, $user_id, self::SCOPE_ONCE, $email );
+	}
+
+	/**
+	 * Whether an email link may decide this request: low-risk edits, which
+	 * can be undone, for an approver outside the site. Site users decide
+	 * every request signed in on the Approvals screen, since an agent that
+	 * can read their inbox could otherwise open the link itself.
+	 *
+	 * @param array<string,mixed> $row
+	 * @param int                 $user_id The link's site user, 0 for an approver outside the site.
+	 */
+	public static function link_decidable( array $row, int $user_id ): bool {
+		return 0 === $user_id && empty( $row['forced'] ) && Tier::LOW === (string) ( $row['tier'] ?? '' );
 	}
 
 	private static function settle( int $approval_id, string $status, int $decided_by, string $scope, string $email ): bool {
@@ -232,7 +375,7 @@ final class Guard {
 		}
 		$session = self::STATUS_APPROVED === $status && self::SCOPE_SESSION === $scope;
 		$row     = $session ? self::get_approval( $approval_id ) : null;
-		if ( $session && ( null === $row || ! self::session_grantable( $row ) || ( '' === $email && ! user_can( $decided_by, 'manage_options' ) ) ) ) {
+		if ( $session && ( null === $row || '' !== $email || ! self::session_grantable( $row ) || ! user_can( $decided_by, 'manage_options' ) ) ) {
 			return false;
 		}
 		self::expire_stale();
@@ -255,7 +398,7 @@ final class Guard {
 			array( '%d', '%s' )
 		);
 		if ( $updated && $session && null !== $row ) {
-			Grants::create_session_grant( (int) $row['profile_id'], (string) $row['grant_key'], (int) $row['user_id'], (string) $row['client_id'], (string) $row['tier'], $approval_id, $decided_by, $email );
+			Grants::create_session_grant( (int) $row['profile_id'], (string) $row['grant_key'], (int) $row['user_id'], (string) $row['client_id'], (string) $row['tier'], $approval_id, $decided_by );
 		}
 		if ( $updated ) {
 			$data = array(
@@ -273,7 +416,7 @@ final class Guard {
 
 	/**
 	 * Whether "approve all low-risk edits for this session" may be offered
-	 * for a request. Requests stored before tiers have no tier and are
+	 * for a request on the Approvals screen. Requests stored before tiers have no tier and are
 	 * approved once.
 	 *
 	 * @param array<string,mixed> $row
@@ -309,25 +452,94 @@ final class Guard {
 		throw new GuardException( $reason, $message ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- returned to the MCP client as a JSON error, never printed as HTML.
 	}
 
-	private static function hit_minute_counter( int $user_id, string $client_id ): int {
-		$key   = 'mcpaa_rl_' . md5( $user_id . '|' . $client_id . '|' . Profiles::active_id() ) . '_' . (int) floor( time() / 60 );
-		$count = (int) get_transient( $key ) + 1;
-		set_transient( $key, $count, 2 * MINUTE_IN_SECONDS );
-		return $count;
+	private static function take_minute( int $user_id, string $client_id, int $per_minute ): bool {
+		$bucket = 'm:' . md5( $user_id . '|' . $client_id . '|' . Profiles::active_id() ) . ':' . (int) floor( time() / MINUTE_IN_SECONDS );
+		return self::bump( $bucket, 1, $per_minute, 0, 2 * MINUTE_IN_SECONDS, true );
 	}
 
-	private static function session_writes( string $session_id ): int {
+	/**
+	 * @return array{bucket:string,cap:int,floor:int,ttl:int,used:int}
+	 */
+	private static function session_limit( string $session_id, int $cap ): array {
 		global $wpdb;
 		$table = Schema::table( 'changes' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE session_id = %s', $table, $session_id ) );
+		$floor = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE session_id = %s', $table, $session_id ) );
+		return self::limit( 's:' . hash( 'sha256', $session_id ), $cap, $floor, 30 * DAY_IN_SECONDS );
 	}
 
-	private static function client_writes_last_hour( int $user_id, string $client_id ): int {
+	/**
+	 * The hourly limit counts per clock hour; the floor still counts the
+	 * changes recorded in the last sixty minutes.
+	 *
+	 * @return array{bucket:string,cap:int,floor:int,ttl:int,used:int}
+	 */
+	private static function hour_limit( int $user_id, string $client_id, int $cap ): array {
 		global $wpdb;
-		$table = Schema::table( 'changes' );
+		$table      = Schema::table( 'changes' );
+		$profile_id = Profiles::active_id();
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE user_id = %d AND client_id = %s AND profile_id = %d AND created_at >= %s', $table, $user_id, $client_id, Profiles::active_id(), gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ) ) );
+		$floor = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE user_id = %d AND client_id = %s AND profile_id = %d AND created_at >= %s', $table, $user_id, $client_id, $profile_id, gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ) ) );
+		return self::limit( 'h:' . md5( $user_id . '|' . $client_id . '|' . $profile_id ) . ':' . (int) floor( time() / HOUR_IN_SECONDS ), $cap, $floor, 2 * HOUR_IN_SECONDS );
+	}
+
+	/**
+	 * @return array{bucket:string,cap:int,floor:int,ttl:int,used:int}
+	 */
+	private static function limit( string $bucket, int $cap, int $floor, int $ttl ): array {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$counted = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT used FROM %i WHERE bucket = %s', Schema::table( 'counters' ), $bucket ) );
+		return array(
+			'bucket' => $bucket,
+			'cap'    => $cap,
+			'floor'  => $floor,
+			'ttl'    => $ttl,
+			'used'   => max( $floor, $counted ),
+		);
+	}
+
+	/**
+	 * Take $writes from every limit, or from none. Guarded, each take is one
+	 * conditional UPDATE, so parallel calls can't both get the last of it.
+	 *
+	 * @param array<int,array{bucket:string,cap:int,floor:int,ttl:int,refusal:string}> $limits
+	 * @return string Empty when taken, else the refusal message of the limit that was full.
+	 */
+	private static function reserve( array $limits, int $writes, bool $guarded ): string {
+		$from = count( self::$reserved );
+		foreach ( $limits as $limit ) {
+			if ( ! self::bump( $limit['bucket'], $writes, $limit['cap'], $limit['floor'], $limit['ttl'], $guarded ) ) {
+				self::release_writes( $from );
+				return $limit['refusal'];
+			}
+			self::$reserved[] = array(
+				'bucket' => $limit['bucket'],
+				'amount' => $writes,
+			);
+		}
+		return '';
+	}
+
+	private static function bump( string $bucket, int $amount, int $cap, int $floor, int $ttl, bool $guarded ): bool {
+		global $wpdb;
+		$table   = Schema::table( 'counters' );
+		$expires = gmdate( 'Y-m-d H:i:s', time() + $ttl );
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$wpdb->query( $wpdb->prepare( 'INSERT INTO %i (bucket, used, expires_at) VALUES (%s, 0, %s) ON DUPLICATE KEY UPDATE bucket = bucket', $table, $bucket, $expires ) );
+		if ( $guarded ) {
+			$taken = $wpdb->query( $wpdb->prepare( 'UPDATE %i SET used = GREATEST(used, %d) + %d, expires_at = %s WHERE bucket = %s AND GREATEST(used, %d) + %d <= %d', $table, $floor, $amount, $expires, $bucket, $floor, $amount, $cap ) );
+		} else {
+			$taken = $wpdb->query( $wpdb->prepare( 'UPDATE %i SET used = GREATEST(used, %d) + %d, expires_at = %s WHERE bucket = %s', $table, $floor, $amount, $expires, $bucket ) );
+		}
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return (bool) $taken;
+	}
+
+	public static function prune_counters(): int {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE expires_at < %s', Schema::table( 'counters' ), gmdate( 'Y-m-d H:i:s' ) ) );
 	}
 
 	/**
@@ -354,58 +566,87 @@ final class Guard {
 		return array_map( array( __CLASS__, 'canonical' ), $value );
 	}
 
-	private static function consume_approval( int $user_id, string $client_id, int $profile_id, string $ability, string $encoded, int $writes = 1 ): bool {
+	/**
+	 * Claim an approval given for exactly this call, by the same connection
+	 * and session, for the object as it is now, under the same or a stricter
+	 * classification. An approved row for the same input that no longer fits
+	 * is expired, so the agent asks again and the approver sees the change.
+	 *
+	 * @param array{user_id:int,client_id:string,ability:string,hash:string,state:string,profile_id:int,grant_key:string} $call
+	 */
+	private static function consume_approval( array $call, int $writes, string $tier, bool $forced, bool &$stale ): bool {
 		global $wpdb;
 		self::expire_stale();
 		$table = Schema::table( 'approvals' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE user_id = %d AND client_id = %s AND profile_id = %d AND ability = %s AND status = %s AND input = %s AND writes >= %d ORDER BY id ASC LIMIT 1', $table, $user_id, $client_id, $profile_id, $ability, self::STATUS_APPROVED, $encoded, $writes ) );
-		if ( ! $id ) {
-			return false;
-		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$claimed = $wpdb->update(
-			$table,
-			array( 'status' => self::STATUS_EXECUTED ),
-			array(
-				'id'     => $id,
-				'status' => self::STATUS_APPROVED,
-			),
-			array( '%s' ),
-			array( '%d', '%s' )
-		);
-		if ( $claimed ) {
-			Audit::log(
-				'approval_executed',
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, tier, forced, state_version, grant_key FROM %i WHERE input_hash = %s AND user_id = %d AND client_id = %s AND ability = %s AND status = %s AND profile_id = %d AND grant_key = %s AND writes >= %d ORDER BY id ASC', $table, $call['hash'], $call['user_id'], $call['client_id'], $call['ability'], self::STATUS_APPROVED, $call['profile_id'], $call['grant_key'], $writes ), ARRAY_A );
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			if ( ! hash_equals( (string) $row['grant_key'], $call['grant_key'] ) ) {
+				continue;
+			}
+			$id     = (int) $row['id'];
+			$covers = Tier::rank( (string) $row['tier'] ) >= Tier::rank( $tier ) && ( ! $forced || ! empty( $row['forced'] ) );
+			$same   = hash_equals( (string) $row['state_version'], $call['state'] );
+			if ( ! $covers || ! $same ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->update( $table, array( 'status' => self::STATUS_EXPIRED ), array( 'id' => $id, 'status' => self::STATUS_APPROVED ), array( '%s' ), array( '%d', '%s' ) );
+				Audit::log(
+					'approval_stale',
+					array(
+						'ability'     => $call['ability'],
+						'approval_id' => $id,
+						'reason'      => $covers ? 'state_changed' : 'tier_changed',
+					)
+				);
+				$stale = true;
+				continue;
+			}
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$claimed = $wpdb->update(
+				$table,
+				array( 'status' => self::STATUS_EXECUTED ),
 				array(
-					'ability'     => $ability,
-					'approval_id' => $id,
-				)
+					'id'     => $id,
+					'status' => self::STATUS_APPROVED,
+				),
+				array( '%s' ),
+				array( '%d', '%s' )
 			);
+			if ( $claimed ) {
+				Audit::log(
+					'approval_executed',
+					array(
+						'ability'     => $call['ability'],
+						'approval_id' => $id,
+					)
+				);
+				return true;
+			}
 		}
-		return (bool) $claimed;
+		return false;
 	}
 
 	/**
+	 * @param array{user_id:int,client_id:string,ability:string,hash:string,state:string,profile_id:int,grant_key:string} $call
 	 * @param array<string,mixed> $input
 	 * @param int|null            $room   What the session had left, when the call exceeds it.
 	 * @return array{id:int,preview:?array<string,mixed>}
 	 */
-	private static function request_approval( string $session_id, string $client_id, int $user_id, string $ability, array $input, string $encoded, string $mode, string $tier, bool $forced, string $grant_key, int $writes = 1, ?int $room = null ): array {
+	private static function request_approval( array $call, string $session_id, array $input, string $encoded, string $mode, string $tier, bool $forced, int $writes = 1, ?int $room = null ): array {
 		global $wpdb;
 		$table = Schema::table( 'approvals' );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$existing = $wpdb->get_row( $wpdb->prepare( 'SELECT id, preview FROM %i WHERE user_id = %d AND client_id = %s AND ability = %s AND status = %s AND input = %s AND tier = %s AND forced = %d AND writes = %d ORDER BY id DESC LIMIT 1', $table, $user_id, $client_id, $ability, self::STATUS_PENDING, $encoded, $tier, $forced ? 1 : 0, $writes ), ARRAY_A );
+		$existing = $wpdb->get_row( $wpdb->prepare( 'SELECT id, preview FROM %i WHERE input_hash = %s AND user_id = %d AND client_id = %s AND ability = %s AND status = %s AND tier = %s AND forced = %d AND writes = %d AND profile_id = %d AND grant_key = %s AND state_version = %s ORDER BY id DESC LIMIT 1', $table, $call['hash'], $call['user_id'], $call['client_id'], $call['ability'], self::STATUS_PENDING, $tier, $forced ? 1 : 0, $writes, $call['profile_id'], $call['grant_key'], $call['state'] ), ARRAY_A );
 		if ( is_array( $existing ) ) {
 			return array(
 				'id'      => (int) $existing['id'],
 				'preview' => Preview::decode( (string) $existing['preview'] ),
 			);
 		}
-		// A pending request for the same call made under another classification must not be approved in its place.
+		// A pending request for the same call made under another classification, or for the object as it was before, must not be approved in its place.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET status = %s WHERE user_id = %d AND client_id = %s AND ability = %s AND status = %s AND input = %s', $table, self::STATUS_EXPIRED, $user_id, $client_id, $ability, self::STATUS_PENDING, $encoded ) );
-		$preview = Preview::build( $ability, $input );
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET status = %s WHERE input_hash = %s AND user_id = %d AND client_id = %s AND ability = %s AND status = %s', $table, self::STATUS_EXPIRED, $call['hash'], $call['user_id'], $call['client_id'], $call['ability'], self::STATUS_PENDING ) );
+		$preview = Preview::build( $call['ability'], $input );
 		if ( null !== $room ) {
 			$preview = Preview::with_batch( $preview, $writes, $room );
 		}
@@ -413,22 +654,24 @@ final class Guard {
 		$wpdb->insert(
 			$table,
 			array(
-				'session_id' => $session_id,
-				'client_id'  => $client_id,
-				'user_id'    => $user_id,
-				'profile_id' => Profiles::active_id(),
-				'grant_key'  => $grant_key,
-				'mode'       => $mode,
-				'forced'     => $forced ? 1 : 0,
-				'tier'       => $tier,
-				'writes'     => $writes,
-				'ability'    => $ability,
-				'input'      => $encoded,
-				'preview'    => null === $preview ? '' : (string) wp_json_encode( $preview ),
-				'status'     => self::STATUS_PENDING,
-				'created_at' => current_time( 'mysql', true ),
+				'session_id'    => $session_id,
+				'client_id'     => $call['client_id'],
+				'user_id'       => $call['user_id'],
+				'profile_id'    => $call['profile_id'],
+				'grant_key'     => $call['grant_key'],
+				'mode'          => $mode,
+				'forced'        => $forced ? 1 : 0,
+				'tier'          => $tier,
+				'writes'        => $writes,
+				'ability'       => $call['ability'],
+				'input'         => $encoded,
+				'input_hash'    => $call['hash'],
+				'state_version' => $call['state'],
+				'preview'       => null === $preview ? '' : (string) wp_json_encode( $preview ),
+				'status'        => self::STATUS_PENDING,
+				'created_at'    => current_time( 'mysql', true ),
 			),
-			array( '%s', '%s', '%d', '%d', '%s', '%s', '%d', '%s', '%d', '%s', '%s', '%s', '%s', '%s' )
+			array( '%s', '%s', '%d', '%d', '%s', '%s', '%d', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s' )
 		);
 		$id = (int) $wpdb->insert_id;
 		if ( $id > 0 ) {
@@ -443,5 +686,28 @@ final class Guard {
 			'id'      => $id,
 			'preview' => $preview,
 		);
+	}
+
+	/**
+	 * Requests stored before input_hash existed get it from their stored input,
+	 * which is the exact canonical JSON the hash is taken of.
+	 */
+	public static function backfill_input_hashes(): int {
+		global $wpdb;
+		$table = Schema::table( 'approvals' );
+		$last  = 0;
+		$done  = 0;
+		do {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, input FROM %i WHERE input_hash = %s AND id > %d ORDER BY id ASC LIMIT 500', $table, '', $last ), ARRAY_A );
+			$rows = is_array( $rows ) ? $rows : array();
+			$more = 500 === count( $rows );
+			foreach ( $rows as $row ) {
+				$last = (int) $row['id'];
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$done += (int) $wpdb->update( $table, array( 'input_hash' => hash( 'sha256', (string) $row['input'] ) ), array( 'id' => $last ), array( '%s' ), array( '%d' ) );
+			}
+		} while ( $more );
+		return $done;
 	}
 }

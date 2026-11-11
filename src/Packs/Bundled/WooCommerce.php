@@ -153,7 +153,7 @@ final class WooCommerce {
 					),
 					'update-woo-product-price'  => array(
 						'label'       => __( 'Update a WooCommerce product price', 'mcp-ai-agent' ),
-						'description' => __( 'Set the regular price and, or, the sale price of a simple product or a variation. Prices are decimal strings in the store currency; an empty sale_price ends the sale. Variable products take their prices on their variations. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+						'description' => __( 'Set the regular price and, or, the sale price of a simple product or a variation. Prices are decimal strings in the store currency; an empty sale_price ends the sale. Variable products take their prices on their variations. Changing the price of a live product waits for the site owner\'s approval. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
 						'input'       => array(
 							'product_id'    => $product_id,
 							'regular_price' => array( 'type' => 'string' ),
@@ -161,6 +161,7 @@ final class WooCommerce {
 						),
 						'required'    => array( 'product_id' ),
 						'write'       => array( __CLASS__, 'plan_price' ),
+						'state_version' => array( WooCommerceWrites::class, 'product_state' ),
 						'permission'  => array( __CLASS__, 'can_edit_product' ),
 						'risk'        => 'write',
 						'object_type' => 'woo_product',
@@ -169,7 +170,7 @@ final class WooCommerce {
 					),
 					'update-woo-product-stock'  => array(
 						'label'       => __( 'Update WooCommerce product stock', 'mcp-ai-agent' ),
-						'description' => __( 'Set the stock of a product or variation: manage_stock and stock_quantity when WooCommerce tracks the quantity, or stock_status when it does not. While stock is tracked the status follows the quantity. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+						'description' => __( 'Set the stock of a product or variation: manage_stock and stock_quantity when WooCommerce tracks the quantity, or stock_status when it does not. While stock is tracked the status follows the quantity. Changing the stock of a live product waits for the site owner\'s approval. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
 						'input'       => array(
 							'product_id'     => $product_id,
 							'manage_stock'   => array( 'type' => 'boolean' ),
@@ -188,6 +189,7 @@ final class WooCommerce {
 						),
 						'required'    => array( 'product_id' ),
 						'write'       => array( __CLASS__, 'plan_stock' ),
+						'state_version' => array( WooCommerceWrites::class, 'product_state' ),
 						'permission'  => array( __CLASS__, 'can_edit_product' ),
 						'risk'        => 'write',
 						'object_type' => 'woo_product',
@@ -206,6 +208,7 @@ final class WooCommerce {
 						),
 						'required'    => array( 'product_id', 'status' ),
 						'write'       => array( __CLASS__, 'plan_status' ),
+						'state_version' => array( WooCommerceWrites::class, 'product_state' ),
 						'permission'  => array( __CLASS__, 'can_edit_product' ),
 						'risk'        => 'write',
 						'object_type' => 'woo_product',

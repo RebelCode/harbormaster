@@ -61,12 +61,9 @@ final class Grants {
 		return $limit > 0 ? min( $cap, $limit ) : $cap;
 	}
 
-	/**
-	 * @param string $email The approver's address when the grant comes from an email link (see Guard::decide_by_link()); $by is then 0 for an approver outside the site.
-	 */
-	public static function create_session_grant( int $profile_id, string $grant_key, int $user_id, string $client_id, string $tier, int $approval_id, int $by, string $email = '' ): int {
+	public static function create_session_grant( int $profile_id, string $grant_key, int $user_id, string $client_id, string $tier, int $approval_id, int $by ): int {
 		global $wpdb;
-		if ( $profile_id <= 0 || '' === $grant_key || $user_id <= 0 || '' === $client_id || ! Tier::session_grantable( $tier ) || ( '' === $email && ! user_can( $by, 'manage_options' ) ) ) {
+		if ( $profile_id <= 0 || '' === $grant_key || $user_id <= 0 || '' === $client_id || ! Tier::session_grantable( $tier ) || ! user_can( $by, 'manage_options' ) ) {
 			return 0;
 		}
 		$now = time();
@@ -88,19 +85,17 @@ final class Grants {
 			),
 			array( '%s', '%d', '%s', '%d', '%s', '%s', '%d', '%d', '%d', '%s', '%s' )
 		);
-		$id   = (int) $wpdb->insert_id;
-		$data = array(
-			'tier'        => $tier,
-			'max_writes'  => $cap,
-			'grant_id'    => $id,
-			'approval_id' => $approval_id,
-			'approved_by' => $by,
+		$id = (int) $wpdb->insert_id;
+		Audit::log(
+			'session_grant_created',
+			array(
+				'tier'        => $tier,
+				'max_writes'  => $cap,
+				'grant_id'    => $id,
+				'approval_id' => $approval_id,
+				'approved_by' => $by,
+			)
 		);
-		if ( '' !== $email ) {
-			$data['decided_via'] = 'email';
-			$data['recipient']   = $email;
-		}
-		Audit::log( 'session_grant_created', $data );
 		return $id;
 	}
 
@@ -211,6 +206,10 @@ final class Grants {
 
 		$seconds = min( self::MAX_RUN_HOURS * HOUR_IN_SECONDS, max( MINUTE_IN_SECONDS, $seconds ) );
 		$list    = array_values( array_unique( array_filter( array_map( 'sanitize_text_field', $abilities ), static fn( $name ) => '' !== $name ) ) );
+		// An empty list means every ability, so a list that filtered down to nothing must not start a run.
+		if ( $abilities && ! $list ) {
+			return new \WP_Error( 'mcpaa_run_abilities', __( 'Choose at least one tool for the run, or let it cover every tool.', 'mcp-ai-agent' ) );
+		}
 
 		self::end_runs_for_profile( $profile_id, $by, 'replaced' );
 

@@ -75,6 +75,13 @@ final class Journal {
 
 	private const SECRET_WORDS = array( 'password', 'pass', 'passwd', 'passphrase', 'pwd', 'secret', 'token', 'key', 'auth', 'authorization', 'credential', 'credentials', 'signature', 'salt', 'card', 'iban', 'cvv', 'cvc', 'apikey', 'privatekey', 'clientsecret', 'licensekey', 'accesstoken' );
 
+	/**
+	 * Prefix of a value kept only as a keyed hash: a post password, or a meta
+	 * value under a key that names a secret. It shows that the value changed
+	 * and can't be put back.
+	 */
+	public const HASHED = 'mcpaa-hashed:';
+
 	private static string $last_error = '';
 
 	/** @var array<int,array<string,mixed>> */
@@ -127,6 +134,9 @@ final class Journal {
 			array( '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%d', '%s' )
 		);
 		$change_id = (int) $wpdb->insert_id;
+		if ( ! ( self::BRIDGED === $object_type && is_array( $after ) && ! empty( $after['failed'] ) ) ) {
+			Guard::writes_done();
+		}
 
 		Audit::log(
 			'change_recorded',
@@ -189,14 +199,15 @@ final class Journal {
 	 * and long strings are cut.
 	 *
 	 * @param mixed $value
+	 * @param int   $max_string Longest string kept whole; 0 keeps every string whole.
 	 * @return mixed
 	 */
-	public static function scrub( $value, bool &$truncated, int $depth = 0 ) {
+	public static function scrub( $value, bool &$truncated, int $depth = 0, int $max_string = self::BRIDGED_MAX_STRING ) {
 		if ( is_string( $value ) ) {
 			$value = Redact::mask( $value );
-			if ( mb_strlen( $value ) > self::BRIDGED_MAX_STRING ) {
+			if ( $max_string > 0 && mb_strlen( $value ) > $max_string ) {
 				$truncated = true;
-				$value     = mb_substr( $value, 0, self::BRIDGED_MAX_STRING ) . '…';
+				$value     = mb_substr( $value, 0, $max_string ) . '…';
 			}
 			return $value;
 		}
@@ -208,7 +219,7 @@ final class Journal {
 			return '[…]';
 		}
 		foreach ( $value as $key => $item ) {
-			$value[ $key ] = is_string( $key ) && self::is_secret_key( $key ) && null !== $item && '' !== $item ? '[redacted]' : self::scrub( $item, $truncated, $depth + 1 );
+			$value[ $key ] = is_string( $key ) && self::is_secret_key( $key ) && null !== $item && '' !== $item ? '[redacted]' : self::scrub( $item, $truncated, $depth + 1, $max_string );
 		}
 		return $value;
 	}
@@ -567,6 +578,9 @@ final class Journal {
 		foreach ( self::POST_FIELDS as $field ) {
 			$fields[ $field ] = $post->$field;
 		}
+		if ( '' !== (string) $post->post_password ) {
+			$fields['post_password'] = self::hashed( (string) $post->post_password );
+		}
 		if ( self::NO_DATE === $post->post_date_gmt && in_array( $post->post_status, self::FLOATING_STATUSES, true ) ) {
 			$fields['post_date'] = self::NO_DATE;
 		}
@@ -577,7 +591,8 @@ final class Journal {
 			if ( in_array( (string) $key, $ignored, true ) ) {
 				continue;
 			}
-			$meta[ $key ] = array_map( 'maybe_unserialize', (array) $values );
+			$values       = array_map( 'maybe_unserialize', (array) $values );
+			$meta[ $key ] = self::is_secret_key( (string) $key ) ? array( self::hashed( $values ) ) : $values;
 		}
 		/**
 		 * Adds state kept outside post meta to a post snapshot, as extra meta entries.
@@ -600,6 +615,23 @@ final class Journal {
 			'meta'   => $meta,
 			'terms'  => $terms,
 		);
+	}
+
+	/**
+	 * @param mixed $value
+	 */
+	private static function hashed( $value ): string {
+		return self::HASHED . hash_hmac( 'sha256', (string) wp_json_encode( $value ), wp_salt( 'auth' ) );
+	}
+
+	/**
+	 * @param mixed $value
+	 */
+	public static function is_hashed( $value ): bool {
+		if ( is_array( $value ) && 1 === count( $value ) && isset( $value[0] ) ) {
+			$value = $value[0];
+		}
+		return is_string( $value ) && 0 === strpos( $value, self::HASHED );
 	}
 
 	/**
@@ -639,6 +671,14 @@ final class Journal {
 	 */
 	public static function restore_post_parts( int $post_id, array $before ): bool {
 		$fields = (array) $before['fields'];
+		if ( isset( $fields['post_password'] ) && self::is_hashed( $fields['post_password'] ) ) {
+			$current = self::snapshot_post( $post_id );
+			// Only a hash was kept. Putting the post back without its password would publish protected content.
+			if ( ( $current['fields']['post_password'] ?? '' ) !== $fields['post_password'] ) {
+				return false;
+			}
+			unset( $fields['post_password'] );
+		}
 		if ( ! get_post( $post_id ) ) {
 			if ( ! isset( $fields['post_type'], $fields['post_title'] ) ) {
 				return false;
@@ -663,7 +703,8 @@ final class Journal {
 		$meta    = isset( $before['meta'] ) && is_array( $before['meta'] ) ? $before['meta'] : array();
 		foreach ( $meta as $key => $values ) {
 			$key = (string) $key;
-			if ( in_array( $key, $ignored, true ) ) {
+			// A secret kept only as a hash can't be put back; whatever the post holds now stays.
+			if ( in_array( $key, $ignored, true ) || self::is_hashed( $values ) ) {
 				continue;
 			}
 			/**

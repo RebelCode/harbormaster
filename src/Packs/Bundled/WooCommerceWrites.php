@@ -22,8 +22,36 @@ final class WooCommerceWrites {
 	private const COUPON_LIVE      = array( 'publish', 'private', 'future' );
 	private const DATE_PATTERN     = '^[0-9]{4}-[0-9]{2}-[0-9]{2}';
 
+	/**
+	 * What a shopper pays and can buy. Changing any of these on a live product
+	 * or coupon waits for approval whatever the connection's published-edits
+	 * setting says.
+	 */
+	private const PRODUCT_MONEY = array( 'regular_price', 'sale_price', 'date_on_sale_from', 'date_on_sale_to', 'manage_stock', 'stock_quantity', 'stock_status', 'backorders' );
+	private const COUPON_MONEY  = array( 'code', 'discount_type', 'amount', 'date_expires', 'usage_limit', 'usage_limit_per_user', 'free_shipping', 'product_ids', 'excluded_product_ids', 'product_categories', 'excluded_product_categories', 'email_restrictions' );
+	private const PRICE_FIELDS  = array( 'regular_price', 'sale_price', 'sale_from', 'sale_to' );
+	private const STOCK_FIELDS  = array( 'manage_stock', 'stock_quantity', 'stock_status', 'backorders' );
+	private const PRODUCT_STATE = array(
+		'name'              => 'name',
+		'description'       => 'description',
+		'short_description' => 'short_description',
+		'sku'               => 'sku',
+		'regular_price'     => 'regular_price',
+		'sale_price'        => 'sale_price',
+		'sale_from'         => 'date_on_sale_from',
+		'sale_to'           => 'date_on_sale_to',
+		'categories'        => 'category_ids',
+		'tags'              => 'tag_ids',
+		'image_id'          => 'image_id',
+		'gallery'           => 'gallery_image_ids',
+		'manage_stock'      => 'manage_stock',
+		'stock_quantity'    => 'stock_quantity',
+		'stock_status'      => 'stock_status',
+		'backorders'        => 'backorders',
+	);
+
 	public static function skill(): string {
-		return __( 'Changing products: update-woo-product edits name, descriptions, SKU, prices, sale dates, categories, tags and images (attachment IDs; categories, tags and gallery take add, remove or set, and a set that drops items needs confirm_replace). create-woo-product makes a simple draft; publishing it, or editing a live product, waits for approval. update-woo-product-variation changes one variation. Orders and money: update-woo-order-status and create-woo-refund always wait for the site owner, whatever the session; a refund only records the refund in WooCommerce unless api_refund and confirm_api_refund are both true, and it cannot be undone. Coupons: create-woo-coupon starts as a draft; a published coupon is live to shoppers. Many products at once: bulk-update-prices and bulk-update-stock first return a preview of every old and new value and a token; repeat the call with confirm true and that token to apply it, and show the user the preview before you do. find-stuck-orders lists orders that have sat in processing, on-hold or pending for days. Pass expected (the version from the read tool) on every single-product change. Nothing here deletes.', 'mcp-ai-agent' );
+		return __( 'Changing products: update-woo-product edits name, descriptions, SKU, prices, sale dates, categories, tags and images (attachment IDs; categories, tags and gallery take add, remove or set, and a set that drops items needs confirm_replace). create-woo-product makes a simple draft; publishing it, or changing the price, sale dates or stock of a live product or variation, always waits for approval, and other edits to a live product wait when the connection asks for approval of published edits. update-woo-product-variation changes one variation. Orders and money: update-woo-order-status and create-woo-refund always wait for the site owner, whatever the session; a refund only records the refund in WooCommerce unless api_refund and confirm_api_refund are both true, and it cannot be undone. Coupons: create-woo-coupon starts as a draft; a published coupon is live to shoppers, so publishing it, or changing its code, discount, expiry, usage limits or restrictions while it is published, waits for approval. Many products at once: bulk-update-prices and bulk-update-stock first return a preview of every old and new value and a token; repeat the call with confirm true and that token to apply it, and show the user the preview before you do. find-stuck-orders lists orders that have sat in processing, on-hold or pending for days. Pass expected (the version from the read tool) on every single-product change. Nothing here deletes.', 'mcp-ai-agent' );
 	}
 
 	/**
@@ -122,7 +150,7 @@ final class WooCommerceWrites {
 		return array(
 			'update-woo-product'           => array(
 				'label'       => __( 'Update a WooCommerce product', 'mcp-ai-agent' ),
-				'description' => __( 'Change a product\'s name, description, short_description, sku, regular_price, sale_price, sale_from, sale_to, categories, tags (term IDs), image_id (attachment ID, 0 removes the image), gallery (attachment IDs) and status. categories, tags and gallery take {add, remove, set}; a set that drops items needs confirm_replace. Pass only what changes. Editing a live product waits for the site owner\'s approval. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it, field by field.', 'mcp-ai-agent' ),
+				'description' => __( 'Change a product\'s name, description, short_description, sku, regular_price, sale_price, sale_from, sale_to, categories, tags (term IDs), image_id (attachment ID, 0 removes the image), gallery (attachment IDs) and status. categories, tags and gallery take {add, remove, set}; a set that drops items needs confirm_replace. Pass only what changes. Changing the price or sale dates of a live product, publishing or unpublishing it, and a set that drops items wait for the site owner\'s approval; other edits to a live product wait when the connection asks for approval of published edits. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it, field by field.', 'mcp-ai-agent' ),
 				'input'       => array(
 					'product_id'        => $id,
 					'name'              => $create_product['name'],
@@ -145,6 +173,8 @@ final class WooCommerceWrites {
 				),
 				'required'    => array( 'product_id' ),
 				'write'       => array( __CLASS__, 'plan_update' ),
+				'state_version' => array( __CLASS__, 'product_state' ),
+				'preview'     => array( __CLASS__, 'preview_product' ),
 				'permission'  => array( __CLASS__, 'can_update_product' ),
 				'risk'        => 'write',
 				'object_type' => 'woo_product',
@@ -164,7 +194,7 @@ final class WooCommerceWrites {
 			),
 			'update-woo-product-variation' => array(
 				'label'       => __( 'Update a WooCommerce product variation', 'mcp-ai-agent' ),
-				'description' => __( 'Change one variation: regular_price, sale_price, manage_stock, stock_quantity, stock_status, backorders, sku and status (private disables it). Prices are decimal strings; an empty sale_price ends the sale. Changing a variation of a live product waits for the site owner\'s approval. Pass expected (the version from get-woo-product-variation). The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+				'description' => __( 'Change one variation: regular_price, sale_price, manage_stock, stock_quantity, stock_status, backorders, sku and status (private disables it). Prices are decimal strings; an empty sale_price ends the sale. Changing the price, stock or status of a variation of a live product waits for the site owner\'s approval; its SKU waits when the connection asks for approval of published edits. Pass expected (the version from get-woo-product-variation). The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
 				'input'       => array_merge(
 					array(
 						'variation_id'  => $id,
@@ -180,6 +210,8 @@ final class WooCommerceWrites {
 				),
 				'required'    => array( 'variation_id' ),
 				'write'       => array( __CLASS__, 'plan_variation' ),
+				'state_version' => array( __CLASS__, 'product_state' ),
+				'preview'     => array( __CLASS__, 'preview_variation' ),
 				'permission'  => array( __CLASS__, 'can_edit_variation' ),
 				'risk'        => 'write',
 				'object_type' => 'woo_product',
@@ -202,6 +234,7 @@ final class WooCommerceWrites {
 				'required'       => array( 'order_id', 'status' ),
 				'write'          => array( __CLASS__, 'plan_order_status' ),
 				'preview'        => array( __CLASS__, 'preview_order_status' ),
+				'state_version'  => array( __CLASS__, 'order_state' ),
 				'permission'     => array( WooCommerce::class, 'can_edit_order' ),
 				'risk'           => 'write',
 				'object_type'    => 'woo_order',
@@ -228,6 +261,7 @@ final class WooCommerceWrites {
 				'required'       => array( 'order_id', 'amount' ),
 				'write'          => array( __CLASS__, 'plan_refund' ),
 				'preview'        => array( __CLASS__, 'preview_refund' ),
+				'state_version'  => array( __CLASS__, 'order_state' ),
 				'permission'     => array( WooCommerce::class, 'can_refund_order' ),
 				'risk'           => 'write',
 				'object_type'    => 'woo_refund',
@@ -260,6 +294,7 @@ final class WooCommerceWrites {
 				),
 				'required'     => array( 'code', 'discount_type', 'amount' ),
 				'execute'      => array( __CLASS__, 'create_coupon' ),
+				'preview'      => array( __CLASS__, 'preview_create_coupon' ),
 				'permission'   => array( __CLASS__, 'can_create_coupon' ),
 				'risk'         => 'write',
 				'object_type'  => 'woo_coupon',
@@ -267,7 +302,7 @@ final class WooCommerceWrites {
 			),
 			'update-woo-coupon'            => array(
 				'label'       => __( 'Update a WooCommerce coupon', 'mcp-ai-agent' ),
-				'description' => __( 'Change a coupon\'s code, discount_type, amount, expires, usage limits, status (draft or publish) and its restrictions: product_ids, excluded_product_ids, product_categories, excluded_product_categories and email_restrictions (personal data), each {add, remove, set}. A set that drops items needs confirm_replace. Editing a published coupon waits for the site owner\'s approval. Pass expected (the version from get-woo-coupon). The change is recorded and the site owner can undo it, field by field.', 'mcp-ai-agent' ),
+				'description' => __( 'Change a coupon\'s code, discount_type, amount, expires, usage limits, status (draft or publish) and its restrictions: product_ids, excluded_product_ids, product_categories, excluded_product_categories and email_restrictions (personal data), each {add, remove, set}. A set that drops items needs confirm_replace. Publishing or unpublishing a coupon, a set that drops items, and changing the discount_type, amount, expiry, usage limits or restrictions of a published coupon wait for the site owner\'s approval; changing only its code waits when the connection asks for approval of published edits. Pass expected (the version from get-woo-coupon). The change is recorded and the site owner can undo it, field by field.', 'mcp-ai-agent' ),
 				'input'       => array_merge(
 					array(
 						'coupon_id' => $id,
@@ -293,6 +328,8 @@ final class WooCommerceWrites {
 				),
 				'required'    => array( 'coupon_id' ),
 				'write'       => array( __CLASS__, 'plan_coupon' ),
+				'state_version' => array( __CLASS__, 'coupon_state' ),
+				'preview'     => array( __CLASS__, 'preview_update_coupon' ),
 				'permission'  => array( __CLASS__, 'can_edit_coupon' ),
 				'risk'        => 'write',
 				'object_type' => 'woo_coupon',
@@ -300,6 +337,63 @@ final class WooCommerceWrites {
 				'versioned'   => true,
 			),
 		);
+	}
+
+	/**
+	 * What an approval of an order write is bound to: its status and money.
+	 *
+	 * @param mixed $input
+	 */
+	public static function order_state( $input = null ): string {
+		$input = Support::arr( $input );
+		$order = wc_get_order( (int) ( $input['order_id'] ?? 0 ) );
+		return $order instanceof \WC_Order ? implode( '|', array( $order->get_status( 'edit' ), wc_format_decimal( $order->get_total( 'edit' ) ), wc_format_decimal( $order->get_total_refunded() ) ) ) : '';
+	}
+
+	/**
+	 * What an approval of a product or variation write is bound to: its
+	 * status and modified time, the fields the call changes, and all prices
+	 * or all stock settings when it changes any of them.
+	 *
+	 * @param mixed $input
+	 */
+	public static function product_state( $input = null ): string {
+		$input   = Support::arr( $input );
+		$product = wc_get_product( (int) ( $input['product_id'] ?? $input['variation_id'] ?? 0 ) );
+		if ( ! $product ) {
+			return '';
+		}
+		$keys = array_keys( array_intersect_key( self::PRODUCT_STATE, $input ) );
+		foreach ( array( self::PRICE_FIELDS, self::STOCK_FIELDS ) as $group ) {
+			if ( array_intersect( $group, $keys ) ) {
+				$keys = array_merge( $keys, $group );
+			}
+		}
+		$modified = $product->get_date_modified( 'edit' );
+		$state    = array(
+			'status'   => $product->get_status( 'edit' ),
+			'modified' => $modified instanceof \WC_DateTime ? $modified->getTimestamp() : 0,
+		);
+		foreach ( array_unique( $keys ) as $key ) {
+			$value         = $product->{'get_' . self::PRODUCT_STATE[ $key ]}( 'edit' );
+			$state[ $key ] = $value instanceof \WC_DateTime ? (string) $value->getTimestamp() : $value;
+		}
+		return (string) wp_json_encode( $state );
+	}
+
+	/**
+	 * What an approval of a coupon write is bound to: code, discount and status.
+	 *
+	 * @param mixed $input
+	 */
+	public static function coupon_state( $input = null ): string {
+		$input = Support::arr( $input );
+		$id    = (int) ( $input['coupon_id'] ?? 0 );
+		if ( $id <= 0 || 'shop_coupon' !== get_post_type( $id ) ) {
+			return '';
+		}
+		$coupon = new \WC_Coupon( $id );
+		return implode( '|', array( (string) get_post_status( $id ), $coupon->get_code( 'edit' ), $coupon->get_discount_type( 'edit' ), (string) $coupon->get_amount( 'edit' ) ) );
 	}
 
 	/**
@@ -366,16 +460,67 @@ final class WooCommerceWrites {
 	}
 
 	/**
-	 * Any change that drops items, goes live, takes something down or, when the
-	 * connection asks for it, edits something already live waits for approval.
-	 *
+	 * Any change that drops items, goes live or takes something down waits for
+	 * approval. So does a change to what a live item costs or who can buy it,
+	 * and, when the connection asks for it, any other edit to something live.
 	 */
-	private static function needs_approval( string $old, string $next, bool $drops, array $live ): bool {
+	private static function needs_approval( string $old, string $next, bool $drops, array $live, bool $money = false ): bool {
 		if ( $drops ) {
 			return true;
 		}
-		$goes_or_leaves = $next !== $old && ( in_array( $next, $live, true ) || in_array( $old, $live, true ) );
-		return $goes_or_leaves || ( ApprovalMode::published_edits_need_approval() && ( in_array( $old, $live, true ) || in_array( $next, $live, true ) ) );
+		$is_live = in_array( $old, $live, true ) || in_array( $next, $live, true );
+		if ( $next !== $old && $is_live ) {
+			return true;
+		}
+		return $is_live && ( $money || ApprovalMode::published_edits_need_approval() );
+	}
+
+	/**
+	 * Applies a change to a copy that is never saved. Null when WooCommerce
+	 * refuses one of the values.
+	 */
+	private static function dry_run( \WC_Data $data, callable $apply ): ?\WC_Data {
+		$copy = clone $data;
+		try {
+			$apply( $copy );
+		} catch ( \WC_Data_Exception $e ) {
+			return null;
+		}
+		return $copy;
+	}
+
+	/**
+	 * @param array<int,string> $props
+	 * @return array<string,string|array<int,string>>
+	 */
+	private static function money_state( \WC_Data $data, array $props ): array {
+		$out = array();
+		foreach ( $props as $prop ) {
+			$value = $data->{'get_' . $prop}( 'edit' );
+			if ( $value instanceof \WC_DateTime ) {
+				$value = (string) $value->getTimestamp();
+			} elseif ( is_array( $value ) ) {
+				$value = array_map( 'strval', $value );
+				sort( $value );
+			} elseif ( is_bool( $value ) ) {
+				$value = $value ? 'yes' : 'no';
+			} else {
+				$value = (string) $value;
+			}
+			$out[ $prop ] = $value;
+		}
+		return $out;
+	}
+
+	/**
+	 * Whether applying the change moves any of the money fields. A change
+	 * WooCommerce would refuse counts as one.
+	 *
+	 * @param array<int,string> $props
+	 */
+	private static function touches_money( \WC_Data $data, callable $apply, array $props ): bool {
+		$copy = self::dry_run( $data, $apply );
+		return null === $copy || self::money_state( $data, $props ) !== self::money_state( $copy, $props );
 	}
 
 	/**
@@ -459,7 +604,7 @@ final class WooCommerceWrites {
 	 * product is left alone until the callable runs.
 	 *
 	 * @param array<string,mixed> $input
-	 * @return array{apply:callable,drops:bool,status:string}|\WP_Error
+	 * @return array{apply:callable,drops:bool,status:string,money:bool}|\WP_Error
 	 */
 	private static function product_changes( \WC_Product $product, array $input ) {
 		$apply   = array();
@@ -609,15 +754,17 @@ final class WooCommerceWrites {
 			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'mcp-ai-agent' ) );
 		}
 
+		$run = static function ( \WC_Product $product ) use ( $apply ): bool {
+			foreach ( $apply as $step ) {
+				$step( $product );
+			}
+			return true;
+		};
 		return array(
-			'apply'  => static function ( \WC_Product $product ) use ( $apply ): bool {
-				foreach ( $apply as $step ) {
-					$step( $product );
-				}
-				return true;
-			},
+			'apply'  => $run,
 			'drops'  => $drops,
 			'status' => $status,
+			'money'  => self::touches_money( $product, $run, self::PRODUCT_MONEY ),
 		);
 	}
 
@@ -645,7 +792,7 @@ final class WooCommerceWrites {
 		return WooCommerce::product_plan(
 			$input,
 			$changes['apply'],
-			self::needs_approval( (string) $product->get_status( 'edit' ), $changes['status'], $changes['drops'], Posts::PUBLISHING )
+			self::needs_approval( (string) $product->get_status( 'edit' ), $changes['status'], $changes['drops'], Posts::PUBLISHING, $changes['money'] )
 		);
 	}
 
@@ -707,7 +854,25 @@ final class WooCommerceWrites {
 		if ( null === $variation || ! $variation->is_type( 'variation' ) ) {
 			return Support::not_found( 'variation' );
 		}
+		$changes = self::variation_changes( $variation, $input );
+		if ( is_wp_error( $changes ) ) {
+			return $changes;
+		}
 
+		$parent = WooCommerce::product( (int) $variation->get_parent_id() );
+		$live   = $parent && in_array( $parent->get_status( 'edit' ), Posts::PUBLISHING, true );
+		return WooCommerce::product_plan(
+			$input,
+			$changes['apply'],
+			$live && ( $changes['status_change'] || $changes['money'] || ApprovalMode::published_edits_need_approval() )
+		);
+	}
+
+	/**
+	 * @param array<string,mixed> $input
+	 * @return array{apply:callable,status_change:bool,money:bool}|\WP_Error
+	 */
+	private static function variation_changes( \WC_Product $variation, array $input ) {
 		$steps = array();
 		if ( array_key_exists( 'regular_price', $input ) || array_key_exists( 'sale_price', $input ) ) {
 			$setter = WooCommerce::price_setter( $variation, $input );
@@ -747,17 +912,16 @@ final class WooCommerceWrites {
 			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'mcp-ai-agent' ) );
 		}
 
-		$parent = WooCommerce::product( (int) $variation->get_parent_id() );
-		$live   = $parent && in_array( $parent->get_status( 'edit' ), Posts::PUBLISHING, true );
-		return WooCommerce::product_plan(
-			$input,
-			static function ( \WC_Product $variation ) use ( $steps ) {
-				foreach ( $steps as $step ) {
-					$step( $variation );
-				}
-				return true;
-			},
-			$live && ( $status_change || ApprovalMode::published_edits_need_approval() )
+		$run = static function ( \WC_Product $variation ) use ( $steps ) {
+			foreach ( $steps as $step ) {
+				$step( $variation );
+			}
+			return true;
+		};
+		return array(
+			'apply'         => $run,
+			'status_change' => $status_change,
+			'money'         => self::touches_money( $variation, $run, self::PRODUCT_MONEY ),
 		);
 	}
 
@@ -1217,7 +1381,7 @@ final class WooCommerceWrites {
 
 	/**
 	 * @param array<string,mixed> $input
-	 * @return array{apply:callable,drops:bool,status:string}|\WP_Error
+	 * @return array{apply:callable,drops:bool,status:string,money:bool}|\WP_Error
 	 */
 	private static function coupon_changes( \WC_Coupon $coupon, array $input ) {
 		$apply   = array();
@@ -1353,14 +1517,16 @@ final class WooCommerceWrites {
 			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'mcp-ai-agent' ) );
 		}
 
+		$run = static function ( \WC_Coupon $coupon ) use ( $apply ): void {
+			foreach ( $apply as $step ) {
+				$step( $coupon );
+			}
+		};
 		return array(
-			'apply'  => static function ( \WC_Coupon $coupon ) use ( $apply ): void {
-				foreach ( $apply as $step ) {
-					$step( $coupon );
-				}
-			},
+			'apply'  => $run,
 			'drops'  => $drops,
 			'status' => $status,
+			'money'  => self::touches_money( $coupon, $run, self::COUPON_MONEY ),
 		);
 	}
 
@@ -1390,7 +1556,7 @@ final class WooCommerceWrites {
 
 		return array(
 			'id'          => (string) $id,
-			'destructive' => self::needs_approval( $current_status, $changes['status'], $changes['drops'], self::COUPON_LIVE ),
+			'destructive' => self::needs_approval( $current_status, $changes['status'], $changes['drops'], self::COUPON_LIVE, $changes['money'] ),
 			'snapshot'    => static function () use ( $id ) {
 				return self::coupon_snapshot( $id );
 			},
@@ -1414,15 +1580,12 @@ final class WooCommerceWrites {
 	}
 
 	/**
-	 * @param mixed $input
-	 * @return array<string,mixed>|\WP_Error
+	 * create-woo-coupon's input as a change to an empty coupon.
+	 *
+	 * @param array<string,mixed> $input
+	 * @return array<string,mixed>
 	 */
-	public static function create_coupon( $input = null ) {
-		$input = Support::arr( $input );
-		if ( ! wc_coupons_enabled() ) {
-			return self::coupons_off();
-		}
-		$status = (string) ( $input['status'] ?? 'draft' );
+	private static function new_coupon_fields( array $input ): array {
 		$fields = array_intersect_key( $input, array_flip( array( 'code', 'discount_type', 'amount', 'expires', 'usage_limit', 'usage_limit_per_user' ) ) );
 		foreach ( self::COUPON_LISTS as $key ) {
 			if ( ! empty( $input[ $key ] ) ) {
@@ -1432,7 +1595,21 @@ final class WooCommerceWrites {
 		if ( ! empty( $input['email_restrictions'] ) ) {
 			$fields['email_restrictions'] = array( 'set' => array_map( 'strval', (array) $input['email_restrictions'] ) );
 		}
-		$fields['status'] = $status;
+		$fields['status'] = (string) ( $input['status'] ?? 'draft' );
+		return $fields;
+	}
+
+	/**
+	 * @param mixed $input
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public static function create_coupon( $input = null ) {
+		$input = Support::arr( $input );
+		if ( ! wc_coupons_enabled() ) {
+			return self::coupons_off();
+		}
+		$status = (string) ( $input['status'] ?? 'draft' );
+		$fields = self::new_coupon_fields( $input );
 
 		$coupon  = new \WC_Coupon();
 		$changes = self::coupon_changes( $coupon, $fields );
@@ -1456,5 +1633,333 @@ final class WooCommerceWrites {
 		}
 		$change_id = Write::record( Registry::PREFIX . 'create-woo-coupon', 'woo_coupon', (string) $id, null, self::coupon_snapshot( $id ) );
 		return array_merge( self::coupon_row( $id ), array( 'change_id' => $change_id ) );
+	}
+
+	/**
+	 * What a product change will leave, from reads only.
+	 *
+	 * @param mixed $input
+	 * @return array<string,mixed>|null
+	 */
+	public static function preview_product( $input = null ): ?array {
+		$input   = Support::arr( $input );
+		$product = WooCommerce::product( (int) ( $input['product_id'] ?? 0 ) );
+		if ( null === $product || $product->is_type( 'variation' ) ) {
+			return null;
+		}
+		$changes = self::product_changes( $product, $input );
+		$after   = is_wp_error( $changes ) ? null : self::dry_run( $product, $changes['apply'] );
+		if ( ! $after instanceof \WC_Product ) {
+			return null;
+		}
+		return array(
+			'kind'  => 'woo_product',
+			'title' => sprintf(
+				/* translators: %s: product name */
+				__( 'Change product %s', 'mcp-ai-agent' ),
+				Support::text( (string) $after->get_name( 'edit' ) )
+			),
+			'facts' => array_merge(
+				array( array( __( 'Product', 'mcp-ai-agent' ), self::arrow( self::item_label( $product ), self::item_label( $after ) ) ) ),
+				self::product_facts( $product, $after )
+			),
+			'lists' => array(
+				array( __( 'Fields changed', 'mcp-ai-agent' ), self::fields_in( $input, array( 'product_id', 'confirm_replace' ) ) ),
+			),
+		);
+	}
+
+	/**
+	 * What a variation change will leave, from reads only.
+	 *
+	 * @param mixed $input
+	 * @return array<string,mixed>|null
+	 */
+	public static function preview_variation( $input = null ): ?array {
+		$input     = Support::arr( $input );
+		$variation = WooCommerce::product( (int) ( $input['variation_id'] ?? 0 ) );
+		if ( null === $variation || ! $variation->is_type( 'variation' ) ) {
+			return null;
+		}
+		$changes = self::variation_changes( $variation, $input );
+		$after   = is_wp_error( $changes ) ? null : self::dry_run( $variation, $changes['apply'] );
+		if ( ! $after instanceof \WC_Product ) {
+			return null;
+		}
+		$parent = WooCommerce::product( (int) $variation->get_parent_id() );
+		$facts  = array( array( __( 'Variation', 'mcp-ai-agent' ), self::item_label( $variation ) ) );
+		if ( null !== $parent ) {
+			$facts[] = array( __( 'Product', 'mcp-ai-agent' ), self::item_label( $parent ) . ', ' . self::status_name( (string) $parent->get_status( 'edit' ) ) );
+		}
+		return array(
+			'kind'  => 'woo_product',
+			'title' => sprintf(
+				/* translators: %s: variation name */
+				__( 'Change variation %s', 'mcp-ai-agent' ),
+				Support::text( (string) $variation->get_name( 'edit' ) )
+			),
+			'facts' => array_merge( $facts, self::product_facts( $variation, $after ) ),
+			'lists' => array(
+				array( __( 'Fields changed', 'mcp-ai-agent' ), self::fields_in( $input, array( 'variation_id' ) ) ),
+			),
+		);
+	}
+
+	/**
+	 * The coupon create-woo-coupon would make, from reads only.
+	 *
+	 * @param mixed $input
+	 * @return array<string,mixed>|null
+	 */
+	public static function preview_create_coupon( $input = null ): ?array {
+		$input   = Support::arr( $input );
+		$coupon  = new \WC_Coupon();
+		$changes = self::coupon_changes( $coupon, self::new_coupon_fields( $input ) );
+		$after   = is_wp_error( $changes ) ? null : self::dry_run( $coupon, $changes['apply'] );
+		if ( ! $after instanceof \WC_Coupon ) {
+			return null;
+		}
+		return self::coupon_preview(
+			sprintf(
+				/* translators: %s: coupon code */
+				__( 'Create coupon %s', 'mcp-ai-agent' ),
+				(string) $after->get_code( 'edit' )
+			),
+			null,
+			$after
+		);
+	}
+
+	/**
+	 * The coupon update-woo-coupon would leave, from reads only.
+	 *
+	 * @param mixed $input
+	 * @return array<string,mixed>|null
+	 */
+	public static function preview_update_coupon( $input = null ): ?array {
+		$input = Support::arr( $input );
+		$id    = (int) ( $input['coupon_id'] ?? 0 );
+		if ( null === self::coupon_snapshot( $id ) ) {
+			return null;
+		}
+		$coupon  = new \WC_Coupon( $id );
+		$changes = self::coupon_changes( $coupon, $input );
+		$after   = is_wp_error( $changes ) ? null : self::dry_run( $coupon, $changes['apply'] );
+		if ( ! $after instanceof \WC_Coupon ) {
+			return null;
+		}
+		return self::coupon_preview(
+			sprintf(
+				/* translators: %s: coupon code */
+				__( 'Change coupon %s', 'mcp-ai-agent' ),
+				(string) $after->get_code( 'edit' )
+			),
+			$coupon,
+			$after
+		);
+	}
+
+	/**
+	 * @return array<string,mixed>
+	 */
+	private static function coupon_preview( string $title, ?\WC_Coupon $before, \WC_Coupon $after ): array {
+		$show  = static function ( callable $text ) use ( $before, $after ): string {
+			return null === $before ? $text( $after ) : self::arrow( $text( $before ), $text( $after ) );
+		};
+		$types = wc_get_coupon_types();
+		$facts = array(
+			array(
+				__( 'Code', 'mcp-ai-agent' ),
+				$show(
+					static function ( \WC_Coupon $coupon ): string {
+						return (string) $coupon->get_code( 'edit' );
+					}
+				),
+			),
+			array(
+				__( 'Status', 'mcp-ai-agent' ),
+				$show(
+					static function ( \WC_Coupon $coupon ): string {
+						return self::status_name( (string) $coupon->get_status( 'edit' ) );
+					}
+				),
+			),
+			array(
+				__( 'Discount type', 'mcp-ai-agent' ),
+				$show(
+					static function ( \WC_Coupon $coupon ) use ( $types ): string {
+						$type = (string) $coupon->get_discount_type( 'edit' );
+						return (string) ( $types[ $type ] ?? $type );
+					}
+				),
+			),
+			array(
+				__( 'Amount', 'mcp-ai-agent' ),
+				$show(
+					static function ( \WC_Coupon $coupon ): string {
+						$amount = (string) $coupon->get_amount( 'edit' );
+						return 'percent' === $coupon->get_discount_type( 'edit' ) ? $amount . '%' : self::price_text( $amount );
+					}
+				),
+			),
+			array(
+				__( 'Usage limit', 'mcp-ai-agent' ),
+				$show(
+					static function ( \WC_Coupon $coupon ): string {
+						return self::limit_text( (int) $coupon->get_usage_limit( 'edit' ) );
+					}
+				),
+			),
+			array(
+				__( 'Usage limit per customer', 'mcp-ai-agent' ),
+				$show(
+					static function ( \WC_Coupon $coupon ): string {
+						return self::limit_text( (int) $coupon->get_usage_limit_per_user( 'edit' ) );
+					}
+				),
+			),
+			array(
+				__( 'Expires', 'mcp-ai-agent' ),
+				$show(
+					static function ( \WC_Coupon $coupon ): string {
+						$date = $coupon->get_date_expires( 'edit' );
+						return $date ? $date->date_i18n( 'Y-m-d H:i' ) : __( 'Never', 'mcp-ai-agent' );
+					}
+				),
+			),
+			array(
+				__( 'Free shipping', 'mcp-ai-agent' ),
+				$show(
+					static function ( \WC_Coupon $coupon ): string {
+						return $coupon->get_free_shipping( 'edit' ) ? __( 'Yes', 'mcp-ai-agent' ) : __( 'No', 'mcp-ai-agent' );
+					}
+				),
+			),
+		);
+
+		$lists = array();
+		foreach ( array(
+			'product_ids'                 => __( 'Products', 'mcp-ai-agent' ),
+			'excluded_product_ids'        => __( 'Excluded products', 'mcp-ai-agent' ),
+			'product_categories'          => __( 'Categories', 'mcp-ai-agent' ),
+			'excluded_product_categories' => __( 'Excluded categories', 'mcp-ai-agent' ),
+			'email_restrictions'          => __( 'Allowed emails', 'mcp-ai-agent' ),
+		) as $key => $label ) {
+			$now     = self::restriction_items( $after, $key );
+			$changed = null !== $before && self::restriction_items( $before, $key ) !== $now;
+			if ( ! $now && ! $changed ) {
+				continue;
+			}
+			/* translators: %s: name of a coupon restriction, such as Products */
+			$lists[] = array( $changed ? sprintf( __( '%s (changed)', 'mcp-ai-agent' ), $label ) : $label, $now );
+		}
+		if ( ! $lists ) {
+			$lists[] = array( __( 'Restrictions', 'mcp-ai-agent' ), array() );
+		}
+
+		return array(
+			'kind'  => 'woo_coupon',
+			'title' => $title,
+			'facts' => $facts,
+			'lists' => $lists,
+		);
+	}
+
+	/**
+	 * A coupon restriction as readable items. Addresses are masked unless the
+	 * connection may see contact details.
+	 *
+	 * @return array<int,string>
+	 */
+	private static function restriction_items( \WC_Coupon $coupon, string $key ): array {
+		$values = (array) $coupon->{'get_' . $key}( 'edit' );
+		if ( 'email_restrictions' === $key ) {
+			$masked = Redact::personal( array( 'email_restrictions' => array_values( array_map( 'strval', $values ) ) ) );
+			$items  = array_map( 'strval', (array) $masked['email_restrictions'] );
+			sort( $items );
+			return $items;
+		}
+		$items = array();
+		foreach ( WooCommerce::sorted_ids( $values ) as $id ) {
+			if ( in_array( $key, array( 'product_categories', 'excluded_product_categories' ), true ) ) {
+				$term    = get_term( $id, 'product_cat' );
+				$name    = $term instanceof \WP_Term ? $term->name : '';
+				$items[] = Support::text( $name ) . ' (#' . $id . ')';
+				continue;
+			}
+			$items[] = Support::text( (string) get_the_title( $id ) ) . ' (#' . $id . ')';
+		}
+		return $items;
+	}
+
+	/**
+	 * @return array<int,array{0:string,1:string}>
+	 */
+	private static function product_facts( \WC_Product $before, \WC_Product $after ): array {
+		$facts = array(
+			array( __( 'Regular price', 'mcp-ai-agent' ), self::arrow( self::price_text( (string) $before->get_regular_price( 'edit' ) ), self::price_text( (string) $after->get_regular_price( 'edit' ) ) ) ),
+			array( __( 'Sale price', 'mcp-ai-agent' ), self::arrow( self::price_text( (string) $before->get_sale_price( 'edit' ) ), self::price_text( (string) $after->get_sale_price( 'edit' ) ) ) ),
+		);
+		$dates = self::arrow( self::sale_dates( $before ), self::sale_dates( $after ) );
+		if ( __( 'none', 'mcp-ai-agent' ) !== $dates ) {
+			$facts[] = array( __( 'Sale dates', 'mcp-ai-agent' ), $dates );
+		}
+		$facts[] = array( __( 'Stock', 'mcp-ai-agent' ), self::arrow( self::stock_text( $before ), self::stock_text( $after ) ) );
+		$facts[] = array( __( 'Status', 'mcp-ai-agent' ), self::arrow( self::status_name( (string) $before->get_status( 'edit' ) ), self::status_name( (string) $after->get_status( 'edit' ) ) ) );
+		return $facts;
+	}
+
+	private static function arrow( string $was, string $now ): string {
+		return $was === $now ? $now : $was . ' → ' . $now;
+	}
+
+	private static function item_label( \WC_Product $product ): string {
+		return Support::text( (string) $product->get_name( 'edit' ) ) . ' (#' . $product->get_id() . ')';
+	}
+
+	private static function price_text( string $price ): string {
+		return '' === $price ? __( 'none', 'mcp-ai-agent' ) : $price . ' ' . get_woocommerce_currency();
+	}
+
+	private static function limit_text( int $limit ): string {
+		return $limit > 0 ? (string) $limit : __( 'Unlimited', 'mcp-ai-agent' );
+	}
+
+	private static function sale_dates( \WC_Product $product ): string {
+		$from = $product->get_date_on_sale_from( 'edit' );
+		$to   = $product->get_date_on_sale_to( 'edit' );
+		if ( ! $from && ! $to ) {
+			return __( 'none', 'mcp-ai-agent' );
+		}
+		return ( $from ? $from->date_i18n( 'Y-m-d H:i' ) : '…' ) . ' – ' . ( $to ? $to->date_i18n( 'Y-m-d H:i' ) : '…' );
+	}
+
+	private static function stock_text( \WC_Product $product ): string {
+		$manage = $product->get_manage_stock( 'edit' );
+		if ( 'parent' === $manage ) {
+			return __( 'Follows the parent product', 'mcp-ai-agent' );
+		}
+		$status  = (string) $product->get_stock_status( 'edit' );
+		$options = wc_get_product_stock_status_options();
+		$label   = (string) ( $options[ $status ] ?? $status );
+		if ( true !== $manage ) {
+			return $label;
+		}
+		/* translators: 1: stock status such as In stock, 2: quantity */
+		return sprintf( __( '%1$s, quantity %2$s', 'mcp-ai-agent' ), $label, (string) $product->get_stock_quantity( 'edit' ) );
+	}
+
+	private static function status_name( string $status ): string {
+		$object = get_post_status_object( $status );
+		return $object && isset( $object->label ) ? (string) $object->label : $status;
+	}
+
+	/**
+	 * @param array<string,mixed> $input
+	 * @param array<int,string>   $skip
+	 * @return array<int,string>
+	 */
+	private static function fields_in( array $input, array $skip ): array {
+		return array_values( array_diff( array_map( 'strval', array_keys( $input ) ), array_merge( $skip, array( 'expected' ) ) ) );
 	}
 }

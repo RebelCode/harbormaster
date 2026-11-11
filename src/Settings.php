@@ -42,7 +42,6 @@ final class Settings {
 			'approval_email'                => false,
 			'approval_email_users'          => array(),
 			'approval_email_external'       => array(),
-			'approval_email_external_destructive' => false,
 		);
 	}
 

@@ -8,7 +8,7 @@ defined( 'ABSPATH' ) || exit;
 
 final class Schema {
 
-	public const VERSION        = 9;
+	public const VERSION        = 10;
 	public const VERSION_OPTION = 'mcpaa_db_version';
 
 	public static function table( string $name ): string {
@@ -33,6 +33,7 @@ final class Schema {
 		$audit   = self::table( 'audit' );
 		$grants  = self::table( 'grants' );
 		$links   = self::table( 'approval_links' );
+		$counter = self::table( 'counters' );
 
 		dbDelta(
 			"CREATE TABLE {$changes} (
@@ -70,6 +71,8 @@ final class Schema {
 				writes int(10) unsigned NOT NULL DEFAULT 1,
 				ability varchar(191) NOT NULL DEFAULT '',
 				input longtext NULL,
+				input_hash char(64) NOT NULL DEFAULT '',
+				state_version char(64) NOT NULL DEFAULT '',
 				preview longtext NULL,
 				status varchar(20) NOT NULL DEFAULT 'pending',
 				created_at datetime NOT NULL,
@@ -81,7 +84,8 @@ final class Schema {
 				PRIMARY KEY  (id),
 				KEY status (status),
 				KEY notice (notice),
-				KEY session_id (session_id)
+				KEY session_id (session_id),
+				KEY input_hash (input_hash)
 			) {$charset};"
 		);
 
@@ -145,6 +149,16 @@ final class Schema {
 			) {$charset};"
 		);
 
+		dbDelta(
+			"CREATE TABLE {$counter} (
+				bucket varchar(191) NOT NULL DEFAULT '',
+				used int(10) unsigned NOT NULL DEFAULT 0,
+				expires_at datetime NOT NULL,
+				PRIMARY KEY  (bucket),
+				KEY expires_at (expires_at)
+			) {$charset};"
+		);
+
 		do_action( 'mcpaa_schema_install', self::VERSION );
 
 		if ( $previous > 0 && $previous < 6 ) {
@@ -152,6 +166,9 @@ final class Schema {
 		}
 		if ( $previous > 0 && $previous < 7 ) {
 			Safety\Grants::migrate_tool_grants();
+		}
+		if ( $previous > 0 && $previous < 10 ) {
+			Safety\Guard::backfill_input_hashes();
 		}
 
 		update_option( self::VERSION_OPTION, self::VERSION, false );

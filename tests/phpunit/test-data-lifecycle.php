@@ -142,20 +142,30 @@ class Test_Data_Lifecycle extends TestCase {
 		restore_current_blog();
 	}
 
-	public function test_site_deactivation_keeps_passwords_while_another_site_still_runs_the_plugin(): void {
+	public function test_site_deactivation_revokes_this_sites_passwords_even_while_another_site_runs_the_plugin(): void {
 		if ( ! is_multisite() ) {
 			$this->markTestSkipped( 'Needs multisite (WP_MULTISITE=1).' );
 		}
 		$site = self::factory()->blog->create();
 		update_blog_option( $site, 'active_plugins', array( plugin_basename( MCPAA_FILE ) ) );
-		$uuid = $this->issue_for( $this->admin_id );
+		$here    = $this->issue_for( $this->admin_id );
+		$unknown = $this->issue_for( $this->admin_id );
+		$there   = $this->issue_for( $this->admin_id );
+		AppPasswordAuth::assign_profile( $this->admin_id, $here, 3 );
+		AppPasswordAuth::assign_profile( $this->admin_id, $there, 4, $site );
+		list( , $own ) = \WP_Application_Passwords::create_new_application_password( $this->admin_id, array( 'name' => 'Made by the user' ) );
 
 		Lifecycle::deactivate( false );
-		$this->assertContains( $uuid, $this->uuids( $this->admin_id ) );
+		$left = $this->uuids( $this->admin_id );
+		$this->assertNotContains( $here, $left, 'made on this site' );
+		$this->assertNotContains( $unknown, $left, 'site unknown' );
+		$this->assertContains( $there, $left, 'made on the other site, which still runs the plugin' );
+		$this->assertContains( $own['uuid'], $left );
+		$this->assertSame( array( $there ), array_keys( AppPasswordAuth::entries( $this->admin_id ) ) );
 
 		update_blog_option( $site, 'active_plugins', array() );
 		Lifecycle::deactivate( false );
-		$this->assertSame( array(), $this->uuids( $this->admin_id ) );
+		$this->assertSame( array( $own['uuid'] ), $this->uuids( $this->admin_id ), 'with no other site running it, all go' );
 	}
 
 	public function test_uninstall_revokes_passwords_before_the_records_are_deleted(): void {
@@ -187,23 +197,87 @@ class Test_Data_Lifecycle extends TestCase {
 		$this->assertSame( array(), $this->uuids( $this->admin_id ) );
 	}
 
-	public function test_network_uninstall_clears_every_site(): void {
+	public function test_uninstall_cleans_every_site_of_a_network(): void {
 		if ( ! is_multisite() ) {
-			$this->markTestSkipped( 'Needs a multisite install.' );
+			$this->markTestSkipped( 'Needs multisite (WP_MULTISITE=1).' );
 		}
-		$other = self::factory()->blog->create();
-		switch_to_blog( $other );
-		update_option( 'mcpaa_marker', '1' );
-		restore_current_blog();
+		global $wpdb;
+		$site = (int) self::factory()->blog->create();
+		$main = get_current_blog_id();
 
+		switch_to_blog( $site );
+		Schema::install();
+		Store::install_tables();
+		$family = Store::create_grant(
+			array(
+				'client_id'    => Store::create_client( 'Agent', array( 'http://127.0.0.1/cb' ), array() ),
+				'user_id'      => $this->admin_id,
+				'ceiling_role' => 'editor',
+				'resource'     => 'https://example.com',
+				'scope'        => 'mcp',
+			)
+		);
+		update_option( 'mcpaa_uninstall_marker', 'site b' );
+		wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'mcpaa_prune_audit' );
+		$site_prefix = $wpdb->prefix;
+		restore_current_blog();
+		update_option( 'mcpaa_uninstall_marker', 'site a' );
+		$main_prefix = $wpdb->prefix;
+		$this->assertNotSame( $main_prefix, $site_prefix );
+
+		$log   = array();
+		$guard = static function ( $query ) use ( &$log, $main_prefix ) {
+			if ( false !== stripos( $query, 'mcpaa' ) && 1 === preg_match( '/^\s*(DROP|DELETE|UPDATE)\b/i', $query ) ) {
+				$log[] = $query;
+			}
+			// The main site's tables and options stay for the rest of the suite; the other site's go for real.
+			if ( 1 === preg_match( '/^\s*DROP\b/i', $query ) && false !== strpos( $query, '`' . $main_prefix . 'mcpaa_' ) ) {
+				return 'SELECT 1';
+			}
+			if ( false !== strpos( $query, "DELETE FROM {$main_prefix}options WHERE option_name LIKE" ) ) {
+				return 'SELECT 1';
+			}
+			return $query;
+		};
+		add_filter( 'query', $guard );
 		if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 			define( 'WP_UNINSTALL_PLUGIN', plugin_basename( MCPAA_FILE ) );
 		}
 		include dirname( __DIR__, 2 ) . '/uninstall.php';
+		remove_filter( 'query', $guard );
 
-		switch_to_blog( $other );
-		$this->assertFalse( get_option( 'mcpaa_marker' ), 'the other site\'s options went too' );
+		$this->assertSame( $main, get_current_blog_id(), 'back on the site it started on' );
+		$joined = implode( "\n", $log );
+		foreach ( array( $main_prefix, $site_prefix ) as $prefix ) {
+			$this->assertStringContainsString( '`' . $prefix . 'mcpaa_changes`', $joined, 'tables dropped for ' . $prefix );
+			$this->assertStringContainsString( "DELETE FROM {$prefix}options WHERE option_name LIKE", $joined, 'options deleted for ' . $prefix );
+		}
+
+		$revoked = null;
+		$dropped = null;
+		foreach ( $log as $index => $query ) {
+			if ( null === $revoked && 0 === stripos( ltrim( $query ), 'UPDATE `' . $site_prefix . 'mcpaa_oauth_grants`' ) && false !== strpos( $query, 'revoked_at' ) ) {
+				$revoked = $index;
+			}
+			if ( null === $dropped && 1 === preg_match( '/^\s*DROP\b/i', $query ) && false !== strpos( $query, '`' . $site_prefix . 'mcpaa_oauth_grants`' ) ) {
+				$dropped = $index;
+			}
+		}
+		$this->assertNotNull( $revoked, 'OAuth grants were revoked on the other site' );
+		$this->assertNotNull( $dropped );
+		$this->assertLessThan( $dropped, $revoked, 'revoked before the table went' );
+		$this->assertGreaterThan( 0, $family );
+
+		switch_to_blog( $site );
+		wp_cache_flush();
+		$left   = $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $site_prefix . 'mcpaa_' ) . '%' ) );
+		$marker = get_option( 'mcpaa_uninstall_marker' );
+		$cron   = wp_next_scheduled( 'mcpaa_prune_audit' );
 		restore_current_blog();
+		$this->assertSame( array(), $left, 'no table left on the other site' );
+		$this->assertFalse( $marker, 'the other site\'s options are gone' );
+		$this->assertFalse( $cron, 'the other site\'s events are gone' );
+		$this->assertSame( 'site a', get_option( 'mcpaa_uninstall_marker' ), 'the guard kept the main site for the suite' );
 	}
 
 	public function test_privacy_exporter_and_eraser_are_registered(): void {

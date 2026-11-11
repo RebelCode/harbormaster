@@ -153,8 +153,7 @@ final class Posts {
 	 */
 	public static function post_type( array $input ) {
 		$slug = isset( $input['post_type'] ) ? sanitize_key( (string) $input['post_type'] ) : 'post';
-		$ok   = array_merge( get_post_types( array( 'public' => true ) ), get_post_types( array( 'show_in_rest' => true ) ) );
-		if ( ! isset( $ok[ $slug ] ) || ! self::type_allowed( $slug ) ) {
+		if ( ! post_type_exists( $slug ) || ! self::type_allowed( $slug ) ) {
 			return Support::error( 'bad_post_type', __( 'That post type is not available.', 'mcp-ai-agent' ) );
 		}
 		return $slug;
@@ -162,7 +161,9 @@ final class Posts {
 
 	/**
 	 * Agents only reach post types an admin can see in the dashboard. Types
-	 * without a UI hold internal records, such as privacy requests.
+	 * without a UI hold internal records, such as privacy requests, and types
+	 * that are neither public nor in the REST API often hold form entries or
+	 * other private records, so they need the site owner's opt-in.
 	 */
 	public static function type_allowed( string $type ): bool {
 		if ( in_array( $type, array( 'attachment', 'user_request' ), true ) ) {
@@ -172,7 +173,19 @@ final class Posts {
 			return false;
 		}
 		$object = get_post_type_object( $type );
-		return $object instanceof \WP_Post_Type && $object->show_ui;
+		if ( ! $object instanceof \WP_Post_Type || ! $object->show_ui ) {
+			return false;
+		}
+		if ( $object->public || $object->show_in_rest || PostMeta::katina_type( $type ) ) {
+			return true;
+		}
+		/**
+		 * Post types that are neither public nor shown in the REST API which
+		 * agents may still read and edit.
+		 *
+		 * @param array<int,string> $types
+		 */
+		return in_array( $type, (array) apply_filters( 'mcpaa_private_post_types', array() ), true );
 	}
 
 	/**
@@ -274,7 +287,7 @@ final class Posts {
 					$row['excerpt'] = $post->post_excerpt;
 					break;
 				case 'content':
-					$row['content'] = $post->post_content;
+					$row['content'] = Redact::personal( $post->post_content, array(), true );
 					break;
 				case 'author':
 					$row['author'] = (int) $post->post_author;
@@ -292,11 +305,14 @@ final class Posts {
 					$row['menu_order'] = (int) $post->menu_order;
 					break;
 				case 'meta':
-					$row['meta'] = self::public_meta( $post->ID );
+					$row['meta'] = (object) Redact::personal( self::public_meta( $post->ID ), array(), true );
 					break;
 				case 'terms':
 					$terms = array();
-					foreach ( get_object_taxonomies( $post->post_type ) as $taxonomy ) {
+					foreach ( get_object_taxonomies( $post->post_type, 'objects' ) as $taxonomy => $tax ) {
+						if ( ! Terms::taxonomy_allowed( $tax ) ) {
+							continue;
+						}
 						$ids = wp_get_object_terms( $post->ID, $taxonomy, array( 'fields' => 'ids' ) );
 						if ( ! is_wp_error( $ids ) && $ids ) {
 							$terms[ $taxonomy ] = array_map( 'intval', $ids );
@@ -310,16 +326,74 @@ final class Posts {
 	}
 
 	/**
-	 * @return object
+	 * @return array<string,mixed>
 	 */
-	private static function public_meta( int $post_id ) {
+	private static function public_meta( int $post_id ): array {
 		$out = array();
 		foreach ( (array) get_post_meta( $post_id ) as $key => $values ) {
 			if ( ! is_protected_meta( $key, 'post' ) ) {
 				$out[ $key ] = count( $values ) > 1 ? array_map( 'maybe_unserialize', $values ) : maybe_unserialize( $values[0] );
 			}
 		}
-		return (object) $out;
+		return $out;
+	}
+
+	/**
+	 * Limits a post query to the posts the current user can edit, so totals
+	 * never count posts the user can't see. Mirrors map_meta_cap for
+	 * edit_post: others' posts need edit_others_posts, published and
+	 * scheduled ones edit_published_posts, private ones edit_private_posts.
+	 *
+	 * @param array<int,string> $types
+	 */
+	public static function editable_where( array $types ): string {
+		global $wpdb;
+		$user    = get_current_user_id();
+		$clauses = array();
+		foreach ( $types as $type ) {
+			$object = get_post_type_object( $type );
+			if ( ! $object instanceof \WP_Post_Type || ! current_user_can( $object->cap->edit_posts ) ) {
+				continue;
+			}
+			$hidden = current_user_can( $object->cap->edit_published_posts ) ? array() : array( 'publish', 'future' );
+			$own    = $wpdb->prepare( "{$wpdb->posts}.post_author = %d", $user );
+			if ( current_user_can( $object->cap->edit_others_posts ) ) {
+				$others = current_user_can( $object->cap->edit_private_posts ) ? $hidden : array_merge( $hidden, array( 'private' ) );
+				$own    = $wpdb->prepare( "{$wpdb->posts}.post_author <> %d", $user ) . self::status_clause( $others ) . ' OR (' . $own . ')';
+			}
+			$clauses[] = $wpdb->prepare( "({$wpdb->posts}.post_type = %s", $type ) . self::status_clause( $hidden ) . ' AND (' . $own . '))';
+		}
+		return $clauses ? ' AND (' . implode( ' OR ', $clauses ) . ')' : ' AND 1 = 0';
+	}
+
+	/**
+	 * @param array<int,string> $statuses
+	 */
+	private static function status_clause( array $statuses ): string {
+		global $wpdb;
+		if ( ! $statuses ) {
+			return '';
+		}
+		// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		return $wpdb->prepare( " AND {$wpdb->posts}.post_status NOT IN (" . implode( ',', array_fill( 0, count( $statuses ), '%s' ) ) . ')', $statuses );
+	}
+
+	/**
+	 * Runs a WP_Query limited to the posts the current user can edit.
+	 *
+	 * @param array<string,mixed> $args
+	 */
+	public static function editable_query( array $args ): \WP_Query {
+		$where = self::editable_where( array_values( (array) $args['post_type'] ) );
+		$limit = static function ( $sql ) use ( $where ) {
+			return $sql . $where;
+		};
+		add_filter( 'posts_where', $limit );
+		try {
+			return new \WP_Query( array_merge( $args, array( 'suppress_filters' => false ) ) );
+		} finally {
+			remove_filter( 'posts_where', $limit );
+		}
 	}
 
 	/**
@@ -347,7 +421,7 @@ final class Posts {
 		if ( ! empty( $input['author'] ) ) {
 			$args['author'] = (int) $input['author'];
 		}
-		$query  = new \WP_Query( $args );
+		$query  = self::editable_query( $args );
 		$fields = Support::fields( $input );
 		$items  = array();
 		foreach ( $query->posts as $post ) {

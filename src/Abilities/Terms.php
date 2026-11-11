@@ -89,7 +89,24 @@ final class Terms {
 	private static function taxonomy( $input, string $default = 'category' ): ?\WP_Taxonomy {
 		$slug = sanitize_key( (string) ( Support::arr( $input )['taxonomy'] ?? $default ) );
 		$tax  = get_taxonomy( $slug );
-		return $tax && $tax->public ? $tax : null;
+		return $tax && self::taxonomy_allowed( $tax ) ? $tax : null;
+	}
+
+	/**
+	 * Agents reach public taxonomies and the ones the dashboard and the REST
+	 * API both show. The rest hold internal records, such as menus.
+	 */
+	public static function taxonomy_allowed( \WP_Taxonomy $tax ): bool {
+		return $tax->public || ( $tax->show_ui && $tax->show_in_rest );
+	}
+
+	private static function term_allowed( int $id ): ?\WP_Term {
+		$term = $id > 0 ? get_term( $id ) : null;
+		if ( ! $term instanceof \WP_Term ) {
+			return null;
+		}
+		$tax = get_taxonomy( $term->taxonomy );
+		return $tax && self::taxonomy_allowed( $tax ) ? $term : null;
 	}
 
 	/**
@@ -114,7 +131,10 @@ final class Terms {
 	public static function can_edit( $input = null ): bool {
 		$input = Support::arr( $input );
 		$id    = (int) ( $input['term_id'] ?? 0 );
-		return $id > 0 && get_term( $id ) instanceof \WP_Term ? current_user_can( 'edit_term', $id ) : self::can_manage( $input );
+		if ( $id > 0 && get_term( $id ) instanceof \WP_Term ) {
+			return null !== self::term_allowed( $id ) && current_user_can( 'edit_term', $id );
+		}
+		return self::can_manage( $input );
 	}
 
 	/**
@@ -229,8 +249,8 @@ final class Terms {
 	public static function update_term( $input = null ) {
 		$input = Support::arr( $input );
 		$id    = (int) ( $input['term_id'] ?? 0 );
-		$term  = get_term( $id, sanitize_key( (string) ( $input['taxonomy'] ?? '' ) ) );
-		if ( ! $term instanceof \WP_Term ) {
+		$term  = self::term_allowed( $id );
+		if ( null === $term || sanitize_key( (string) ( $input['taxonomy'] ?? '' ) ) !== $term->taxonomy ) {
 			return Support::not_found( 'term' );
 		}
 		$args = array();

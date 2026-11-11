@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Safety;
 
+use RebelCode\McpAiAgent\Auth\BearerAuth;
 use RebelCode\McpAiAgent\Server;
 
 defined( 'ABSPATH' ) || exit;
@@ -57,12 +58,13 @@ final class Context {
 			$client_id = 'app-password:' . $uuid;
 		}
 
+		$credential = self::credential();
 		$session_id = sanitize_text_field( (string) $request->get_header( 'Mcp-Session-Id' ) );
 		if ( '' === $session_id ) {
-			$session_id = self::token_session_id( $request, $user_id, $client_id );
+			$session_id = 'tok-' . substr( self::credential_hash( $user_id, $client_id, $credential ), 0, 32 );
 		}
 
-		return new Context( substr( $session_id, 0, 191 ), substr( sanitize_text_field( $client_id ), 0, 191 ), $user_id, self::credential_binding( $request, $user_id, $client_id ) );
+		return new Context( substr( $session_id, 0, 191 ), substr( sanitize_text_field( $client_id ), 0, 191 ), $user_id, self::credential_hash( $user_id, $client_id, $credential ) );
 	}
 
 	/**
@@ -115,29 +117,31 @@ final class Context {
 		return $this->user_id;
 	}
 
-	private static function credential_binding( \WP_REST_Request $request, int $user_id, string $client_id ): string {
-		$credential = '';
-		if ( function_exists( 'rest_get_authenticated_app_password' ) ) {
-			$credential = (string) rest_get_authenticated_app_password();
-		}
-		if ( '' === $credential ) {
-			$credential = (string) $request->get_header( 'Authorization' );
-		}
-		return '' === $credential ? '' : hash_hmac( 'sha256', $user_id . '|' . $client_id . '|' . $credential, wp_salt( 'auth' ) );
+	private static function credential_hash( int $user_id, string $client_id, string $credential ): string {
+		return hash_hmac( 'sha256', $user_id . '|' . $client_id . '|' . $credential, wp_salt( 'auth' ) );
 	}
 
 	/**
-	 * A stable id for clients that send no Mcp-Session-Id header, derived from
-	 * the credential without storing it.
+	 * The connection behind the request: the Application Password's uuid, the
+	 * OAuth refresh-token family (which survives access-token refreshes), or
+	 * the login session. A request with none of these gets a one-off value, so
+	 * nothing it is approved for can be used by another connection.
 	 */
-	private static function token_session_id( \WP_REST_Request $request, int $user_id, string $client_id ): string {
-		$credential = '';
+	private static function credential(): string {
 		if ( function_exists( 'rest_get_authenticated_app_password' ) ) {
-			$credential = (string) rest_get_authenticated_app_password();
+			$uuid = (string) rest_get_authenticated_app_password();
+			if ( '' !== $uuid ) {
+				return 'app:' . $uuid;
+			}
 		}
-		if ( '' === $credential ) {
-			$credential = (string) $request->get_header( 'Authorization' );
+		$family = BearerAuth::family_id();
+		if ( '' !== $family ) {
+			return 'oauth:' . $family;
 		}
-		return 'tok-' . substr( hash_hmac( 'sha256', $user_id . '|' . $client_id . '|' . $credential, wp_salt( 'auth' ) ), 0, 32 );
+		$session = wp_get_session_token();
+		if ( '' !== $session ) {
+			return 'cookie:' . hash_hmac( 'sha256', $session, wp_salt( 'auth' ) );
+		}
+		return 'none:' . wp_generate_password( 32, false );
 	}
 }

@@ -260,7 +260,7 @@ final class SearchReplace {
 	 *
 	 * @param array<string,mixed> $sample
 	 */
-	private static function sample_is_sensitive( array $sample ): bool {
+	private static function sample_is_sensitive( array $sample, bool $masking = false ): bool {
 		global $wpdb;
 		$table = (string) $sample['table'];
 		if ( 1 !== preg_match( self::table_pattern( 'options|postmeta|termmeta|commentmeta|usermeta|sitemeta|users' ), $table, $found ) ) {
@@ -277,7 +277,49 @@ final class SearchReplace {
 		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$name = $wpdb->get_var( $wpdb->prepare( 'SELECT %i FROM %i WHERE %i = %s', $columns[0], $table, $columns[1], (string) $id ) );
-		return null === $name || PostMeta::looks_secret( (string) $name ) || 0 === strpos( (string) $name, 'mcpaa_' ) || 'session_tokens' === $name;
+		return null === $name || PostMeta::looks_secret( (string) $name ) || 0 === strpos( (string) $name, 'mcpaa_' ) || 'session_tokens' === $name
+			|| ( $masking && 'options' !== $kind && Redact::is_contact_meta_key( (string) $name ) );
+	}
+
+	/**
+	 * With contact details hidden, only tables known to hold no contact
+	 * columns show counts or samples. Anything else, comments and users
+	 * included, are left out whether or not they matched.
+	 *
+	 * @param array<string,array<string,int>> $tables
+	 * @return array<string,array<string,int>>
+	 */
+	private static function visible_tables( array $tables ): array {
+		if ( Redact::shares_contact_details() ) {
+			return $tables;
+		}
+		$pattern = self::table_pattern( 'posts|terms|term_taxonomy|term_relationships|links|options' );
+		$shown   = array();
+		foreach ( $tables as $name => $counts ) {
+			if ( 1 === preg_match( $pattern, (string) $name ) ) {
+				$shown[ $name ] = $counts;
+			}
+		}
+		return $shown;
+	}
+
+	private static function table_is_visible( string $table ): bool {
+		return Redact::shares_contact_details() || 1 === preg_match( self::table_pattern( 'posts|terms|term_taxonomy|term_relationships|links|options' ), $table );
+	}
+
+	/**
+	 * @param array<string,array<string,int>> $tables
+	 */
+	private static function sum_counts( array $tables, string $key ): int {
+		$column = array_column( $tables, $key );
+		return (int) array_sum( $column );
+	}
+
+	/**
+	 * @return array<string,string>
+	 */
+	private static function hidden_note(): array {
+		return Redact::shares_contact_details() ? array() : array( 'matches_hidden' => __( 'Matches in comments, users, meta and plugin tables are hidden while contact sharing is off.', 'mcp-ai-agent' ) );
 	}
 
 	/**
@@ -304,6 +346,12 @@ final class SearchReplace {
 		if ( self::looks_like_probe( $input ) ) {
 			return Support::error( 'credential_search', __( 'Searching for text shaped like a credential is not allowed.', 'mcp-ai-agent' ), 403 );
 		}
+		if ( Redact::refuses_search( (string) ( $input['search'] ?? '' ) ) ) {
+			return Redact::search_refused_error();
+		}
+		if ( ! empty( $input['regex'] ) && ! Redact::shares_contact_details() ) {
+			return Redact::regex_refused_error();
+		}
 		if ( self::needs_approval( $input ) || self::previews_used_up() ) {
 			$denied = Write::guard( 'mcp-ai-agent/search-replace-preview', $input, true, true );
 			if ( $denied ) {
@@ -320,9 +368,11 @@ final class SearchReplace {
 			return $result;
 		}
 
+		$tables = self::visible_tables( $result['tables'] );
 		$samples = array();
+		$masking = ! Redact::shares_contact_details();
 		foreach ( $result['samples'] as $sample ) {
-			if ( self::sample_is_sensitive( $sample ) ) {
+			if ( ! self::table_is_visible( (string) $sample['table'] ) || self::sample_is_sensitive( $sample, $masking ) ) {
 				continue;
 			}
 			list( $before, $after ) = self::snippets( (string) $sample['before'], (string) $sample['after'] );
@@ -330,18 +380,21 @@ final class SearchReplace {
 				'table'  => $sample['table'],
 				'row'    => $sample['row'],
 				'column' => $sample['column'],
-				'before' => $before,
-				'after'  => $after,
+				'before' => Redact::personal( $before, array(), true ),
+				'after'  => Redact::personal( $after, array(), true ),
 			);
 		}
 
-		return array(
-			'rows'            => (int) $result['totals']['rows_matched'],
-			'replacements'    => (int) $result['totals']['replacements'],
-			'unparsed'        => (int) $result['totals']['failures'],
-			'tables'          => (object) self::table_summary( $result['tables'] ),
-			'searched_tables' => $input['tables'],
-			'samples'         => $samples,
+		return array_merge(
+			array(
+				'rows'            => $masking ? self::sum_counts( $tables, 'rows_matched' ) : (int) $result['totals']['rows_matched'],
+				'replacements'    => $masking ? self::sum_counts( $tables, 'replacements' ) : (int) $result['totals']['replacements'],
+				'unparsed'        => (int) $result['totals']['failures'],
+				'tables'          => (object) self::table_summary( $tables ),
+				'searched_tables' => $input['tables'],
+				'samples'         => $samples,
+			),
+			self::hidden_note()
 		);
 	}
 
@@ -350,7 +403,13 @@ final class SearchReplace {
 	 * @return array<string,mixed>|\WP_Error
 	 */
 	public static function run( $input = null ) {
-		$input  = Support::arr( $input );
+		$input = Support::arr( $input );
+		if ( Redact::refuses_search( (string) ( $input['search'] ?? '' ) ) ) {
+			return Redact::search_refused_error();
+		}
+		if ( ! empty( $input['regex'] ) && ! Redact::shares_contact_details() ) {
+			return Redact::regex_refused_error();
+		}
 		$denied = Write::guard( self::RUN, $input, true, true );
 		if ( $denied ) {
 			return $denied;
@@ -401,13 +460,20 @@ final class SearchReplace {
 		}
 		$change_id = Write::record( self::RUN, 'search_replace', (string) $result['backup'], $before, $after );
 
+		$shown = self::visible_tables( $run['tables'] );
+		$counts                 = array(
+			'rows'         => Redact::shares_contact_details() ? $summary['rows'] : self::sum_counts( $shown, 'rows_matched' ),
+			'replacements' => Redact::shares_contact_details() ? $summary['replacements'] : self::sum_counts( $shown, 'replacements' ),
+		);
+
 		return array_merge(
-			$summary,
+			$counts,
 			array(
-				'tables'          => (object) self::table_summary( $run['tables'] ),
+				'tables'          => (object) self::table_summary( $shown ),
 				'searched_tables' => $searched['tables'],
 				'change_id'       => $change_id,
-			)
+			),
+			self::hidden_note()
 		);
 	}
 

@@ -22,6 +22,9 @@ class Test_Doctor extends TestCase {
 		parent::set_up();
 		delete_option( Doctor::OPTION );
 		add_filter( 'wp_is_application_passwords_available', '__return_true' );
+		if ( is_multisite() ) {
+			update_site_option( 'active_sitewide_plugins', array( plugin_basename( MCPAA_FILE ) => time() ) );
+		}
 		$this->htaccess = wp_tempnam( 'htaccess' );
 		file_put_contents( $this->htaccess, "# BEGIN WordPress\nRewriteEngine On\n# END WordPress\n" );
 		add_filter( 'mcpaa_htaccess_path', array( $this, 'htaccess_path' ) );

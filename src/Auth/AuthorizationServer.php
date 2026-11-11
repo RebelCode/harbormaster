@@ -16,9 +16,10 @@ defined( 'ABSPATH' ) || exit;
  */
 final class AuthorizationServer {
 
-	public const CODE_TTL         = 300;
-	public const MAX_CLIENTS      = 500;
-	public const REGISTER_PER_IP  = 20;
+	public const CODE_TTL        = 300;
+	public const MAX_CLIENTS     = 500;
+	public const REGISTER_PER_IP = 20;
+	public const REFRESH_GRACE   = 10;
 
 	public static function access_token_ttl(): int {
 		/**
@@ -56,7 +57,7 @@ final class AuthorizationServer {
 		$clean = array();
 		foreach ( $uris as $uri ) {
 			if ( ! is_string( $uri ) || ! RedirectUri::is_acceptable( $uri ) ) {
-				throw new OAuthError( 'invalid_redirect_uri', 'Redirect URIs must use HTTPS, or HTTP on localhost or 127.0.0.1.' );
+				throw new OAuthError( 'invalid_redirect_uri', 'Redirect URIs must use HTTPS, HTTP on localhost or 127.0.0.1, or a reverse domain name scheme such as com.example.app.' );
 			}
 			$clean[] = $uri;
 		}
@@ -354,6 +355,11 @@ final class AuthorizationServer {
 			throw new OAuthError( 'invalid_grant', 'The refresh token was revoked.' );
 		}
 		if ( null !== $row['used_at'] || ! Store::consume_token( (int) $row['id'] ) ) {
+			// A client that sent two refreshes at once, or retried one, gets no token but keeps its connection.
+			if ( null === $row['used_at'] || time() - (int) $row['used_at'] <= self::REFRESH_GRACE ) {
+				Audit::log( 'oauth_refresh_reuse', array( 'client_id' => $client_id ) );
+				throw new OAuthError( 'invalid_grant', 'This refresh token was already exchanged a moment ago. Use the newest refresh token you received.' );
+			}
 			Store::revoke_family( (string) $row['family_id'], 'refresh_replay' );
 			Audit::log( 'oauth_refresh_replay', array( 'client_id' => $client_id ) );
 			throw new OAuthError( 'invalid_grant', 'The refresh token was already used. The connection has been revoked; reconnect to continue.' );

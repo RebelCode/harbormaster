@@ -91,6 +91,9 @@ final class Cli {
 		}
 
 		\WP_CLI::line( $dry_run ? 'Dry run. Nothing was written.' : 'Report' );
+		foreach ( $plan->warnings as $warning ) {
+			\WP_CLI::warning( $warning );
+		}
 		foreach ( $only as $id ) {
 			$section = $plan->sections[ $id ];
 			\WP_CLI::line( '' );

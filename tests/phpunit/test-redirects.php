@@ -112,4 +112,53 @@ class Test_Redirects extends AbilitiesTestCase {
 		$this->assertDeniedFor( 'editor', 'list-redirects' );
 		$this->assertDeniedFor( 'editor', 'create-redirect', array( 'origin' => '/a', 'target' => '/b' ) );
 	}
+
+	public function test_login_admin_and_api_origins_cannot_be_redirected(): void {
+		$origins = array( '/wp-login.php', 'wp-login.php?action=lostpassword', '/wp-admin/', '/wp-admin/options.php', 'wp-admin', '/xmlrpc.php', '/wp-json/wp/v2/posts', '/?rest_route=/wp/v2/users', 'index.php?rest_route=/', home_url( '/wp-login.php' ), '/WP-Admin/', './wp-admin/' );
+		foreach ( $origins as $origin ) {
+			$result = $this->create( array( 'origin' => $origin, 'target' => '/elsewhere/' ) );
+			$this->assertWPError( $result, $origin );
+			$this->assertSame( 'mcpaa_protected_origin', $result->get_error_code(), $origin );
+		}
+		$this->assertSame( array(), $this->stored() );
+		$this->assertSame( 0, $this->count_rows( 'changes' ) );
+
+		$this->assertOk( $this->create( array( 'origin' => '/wp-admin-guide/', 'target' => '/guide/' ) ) );
+		$this->assertCount( 1, $this->stored(), 'control: a path that only starts with the same letters is fine' );
+	}
+
+	public function test_login_and_admin_origins_are_protected_when_wordpress_lives_in_a_folder(): void {
+		$folder = static function ( $url, $path ) {
+			return untrailingslashit( home_url() ) . '/wp' . ( '' === (string) $path ? '' : '/' . ltrim( (string) $path, '/' ) );
+		};
+		add_filter( 'site_url', $folder, 10, 2 );
+		$this->assertStringEndsWith( '/wp/wp-login.php', site_url( 'wp-login.php' ) );
+
+		foreach ( array( 'wp/wp-login.php', '/wp/wp-login.php?action=lostpassword', '/wp/wp-admin/', '/WP/wp-admin/options.php', '/wp/xmlrpc.php', home_url( '/wp/wp-login.php' ), '/wp-login.php' ) as $origin ) {
+			$result = $this->create( array( 'origin' => $origin, 'target' => '/elsewhere/' ) );
+			$this->assertWPError( $result, $origin );
+			$this->assertSame( 'mcpaa_protected_origin', $result->get_error_code(), $origin );
+		}
+		$this->assertSame( array(), $this->stored() );
+
+		$this->assertOk( $this->create( array( 'origin' => '/wp/guide/', 'target' => '/guide/' ) ) );
+		$this->assertOk( $this->create( array( 'origin' => '/blog/wp-admin-tips/', 'target' => '/tips/' ) ) );
+		$this->assertCount( 2, $this->stored(), 'control: other paths in the folder are fine' );
+		remove_filter( 'site_url', $folder, 10 );
+	}
+
+	public function test_the_approval_preview_flags_an_external_target(): void {
+		$external = $this->run_ability( 'create-redirect', array( 'origin' => '/promo', 'target' => 'https://elsewhere.example.net/landing' ) );
+		$this->assertSame( 'mcpaa_approval_required', $external->get_error_code() );
+		$row     = Guard::get_approval( (int) $external->get_error_data()['approval_id'] );
+		$preview = json_decode( (string) $row['preview'], true );
+		$this->assertSame( 'yoast_redirect', $preview['kind'] );
+		$labels = array_column( $preview['facts'], 'value', 'label' );
+		$this->assertSame( '/promo', $labels['Old URL'] );
+		$this->assertStringContainsString( 'elsewhere.example.net', $labels['External site'] );
+
+		$internal = $this->run_ability( 'create-redirect', array( 'origin' => '/old', 'target' => '/new' ) );
+		$preview  = json_decode( (string) Guard::get_approval( (int) $internal->get_error_data()['approval_id'] )['preview'], true );
+		$this->assertArrayNotHasKey( 'External site', array_column( $preview['facts'], 'value', 'label' ), 'a target on this site is not flagged' );
+	}
 }

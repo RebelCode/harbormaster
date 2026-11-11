@@ -6,6 +6,8 @@ require_once __DIR__ . '/stubs/aioseo.php';
 
 use AIOSEO\Plugin\Common\Models\Post as AioseoPost;
 use RebelCode\McpAiAgent\Safety\Journal;
+use RebelCode\McpAiAgent\Safety\StateVersion;
+use RebelCode\McpAiAgent\Settings;
 
 class Test_Seo_Adapters extends AbilitiesTestCase {
 
@@ -13,6 +15,11 @@ class Test_Seo_Adapters extends AbilitiesTestCase {
 		parent::set_up();
 		AioseoPost::$rows  = array();
 		AioseoPost::$saves = array();
+	}
+
+	public function tear_down(): void {
+		get_role( 'administrator' )->remove_cap( 'wpseo_manage_options' );
+		parent::tear_down();
 	}
 
 	private function use_plugin( string $id ): void {
@@ -293,5 +300,133 @@ class Test_Seo_Adapters extends AbilitiesTestCase {
 			$this->assertSame( 'mcpaa_seo_advanced_forbidden', $denied->get_error_code() );
 		}
 		$this->assertCount( 1, AioseoPost::$saves[ $id ], 'nothing was saved by the refused calls' );
+	}
+
+	/**
+	 * @return array<string,array{0:string}>
+	 */
+	public static function adapters(): array {
+		return array(
+			'Yoast SEO'      => array( 'yoast' ),
+			'Rank Math'      => array( 'rank-math' ),
+			'SEOPress'       => array( 'seopress' ),
+			'All in One SEO' => array( 'aioseo' ),
+		);
+	}
+
+	private function use_any_plugin( string $id ): void {
+		if ( 'yoast' === $id && ! defined( 'WPSEO_VERSION' ) ) {
+			$this->markTestSkipped( 'Yoast SEO is not loaded.' );
+		}
+		$this->use_plugin( $id );
+		$caps = array(
+			'yoast'     => array( 'wpseo_manage_options' ),
+			'rank-math' => array(),
+			'seopress'  => array(),
+			'aioseo'    => array( 'aioseo_page_general_settings', 'aioseo_page_social_settings', 'aioseo_page_advanced_settings' ),
+		);
+		foreach ( $caps[ $id ] as $cap ) {
+			get_role( 'administrator' )->add_cap( $cap );
+		}
+		wp_get_current_user()->get_role_caps();
+	}
+
+	private function store_title( string $id, int $post_id, string $title ): void {
+		$keys = array(
+			'yoast'     => '_yoast_wpseo_title',
+			'rank-math' => 'rank_math_title',
+			'seopress'  => '_seopress_titles_title',
+		);
+		if ( 'aioseo' === $id ) {
+			AioseoPost::$rows[ $post_id ]['title'] = $title;
+			return;
+		}
+		update_post_meta( $post_id, $keys[ $id ], $title );
+	}
+
+	private function store_primary( string $id, int $post_id, string $taxonomy, int $term_id ): void {
+		$keys = array(
+			'yoast'     => '_yoast_wpseo_primary_' . $taxonomy,
+			'rank-math' => 'rank_math_primary_' . $taxonomy,
+			'seopress'  => 'category' === $taxonomy ? '_seopress_robots_primary_cat' : '_seopress_robots_primary_term_' . $taxonomy,
+		);
+		if ( 'aioseo' === $id ) {
+			AioseoPost::$rows[ $post_id ]['primary_term'][ $taxonomy ] = $term_id;
+			return;
+		}
+		update_post_meta( $post_id, $keys[ $id ], (string) $term_id );
+	}
+
+	/**
+	 * @dataProvider adapters
+	 */
+	public function test_contact_details_in_seo_fields_are_masked_while_sharing_is_off( string $id ): void {
+		$this->use_any_plugin( $id );
+		$post_id = self::factory()->post->create();
+		$this->store_title( $id, $post_id, 'Write to owner@example.org today' );
+
+		$read = $this->assertOk( $this->run_ability( 'get-post-seo', array( 'post_id' => $post_id ) ) );
+		$this->assertStringNotContainsString( 'owner@example.org', $read['title'] );
+		$this->assertStringContainsString( 'today', $read['title'] );
+
+		$denied = $this->run_ability( 'update-post-seo', array( 'post_id' => $post_id, 'title' => $read['title'] . '!' ) );
+		$this->assertWPError( $denied, 'writing back the masked value is refused' );
+		$this->assertSame( 'mcpaa_masked_value', $denied->get_error_code() );
+
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$shared = $this->assertOk( $this->run_ability( 'get-post-seo', array( 'post_id' => $post_id ) ) );
+		$this->assertSame( 'Write to owner@example.org today', $shared['title'], 'control: shown whole once sharing is on' );
+	}
+
+	/**
+	 * @dataProvider adapters
+	 */
+	public function test_primary_terms_in_private_taxonomies_are_neither_read_nor_set( string $id ): void {
+		$this->use_any_plugin( $id );
+		register_taxonomy(
+			'mcpaa_internal',
+			'post',
+			array(
+				'public'       => false,
+				'show_ui'      => false,
+				'hierarchical' => true,
+			)
+		);
+		$hidden  = self::factory()->term->create( array( 'taxonomy' => 'mcpaa_internal' ) );
+		$visible = self::factory()->category->create();
+		$post_id = self::factory()->post->create( array( 'post_category' => array( $visible ) ) );
+		wp_set_object_terms( $post_id, array( $hidden ), 'mcpaa_internal' );
+		$this->store_primary( $id, $post_id, 'mcpaa_internal', $hidden );
+		$this->store_primary( $id, $post_id, 'category', $visible );
+
+		$read    = $this->assertOk( $this->run_ability( 'get-post-seo', array( 'post_id' => $post_id ) ) );
+		$primary = (array) $read['primary_terms'];
+		$this->assertSame( $visible, $primary['category'] ?? null, 'control: the public primary term is listed' );
+		$this->assertArrayNotHasKey( 'mcpaa_internal', $primary );
+
+		$denied = $this->run_ability( 'update-post-seo', array( 'post_id' => $post_id, 'primary_term' => array( 'taxonomy' => 'mcpaa_internal', 'term_id' => $hidden ) ) );
+		$this->assertWPError( $denied );
+		$this->assertSame( 'mcpaa_bad_taxonomy', $denied->get_error_code() );
+		unregister_taxonomy( 'mcpaa_internal' );
+	}
+
+	/**
+	 * @dataProvider adapters
+	 */
+	public function test_an_seo_approval_is_bound_to_the_fields_as_stored( string $id ): void {
+		$this->use_any_plugin( $id );
+		$post_id = self::factory()->post->create();
+		$this->store_title( $id, $post_id, 'First' );
+		$this->assertNotNull( wp_get_ability( 'mcp-ai-agent/update-post-seo' ) );
+		$input = array(
+			'post_id'     => $post_id,
+			'description' => 'New',
+		);
+
+		$before = StateVersion::of( 'mcp-ai-agent/update-post-seo', $input );
+		$this->assertNotSame( '', $before );
+		$this->assertSame( $before, StateVersion::of( 'mcp-ai-agent/update-post-seo', $input ), 'stable while nothing changes' );
+		$this->store_title( $id, $post_id, 'Second' );
+		$this->assertNotSame( $before, StateVersion::of( 'mcp-ai-agent/update-post-seo', $input ), 'an edited SEO field needs a new approval' );
 	}
 }

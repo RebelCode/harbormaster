@@ -140,7 +140,7 @@ final class Blocks {
 				'id'      => $post->ID,
 				'version' => Write::post_version( $post->ID ),
 				'total'   => count( $blocks ),
-				'blocks'  => self::compact( $blocks, $depth ),
+				'blocks'  => Redact::personal( self::compact( $blocks, $depth ), array(), true ),
 			);
 		}
 		$block = self::at( $blocks, $path );
@@ -151,7 +151,7 @@ final class Blocks {
 		return array(
 			'id'      => $post->ID,
 			'version' => Write::post_version( $post->ID ),
-			'block'   => $rows ? $rows[0] : array( 'index' => end( $path ) ),
+			'block'   => Redact::personal( $rows ? $rows[0] : array( 'index' => end( $path ) ), array(), true ),
 		);
 	}
 
@@ -277,6 +277,9 @@ final class Blocks {
 		}
 
 		$content = serialize_blocks( $blocks );
+		if ( Redact::adds_masked( $content, $post->post_content ) ) {
+			return Redact::masked_write_error();
+		}
 		if ( ! BlockMarkup::change_ok( $post->post_content, $content ) ) {
 			return Support::error( 'breaks_blocks', __( 'That would break the block markup, so nothing was changed.', 'mcp-ai-agent' ) );
 		}

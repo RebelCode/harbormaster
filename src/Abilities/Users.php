@@ -120,7 +120,7 @@ final class Users {
 	public static function get_user( $input = null ) {
 		$input = Support::arr( $input );
 		$user  = get_userdata( (int) ( $input['user_id'] ?? 0 ) );
-		if ( ! $user instanceof \WP_User ) {
+		if ( ! $user instanceof \WP_User || ( is_multisite() && get_current_user_id() !== $user->ID && ! is_user_member_of_blog( $user->ID ) ) ) {
 			return Support::not_found( 'user' );
 		}
 		return self::row( $user, Support::fields( $input ) ?: array( 'id', 'name', 'login', 'roles', 'registered', 'url', 'description' ) );

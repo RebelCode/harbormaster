@@ -36,6 +36,11 @@ final class Packs {
 	/** @var array<string,string> Journal object type => pack id. */
 	private static array $types = array();
 
+	/** @var array<string,string> Full ability name => id of the pack that registered it. */
+	private static array $registered = array();
+
+	private static bool $abilities_ready = false;
+
 	/** @var array<string,true>|null */
 	private static ?array $pii_keys = null;
 
@@ -104,15 +109,18 @@ final class Packs {
 	 */
 	public static function register_abilities(): void {
 		self::init();
+		self::$abilities_ready = true;
 		foreach ( self::$packs as $pack ) {
 			if ( self::STATE_ACTIVE !== self::status( $pack )['state'] ) {
 				continue;
 			}
 			foreach ( $pack->abilities as $ability ) {
-				if ( function_exists( 'wp_has_ability' ) && wp_has_ability( Registry::PREFIX . $ability['name'] ) ) {
+				$full = Registry::PREFIX . $ability['name'];
+				if ( function_exists( 'wp_has_ability' ) && wp_has_ability( $full ) ) {
 					continue;
 				}
 				self::register_ability( $pack, $ability );
+				self::$registered[ $full ] = $pack->id;
 			}
 		}
 	}
@@ -134,12 +142,20 @@ final class Packs {
 			return null;
 		}
 		$short = substr( $name, strlen( Registry::PREFIX ) );
-		foreach ( self::all() as $pack ) {
-			if ( isset( $pack->abilities[ $short ] ) ) {
-				return $pack;
-			}
+		$pack  = self::get( self::$registered[ $name ] ?? '' );
+		return null !== $pack && isset( $pack->abilities[ $short ] ) ? $pack : null;
+	}
+
+	/**
+	 * Whether an ability with this name is already registered by anything
+	 * other than the pack, either the plugin itself or another plugin.
+	 */
+	private static function name_taken( string $pack, string $name ): bool {
+		$full = Registry::PREFIX . $name;
+		if ( ( self::$registered[ $full ] ?? '' ) === $pack ) {
+			return false;
 		}
-		return null;
+		return Support::is_registered( $full ) || ( ( self::$abilities_ready || did_action( 'wp_abilities_api_init' ) ) && function_exists( 'wp_has_ability' ) && wp_has_ability( $full ) );
 	}
 
 	/**
@@ -162,6 +178,18 @@ final class Packs {
 		return null !== $ability && null !== $ability['preview'] ? call_user_func( $ability['preview'], $input ) : null;
 	}
 
+	/**
+	 * The version of the object a pack write would change, for binding its
+	 * approval to that state. The pack's `state_version` callable gets the
+	 * call's input and must only read.
+	 *
+	 * @param array<string,mixed> $input
+	 */
+	public static function state_version( string $name, array $input ): string {
+		$ability = self::ability( $name );
+		return null !== $ability && null !== $ability['state_version'] ? (string) call_user_func( $ability['state_version'], $input ) : '';
+	}
+
 	public static function is_third_party_ability( string $name ): bool {
 		$pack = self::for_ability( $name );
 		return null !== $pack && ! $pack->bundled;
@@ -176,6 +204,9 @@ final class Packs {
 		$map = array();
 		foreach ( self::all() as $pack ) {
 			foreach ( $pack->abilities as $ability ) {
+				if ( self::name_taken( $pack->id, $ability['name'] ) ) {
+					continue;
+				}
 				$map[ Registry::PREFIX . $ability['name'] ] = $ability['tags'];
 			}
 		}
@@ -412,6 +443,9 @@ final class Packs {
 				return $fail( __( 'another pack already registers this name', 'mcp-ai-agent' ) );
 			}
 		}
+		if ( self::name_taken( $pack, $name ) ) {
+			return $fail( __( 'an ability with this name already exists', 'mcp-ai-agent' ) );
+		}
 		foreach ( array( 'label', 'description' ) as $required ) {
 			if ( empty( $def[ $required ] ) || ! is_string( $def[ $required ] ) ) {
 				/* translators: %s: argument name */
@@ -445,6 +479,10 @@ final class Packs {
 		$preview = $def['preview'] ?? null;
 		if ( null !== $preview && ( ! is_callable( $preview ) || self::RISK_READ === $risk ) ) {
 			return $fail( __( 'preview must be a callable and the risk must be write or destructive', 'mcp-ai-agent' ) );
+		}
+		$state = $def['state_version'] ?? null;
+		if ( null !== $state && ( ! is_callable( $state ) || self::RISK_READ === $risk ) ) {
+			return $fail( __( 'state_version must be a callable and the risk must be write or destructive', 'mcp-ai-agent' ) );
 		}
 
 		$properties = isset( $def['input'] ) && is_array( $def['input'] ) ? $def['input'] : array();
@@ -484,6 +522,7 @@ final class Packs {
 			'destructive' => self::RISK_DESTRUCTIVE === $risk || ( self::RISK_READ !== $risk && ! $undo ),
 			'always_approve' => self::RISK_READ === $risk ? false : $always,
 			'preview'     => $preview,
+			'state_version' => $state,
 			'tags'        => array_values( array_unique( $tags ) ),
 			'pii'         => self::name_list( $def['pii'] ?? array() ),
 		);

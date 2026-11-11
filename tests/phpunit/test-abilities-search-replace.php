@@ -146,6 +146,7 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 			array( 'regex' => true ),
 		) as $extra ) {
 			$input   = array_merge( array( 'search' => 'USERMETA[A-Z]+', 'replace' => 'x' ), $extra );
+			Settings::update( array( 'share_customer_contact' => ! empty( $extra['regex'] ) ) );
 			$blocked = $this->run_ability( 'search-replace-preview', $input );
 			$this->assertWPError( $blocked );
 			$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
@@ -277,5 +278,133 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 	public function test_run_is_denied_without_rights(): void {
 		$this->assertDeniedFor( 'editor', 'search-replace-run', array( 'search' => 'a', 'replace' => 'b' ) );
 		$this->assertSame( 0, $this->count_rows( 'approvals' ) );
+	}
+
+	public function test_preview_hides_contact_details_unless_shared(): void {
+		$post = self::factory()->post->create( array( 'post_content' => 'Ping carol@example.com from 203.0.113.77 about zebrafish-marker', 'post_status' => 'draft' ) );
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'      => $post,
+				'comment_author_email' => 'carol@example.com',
+				'comment_author_IP'    => '203.0.113.77',
+				'comment_content'      => 'zebrafish-marker from carol@example.com',
+			)
+		);
+
+		$refused = $this->run_ability( 'search-replace-preview', array( 'search' => 'carol@example.com', 'replace' => 'x' ) );
+		$this->assertWPError( $refused );
+		$this->assertSame( 'mcpaa_search_refused', $refused->get_error_code() );
+
+		$preview = $this->assertOk( $this->run_ability( 'search-replace-preview', array( 'search' => 'zebrafish-marker', 'replace' => 'x', 'samples' => 20 ) ) );
+		$this->assertNotEmpty( $preview['samples'] );
+		$text = (string) wp_json_encode( $preview );
+		$this->assertStringNotContainsString( 'carol@example.com', $text );
+		$this->assertStringNotContainsString( '203.0.113.77', $text );
+		$this->assertStringContainsString( 'c***@e***.com', $text );
+
+		$by_ip = $this->run_ability( 'search-replace-preview', array( 'search' => '203.0.113.77', 'replace' => 'x', 'samples' => 20 ) );
+		$this->assertWPError( $by_ip, 'an IP search would tell which rows hold the address' );
+		$this->assertSame( 'mcpaa_search_refused', $by_ip->get_error_code() );
+
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$shared = $this->assertOk( $this->run_ability( 'search-replace-preview', array( 'search' => '203.0.113.77', 'replace' => 'x', 'samples' => 20 ) ) );
+		$this->assertContains( 'comment_author_IP', array_column( $shared['samples'], 'column' ), 'control: with sharing on the IP column is sampled' );
+		$this->assertOk( $this->run_ability( 'search-replace-preview', array( 'search' => 'carol@example.com', 'replace' => 'x' ) ) );
+	}
+
+	public function test_ip_and_ipv6_shaped_terms_are_refused_unless_contact_details_are_shared(): void {
+		foreach ( array( '203.0.113.', '203.0.113.77', '2001:db8::1', '::1', 'fe80:12ab', '10.0' ) as $term ) {
+			$refused = $this->run_ability( 'search-replace-preview', array( 'search' => $term, 'replace' => 'x' ) );
+			$this->assertWPError( $refused, $term );
+			$this->assertSame( 'mcpaa_search_refused', $refused->get_error_code(), $term );
+		}
+		foreach ( array( 'zebrafish', 'version 3', 'ratio 4' ) as $term ) {
+			$this->assertNotWPError( $this->run_ability( 'search-replace-preview', array( 'search' => $term, 'replace' => 'x' ) ), 'control: ' . $term );
+		}
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$this->assertNotWPError( $this->run_ability( 'search-replace-preview', array( 'search' => '203.0.113.', 'replace' => 'x' ) ), 'control: allowed when shared' );
+	}
+
+	public function test_regex_searches_are_refused_while_contact_details_are_hidden(): void {
+		foreach ( array( '\d+\.\d+', '[@]', '\x40', '@', '2001:[0-9a-f]+' ) as $pattern ) {
+			foreach ( array( 'search-replace-preview', 'search-replace-run' ) as $name ) {
+				$result = $this->run_ability( $name, array( 'search' => $pattern, 'replace' => 'x', 'regex' => true ) );
+				$this->assertWPError( $result, $name . ' ' . $pattern );
+				$this->assertContains( $result->get_error_code(), array( 'mcpaa_regex_refused', 'mcpaa_search_refused' ), $name . ' ' . $pattern );
+			}
+		}
+		$this->assertSame( 0, $this->count_rows( 'approvals' ), 'refused before any approval is asked for' );
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$input = array( 'search' => '\d+\.\d+', 'replace' => 'x', 'regex' => true );
+		$held  = $this->run_ability( 'search-replace-preview', $input );
+		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code(), 'control: with sharing on it is a normal approval-gated search' );
+	}
+
+	public function test_hidden_tables_show_no_counts_or_samples_while_contact_details_are_hidden(): void {
+		global $wpdb;
+		$post = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => 'okapi-hidden in the post' ) );
+		self::factory()->comment->create( array( 'comment_post_ID' => $post, 'comment_author_email' => 'okapi-hidden', 'comment_content' => 'ok' ) );
+		self::factory()->user->create( array( 'user_email' => 'okapi-hidden@example.net' ) );
+		update_post_meta( $post, 'billing_phone', 'okapi-hidden' );
+		update_post_meta( $post, '_billing_phone', 'okapi-hidden' );
+		update_post_meta( $post, 'billing_address_1', 'okapi-hidden' );
+		update_post_meta( $post, 'color', 'okapi-hidden' );
+
+		$input = array( 'search' => 'okapi-hidden', 'replace' => 'x', 'samples' => 20, 'tables' => array( $wpdb->posts, $wpdb->postmeta, $wpdb->comments, $wpdb->users ) );
+		$held  = $this->run_ability( 'search-replace-preview', $input );
+		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
+		$hidden = $this->assertOk( $this->run_ability( 'search-replace-preview', $input ) );
+		$this->assertSame( array( $wpdb->posts ), array_keys( (array) $hidden['tables'] ), 'only the posts table shows a count' );
+		$this->assertSame( 1, $hidden['rows'] );
+		$this->assertSame( 1, $hidden['replacements'] );
+		$this->assertArrayNotHasKey( 'matches_hidden_in', $hidden );
+		$this->assertNotEmpty( $hidden['matches_hidden'] );
+		foreach ( $hidden['samples'] as $sample ) {
+			$this->assertSame( $wpdb->posts, $sample['table'] );
+		}
+		$this->assertNotEmpty( $hidden['samples'], 'control: the posts sample still shows' );
+
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$held = $this->run_ability( 'search-replace-preview', $input );
+		if ( is_wp_error( $held ) ) {
+			$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
+		}
+		$shown = $this->assertOk( $this->run_ability( 'search-replace-preview', $input ) );
+		$this->assertGreaterThanOrEqual( 6, $shown['rows'], 'control: with sharing on every table counts' );
+		$this->assertArrayNotHasKey( 'matches_hidden', $shown );
+	}
+
+	public function test_run_reports_hidden_tables_without_numbers(): void {
+		global $wpdb;
+		$post = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => 'quokka-hidden here' ) );
+		self::factory()->comment->create( array( 'comment_post_ID' => $post, 'comment_author_email' => 'quokka-hidden', 'comment_content' => 'ok' ) );
+		$input = array( 'search' => 'quokka-hidden', 'replace' => 'x', 'tables' => array( $wpdb->posts, $wpdb->comments ) );
+		$held  = $this->run_ability( 'search-replace-run', $input );
+		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
+		$run = $this->assertOk( $this->run_ability( 'search-replace-run', $input ) );
+		$this->assertSame( array( $wpdb->posts ), array_keys( (array) $run['tables'] ) );
+		$this->assertSame( 1, $run['rows'] );
+		$this->assertNotEmpty( $run['matches_hidden'] );
+		$this->assertArrayNotHasKey( 'matches_hidden_in', $run );
+	}
+
+	public function test_output_is_identical_whether_a_hidden_table_has_no_matches_or_several(): void {
+		global $wpdb;
+		$post  = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => 'lemur-token in the post' ) );
+		$input = array( 'search' => 'lemur-token', 'replace' => 'x', 'samples' => 20, 'tables' => array( $wpdb->posts, $wpdb->comments, $wpdb->users, $wpdb->postmeta ) );
+		$held  = $this->run_ability( 'search-replace-preview', $input );
+		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
+		$none = $this->assertOk( $this->run_ability( 'search-replace-preview', $input ) );
+
+		for ( $n = 0; $n < 5; $n++ ) {
+			self::factory()->comment->create( array( 'comment_post_ID' => $post, 'comment_author_email' => 'lemur-token', 'comment_content' => 'lemur-token ' . $n ) );
+		}
+		update_post_meta( $post, 'billing_phone', 'lemur-token' );
+		$held = $this->run_ability( 'search-replace-preview', $input );
+		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
+		$many = $this->assertOk( $this->run_ability( 'search-replace-preview', $input ) );
+
+		$this->assertSame( wp_json_encode( $none ), wp_json_encode( $many ) );
+		$this->assertSame( 1, $many['rows'] );
 	}
 }

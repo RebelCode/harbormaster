@@ -60,6 +60,12 @@ final class Admin {
 		if ( $issue_pw && ! $target instanceof \WP_User ) {
 			self::back( 'need_user' );
 		}
+		if ( $issue_pw ) {
+			$allowed = AppPassword::may_issue( $target );
+			if ( is_wp_error( $allowed ) ) {
+				self::back( 'mcpaa_network_password' === $allowed->get_error_code() ? 'network_password' : 'password_forbidden' );
+			}
+		}
 
 		$input['user_id']    = $user_id;
 		$input['origin']     = $user_id > 0 ? 'issued' : 'manual';

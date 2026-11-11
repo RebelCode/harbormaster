@@ -65,7 +65,7 @@ final class ErrorLog {
 	}
 
 	public static function redact( string $line ): string {
-		$line = Redact::mask( $line );
+		$line = (string) Redact::personal( Redact::mask( $line ), array(), true );
 		$line = str_replace( ABSPATH, '{ABSPATH}/', $line );
 		return mb_strlen( $line ) > self::LINE_MAX ? mb_substr( $line, 0, self::LINE_MAX ) . '...' : $line;
 	}
@@ -100,7 +100,9 @@ final class ErrorLog {
 		if ( $size > self::TAIL_BYTES && is_array( $lines ) ) {
 			array_shift( $lines );
 		}
-		$lines = is_array( $lines ) ? array_map( array( __CLASS__, 'redact' ), array_values( array_filter( $lines, array( __CLASS__, 'is_reportable' ) ) ) ) : array();
+		$lines = is_array( $lines ) ? array_values( array_filter( $lines, array( __CLASS__, 'is_reportable' ) ) ) : array();
+		// Masked as one text first, so a var_dump value on the line after its key is caught.
+		$lines = $lines ? array_map( array( __CLASS__, 'redact' ), explode( "\n", Redact::mask( implode( "\n", $lines ) ) ) ) : array();
 		if ( ! empty( $input['search'] ) ) {
 			$needle = (string) $input['search'];
 			$lines  = array_values(

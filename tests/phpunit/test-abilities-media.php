@@ -369,4 +369,69 @@ class Test_Abilities_Media extends AbilitiesTestCase {
 		$this->assertIsArray( $result );
 		$this->assertSame( array( 'https://example.org/start', 'https://example.org/files/dot.png' ), $urls );
 	}
+
+	public function test_from_url_refuses_the_extra_blocked_ranges(): void {
+		add_filter( 'http_request_host_is_external', '__return_true' );
+		$requests = 0;
+		add_filter(
+			'pre_http_request',
+			static function () use ( &$requests ) {
+				++$requests;
+				return new \WP_Error( 'unexpected', 'no request should be made' );
+			}
+		);
+		foreach ( array( '100.64.0.1', '100.127.255.254', '198.18.0.1', '198.19.200.9', '192.0.0.8' ) as $ip ) {
+			$result = $this->run_ability( 'upload-media-from-url', array( 'url' => 'https://' . $ip . '/a.png' ) );
+			$this->assertWPError( $result, $ip );
+			$this->assertSame( 'mcpaa_bad_url', $result->get_error_code(), $ip );
+		}
+		$this->assertSame( 0, $requests );
+		$this->assertSame( 0, $this->count_rows( 'changes' ) );
+
+		$public_ips = new \ReflectionMethod( \RebelCode\McpAiAgent\Abilities\Media::class, 'public_ips' );
+		$public_ips->setAccessible( true );
+		foreach ( array( '64:ff9b::a00:1', '2002:a00:1::1', '::ffff:10.0.0.1', '100.64.0.1' ) as $ip ) {
+			$host = false !== strpos( $ip, ':' ) ? '[' . $ip . ']' : $ip;
+			$this->assertSame( array(), $public_ips->invoke( null, 'https://' . $host . '/a.png' ), $ip );
+		}
+		foreach ( array( '93.184.215.14', '2606:4700::1', '100.128.0.1', '198.20.0.1' ) as $ip ) {
+			$host = false !== strpos( $ip, ':' ) ? '[' . $ip . ']' : $ip;
+			$this->assertSame( array( $ip ), $public_ips->invoke( null, 'https://' . $host . '/a.png' ), 'control: ' . $ip . ' is public' );
+		}
+	}
+
+	public function test_from_url_refuses_ipv6_forms_that_embed_or_hide_an_internal_address(): void {
+		$public_ips = new \ReflectionMethod( \RebelCode\McpAiAgent\Abilities\Media::class, 'public_ips' );
+		$public_ips->setAccessible( true );
+		foreach ( array( '::a00:1', '::7f00:1', '64:ff9b:1::a00:1', '2001:0:4136:e378:8000:63bf:3fff:fdd2', 'fec0::1', 'feff::1' ) as $ip ) {
+			$this->assertSame( array(), $public_ips->invoke( null, 'https://[' . $ip . ']/a.png' ), $ip );
+		}
+		foreach ( array( '2001:4860::8888', '2606:4700::1', '64:ff9c::1' ) as $ip ) {
+			$this->assertSame( array( $ip ), $public_ips->invoke( null, 'https://[' . $ip . ']/a.png' ), 'control: ' . $ip . ' is public' );
+		}
+	}
+
+	public function test_from_url_refuses_a_redirect_into_a_blocked_range(): void {
+		add_filter( 'http_request_host_is_external', '__return_true' );
+		$urls = array();
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, $args, $url ) use ( &$urls ) {
+				$urls[] = $url;
+				return array(
+					'headers'  => array( 'location' => 'https://100.100.100.200/latest/meta-data/' ),
+					'body'     => '',
+					'response' => array( 'code' => 302, 'message' => 'Found' ),
+					'cookies'  => array(),
+					'filename' => $args['filename'],
+				);
+			},
+			10,
+			3
+		);
+		$result = $this->run_ability( 'upload-media-from-url', array( 'url' => 'https://93.184.215.14/a.png' ) );
+		$this->assertWPError( $result );
+		$this->assertSame( 'mcpaa_bad_url', $result->get_error_code() );
+		$this->assertSame( array( 'https://93.184.215.14/a.png' ), $urls, 'the blocked hop is never requested' );
+	}
 }

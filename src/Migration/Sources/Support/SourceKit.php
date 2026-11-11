@@ -151,6 +151,7 @@ trait SourceKit {
 			'disable'   => $tools['disable'],
 			'bridge'    => $tools['bridge'],
 			'allow'     => $tools['allow'],
+			'release'   => $tools['release'],
 			'retention' => $settings['values']['audit_retention_days'] ?? (int) Settings::get( 'audit_retention_days' ),
 		);
 
@@ -405,11 +406,16 @@ trait SourceKit {
 				'state' => (bool) Settings::get( 'bridge_public_abilities' ) === $bridge ? 'same' : 'change',
 			);
 		}
+		$release = Release::held( $allow );
+		$lines   = Release::plan_lines( $release );
+		$items   = array_merge( $items, $lines['items'] );
+		$notes   = array_merge( $notes, $lines['notes'] );
 
 		return array(
 			'disable' => array_values( array_unique( $disable ) ),
 			'bridge'  => $bridge,
 			'allow'   => $allow,
+			'release' => $release,
 			'counts'  => array(
 				'to_switch_off' => count( $disable ) - $already,
 				'already_off'   => $already,

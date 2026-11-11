@@ -9,6 +9,7 @@ use RebelCode\McpAiAgent\Admin\Menu;
 use RebelCode\McpAiAgent\Admin\Screens\Screens;
 use RebelCode\McpAiAgent\Profiles\Repository;
 use RebelCode\McpAiAgent\Safety\Guard;
+use RebelCode\McpAiAgent\Safety\Journal;
 use RebelCode\McpAiAgent\Safety\Preview;
 use RebelCode\McpAiAgent\Safety\Tier;
 use RebelCode\McpAiAgent\Schema;
@@ -23,10 +24,13 @@ defined( 'ABSPATH' ) || exit;
  * request is emailed once.
  *
  * Approvers are site users who can manage the plugin, plus optional external
- * addresses. Anyone on the list can approve low-risk and other plugins'
- * non-destructive changes from the email. Destructive and forced changes need
- * a signed-in administrator, unless the site lets external approvers decide
- * those too.
+ * addresses. A site user, including one listed by an external address, gets
+ * a link to the Approvals screen and decides there, signed in, so reading
+ * their mail is not enough to approve. Other addresses get buttons for
+ * low-risk edits, which can be undone; everything else needs a signed-in
+ * administrator. Those buttons are bearer tokens: anything that reads that
+ * mailbox can use them. A request the email can't show whole gets no
+ * buttons at all.
  *
  * phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
  */
@@ -36,6 +40,8 @@ final class Mailer {
 
 	public const QUEUED = 'queued';
 	public const SENT   = 'sent';
+
+	private const EMAIL_PREVIEW_MAX = 1500;
 
 	public static function boot(): void {
 		add_action( 'mcpaa_approval_created', array( __CLASS__, 'queue' ) );
@@ -144,39 +150,15 @@ final class Mailer {
 	}
 
 	/**
-	 * Whether an approver can decide this request from the email, without
-	 * signing in. Site users always decide on the Approvals screen: an agent
-	 * that can read their inbox could otherwise open the link itself. Other
-	 * approvers decide low-risk and bridged requests from the email, and
-	 * destructive ones when the site allows it.
+	 * What a link may do for this request: approve or reject it once when
+	 * Guard::link_decidable() allows it, else nothing.
 	 *
 	 * @param array<string,mixed> $row
-	 */
-	public static function link_allowed( array $row, int $user_id ): bool {
-		if ( $user_id > 0 ) {
-			return false;
-		}
-		$tier = self::tier( $row );
-		if ( in_array( $tier, array( Tier::LOW, Tier::BRIDGED ), true ) ) {
-			return true;
-		}
-		return (bool) Settings::get( 'approval_email_external_destructive' );
-	}
-
-	/**
-	 * @param array<string,mixed> $row
+	 * @param int                 $user_id The recipient's site user, 0 for an approver outside the site.
 	 * @return array<int,string>
 	 */
 	public static function actions_for( array $row, int $user_id ): array {
-		if ( ! self::link_allowed( $row, $user_id ) ) {
-			return array();
-		}
-		$actions = array( Links::APPROVE );
-		if ( Guard::session_grantable( $row ) ) {
-			$actions[] = Links::APPROVE_SESSION;
-		}
-		$actions[] = Links::REJECT;
-		return $actions;
+		return Guard::link_decidable( $row, $user_id ) ? array( Links::APPROVE, Links::REJECT ) : array();
 	}
 
 	/**
@@ -208,18 +190,75 @@ final class Mailer {
 	}
 
 	/**
-	 * What the request will do, with contact details masked unless the site
-	 * shares them.
+	 * What the request will do and the whole input it was asked with, secrets
+	 * blanked and contact details masked unless the site shares them.
 	 *
 	 * @param array<string,mixed> $row
 	 */
 	public static function preview_text( array $row ): string {
+		$parts   = array();
 		$preview = Preview::decode( (string) ( $row['preview'] ?? '' ) );
 		if ( null !== $preview ) {
-			$masked = Redact::personal( $preview, array(), true );
-			return Preview::text( is_array( $masked ) ? $masked : null );
+			$masked  = Redact::personal( $preview, array(), true );
+			$parts[] = Preview::text( is_array( $masked ) ? $masked : null, 0 );
 		}
-		return (string) Redact::personal( Screens::summarize( (string) ( $row['input'] ?? '' ), 80, 6 ), array(), true );
+		$input = self::input_text( $row );
+		if ( '' !== $input ) {
+			$parts[] = __( 'Input', 'mcp-ai-agent' ) . ":\n" . $input;
+		}
+		return implode( "\n\n", array_filter( $parts, 'strlen' ) );
+	}
+
+	/**
+	 * The preview for an email, and whether it is the whole of it. A shortened
+	 * one, or one with part of the request blanked out as a secret or masked
+	 * as contact details, gets no buttons: nobody decides from a part of the
+	 * request.
+	 *
+	 * @param array<string,mixed> $row
+	 * @return array{text:string,complete:bool,hidden:bool}
+	 */
+	public static function email_preview( array $row ): array {
+		$text   = self::preview_text( $row );
+		$fits   = mb_strlen( $text ) <= self::EMAIL_PREVIEW_MAX;
+		$hidden = self::partly_hidden( $row );
+		return array(
+			'text'     => $fits ? $text : mb_substr( $text, 0, self::EMAIL_PREVIEW_MAX ) . '…',
+			'complete' => $fits && ! $hidden,
+			'hidden'   => $hidden,
+		);
+	}
+
+	/**
+	 * @param array<string,mixed> $row
+	 */
+	private static function partly_hidden( array $row ): bool {
+		$preview = Preview::decode( (string) ( $row['preview'] ?? '' ) );
+		if ( null !== $preview && Redact::personal( $preview, array(), true ) !== $preview ) {
+			return true;
+		}
+		$stored = (string) ( $row['input'] ?? '' );
+		if ( '' === $stored ) {
+			return false;
+		}
+		$decoded   = json_decode( $stored, true );
+		$value     = null === $decoded ? $stored : $decoded;
+		$truncated = false;
+		return Redact::personal( Journal::scrub( $value, $truncated, 0, 0 ), array(), true ) !== $value || $truncated;
+	}
+
+	/**
+	 * @param array<string,mixed> $row
+	 */
+	private static function input_text( array $row ): string {
+		$stored = (string) ( $row['input'] ?? '' );
+		if ( '' === $stored ) {
+			return '';
+		}
+		$truncated = false;
+		$decoded   = json_decode( $stored, true );
+		$clean     = Redact::personal( Journal::scrub( null === $decoded ? $stored : $decoded, $truncated, 0, 0 ), array(), true );
+		return is_string( $clean ) ? $clean : (string) wp_json_encode( $clean, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
 	}
 
 	/**
@@ -239,18 +278,21 @@ final class Mailer {
 		foreach ( $rows as $row ) {
 			$links   = array();
 			$expires = self::link_expiry( $row );
-			foreach ( self::actions_for( $row, $recipient['user_id'] ) as $action ) {
+			$preview = self::email_preview( $row );
+			foreach ( $preview['complete'] ? self::actions_for( $row, (int) $recipient['user_id'] ) : array() as $action ) {
 				$token = Links::create( (int) $row['id'], $action, $recipient['email'], $recipient['user_id'], $expires );
 				if ( '' !== $token ) {
 					$links[ $action ] = self::url( $token );
 				}
 			}
 			$items[] = array(
-				'row'     => $row,
-				'tier'    => self::tier( $row ),
-				'preview' => self::preview_text( $row ),
-				'links'   => $links,
-				'screen'  => $recipient['user_id'] > 0 ? self::screen_url( (int) $row['id'] ) : '',
+				'row'      => $row,
+				'tier'     => self::tier( $row ),
+				'preview'  => $preview['text'],
+				'complete' => $preview['complete'],
+				'hidden'   => $preview['hidden'],
+				'links'    => $links,
+				'screen'   => $recipient['user_id'] > 0 ? self::screen_url( (int) $row['id'] ) : '',
 			);
 		}
 
@@ -277,9 +319,8 @@ final class Mailer {
 	 */
 	private static function labels(): array {
 		return array(
-			Links::APPROVE         => __( 'Approve', 'mcp-ai-agent' ),
-			Links::APPROVE_SESSION => __( 'Approve all low-risk edits for this session', 'mcp-ai-agent' ),
-			Links::REJECT          => __( 'Reject', 'mcp-ai-agent' ),
+			Links::APPROVE => __( 'Approve', 'mcp-ai-agent' ),
+			Links::REJECT  => __( 'Reject', 'mcp-ai-agent' ),
 		);
 	}
 
@@ -309,18 +350,30 @@ final class Mailer {
 				$out .= '</p>';
 			} elseif ( '' !== $item['screen'] ) {
 				$out .= '<p style="margin:12px 0 0"><a href="' . esc_url( $item['screen'] ) . '" style="display:inline-block;padding:8px 14px;text-decoration:none;border-radius:3px;background:#2271b1;color:#fff">' . esc_html__( 'Review in WordPress', 'mcp-ai-agent' ) . '</a></p>';
-				$out .= '<p style="margin:4px 0 0;color:#646970;font-size:13px">' . esc_html__( 'Changes like this are approved by a signed-in administrator.', 'mcp-ai-agent' ) . '</p>';
+				$out .= '<p style="margin:4px 0 0;color:#646970;font-size:13px">' . esc_html( $item['complete'] ? __( 'Changes like this are approved by a signed-in administrator.', 'mcp-ai-agent' ) : self::partial_note( $item ) ) . '</p>';
 			} else {
-				$out .= '<p style="margin:8px 0 0;color:#646970;font-size:13px">' . esc_html__( 'A site administrator approves changes like this in WordPress.', 'mcp-ai-agent' ) . '</p>';
+				$out .= '<p style="margin:8px 0 0;color:#646970;font-size:13px">' . esc_html( $item['complete'] ? __( 'A site administrator approves changes like this in WordPress.', 'mcp-ai-agent' ) : self::partial_note( $item, true ) ) . '</p>';
 			}
 			$out .= '</div>';
 		}
-		$out .= '<p style="color:#646970;font-size:13px">' . esc_html__( 'Each button works once and asks you to confirm before anything happens.', 'mcp-ai-agent' );
+		$out .= '<p style="color:#646970;font-size:13px">' . esc_html( $site_user ? __( 'You decide each request signed in to WordPress, on the Approvals screen.', 'mcp-ai-agent' ) : __( 'Each button works once and asks you to confirm before anything happens. Anyone who can read this email can use them.', 'mcp-ai-agent' ) );
 		if ( $site_user ) {
 			$out .= ' <a href="' . esc_url( Screens::url( 'approvals' ) ) . '">' . esc_html__( 'Open all approvals', 'mcp-ai-agent' ) . '</a>';
 		}
 		$out .= '</p></div>';
 		return $out;
+	}
+
+	/**
+	 * Why an email shows no buttons for a request it can't show whole.
+	 *
+	 * @param array<string,mixed> $item
+	 */
+	private static function partial_note( array $item, bool $outside = false ): string {
+		if ( $item['hidden'] ) {
+			return $outside ? __( 'Part of this request is blanked out or masked in email, so a site administrator decides it in WordPress.', 'mcp-ai-agent' ) : __( 'Part of this request is blanked out or masked in email, so it is decided in WordPress.', 'mcp-ai-agent' );
+		}
+		return $outside ? __( 'This request is too long to show here in full, so a site administrator decides it in WordPress.', 'mcp-ai-agent' ) : __( 'This request is too long to show here in full, so it is decided in WordPress.', 'mcp-ai-agent' );
 	}
 
 	/**
@@ -341,6 +394,9 @@ final class Mailer {
 			}
 			foreach ( $item['links'] as $action => $url ) {
 				$lines[] = $labels[ $action ] . ': ' . $url;
+			}
+			if ( ! $item['complete'] ) {
+				$lines[] = self::partial_note( $item );
 			}
 			if ( ! $item['links'] && '' !== $item['screen'] ) {
 				$lines[] = __( 'Review in WordPress', 'mcp-ai-agent' ) . ': ' . $item['screen'];

@@ -14,6 +14,14 @@ final class Write {
 
 	private const LIST_OPS = array( 'add', 'remove', 'set' );
 
+	private const POST_COLUMNS = array(
+		'title'   => 'post_title',
+		'content' => 'post_content',
+		'excerpt' => 'post_excerpt',
+		'status'  => 'post_status',
+		'slug'    => 'post_name',
+	);
+
 	/** @var array<string,array<int,string>> Full ability name => accepted argument names. */
 	private static array $registered = array();
 
@@ -137,6 +145,15 @@ final class Write {
 		return null;
 	}
 
+	public static function pre_guard( string $ability ): ?\WP_Error {
+		try {
+			Guard::pre_check( $ability );
+		} catch ( GuardException $e ) {
+			return $e->to_wp_error();
+		}
+		return null;
+	}
+
 	/**
 	 * @param mixed $before
 	 * @param mixed $after
@@ -152,9 +169,45 @@ final class Write {
 		return substr( hash( 'sha256', (string) wp_json_encode( $value ) ), 0, 16 );
 	}
 
-	public static function post_version( int $post_id ): string {
-		$post = get_post( $post_id );
-		return self::hash( array( $post instanceof \WP_Post ? $post->post_modified_gmt : '', Journal::snapshot_post( $post_id ) ) );
+	/**
+	 * With $input, the post's status, password, type and parent count, plus
+	 * only the post fields, custom fields and taxonomies the call names, so a
+	 * view counter or another plugin's meta doesn't move it. A taxonomy that
+	 * doesn't resolve falls back to the whole post.
+	 *
+	 * @param array<string,mixed>|null $input
+	 */
+	public static function post_version( int $post_id, ?array $input = null ): string {
+		$post     = get_post( $post_id );
+		$modified = $post instanceof \WP_Post ? $post->post_modified_gmt : '';
+		$snapshot = Journal::snapshot_post( $post_id );
+		if ( null === $input || null === $snapshot ) {
+			return self::hash( array( $modified, $snapshot ) );
+		}
+		$touched = array(
+			'fields' => array(),
+			'meta'   => array(),
+			'terms'  => array(),
+		);
+		$columns = array_merge( array( 'post_status', 'post_password', 'post_type', 'post_parent' ), array_values( array_intersect_key( self::POST_COLUMNS, $input ) ) );
+		foreach ( $columns as $column ) {
+			$touched['fields'][ $column ] = $snapshot['fields'][ $column ] ?? null;
+		}
+		foreach ( array( 'meta', 'meta_changes' ) as $key ) {
+			foreach ( isset( $input[ $key ] ) && is_array( $input[ $key ] ) ? array_keys( $input[ $key ] ) : array() as $name ) {
+				$touched['meta'][ (string) $name ] = $snapshot['meta'][ (string) $name ] ?? null;
+			}
+		}
+		foreach ( array( 'terms', 'term_changes' ) as $key ) {
+			foreach ( isset( $input[ $key ] ) && is_array( $input[ $key ] ) ? array_keys( $input[ $key ] ) : array() as $name ) {
+				$tax = get_taxonomy( sanitize_key( (string) $name ) );
+				if ( ! $tax ) {
+					return self::hash( array( $modified, $snapshot ) );
+				}
+				$touched['terms'][ $tax->name ] = $snapshot['terms'][ $tax->name ] ?? null;
+			}
+		}
+		return self::hash( array( $modified, $touched ) );
 	}
 
 	/**
@@ -420,6 +473,9 @@ final class Write {
 			if ( is_wp_error( $coerced ) ) {
 				return $coerced;
 			}
+			if ( Redact::adds_masked( (string) wp_json_encode( $coerced ), (string) wp_json_encode( get_post_meta( $post->ID, $key, false ) ) ) ) {
+				return Redact::masked_write_error();
+			}
 			$plan['meta'][ $key ] = $coerced;
 		}
 
@@ -441,6 +497,10 @@ final class Write {
 			if ( count( get_post_meta( $post->ID, $key, false ) ) > 1 ) {
 				/* translators: %s: meta key */
 				return Support::error( 'meta_multiple_rows', sprintf( __( '"%s" is stored as several separate values, so it cannot be changed as one list. Use meta to set it.', 'mcp-ai-agent' ), $key ) );
+			}
+			if ( ! self::holds_list( $key, $post ) ) {
+				/* translators: %s: meta key */
+				return Support::error( 'bad_meta_type', sprintf( __( '"%s" takes a single value. Only fields registered as an array or object, or that already hold a list, take a list.', 'mcp-ai-agent' ), $key ) );
 			}
 			$now  = get_post_meta( $post->ID, $key, true );
 			$list = is_array( $now ) ? $now : ( '' === $now || null === $now ? array() : array( $now ) );
@@ -558,7 +618,8 @@ final class Write {
 	/**
 	 * Casts a value to the type its key was registered with, and refuses one
 	 * that cannot be. Arrays and objects are handed to WordPress as they are,
-	 * never serialized here.
+	 * never serialized here, and only for keys registered as array or object
+	 * or that already hold an array.
 	 *
 	 * @param mixed $value
 	 * @return mixed|\WP_Error
@@ -591,7 +652,20 @@ final class Write {
 			case 'object':
 				return is_array( $value ) ? $value : $bad();
 		}
+		if ( ( is_array( $value ) || is_object( $value ) ) && ! self::holds_list( $key, $post ) ) {
+			/* translators: %s: meta key */
+			return Support::error( 'bad_meta_type', sprintf( __( '"%s" takes a single value. Only fields registered as an array or object, or that already hold a list, take a list.', 'mcp-ai-agent' ), $key ) );
+		}
 		return $value;
+	}
+
+	private static function holds_list( string $key, \WP_Post $post ): bool {
+		$registered = array_merge( get_registered_meta_keys( 'post' ), get_registered_meta_keys( 'post', $post->post_type ) );
+		if ( in_array( $registered[ $key ]['type'] ?? '', array( 'array', 'object' ), true ) ) {
+			return true;
+		}
+		$stored = get_post_meta( $post->ID, $key, false );
+		return 1 === count( $stored ) && is_array( $stored[0] );
 	}
 
 	/**
@@ -599,7 +673,7 @@ final class Write {
 	 */
 	private static function assignable_taxonomy( string $taxonomy, \WP_Post $post ) {
 		$tax = get_taxonomy( sanitize_key( $taxonomy ) );
-		if ( ! $tax || ! in_array( $post->post_type, $tax->object_type, true ) || ! current_user_can( $tax->cap->assign_terms ) ) {
+		if ( ! $tax || ! Terms::taxonomy_allowed( $tax ) || ! in_array( $post->post_type, $tax->object_type, true ) || ! current_user_can( $tax->cap->assign_terms ) ) {
 			/* translators: %s: taxonomy slug */
 			return Support::error( 'terms_forbidden', sprintf( __( 'Terms in "%s" cannot be assigned to this post.', 'mcp-ai-agent' ), $taxonomy ), 403 );
 		}

@@ -19,6 +19,10 @@ final class Support {
 		return ! isset( self::$permissions[ $ability ] ) || true === call_user_func( self::$permissions[ $ability ], null );
 	}
 
+	public static function is_registered( string $ability ): bool {
+		return isset( self::$permissions[ $ability ] );
+	}
+
 	/**
 	 * Registers one ability with the plugin's defaults. Anything that is not
 	 * read-only goes through Write: unknown arguments are refused, and

@@ -50,15 +50,23 @@ class Test_Server extends TestCase {
 	public function test_context_falls_back_to_stable_token_session(): void {
 		$request = new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' );
 		$request->set_header( 'Authorization', 'Basic xyz' );
+		$GLOBALS['wp_rest_application_password_uuid'] = 'uuid-one';
 
-		$a = Context::from_request( $request )->session_id();
-		$b = Context::from_request( $request )->session_id();
-		$this->assertSame( $a, $b );
-		$this->assertStringStartsWith( 'tok-', $a );
-		$this->assertStringNotContainsString( 'xyz', $a );
+		try {
+			$a = Context::from_request( $request )->session_id();
+			$b = Context::from_request( $request )->session_id();
+			$this->assertSame( $a, $b );
+			$this->assertStringStartsWith( 'tok-', $a );
+			$this->assertStringNotContainsString( 'uuid-one', $a );
 
-		$request->set_header( 'Authorization', 'Basic other' );
-		$this->assertNotSame( $a, Context::from_request( $request )->session_id() );
+			$request->set_header( 'Authorization', 'Basic other' );
+			$this->assertSame( $a, Context::from_request( $request )->session_id(), 'the raw header plays no part' );
+
+			$GLOBALS['wp_rest_application_password_uuid'] = 'uuid-two';
+			$this->assertNotSame( $a, Context::from_request( $request )->session_id() );
+		} finally {
+			$GLOBALS['wp_rest_application_password_uuid'] = null;
+		}
 	}
 
 	public function test_client_id_filter(): void {

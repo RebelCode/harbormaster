@@ -454,6 +454,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 	}
 
 	public function test_regex_replace_can_still_target_block_markup(): void {
+		Settings::update( array( 'share_customer_contact' => true ) );
 		$id = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => "<!-- wp:paragraph -->\n<p>Text</p>\n<!-- /wp:paragraph -->" ) );
 
 		$dry = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '(<!-- wp:paragraph) -->', 'replace' => '$1 {"className":"x"} -->', 'regex' => true, 'dry_run' => true ) ) );
@@ -488,6 +489,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 	}
 
 	public function test_a_replacement_that_changes_the_block_structure_is_refused(): void {
+		Settings::update( array( 'share_customer_contact' => true ) );
 		$content = "<!-- wp:paragraph -->\n<p>Text</p>\n<!-- /wp:paragraph -->";
 		$id      = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => $content ) );
 		$changes = $this->count_rows( 'changes' );
@@ -507,5 +509,275 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 
 		$this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '<p>Text</p>', 'replace' => '<p><strong>Text</strong></p>' ) ) );
 		$this->assertSame( "<!-- wp:paragraph -->\n<p><strong>Text</strong></p>\n<!-- /wp:paragraph -->", get_post( $id )->post_content );
+	}
+
+	public function test_replace_in_post_refuses_a_catastrophic_pattern_quickly(): void {
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$id = self::factory()->post->create( array( 'post_content' => str_repeat( 'a', 20 * 1024 ) ) );
+
+		$start  = microtime( true );
+		$result = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '(?:a|a){15}c|', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) );
+		$this->assertLessThan( 1.0, microtime( true ) - $start );
+		$this->assertWPError( $result );
+		$this->assertSame( 'mcpaa_unsafe_pattern', $result->get_error_code() );
+		$this->assertSame( str_repeat( 'a', 20 * 1024 ), get_post( $id )->post_content );
+
+		$refused = array(
+			'(a|b)+'              => 'alternatives under a repeat',
+			'((a|b)c)*'           => 'alternatives inside a repeated outer group',
+			'(?:x|y){2}'          => 'alternatives under a counted repeat',
+			'(ab){6}'             => 'a group repeated more than five times',
+			'(ab){2,}'            => 'an open-ended counted repeat',
+			'(ab){1,9}'           => 'a range above five',
+			'a*'                  => 'matches empty text',
+			'b|'                  => 'an empty alternative',
+			str_repeat( 'a', 101 ) => 'longer than 100 characters',
+		);
+		foreach ( $refused as $pattern => $why ) {
+			$out = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => (string) $pattern, 'replace' => 'x', 'regex' => true, 'dry_run' => true ) );
+			$this->assertWPError( $out, $why );
+			$this->assertSame( 'mcpaa_unsafe_pattern', $out->get_error_code(), $why );
+		}
+
+		$ok = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '(aa){5}', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) ) );
+		$this->assertGreaterThan( 0, $ok['replaced'], 'control: a group repeated five times still runs' );
+		$this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '[|(]a', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) ) );
+	}
+
+	public function test_replace_in_post_refuses_a_pattern_that_multiplies_repeats(): void {
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$text = str_repeat( 'a', 20 * 1024 );
+		$id   = self::factory()->post->create( array( 'post_content' => $text ) );
+
+		$start  = microtime( true );
+		$result = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '\w{0,30}\w{0,30}\w{0,30}\w{0,30}!|\w', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) );
+		$this->assertLessThan( 1.0, microtime( true ) - $start );
+		$this->assertWPError( $result );
+		$this->assertSame( 'mcpaa_unsafe_pattern', $result->get_error_code() );
+
+		$refused = array(
+			'\w{0,30}\w{0,30}!'  => 'ranges multiplying past 100 choices',
+			'a?b?c?d?e?f?g?'     => 'seven optional parts',
+			'\w+\s+\w+\s+\w+' => 'more than two open-ended repeats',
+			'a{0,20}b{0,20}c*'   => 'wide and open-ended repeats',
+			'\w+!|\w'           => 'a top-level alternative beside a repeat',
+			'x|a{2}'             => 'a counted repeat in an alternative',
+		);
+		foreach ( $refused as $pattern => $why ) {
+			$out = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => (string) $pattern, 'replace' => 'x', 'regex' => true, 'dry_run' => true ) );
+			$this->assertWPError( $out, $why );
+			$this->assertSame( 'mcpaa_unsafe_pattern', $out->get_error_code(), $why );
+		}
+		foreach ( array( 'colou?r', '\d{4}-\d{2}-\d{2}', 'w(or)ld|planet', '\x{61}{2}b', 'a{1,9}b{1,9}' ) as $pattern ) {
+			$this->assertNotWPError( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => $pattern, 'replace' => 'x', 'regex' => true, 'dry_run' => true ) ), 'control: ' . $pattern );
+		}
+
+		$over = self::factory()->post->create( array( 'post_content' => $text . 'a' ) );
+		$out  = $this->run_ability( 'replace-in-post', array( 'post_id' => $over, 'find' => 'a', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) );
+		$this->assertSame( 'mcpaa_text_too_large', $out->get_error_code(), 'regex mode stops at 20 KB a field' );
+		$this->assertSame( 20 * 1024, $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'a', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) ) )['replaced'], 'control: 20 KB runs' );
+	}
+
+	public function test_replace_in_post_stops_a_pattern_at_the_backtrack_limit(): void {
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$id  = self::factory()->post->create( array( 'post_content' => str_repeat( 'ab', 10 * 1024 ) ) );
+		$out = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '\\w*\\w*[!?]', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) );
+		$this->assertWPError( $out );
+		$this->assertSame( 'mcpaa_unsafe_pattern', $out->get_error_code() );
+	}
+
+	public function test_replace_in_post_cannot_probe_hidden_contact_details(): void {
+		$content = 'Write to jane.doe@example.com or 203.0.113.77 about the jane plan.';
+		$id      = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => $content ) );
+
+		$refused = array(
+			'mcpaa_search_refused' => array( 'find' => '@' ),
+			'mcpaa_regex_refused'  => array( 'find' => 'j\w*\x40example\.com', 'regex' => true ),
+		);
+		$refused['mcpaa_search_refused '] = array( 'find' => 'Write', 'replace' => 'a@b.co' );
+		foreach ( $refused as $code => $input ) {
+			$out = $this->run_ability( 'replace-in-post', array_merge( array( 'post_id' => $id, 'replace' => 'x', 'dry_run' => true ), $input ) );
+			$this->assertWPError( $out, $code );
+			$this->assertSame( trim( $code ), $out->get_error_code(), (string) wp_json_encode( $input ) );
+		}
+
+		foreach ( array( true, false ) as $dry ) {
+			$nothing = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'zzqqzz', 'replace' => 'x', 'dry_run' => $dry ) );
+			$this->assertOk( $nothing );
+			$this->assertSame( 0, $nothing['replaced'] );
+			foreach ( array( 'doe', 'example', '77 about', 'jane.d', 'e.com or 203' ) as $probe ) {
+				$out = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => $probe, 'replace' => 'x', 'dry_run' => $dry ) );
+				$this->assertSame( wp_json_encode( $nothing ), wp_json_encode( $out ), "{$probe} answers like a find that matches nothing" );
+			}
+		}
+		$this->assertSame( $content, get_post( $id )->post_content );
+
+		$edges = array(
+			'right after an address'  => array( 'find' => ' or', 'replace' => 'x or' ),
+			'right before an address' => array( 'find' => 'to ', 'replace' => 'to x' ),
+			'after an IP'             => array( 'find' => ' about', 'replace' => '1 about' ),
+			'only inside an address'  => array( 'find' => 'doe', 'replace' => 'x' ),
+			'into an address'         => array( 'find' => 'Write', 'replace' => 'x', 'fields' => array( 'content' ) ),
+		);
+		$edges['into an address']['find'] = 'or 2';
+		foreach ( $edges as $label => $edge ) {
+			foreach ( array( true, false ) as $dry ) {
+				$nothing = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'zzqqzz', 'replace' => $edge['replace'], 'dry_run' => $dry ) );
+				$out     = $this->run_ability( 'replace-in-post', array_merge( array( 'post_id' => $id, 'dry_run' => $dry ), $edge ) );
+				$this->assertSame( wp_json_encode( $nothing ), wp_json_encode( $out ), $label );
+			}
+		}
+		$this->assertSame( $content, get_post( $id )->post_content );
+		$this->assertWPError( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => "a\x1e", 'replace' => 'x', 'dry_run' => true ) ), 'the placeholder can not be searched for' );
+
+		$ok = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'jane', 'replace' => 'June' ) ) );
+		$this->assertSame( 1, $ok['replaced'], 'only the hit clear of the address counts' );
+		$this->assertSame( 'Write to jane.doe@example.com or 203.0.113.77 about the June plan.', get_post( $id )->post_content );
+
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$this->assertSame( 1, $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'doe', 'replace' => 'x', 'dry_run' => true ) ) )['replaced'], 'control: matched when shared' );
+	}
+
+	public function test_replace_in_post_takes_one_write_of_the_allowance(): void {
+		Settings::update( array( 'writes_per_session' => 1 ) );
+		$id = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => 'Hello world' ) );
+
+		$out = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'world', 'replace' => 'there' ) );
+		$this->assertOk( $out );
+		$this->assertSame( 'Hello there', get_post( $id )->post_content );
+
+		$next = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'there', 'replace' => 'world' ) );
+		$this->assertWPError( $next, 'control: the allowance is used up' );
+		$this->assertSame( 'mcpaa_rate_limited', $next->get_error_code() );
+	}
+
+	public function test_replace_in_post_caps_the_text_a_regex_runs_on(): void {
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$big = self::factory()->post->create( array( 'post_content' => str_repeat( 'word ', 41000 ) ) );
+		$out = $this->run_ability( 'replace-in-post', array( 'post_id' => $big, 'find' => 'wor+d', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) );
+		$this->assertWPError( $out );
+		$this->assertSame( 'mcpaa_text_too_large', $out->get_error_code() );
+		$plain = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $big, 'find' => 'word', 'replace' => 'x', 'dry_run' => true ) ) );
+		$this->assertSame( 41000, $plain['replaced'], 'control: a plain find still runs on long text' );
+	}
+
+	public function test_replace_in_post_dry_runs_respect_the_kill_switch_and_disabled_tools(): void {
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$id = self::factory()->post->create( array( 'post_content' => 'Hello world' ) );
+		$this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'w(or)ld', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) ) );
+
+		Settings::update( array( 'kill_switch' => true ) );
+		foreach ( array( false, true ) as $regex ) {
+			$out = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => $regex ? 'w(or)ld' : 'world', 'replace' => 'x', 'regex' => $regex, 'dry_run' => true ) );
+			$this->assertWPError( $out );
+			$this->assertSame( 'mcpaa_kill_switch', $out->get_error_code() );
+		}
+
+		Settings::update( array( 'kill_switch' => false, 'disabled_abilities' => array( 'mcp-ai-agent/replace-in-post' ) ) );
+		$out = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'world', 'replace' => 'x', 'dry_run' => true ) );
+		$this->assertWPError( $out );
+		$this->assertSame( 'Hello world', get_post( $id )->post_content );
+	}
+
+	public function test_posts_do_not_expose_or_assign_private_taxonomy_terms(): void {
+		register_taxonomy( 'mcpaa_visibility', 'post', array( 'public' => false, 'show_ui' => false, 'query_var' => false, 'rewrite' => false, 'show_in_nav_menus' => false ) );
+		$hidden = self::factory()->term->create( array( 'taxonomy' => 'mcpaa_visibility', 'name' => 'exclude-from-catalog' ) );
+		$other  = self::factory()->term->create( array( 'taxonomy' => 'mcpaa_visibility', 'name' => 'featured' ) );
+		$cat    = self::factory()->category->create( array( 'name' => 'Visible' ) );
+		$id     = self::factory()->post->create( array( 'post_status' => 'draft' ) );
+		wp_set_object_terms( $id, array( $hidden ), 'mcpaa_visibility' );
+		wp_set_object_terms( $id, array( $cat ), 'category' );
+
+		try {
+			$read  = $this->assertOk( $this->run_ability( 'get-post', array( 'post_id' => $id, 'fields' => array( 'terms' ) ) ) );
+			$terms = (array) $read['terms'];
+			$this->assertSame( array( $cat ), $terms['category'], 'control: a public taxonomy is listed' );
+			$this->assertArrayNotHasKey( 'mcpaa_visibility', $terms );
+
+			foreach ( array( array( 'terms' => array( 'mcpaa_visibility' => array( $other ) ) ), array( 'term_changes' => array( 'mcpaa_visibility' => array( 'add' => array( $other ) ) ) ) ) as $change ) {
+				$out = $this->run_ability( 'update-post', array_merge( array( 'post_id' => $id ), $change ) );
+				$this->assertWPError( $out, (string) wp_json_encode( $change ) );
+				$this->assertSame( 'mcpaa_terms_forbidden', $out->get_error_code() );
+			}
+			$this->assertSame( array( $hidden ), wp_get_object_terms( $id, 'mcpaa_visibility', array( 'fields' => 'ids' ) ) );
+
+			$this->assertOk( $this->run_ability( 'update-post', array( 'post_id' => $id, 'terms' => array( 'category' => array( $cat ) ) ) ) );
+		} finally {
+			unregister_taxonomy( 'mcpaa_visibility' );
+		}
+	}
+
+	public function test_update_term_stays_inside_the_taxonomies_agents_may_use(): void {
+		register_taxonomy( 'mcpaa_secret_tax', 'post', array( 'public' => false, 'show_ui' => false ) );
+		register_taxonomy( 'mcpaa_admin_tax', 'post', array( 'public' => false, 'show_ui' => true, 'show_in_rest' => true ) );
+		$hidden = self::factory()->term->create( array( 'taxonomy' => 'mcpaa_secret_tax', 'name' => 'Hidden' ) );
+		$admin  = self::factory()->term->create( array( 'taxonomy' => 'mcpaa_admin_tax', 'name' => 'Admin only' ) );
+		$menu   = wp_create_nav_menu( 'Main' );
+		$cat    = self::factory()->category->create( array( 'name' => 'News' ) );
+
+		foreach ( array( array( $hidden, 'mcpaa_secret_tax' ), array( $menu, 'nav_menu' ) ) as $case ) {
+			$out = $this->run_ability( 'update-term', array( 'term_id' => $case[0], 'taxonomy' => $case[1], 'name' => 'Pwned' ) );
+			$this->assertWPError( $out, $case[1] );
+			$this->assertNotSame( 'Pwned', get_term( $case[0] )->name, $case[1] );
+		}
+		$this->assertFalse( \RebelCode\McpAiAgent\Abilities\Terms::can_edit( array( 'term_id' => $hidden, 'taxonomy' => 'mcpaa_secret_tax' ) ) );
+		$this->assertFalse( \RebelCode\McpAiAgent\Abilities\Terms::can_edit( array( 'term_id' => $hidden, 'taxonomy' => 'category' ) ), 'the taxonomy in the input is not what is checked' );
+
+		$wrong = $this->run_ability( 'update-term', array( 'term_id' => $hidden, 'taxonomy' => 'category', 'name' => 'Pwned' ) );
+		$this->assertWPError( $wrong );
+		$this->assertSame( 'Hidden', get_term( $hidden )->name );
+
+		$this->assertOk( $this->run_ability( 'update-term', array( 'term_id' => $admin, 'taxonomy' => 'mcpaa_admin_tax', 'name' => 'Renamed' ) ) );
+		$this->assertSame( 'Renamed', get_term( $admin )->name, 'control: a dashboard and REST taxonomy is editable' );
+		$this->assertOk( $this->run_ability( 'update-term', array( 'term_id' => $cat, 'taxonomy' => 'category', 'name' => 'Updates' ) ) );
+		$this->assertSame( 'Updates', get_term( $cat )->name, 'control: a public taxonomy is editable' );
+
+		unregister_taxonomy( 'mcpaa_secret_tax' );
+		unregister_taxonomy( 'mcpaa_admin_tax' );
+	}
+
+	public function test_list_and_search_totals_count_only_posts_the_user_can_edit(): void {
+		$author = self::factory()->user->create( array( 'role' => 'author' ) );
+		$other  = self::factory()->user->create( array( 'role' => 'editor' ) );
+		self::factory()->post->create( array( 'post_author' => $author, 'post_status' => 'draft', 'post_title' => 'Zebrafish mine' ) );
+		self::factory()->post->create_many( 3, array( 'post_author' => $other, 'post_status' => 'draft', 'post_title' => 'Zebrafish theirs' ) );
+		self::factory()->post->create( array( 'post_author' => $other, 'post_status' => 'private', 'post_title' => 'Zebrafish private' ) );
+
+		$admin_view = $this->assertOk( $this->run_ability( 'list-posts', array( 'search' => 'Zebrafish' ) ) );
+		$this->assertSame( 5, $admin_view['total'], 'control: the administrator sees every match' );
+
+		wp_set_current_user( $author );
+		$list = $this->assertOk( $this->run_ability( 'list-posts', array( 'search' => 'Zebrafish' ) ) );
+		$this->assertSame( 1, $list['total'] );
+		$this->assertCount( 1, $list['items'] );
+
+		$search = $this->assertOk( $this->run_ability( 'search', array( 'query' => 'Zebrafish' ) ) );
+		$this->assertSame( 1, $search['total'] );
+		$this->assertCount( 1, $search['items'] );
+
+		$contributor = self::factory()->user->create( array( 'role' => 'contributor' ) );
+		self::factory()->post->create( array( 'post_author' => $contributor, 'post_status' => 'publish', 'post_title' => 'Zebrafish live' ) );
+		self::factory()->post->create( array( 'post_author' => $contributor, 'post_status' => 'pending', 'post_title' => 'Zebrafish pending' ) );
+		wp_set_current_user( $contributor );
+		$own = $this->assertOk( $this->run_ability( 'list-posts', array( 'search' => 'Zebrafish' ) ) );
+		$this->assertSame( 1, $own['total'], 'a contributor cannot edit their own published post' );
+	}
+
+	public function test_replace_in_post_snippets_never_cut_through_an_email_or_ip(): void {
+		$pad   = str_repeat( 'x', 33 );
+		$posts = array(
+			'email on the right' => 'needle' . $pad . ' straddler.person@example.org tail',
+			'email on the left'  => 'xx straddler.person@example.org ' . $pad . ' needle tail',
+			'ip on the right'    => 'needle' . $pad . 'xxx 203.0.113.77 tail',
+		);
+		foreach ( $posts as $label => $content ) {
+			$id   = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => $content ) );
+			$dry  = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'needle', 'replace' => 'n', 'dry_run' => true ) ) );
+			$text = (string) wp_json_encode( $dry );
+			$this->assertStringContainsString( 'needle', $text, $label );
+			foreach ( array( 'strad', 'person', 'xample', 'ample.', '113', '.77' ) as $part ) {
+				$this->assertStringNotContainsString( $part, $text, "{$label}: {$part}" );
+			}
+		}
 	}
 }

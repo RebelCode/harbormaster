@@ -120,7 +120,7 @@ final class Actions {
 		$profile_id = isset( $_POST['profile_id'] ) ? absint( wp_unslash( $_POST['profile_id'] ) ) : 0;
 		$hours      = isset( $_POST['hours'] ) ? absint( wp_unslash( $_POST['hours'] ) ) : Grants::DEFAULT_RUN_HOURS;
 		$limited    = isset( $_POST['coverage'] ) && 'list' === sanitize_key( wp_unslash( $_POST['coverage'] ) );
-		$abilities  = isset( $_POST['abilities'] ) && is_array( $_POST['abilities'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['abilities'] ) ) : array();
+		$abilities  = isset( $_POST['abilities'] ) && is_array( $_POST['abilities'] ) ? array_values( array_filter( array_map( 'sanitize_text_field', wp_unslash( $_POST['abilities'] ) ), 'strlen' ) ) : array();
 		$confirmed  = ! empty( $_POST['confirm_production'] );
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 		if ( $limited && ! $abilities ) {
@@ -245,10 +245,9 @@ final class Actions {
 		$tokens = is_array( $tokens ) ? $tokens : array();
 		$users  = array_values( array_filter( $users, static fn( $id ) => $id > 0 && user_can( $id, Menu::CAPABILITY ) ) );
 		$values = array(
-			'approval_email'                      => ! empty( $_POST['approval_email'] ),
-			'approval_email_users'                => $users,
-			'approval_email_external'             => Settings::valid_emails( $tokens ),
-			'approval_email_external_destructive' => ! empty( $_POST['approval_email_external_destructive'] ),
+			'approval_email'          => ! empty( $_POST['approval_email'] ),
+			'approval_email_users'    => $users,
+			'approval_email_external' => Settings::valid_emails( $tokens ),
 		);
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 		if ( $values['approval_email'] && ! $values['approval_email_users'] && ! $values['approval_email_external'] ) {
@@ -286,12 +285,16 @@ final class Actions {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing
 		$source = isset( $_POST['source'] ) ? Registry::get( sanitize_key( wp_unslash( $_POST['source'] ) ) ) : null;
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		$only = isset( $_POST['sections'] ) && is_array( $_POST['sections'] ) ? array_map( 'sanitize_key', wp_unslash( $_POST['sections'] ) ) : array();
+		$only     = isset( $_POST['sections'] ) && is_array( $_POST['sections'] ) ? array_map( 'sanitize_key', wp_unslash( $_POST['sections'] ) ) : array();
+		$reviewed = isset( $_POST['plan'] ) ? sanitize_key( wp_unslash( $_POST['plan'] ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 		if ( null === $source || ! $source->detect() ) {
 			self::finish( 'migrate', array( 'mcpaa_notice' => 'migrate_failed' ) );
 		}
 		$plan = $source->plan();
+		if ( ! hash_equals( $plan->digest(), $reviewed ) ) {
+			self::finish( 'migrate', array( 'mcpaa_notice' => 'migrate_changed' ) );
+		}
 		$only = array_values( array_intersect( $plan->section_ids(), $only ) );
 		if ( ! $only ) {
 			self::finish( 'migrate', array( 'mcpaa_notice' => 'migrate_nothing' ) );

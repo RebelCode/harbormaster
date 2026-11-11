@@ -20,6 +20,15 @@ final class Redact {
 	private const IP_KEY      = '#(?:^|_)(?:ip|ip_address|ip_addr|remote_addr|user_agent)$#';
 	private const AVATAR_KEY  = '#(?:^|_)avatar(?:_urls?)?$#';
 	private const ADDRESS_KEY = '#(?:^|_)(?:address_?[12]|address_line_?[12]|street|street_address|postcode|post_code|postal_code|zip|zip_code|zipcode)$#';
+	private const LOGIN_KEYS  = array( 'login', 'user_login', 'username', 'customer_username', 'nicename', 'user_nicename' );
+
+	private const SECRET_NAMES = '[\w-]*(?:pass(?:word|wd|phrase)?|pwd|secret|token|api[_-]?key|apikey|auth(?:orization)?|access[_-]?key|private[_-]?key|client[_-]?secret|signature|salt|license[_-]?key)[\w-]*';
+
+	private const EMAIL_TEXT = '/[A-Za-z0-9._%+\'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/';
+	private const IPV4_TEXT  = '/(?<!\d)(?<!\d\.)(?:\d{1,3}\.){3}\d{1,3}(?!\.?\d)/';
+	private const IPV6_TEXT  = '/(?<![\w:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![\w:])/';
+
+	private const MASKED = '/[^\s*]\*\*\*@[^\s*]\*\*\*(?:\.[A-Za-z0-9-]+)?|(?<![\d.])\d{1,3}\.\d{1,3}\.x\.x(?!\w)|\b[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}::x\b/';
 
 	/**
 	 * Masks strings shaped like credentials, whatever they are called.
@@ -35,6 +44,12 @@ final class Redact {
 			'#(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}#'                                    => 'Bearer [redacted]',
 			'#(?i)\b(basic)\s+[A-Za-z0-9+/=]{12,}#'                                      => '$1 [redacted]',
 			'#(?i)(://[^/\s:@]+:)[^@\s/]+@#'                                             => '$1[redacted]@',
+			'#(?i)(\[(["\']?)' . self::SECRET_NAMES . '\2\]\s*=>[ \t]*)(?!Array\s*$|[\w\\\\]+ Object\s*$)[^\r\n]+#m' => '$1[redacted]',
+			'#(?i)(\[(["\'])' . self::SECRET_NAMES . '\2\]\s*=>\s*string\(\d+\)\s*")[^\r\n]*#' => '$1[redacted]"',
+			'#\$[PH]\$[./0-9A-Za-z]{31}#'                                               => '[redacted]',
+			'#(?:\$wp)?\$2[abxy]?\$\d{2}\$[./A-Za-z0-9]{53}#'                           => '[redacted]',
+			'#\$argon2(?:id|i|d)\$[^\s"\',]+#'                                           => '[redacted]',
+			'#(?i)\b(token|bearer|basic)(\s*[:=]?\s+)(?!\[redacted\])[^\s"\',;)]{4,}#'   => '$1$2[redacted]',
 			'#(?i)((?:pass(?:word|wd|phrase)?|pwd|secret|token|api[_-]?key|apikey|auth(?:orization)?|access[_-]?key|private[_-]?key|client[_-]?secret|signature|salt|license[_-]?key)["\']?\s*[:=]>?\s*["\']?)[^\s"\',;&)]+#' => '$1[redacted]',
 			'#(?i)([?&](?:key|token|password|secret|api_key|apikey|access_token|auth)=)[^&\s]+#' => '$1[redacted]',
 			'#\b[A-Fa-f0-9]{32,}\b#'                                                     => '[redacted]',
@@ -65,7 +80,39 @@ final class Redact {
 	 * test for an email address that masking hides.
 	 */
 	public static function refuses_search( string $term ): bool {
-		return false !== strpos( $term, '@' ) && ! self::shares_contact_details();
+		if ( self::shares_contact_details() ) {
+			return false;
+		}
+		return false !== strpos( $term, '@' )
+			|| 1 === preg_match( '/\d{1,3}\.\d{1,3}/', $term )
+			|| false !== strpos( $term, '::' )
+			|| 1 === preg_match( '/[0-9a-f]{1,4}:[0-9a-f]{1,4}/i', $term );
+	}
+
+	/**
+	 * Byte ranges of the email and IP addresses in $text, as [start, end).
+	 * Null when the text can't be scanned.
+	 *
+	 * @return array<int,array{0:int,1:int}>|null
+	 */
+	public static function contact_spans( string $text ): ?array {
+		$spans = array();
+		foreach ( array( array( self::EMAIL_TEXT, 0 ), array( self::IPV4_TEXT, FILTER_FLAG_IPV4 ), array( self::IPV6_TEXT, FILTER_FLAG_IPV6 ) ) as list( $pattern, $flag ) ) {
+			$found = preg_match_all( $pattern, $text, $matches, PREG_OFFSET_CAPTURE );
+			if ( false === $found ) {
+				return null;
+			}
+			foreach ( $found ? $matches[0] : array() as $match ) {
+				if ( 0 === $flag || false !== filter_var( $match[0], FILTER_VALIDATE_IP, $flag ) ) {
+					$spans[] = array( $match[1], $match[1] + strlen( $match[0] ) );
+				}
+			}
+		}
+		return $spans;
+	}
+
+	public static function is_contact_meta_key( string $key ): bool {
+		return '' !== self::kind( $key, array(), array() );
 	}
 
 	/**
@@ -93,6 +140,10 @@ final class Redact {
 		add_action( 'pre_user_query', $limit );
 	}
 
+	public static function regex_refused_error(): \WP_Error {
+		return Support::error( 'regex_refused', __( 'Regular expression search is not available while the site hides customer contact details. Turn on contact sharing to use regex search.', 'mcp-ai-agent' ) );
+	}
+
 	public static function search_refused_error(): \WP_Error {
 		return Support::error( 'search_refused', __( 'Searching by email address is not available because the site does not share customer contact details.', 'mcp-ai-agent' ) );
 	}
@@ -104,25 +155,47 @@ final class Redact {
 	 * totals and statuses are left alone.
 	 *
 	 * @param mixed             $data
-	 * @param array<int,string> $name_keys Extra keys that hold a person's full name.
-	 * @param bool              $free_text Also mask emails and IP addresses inside any other text.
+	 * @param array<int,string> $name_keys  Extra keys that hold a person's full name.
+	 * @param bool              $free_text  Also mask emails and IP addresses inside any other text.
+	 * @param array<int,string> $login_keys Extra keys that hold a login or a slug derived from one.
 	 * @return mixed
 	 */
-	public static function personal( $data, array $name_keys = array(), bool $free_text = false ) {
+	public static function personal( $data, array $name_keys = array(), bool $free_text = false, array $login_keys = array() ) {
 		if ( self::shares_contact_details() ) {
 			return $data;
 		}
-		return self::walk( $data, $name_keys, $free_text, '' );
+		return self::walk( $data, $name_keys, $login_keys, $free_text, '' );
+	}
+
+	/**
+	 * Whether $new holds a masked email or IP address that $old doesn't, which
+	 * means an agent is writing back a value it only saw masked.
+	 */
+	public static function adds_masked( string $new, string $old ): bool {
+		if ( self::shares_contact_details() || ! preg_match_all( self::MASKED, $new, $found ) ) {
+			return false;
+		}
+		foreach ( array_unique( $found[0] ) as $token ) {
+			if ( false === strpos( $old, $token ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public static function masked_write_error(): \WP_Error {
+		return Support::error( 'masked_value', __( 'The new value contains an email or IP address that was masked when you read it, so saving it would overwrite the real one. Nothing was changed. Change only the parts you need, for example with replace-in-post, or ask the site owner to share contact details.', 'mcp-ai-agent' ), 409 );
 	}
 
 	/**
 	 * @param mixed             $data
 	 * @param array<int,string> $name_keys
+	 * @param array<int,string> $login_keys
 	 * @return mixed
 	 */
-	private static function walk( $data, array $name_keys, bool $free_text, string $kind ) {
+	private static function walk( $data, array $name_keys, array $login_keys, bool $free_text, string $kind ) {
 		if ( $data instanceof \stdClass ) {
-			return (object) self::walk( (array) $data, $name_keys, $free_text, $kind );
+			return (object) self::walk( (array) $data, $name_keys, $login_keys, $free_text, $kind );
 		}
 		if ( is_array( $data ) ) {
 			foreach ( $data as $key => $value ) {
@@ -130,7 +203,7 @@ final class Redact {
 					unset( $data[ $key ] );
 					continue;
 				}
-				$data[ $key ] = self::walk( $value, $name_keys, $free_text, is_string( $key ) ? self::kind( $key, $name_keys ) : $kind );
+				$data[ $key ] = self::walk( $value, $name_keys, $login_keys, $free_text, is_string( $key ) ? self::kind( $key, $name_keys, $login_keys ) : $kind );
 			}
 			return $data;
 		}
@@ -152,7 +225,7 @@ final class Redact {
 			case 'name':
 				return self::name( $data );
 			case 'login':
-				return false !== strpos( $data, '@' ) ? self::email( $data ) : $data;
+				return false !== strpos( $data, '@' ) ? self::email( $data ) : self::first_char( trim( $data ) ) . '***';
 			case 'hidden':
 				return self::HIDDEN;
 		}
@@ -161,16 +234,20 @@ final class Redact {
 
 	/**
 	 * @param array<int,string> $name_keys
+	 * @param array<int,string> $login_keys
 	 */
-	private static function kind( string $key, array $name_keys ): string {
+	private static function kind( string $key, array $name_keys, array $login_keys ): string {
 		$key = strtolower( ltrim( $key, '_' ) );
+		if ( in_array( $key, $login_keys, true ) ) {
+			return 'login';
+		}
 		if ( in_array( $key, $name_keys, true ) || 1 === preg_match( self::NAME_KEY, $key ) ) {
 			return 'name';
 		}
 		if ( 1 === preg_match( self::FIRST_KEY, $key ) ) {
 			return 'first';
 		}
-		if ( in_array( $key, array( 'login', 'user_login', 'username', 'customer_username' ), true ) ) {
+		if ( in_array( $key, self::LOGIN_KEYS, true ) ) {
 			return 'login';
 		}
 		if ( 1 === preg_match( self::PAYMENT_KEY, $key ) ) {
@@ -243,21 +320,21 @@ final class Redact {
 
 	private static function text( string $text ): string {
 		$text = (string) preg_replace_callback(
-			'/[A-Za-z0-9._%+\'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/',
+			self::EMAIL_TEXT,
 			static function ( array $match ): string {
 				return self::email( $match[0] );
 			},
 			$text
 		);
 		$text = (string) preg_replace_callback(
-			'/(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])/',
+			self::IPV4_TEXT,
 			static function ( array $match ): string {
 				return false !== filter_var( $match[0], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ) ? self::ip( $match[0] ) : $match[0];
 			},
 			$text
 		);
 		return (string) preg_replace_callback(
-			'/(?<![\w:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![\w:])/',
+			self::IPV6_TEXT,
 			static function ( array $match ): string {
 				return false !== filter_var( $match[0], FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 ) ? self::ip( $match[0] ) : $match[0];
 			},

@@ -5,18 +5,22 @@ declare( strict_types=1 );
 namespace RebelCode\McpAiAgent\Approvals;
 
 use RebelCode\McpAiAgent\Admin\Screens\Screens;
-use RebelCode\McpAiAgent\Safety\Grants;
 use RebelCode\McpAiAgent\Safety\Guard;
 use RebelCode\McpAiAgent\Safety\Tier;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * The page an approval email links to, served through admin-post.php for
- * signed-in and signed-out visitors alike. Opening a link only shows what it
- * will do; the decision is a POST from that page with a nonce, so mail
- * scanners that fetch links can't approve anything. Wrong, used and expired
- * tokens all get the same page.
+ * The page an approval email links to, served through admin-post.php. Opening
+ * a link only shows what it will do; the decision is a POST from that page
+ * with a nonce, so mail scanners that fetch links can't approve anything.
+ * Wrong, used and expired tokens all get the same page.
+ *
+ * Site users decide on the Approvals screen, so a link held by one, from an
+ * earlier version's email, only opens in that user's own WordPress session
+ * (signed out, it goes to the login screen and back) and then points there.
+ * Whoever reads the email, an AI assistant with mail access included, can't
+ * approve with it.
  */
 final class Endpoint {
 
@@ -41,6 +45,10 @@ final class Endpoint {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- process() verifies the nonce on POST; GET never acts.
 		$params = 'POST' === $method ? wp_unslash( $_POST ) : wp_unslash( $_GET );
 		$page   = self::process( $method, is_array( $params ) ? $params : array() );
+		if ( '' !== $page['redirect'] ) {
+			wp_safe_redirect( $page['redirect'] );
+			exit;
+		}
 		status_header( $page['code'] );
 		echo self::render( $page ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- render() escapes every value.
 		exit;
@@ -48,18 +56,40 @@ final class Endpoint {
 
 	/**
 	 * @param array<string,mixed> $params Unslashed request parameters.
-	 * @return array{code:int,state:string,title:string,message:string,approval:?array<string,mixed>,form:?array<string,string>,link:string}
+	 * @return array{code:int,state:string,title:string,message:string,approval:?array<string,mixed>,form:?array<string,string>,link:string,redirect:string}
 	 */
 	public static function process( string $method, array $params ): array {
-		if ( self::limited() ) {
+		$token = isset( $params['k'] ) && is_string( $params['k'] ) ? sanitize_text_field( $params['k'] ) : '';
+		$rate  = self::rate_key( $token );
+		if ( self::failures( $rate ) >= self::max_failures() ) {
 			return self::page( 429, 'limited', __( 'Too many attempts', 'mcp-ai-agent' ), __( 'Wait a few minutes, then open the link from the email again.', 'mcp-ai-agent' ) );
 		}
-		$token = isset( $params['k'] ) && is_string( $params['k'] ) ? sanitize_text_field( $params['k'] ) : '';
-		$link  = Links::check( $token );
+		$page = self::decide_page( $method, $params, $token );
+		if ( in_array( $page['state'], array( 'invalid', 'nonce' ), true ) ) {
+			self::fail( $rate );
+		}
+		return $page;
+	}
+
+	/**
+	 * @param array<string,mixed> $params
+	 * @return array{code:int,state:string,title:string,message:string,approval:?array<string,mixed>,form:?array<string,string>,link:string,redirect:string}
+	 */
+	private static function decide_page( string $method, array $params, string $token ): array {
+		$link = Links::check( $token );
 		Guard::expire_stale();
 		$row = null !== $link ? Guard::get_approval( (int) $link['approval_id'] ) : null;
 		if ( null === $link || null === $row ) {
 			return self::invalid();
+		}
+		$user_id = (int) $link['user_id'];
+		if ( $user_id > 0 && get_current_user_id() !== $user_id ) {
+			if ( ! is_user_logged_in() ) {
+				$page             = self::page( 302, 'login', __( 'Sign in to decide this change', 'mcp-ai-agent' ), __( 'This link works while you are signed in to WordPress. Sign in, and you are brought back here.', 'mcp-ai-agent' ) );
+				$page['redirect'] = wp_login_url( Mailer::url( $token ) );
+				return $page;
+			}
+			return self::page( 403, 'wrong_user', __( 'This link is for someone else', 'mcp-ai-agent' ), __( 'This approval link was sent to another user. Sign in as that user, or decide the change on the Approvals screen.', 'mcp-ai-agent' ) );
 		}
 		if ( Guard::STATUS_PENDING !== $row['status'] ) {
 			$states = array(
@@ -71,30 +101,24 @@ final class Endpoint {
 			return self::page( 200, 'decided', __( 'Already decided', 'mcp-ai-agent' ), $states[ (string) $row['status'] ] ?? $states[ Guard::STATUS_EXPIRED ], $row );
 		}
 
-		$user_id = (int) $link['user_id'];
 		$action  = (string) $link['action'];
 		$allowed = Mailer::enabled() && Mailer::is_approver( (string) $link['recipient'], $user_id ) && in_array( $action, Mailer::actions_for( $row, $user_id ), true );
 		if ( ! $allowed ) {
-			$page         = self::page( 403, 'refused', __( 'Sign in to decide this change', 'mcp-ai-agent' ), __( 'This change has to be approved by a site administrator signed in to WordPress.', 'mcp-ai-agent' ), $row );
+			$page         = $user_id > 0
+				? self::page( 403, 'refused', __( 'Decide this change in WordPress', 'mcp-ai-agent' ), __( 'Requests sent to site users are decided on the Approvals screen.', 'mcp-ai-agent' ), $row )
+				: self::page( 403, 'refused', __( 'Sign in to decide this change', 'mcp-ai-agent' ), __( 'This change has to be approved by a site administrator signed in to WordPress.', 'mcp-ai-agent' ), $row );
 			$page['link'] = $user_id > 0 ? Mailer::screen_url( (int) $row['id'] ) : '';
 			return $page;
 		}
 
 		$labels = array(
-			Links::APPROVE         => __( 'Approve this change', 'mcp-ai-agent' ),
-			Links::APPROVE_SESSION => __( 'Approve all low-risk edits for this session', 'mcp-ai-agent' ),
-			Links::REJECT          => __( 'Reject this change', 'mcp-ai-agent' ),
+			Links::APPROVE => __( 'Approve this change', 'mcp-ai-agent' ),
+			Links::REJECT  => __( 'Reject this change', 'mcp-ai-agent' ),
 		);
 		if ( 'POST' !== $method ) {
 			$messages = array(
-				Links::APPROVE         => __( 'Approve this change once? The agent can then repeat the call and it will run one time.', 'mcp-ai-agent' ),
-				Links::APPROVE_SESSION => sprintf(
-					/* translators: 1: number of changes, 2: time span such as "2 hours" */
-					__( 'Approve all low-risk edits for the rest of this agent session? Up to %1$d non-destructive changes to drafts, fields, terms, menus and similar, within %2$s, will run without asking. Deleting, publishing, live edits and store changes still ask each time.', 'mcp-ai-agent' ),
-					Grants::session_writes(),
-					human_time_diff( 0, Grants::session_ttl() )
-				),
-				Links::REJECT          => __( 'Reject this change? The agent is told it was refused.', 'mcp-ai-agent' ),
+				Links::APPROVE => __( 'Approve this change once? The agent can then repeat the call and it will run one time, as long as what it changes stays as it is now.', 'mcp-ai-agent' ),
+				Links::REJECT  => __( 'Reject this change? The agent is told it was refused.', 'mcp-ai-agent' ),
 			);
 			$page         = self::page( 200, 'confirm', __( 'Confirm your decision', 'mcp-ai-agent' ), $messages[ $action ], $row );
 			$page['form'] = array(
@@ -118,22 +142,20 @@ final class Endpoint {
 			return self::invalid();
 		}
 		$status = Links::REJECT === $action ? Guard::STATUS_REJECTED : Guard::STATUS_APPROVED;
-		$scope  = Links::APPROVE_SESSION === $action ? Guard::SCOPE_SESSION : Guard::SCOPE_ONCE;
-		$ok     = Guard::decide_by_link( (int) $row['id'], $status, $scope, $user_id, (string) $link['recipient'] );
+		$ok     = Guard::decide_by_link( (int) $row['id'], $status, $user_id, (string) $link['recipient'] );
 		Links::retire( (int) $row['id'] );
 		if ( ! $ok ) {
 			return self::page( 200, 'decided', __( 'Already decided', 'mcp-ai-agent' ), __( 'Someone decided this change before you did.', 'mcp-ai-agent' ), Guard::get_approval( (int) $row['id'] ) );
 		}
 		$done = array(
-			Links::APPROVE         => __( 'Approved. The agent can now repeat the call and it will run once.', 'mcp-ai-agent' ),
-			Links::APPROVE_SESSION => __( 'Approved, along with the rest of this session\'s low-risk edits.', 'mcp-ai-agent' ),
-			Links::REJECT          => __( 'Rejected. The change will not run.', 'mcp-ai-agent' ),
+			Links::APPROVE => __( 'Approved. The agent can now repeat the call and it will run once.', 'mcp-ai-agent' ),
+			Links::REJECT  => __( 'Rejected. The change will not run.', 'mcp-ai-agent' ),
 		);
 		return self::page( 200, 'done', __( 'Done', 'mcp-ai-agent' ), $done[ $action ], Guard::get_approval( (int) $row['id'] ) );
 	}
 
 	/**
-	 * @param array{code:int,state:string,title:string,message:string,approval:?array<string,mixed>,form:?array<string,string>,link:string} $page
+	 * @param array{code:int,state:string,title:string,message:string,approval:?array<string,mixed>,form:?array<string,string>,link:string,redirect:string} $page
 	 */
 	public static function render( array $page ): string {
 		$site = (string) get_bloginfo( 'name' );
@@ -176,7 +198,7 @@ final class Endpoint {
 	}
 
 	/**
-	 * @return array{code:int,state:string,title:string,message:string,approval:?array<string,mixed>,form:?array<string,string>,link:string}
+	 * @return array{code:int,state:string,title:string,message:string,approval:?array<string,mixed>,form:?array<string,string>,link:string,redirect:string}
 	 */
 	private static function invalid(): array {
 		return self::page( 403, 'invalid', __( 'This link can\'t be used', 'mcp-ai-agent' ), __( 'Approval links work once and expire with the request. If the change still needs a decision, use a newer email or the Approvals screen in WordPress.', 'mcp-ai-agent' ) );
@@ -184,7 +206,7 @@ final class Endpoint {
 
 	/**
 	 * @param array<string,mixed>|null $approval
-	 * @return array{code:int,state:string,title:string,message:string,approval:?array<string,mixed>,form:?array<string,string>,link:string}
+	 * @return array{code:int,state:string,title:string,message:string,approval:?array<string,mixed>,form:?array<string,string>,link:string,redirect:string}
 	 */
 	private static function page( int $code, string $state, string $title, string $message, ?array $approval = null ): array {
 		return array(
@@ -195,19 +217,30 @@ final class Endpoint {
 			'approval' => $approval,
 			'form'     => null,
 			'link'     => '',
+			'redirect' => '',
 		);
 	}
 
+	private static function max_failures(): int {
+		return max( 1, (int) apply_filters( 'mcpaa_approval_link_rate', 30 ) );
+	}
+
 	/**
-	 * Counts every token check from one address; past the limit nothing is
-	 * looked up until the window ends.
+	 * Failed attempts are counted per link and address, so guessing at one
+	 * link locks that link for that address while the link's owner, and
+	 * every other link, keep working.
 	 */
-	private static function limited(): bool {
-		$ip    = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
-		$max   = max( 1, (int) apply_filters( 'mcpaa_approval_link_rate', 30 ) );
-		$key   = 'mcpaa_link_rl_' . md5( $ip ) . '_' . (int) floor( time() / self::RATE_WINDOW );
-		$count = (int) get_transient( $key ) + 1;
-		set_transient( $key, $count, self::RATE_WINDOW );
-		return $count > $max;
+	private static function rate_key( string $token ): string {
+		$ip      = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		$link_id = 1 === preg_match( '/^([1-9][0-9]{0,18})\./', $token, $match ) ? $match[1] : '0';
+		return 'mcpaa_link_rl_' . md5( $link_id . '|' . $ip ) . '_' . (int) floor( time() / self::RATE_WINDOW );
+	}
+
+	private static function failures( string $key ): int {
+		return (int) get_transient( $key );
+	}
+
+	private static function fail( string $key ): void {
+		set_transient( $key, self::failures( $key ) + 1, self::RATE_WINDOW );
 	}
 }

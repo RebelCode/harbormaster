@@ -264,11 +264,18 @@ class Test_Bridging_Safety extends TestCase {
 	}
 
 	public function test_an_upgrade_with_an_application_password_connection_keeps_bridging_on(): void {
+		if ( is_multisite() ) {
+			// Site-activated, the upgrade sweep revokes every plugin password first, so there is no connection to keep.
+			update_site_option( 'active_sitewide_plugins', array( plugin_basename( MCPAA_FILE ) => time() ) );
+		}
 		delete_option( Settings::OPTION );
 		update_user_meta( $this->admin_id, AppPasswordAuth::META, array( 'uuid-1' ) );
 		update_option( Schema::VERSION_OPTION, 5 );
 
 		Schema::maybe_upgrade();
+		if ( is_multisite() ) {
+			update_site_option( 'active_sitewide_plugins', array() );
+		}
 
 		$this->assertTrue( Settings::get( 'bridge_public_abilities' ) );
 	}
