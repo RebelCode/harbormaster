@@ -14,6 +14,7 @@ final class ReplaceInPost {
 		'excerpt' => 'post_excerpt',
 	);
 	private const DELIM       = "\x1f";
+	private const HIDDEN      = "\x1e";
 	private const MAX_SNIPPET = 5;
 	private const CONTEXT     = 40;
 	private const MAX_PATTERN = 100;
@@ -234,15 +235,15 @@ final class ReplaceInPost {
 		if ( $regex && strlen( $text ) > self::MAX_TEXT ) {
 			return Support::error( 'text_too_large', __( 'This field is too long for a regular expression. Use a plain find instead.', 'mcp-ai-agent' ), 413 );
 		}
-		$contacts = $masking ? Redact::contact_spans( $text ) : array();
-		if ( null === $contacts ) {
+		$work = $masking ? self::hide_contacts( $text ) : $text;
+		if ( null === $work ) {
 			return Support::error( 'pattern_failed', __( 'The pattern could not be run on this text.', 'mcp-ai-agent' ) );
 		}
 		$limit = ini_get( 'pcre.backtrack_limit' );
 		// phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.IniSet.Risky
 		ini_set( 'pcre.backtrack_limit', self::BACKTRACKS );
 		try {
-			$count = preg_match_all( $pattern, $text, $found, PREG_OFFSET_CAPTURE );
+			$count = preg_match_all( $pattern, $work, $found, PREG_OFFSET_CAPTURE );
 			if ( false === $count || PREG_NO_ERROR !== preg_last_error() ) {
 				return self::run_failed();
 			}
@@ -253,11 +254,7 @@ final class ReplaceInPost {
 				}
 			}
 			if ( $text_only && $count > 0 ) {
-				$hits  = self::outside_markup( $hits, $text );
-				$count = count( $hits );
-			}
-			if ( $contacts && $count > 0 ) {
-				$hits  = self::clear_of( $hits, $contacts );
+				$hits  = self::outside_markup( $hits, $work );
 				$count = count( $hits );
 			}
 			if ( 0 === $count ) {
@@ -319,27 +316,44 @@ final class ReplaceInPost {
 	}
 
 	/**
-	 * Drops the hits that overlap an email or IP address, so a find can't
-	 * tell what masking hides.
-	 *
-	 * @param array<int,array{0:string,1:int}> $hits
-	 * @param array<int,array{0:int,1:int}>    $spans
-	 * @return array<int,array{0:string,1:int}>
+	 * A copy of $text with each email and IP address overwritten, byte for
+	 * byte, by a character a find may not contain, so no match can reach into
+	 * one. Offsets in the copy are offsets in $text. Null when the text can't
+	 * be scanned.
 	 */
-	private static function clear_of( array $hits, array $spans ): array {
-		return array_values(
-			array_filter(
-				$hits,
-				static function ( array $hit ) use ( $spans ): bool {
-					$end = $hit[1] + strlen( $hit[0] );
-					foreach ( $spans as $span ) {
-						if ( $hit[1] < $span[1] && $end > $span[0] ) {
-							return false;
-						}
-					}
-					return true;
-				}
-			)
+	private static function hide_contacts( string $text ): ?string {
+		$spans = Redact::contact_spans( $text );
+		if ( null === $spans ) {
+			return null;
+		}
+		foreach ( $spans as $span ) {
+			$text = substr_replace( $text, str_repeat( self::HIDDEN, $span[1] - $span[0] ), $span[0], $span[1] - $span[0] );
+		}
+		return $text;
+	}
+
+	/**
+	 * The email and IP addresses in $text, in order. Null when the text can't
+	 * be scanned.
+	 *
+	 * @return array<int,string>|null
+	 */
+	private static function addresses( string $text ): ?array {
+		$spans = Redact::contact_spans( $text );
+		if ( null === $spans ) {
+			return null;
+		}
+		usort(
+			$spans,
+			static function ( array $a, array $b ): int {
+				return $a[0] <=> $b[0] ?: $a[1] <=> $b[1];
+			}
+		);
+		return array_map(
+			static function ( array $span ) use ( $text ): string {
+				return substr( $text, $span[0], $span[1] - $span[0] );
+			},
+			$spans
 		);
 	}
 
@@ -395,6 +409,9 @@ final class ReplaceInPost {
 			return $denied;
 		}
 		$replace = (string) ( $input['replace'] ?? '' );
+		if ( false !== strpos( $find . $replace, self::HIDDEN ) ) {
+			return Support::error( 'bad_value', __( 'find and replace cannot contain control characters.', 'mcp-ai-agent' ) );
+		}
 		$masking = ! Redact::shares_contact_details();
 		if ( Redact::refuses_search( $find ) || Redact::refuses_search( $replace ) ) {
 			return Redact::search_refused_error();
@@ -402,7 +419,6 @@ final class ReplaceInPost {
 		if ( $regex && $masking ) {
 			return Redact::regex_refused_error();
 		}
-		$text_only = ! $regex && false === strpos( $find, '<' );
 		$text_only = ! $regex && false === strpos( $find, '<' );
 		if ( $text_only && ( false !== strpos( $replace, '<!--' ) || false !== strpos( $replace, '-->' ) ) ) {
 			return Support::error( 'breaks_blocks', __( 'A text replacement cannot add comment markers such as <!-- or -->. To change block markup, include it in find or use update-post-blocks.', 'mcp-ai-agent' ) );
@@ -414,13 +430,21 @@ final class ReplaceInPost {
 		$report  = array();
 		foreach ( $chosen as $name ) {
 			$column = self::FIELDS[ $name ];
-			$result = self::apply( $pattern, $regex, $replace, (string) $post->$column, $text_only, $masking );
+			$old    = (string) $post->$column;
+			$result = self::apply( $pattern, $regex, $replace, $old, $text_only, $masking );
 			if ( is_wp_error( $result ) ) {
 				return $result;
 			}
 			list( $new, $count, $snippets ) = $result;
 			if ( 0 === $count ) {
 				continue;
+			}
+			if ( $masking ) {
+				$before = self::addresses( $old );
+				// A change that reshapes an address, such as text added right after it, reads as no match so it can't be used to probe one.
+				if ( null === $before || $before !== self::addresses( $new ) ) {
+					continue;
+				}
 			}
 			if ( 'content' === $name && ! BlockMarkup::keeps_structure( $post->post_content, $new, $text_only ) ) {
 				return Support::error( 'breaks_blocks', __( 'That replacement would break the block markup or change the post\'s block structure, so nothing was changed. Use update-post-blocks to change blocks.', 'mcp-ai-agent' ) );

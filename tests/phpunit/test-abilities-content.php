@@ -612,6 +612,24 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		}
 		$this->assertSame( $content, get_post( $id )->post_content );
 
+		$edges = array(
+			'right after an address'  => array( 'find' => ' or', 'replace' => 'x or' ),
+			'right before an address' => array( 'find' => 'to ', 'replace' => 'to x' ),
+			'after an IP'             => array( 'find' => ' about', 'replace' => '1 about' ),
+			'only inside an address'  => array( 'find' => 'doe', 'replace' => 'x' ),
+			'into an address'         => array( 'find' => 'Write', 'replace' => 'x', 'fields' => array( 'content' ) ),
+		);
+		$edges['into an address']['find'] = 'or 2';
+		foreach ( $edges as $label => $edge ) {
+			foreach ( array( true, false ) as $dry ) {
+				$nothing = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'zzqqzz', 'replace' => $edge['replace'], 'dry_run' => $dry ) );
+				$out     = $this->run_ability( 'replace-in-post', array_merge( array( 'post_id' => $id, 'dry_run' => $dry ), $edge ) );
+				$this->assertSame( wp_json_encode( $nothing ), wp_json_encode( $out ), $label );
+			}
+		}
+		$this->assertSame( $content, get_post( $id )->post_content );
+		$this->assertWPError( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => "a\x1e", 'replace' => 'x', 'dry_run' => true ) ), 'the placeholder can not be searched for' );
+
 		$ok = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'jane', 'replace' => 'June' ) ) );
 		$this->assertSame( 1, $ok['replaced'], 'only the hit clear of the address counts' );
 		$this->assertSame( 'Write to jane.doe@example.com or 203.0.113.77 about the June plan.', get_post( $id )->post_content );
