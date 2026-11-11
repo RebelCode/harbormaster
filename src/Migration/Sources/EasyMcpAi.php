@@ -590,7 +590,7 @@ final class EasyMcpAi implements Source {
 		$seen = array();
 		if ( $this->table_exists( 'audit_log' ) ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT tool_name, COUNT(*) AS calls FROM %i GROUP BY tool_name ORDER BY calls DESC LIMIT 300', $this->table( 'audit_log' ) ), ARRAY_A );
+			$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT tool_name, COUNT(*) AS calls FROM %i GROUP BY tool_name ORDER BY calls DESC, tool_name ASC LIMIT 300', $this->table( 'audit_log' ) ), ARRAY_A );
 			foreach ( (array) $rows as $row ) {
 				$tool = self::normalize_tool( (string) $row['tool_name'] );
 				if ( '' === $tool || isset( $map[ $tool ] ) ) {
