@@ -209,8 +209,9 @@ final class Mailer {
 
 	/**
 	 * The preview for an email, and whether it is the whole of it. A shortened
-	 * one, or one with part of the input blanked out as a secret, gets no
-	 * buttons: nobody decides from a part of the request.
+	 * one, or one with part of the request blanked out as a secret or masked
+	 * as contact details, gets no buttons: nobody decides from a part of the
+	 * request.
 	 *
 	 * @param array<string,mixed> $row
 	 * @return array{text:string,complete:bool,hidden:bool}
@@ -218,7 +219,7 @@ final class Mailer {
 	public static function email_preview( array $row ): array {
 		$text   = self::preview_text( $row );
 		$fits   = mb_strlen( $text ) <= self::EMAIL_PREVIEW_MAX;
-		$hidden = self::input_scrubbed( $row );
+		$hidden = self::partly_hidden( $row );
 		return array(
 			'text'     => $fits ? $text : mb_substr( $text, 0, self::EMAIL_PREVIEW_MAX ) . '…',
 			'complete' => $fits && ! $hidden,
@@ -229,7 +230,11 @@ final class Mailer {
 	/**
 	 * @param array<string,mixed> $row
 	 */
-	private static function input_scrubbed( array $row ): bool {
+	private static function partly_hidden( array $row ): bool {
+		$preview = Preview::decode( (string) ( $row['preview'] ?? '' ) );
+		if ( null !== $preview && Redact::personal( $preview, array(), true ) !== $preview ) {
+			return true;
+		}
 		$stored = (string) ( $row['input'] ?? '' );
 		if ( '' === $stored ) {
 			return false;
@@ -237,7 +242,7 @@ final class Mailer {
 		$decoded   = json_decode( $stored, true );
 		$value     = null === $decoded ? $stored : $decoded;
 		$truncated = false;
-		return Journal::scrub( $value, $truncated, 0, 0 ) !== $value || $truncated;
+		return Redact::personal( Journal::scrub( $value, $truncated, 0, 0 ), array(), true ) !== $value || $truncated;
 	}
 
 	/**
@@ -364,7 +369,7 @@ final class Mailer {
 	 */
 	private static function partial_note( array $item, bool $outside = false ): string {
 		if ( $item['hidden'] ) {
-			return $outside ? __( 'Part of this request is blanked out in email, so a site administrator decides it in WordPress.', 'mcp-ai-agent' ) : __( 'Part of this request is blanked out in email, so it is decided in WordPress.', 'mcp-ai-agent' );
+			return $outside ? __( 'Part of this request is blanked out or masked in email, so a site administrator decides it in WordPress.', 'mcp-ai-agent' ) : __( 'Part of this request is blanked out or masked in email, so it is decided in WordPress.', 'mcp-ai-agent' );
 		}
 		return $outside ? __( 'This request is too long to show here in full, so a site administrator decides it in WordPress.', 'mcp-ai-agent' ) : __( 'This request is too long to show here in full, so it is decided in WordPress.', 'mcp-ai-agent' );
 	}

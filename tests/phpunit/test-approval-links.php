@@ -618,7 +618,7 @@ class Test_Approval_Links extends TestCase {
 			'title'   => 'Contact jane.doe@example.org from 203.0.113.9',
 			'post_id' => 5,
 		);
-		$this->request( 'other-plugin/tag-item', false, false, $input );
+		$masked = $this->request( 'other-plugin/tag-item', false, false, $input );
 		global $wpdb;
 		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET preview = %s', Schema::table( 'approvals' ), wp_json_encode( array( 'title' => 'Email jane.doe@example.org', 'facts' => array( array( 'Customer email', 'jane.doe@example.org' ), array( 'IP', '203.0.113.9' ) ) ) ) ) );
 		Mailer::flush();
@@ -628,7 +628,8 @@ class Test_Approval_Links extends TestCase {
 			$this->assertStringNotContainsString( '203.0.113.9', $mail['message'] );
 			$this->assertStringContainsString( 'j***@e***.org', $mail['message'] );
 		}
-		$token = array_values( $this->tokens_in_mail( $this->owner_email ) )[0];
+		$this->assertSame( array(), $this->tokens_in_mail( $this->owner_email ), 'a masked request gets no buttons' );
+		$token = $this->token( $masked, Links::APPROVE, $this->owner_email, $this->admin_id );
 		$this->assertStringNotContainsString( 'jane.doe@example.org', Endpoint::render( $this->get( $token ) ) );
 
 		$this->mails = array();
@@ -736,10 +737,35 @@ class Test_Approval_Links extends TestCase {
 		foreach ( array( $owner, $client ) as $message ) {
 			$this->assertSame( 1, substr_count( $message, '>Approve<' ), 'only the request shown whole gets buttons' );
 			$this->assertStringNotContainsString( 'live-key-should-not-show', $message );
-			$this->assertStringContainsString( 'blanked out in email', $message );
+			$this->assertStringContainsString( 'blanked out or masked in email', $message );
 		}
 		$this->assertStringContainsString( '>Review in WordPress<', $owner );
 		$this->assertCount( 2, $this->tokens_in_mail( self::CLIENT ), 'buttons for the plain request only' );
+	}
+
+	public function test_a_request_with_masked_contact_details_gets_no_buttons(): void {
+		$masked = $this->low_with( array( 'post_id' => 4, 'title' => 'Write to jane.doe@example.org' ) );
+		$this->assertFalse( Mailer::email_preview( Guard::get_approval( $masked ) )['complete'] );
+		$preview = $this->low_with( array( 'post_id' => 5, 'title' => 'plain' ) );
+		global $wpdb;
+		$wpdb->update( Schema::table( 'approvals' ), array( 'preview' => wp_json_encode( array( 'title' => 'Email jane.doe@example.org' ) ) ), array( 'id' => $preview ) );
+		$this->assertFalse( Mailer::email_preview( Guard::get_approval( $preview ) )['complete'], 'masked in the preview' );
+
+		Mailer::flush();
+		foreach ( array( $this->mails[0]['message'], $this->mails[1]['message'] ) as $message ) {
+			$this->assertStringNotContainsString( '>Approve<', $message );
+			$this->assertStringNotContainsString( 'jane.doe@example.org', $message );
+			$this->assertStringContainsString( 'blanked out or masked in email', $message );
+		}
+		$this->assertStringContainsString( '>Review in WordPress<', $this->mails[0]['message'] );
+		$this->assertSame( array(), $this->tokens_in_mail( self::CLIENT ) );
+		$this->assertSame( array(), $this->tokens_in_mail( $this->owner_email ) );
+
+		$this->mails = array();
+		Settings::update( array( 'share_customer_contact' => true ) );
+		$this->low_with( array( 'post_id' => 6, 'title' => 'Write to jane.doe@example.org' ) );
+		Mailer::flush();
+		$this->assertSame( 1, substr_count( $this->mails[1]['message'], '>Approve<' ), 'control: nothing is masked while contact details are shared' );
 	}
 
 	private function low_with( array $input ): int {
