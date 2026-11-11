@@ -130,11 +130,15 @@ final class MigrateScreen {
 	private static function run_form( Source $source, Plan $plan ): void {
 		Screens::form_open( Actions::RUN_MIGRATION, 'mcpaa-migrate-form' );
 		echo '<input type="hidden" name="source" value="' . esc_attr( $source->id() ) . '">';
+		echo '<input type="hidden" name="plan" value="' . esc_attr( $plan->digest() ) . '">';
 		echo '<fieldset><legend class="screen-reader-text">' . esc_html__( 'What to import', 'mcp-ai-agent' ) . '</legend>';
 		foreach ( $plan->sections as $id => $section ) {
 			echo '<label><input type="checkbox" name="sections[]" value="' . esc_attr( (string) $id ) . '" checked> ' . esc_html( (string) $section['label'] ) . '</label> ';
 		}
 		echo '</fieldset>';
+		foreach ( $plan->warnings as $warning ) {
+			echo '<p class="description mcpaa-migrate-warning"><strong>' . esc_html( $warning ) . '</strong></p>';
+		}
 		/* translators: %s: plugin name */
 		echo '<p><button type="submit" class="button button-primary">' . esc_html( sprintf( __( 'Import from %s', 'mcp-ai-agent' ), $source->label() ) ) . '</button> ';
 		echo '<span class="description">' . esc_html__( 'Running it again imports only what is new.', 'mcp-ai-agent' ) . '</span></p>';

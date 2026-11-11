@@ -108,13 +108,17 @@ final class EasyMcpAi implements Source {
 		$tools    = $this->plan_tools();
 
 		$plan->data = array(
-			'settings'      => $settings['values'],
-			'holds_edits'   => $settings['edits'],
-			'disable'       => $tools['disable'],
-			'bridge'        => $tools['bridge'],
-			'allow'         => $tools['allow'],
-			'retention'     => $settings['values']['audit_retention_days'] ?? (int) Settings::get( 'audit_retention_days' ),
+			'settings'    => $settings['values'],
+			'holds_edits' => $settings['edits'],
+			'disable'     => $tools['disable'],
+			'bridge'      => $tools['bridge'],
+			'allow'       => $tools['allow'],
+			'release'     => $tools['release'],
+			'retention'   => $settings['values']['audit_retention_days'] ?? (int) Settings::get( 'audit_retention_days' ),
 		);
+		if ( ! $settings['edits'] ) {
+			$plan->warnings[] = __( 'Importing Settings turns off approval for edits to published content on the "Migrated from Easy MCP AI" connection: it will change live posts and pages without waiting for you. Untick Settings to keep those approvals on.', 'mcp-ai-agent' );
+		}
 
 		$plan->add_section( Plan::SECTION_SETTINGS, __( 'Settings', 'mcp-ai-agent' ), $settings['counts'], $settings['items'], $settings['notes'] );
 		$plan->add_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'mcp-ai-agent' ), $tools['counts'], $tools['items'], $tools['notes'] );
@@ -290,7 +294,7 @@ final class EasyMcpAi implements Source {
 	 * Which of this plugin's abilities to switch off, and what to do about
 	 * bridged abilities.
 	 *
-	 * @return array{disable:array<int,string>,bridge:?bool,allow:array<int,string>,counts:array<string,int>,items:array<int,array<string,string>>,notes:array<int,string>,unmapped_off:array<int,string>}
+	 * @return array{disable:array<int,string>,bridge:?bool,allow:array<int,string>,release:array<int,string>,counts:array<string,int>,items:array<int,array<string,string>>,notes:array<int,string>,unmapped_off:array<int,string>}
 	 */
 	private function plan_tools(): array {
 		$map = self::tool_map();
@@ -401,6 +405,11 @@ final class EasyMcpAi implements Source {
 		}
 		$unmapped_off = array_values( array_unique( $unmapped_off ) );
 
+		$release = Release::held( $allowed );
+		$lines   = Release::plan_lines( $release );
+		$items   = array_merge( $items, $lines['items'] );
+		$notes   = array_merge( $notes, $lines['notes'] );
+
 		if ( $unmapped_off ) {
 			$notes[] = sprintf(
 				/* translators: %d: number of tools */
@@ -413,6 +422,7 @@ final class EasyMcpAi implements Source {
 			'disable'      => array_values( array_unique( $disable ) ),
 			'bridge'       => $bridge,
 			'allow'        => $allowed,
+			'release'      => $release,
 			'counts'       => array(
 				'to_switch_off' => count( $disable ) - $already,
 				'already_off'   => $already,

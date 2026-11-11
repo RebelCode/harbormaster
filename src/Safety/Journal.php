@@ -75,6 +75,13 @@ final class Journal {
 
 	private const SECRET_WORDS = array( 'password', 'pass', 'passwd', 'passphrase', 'pwd', 'secret', 'token', 'key', 'auth', 'authorization', 'credential', 'credentials', 'signature', 'salt', 'card', 'iban', 'cvv', 'cvc', 'apikey', 'privatekey', 'clientsecret', 'licensekey', 'accesstoken' );
 
+	/**
+	 * Prefix of a value kept only as a keyed hash: a post password, or a meta
+	 * value under a key that names a secret. It shows that the value changed
+	 * and can't be put back.
+	 */
+	public const HASHED = 'mcpaa-hashed:';
+
 	private static string $last_error = '';
 
 	/** @var array<int,array<string,mixed>> */
@@ -571,6 +578,9 @@ final class Journal {
 		foreach ( self::POST_FIELDS as $field ) {
 			$fields[ $field ] = $post->$field;
 		}
+		if ( '' !== (string) $post->post_password ) {
+			$fields['post_password'] = self::hashed( (string) $post->post_password );
+		}
 		if ( self::NO_DATE === $post->post_date_gmt && in_array( $post->post_status, self::FLOATING_STATUSES, true ) ) {
 			$fields['post_date'] = self::NO_DATE;
 		}
@@ -581,7 +591,8 @@ final class Journal {
 			if ( in_array( (string) $key, $ignored, true ) ) {
 				continue;
 			}
-			$meta[ $key ] = array_map( 'maybe_unserialize', (array) $values );
+			$values       = array_map( 'maybe_unserialize', (array) $values );
+			$meta[ $key ] = self::is_secret_key( (string) $key ) ? array( self::hashed( $values ) ) : $values;
 		}
 
 		$terms = array();
@@ -597,6 +608,23 @@ final class Journal {
 			'meta'   => $meta,
 			'terms'  => $terms,
 		);
+	}
+
+	/**
+	 * @param mixed $value
+	 */
+	private static function hashed( $value ): string {
+		return self::HASHED . hash_hmac( 'sha256', (string) wp_json_encode( $value ), wp_salt( 'auth' ) );
+	}
+
+	/**
+	 * @param mixed $value
+	 */
+	public static function is_hashed( $value ): bool {
+		if ( is_array( $value ) && 1 === count( $value ) && isset( $value[0] ) ) {
+			$value = $value[0];
+		}
+		return is_string( $value ) && 0 === strpos( $value, self::HASHED );
 	}
 
 	/**
@@ -636,6 +664,14 @@ final class Journal {
 	 */
 	public static function restore_post_parts( int $post_id, array $before ): bool {
 		$fields = (array) $before['fields'];
+		if ( isset( $fields['post_password'] ) && self::is_hashed( $fields['post_password'] ) ) {
+			$current = self::snapshot_post( $post_id );
+			// Only a hash was kept. Putting the post back without its password would publish protected content.
+			if ( ( $current['fields']['post_password'] ?? '' ) !== $fields['post_password'] ) {
+				return false;
+			}
+			unset( $fields['post_password'] );
+		}
 		if ( ! get_post( $post_id ) ) {
 			if ( ! isset( $fields['post_type'], $fields['post_title'] ) ) {
 				return false;
@@ -660,7 +696,8 @@ final class Journal {
 		$meta    = isset( $before['meta'] ) && is_array( $before['meta'] ) ? $before['meta'] : array();
 		foreach ( $meta as $key => $values ) {
 			$key = (string) $key;
-			if ( in_array( $key, $ignored, true ) ) {
+			// A secret kept only as a hash can't be put back; whatever the post holds now stays.
+			if ( in_array( $key, $ignored, true ) || self::is_hashed( $values ) ) {
 				continue;
 			}
 			delete_post_meta( $post_id, wp_slash( $key ) );

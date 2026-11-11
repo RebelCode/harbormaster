@@ -70,6 +70,10 @@ final class Diff {
 			if ( $old === $new || in_array( $key, array( 'post_date', 'post_date_gmt' ), true ) ) {
 				continue;
 			}
+			if ( 'post_password' === $key ) {
+				$html .= self::field_row( __( 'Password', 'mcp-ai-agent' ), '', '' === $old ? __( 'set', 'mcp-ai-agent' ) : ( '' === $new ? __( 'removed', 'mcp-ai-agent' ) : __( 'changed', 'mcp-ai-agent' ) ) );
+				continue;
+			}
 			$html .= self::field_row( self::label( (string) $key ), self::flat( $old ), self::flat( $new ) );
 		}
 
@@ -80,12 +84,39 @@ final class Diff {
 		foreach ( $parts as $part => $label ) {
 			$old = array_diff_key( (array) ( $before[ $part ] ?? array() ), array_flip( array( '_pingme', '_encloseme' ) ) );
 			$new = array_diff_key( (array) ( $after[ $part ] ?? array() ), array_flip( array( '_pingme', '_encloseme' ) ) );
+			if ( 'meta' === $part ) {
+				list( $old, $new ) = self::hide_secrets( $old, $new );
+			}
 			if ( $old !== $new ) {
 				$html .= self::field_row( $label, self::pretty( $old ), self::pretty( $new ) );
 			}
 		}
 
 		return '' !== $html ? $html : self::note( __( 'No visible difference.', 'mcp-ai-agent' ) );
+	}
+
+	/**
+	 * Meta values the journal kept only as a hash show as hidden.
+	 *
+	 * @param array<string,mixed> $before
+	 * @param array<string,mixed> $after
+	 * @return array{0:array<string,mixed>,1:array<string,mixed>}
+	 */
+	private static function hide_secrets( array $before, array $after ): array {
+		foreach ( array_unique( array_merge( array_keys( $before ), array_keys( $after ) ) ) as $key ) {
+			$was = $before[ $key ] ?? null;
+			$now = $after[ $key ] ?? null;
+			if ( ! Journal::is_hashed( $was ) && ! Journal::is_hashed( $now ) ) {
+				continue;
+			}
+			if ( null !== $was ) {
+				$before[ $key ] = __( '(hidden)', 'mcp-ai-agent' );
+			}
+			if ( null !== $now ) {
+				$after[ $key ] = $was === $now ? __( '(hidden)', 'mcp-ai-agent' ) : __( '(hidden, changed)', 'mcp-ai-agent' );
+			}
+		}
+		return array( $before, $after );
 	}
 
 	/**

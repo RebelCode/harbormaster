@@ -35,6 +35,9 @@ final class Plan {
 	/** @var array<int,string> */
 	public array $notes = array();
 
+	/** @var array<int,string> What the import weakens, shown before it runs. */
+	public array $warnings = array();
+
 	/** @var array<string,mixed> */
 	public array $data = array();
 
@@ -73,6 +76,14 @@ final class Plan {
 			'reconnect' => $this->reconnect,
 			'unmapped'  => $this->unmapped,
 			'notes'     => $this->notes,
+			'warnings'  => $this->warnings,
 		);
+	}
+
+	/**
+	 * Binds a run to the plan that was reviewed: the same data hashes the same.
+	 */
+	public function digest(): string {
+		return hash( 'sha256', (string) wp_json_encode( array( $this->source_id, $this->data ) ) );
 	}
 }

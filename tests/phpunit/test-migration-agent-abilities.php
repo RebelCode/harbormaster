@@ -249,7 +249,11 @@ class Test_Migration_Agent_Abilities extends Migration_Source_Testcase {
 		$this->assertContains( 'other-plugin/allowed-one', \RebelCode\McpAiAgent\ToolGate\Gate::held() );
 
 		update_option( 'aafm_enabled_bridged_abilities', array( 'other-plugin/allowed-one' ) );
-		$this->source->run( $this->source->plan() );
+		$plan = $this->source->plan();
+		$this->assertSame( array( 'other-plugin/allowed-one' ), $plan->data['release'] );
+		$this->assertSame( 'released', array_column( $plan->sections['tools']['items'], 'to', 'label' )['other-plugin/allowed-one'] ?? null );
+		$this->assertStringContainsString( 'Released from hold: other-plugin/allowed-one.', implode( ' ', $plan->sections['tools']['notes'] ) );
+		$this->source->run( $plan );
 
 		$held = \RebelCode\McpAiAgent\ToolGate\Gate::held();
 		$this->assertNotContains( 'other-plugin/allowed-one', $held );

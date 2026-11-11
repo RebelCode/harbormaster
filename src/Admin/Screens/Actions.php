@@ -285,12 +285,16 @@ final class Actions {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing
 		$source = isset( $_POST['source'] ) ? Registry::get( sanitize_key( wp_unslash( $_POST['source'] ) ) ) : null;
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		$only = isset( $_POST['sections'] ) && is_array( $_POST['sections'] ) ? array_map( 'sanitize_key', wp_unslash( $_POST['sections'] ) ) : array();
+		$only     = isset( $_POST['sections'] ) && is_array( $_POST['sections'] ) ? array_map( 'sanitize_key', wp_unslash( $_POST['sections'] ) ) : array();
+		$reviewed = isset( $_POST['plan'] ) ? sanitize_key( wp_unslash( $_POST['plan'] ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 		if ( null === $source || ! $source->detect() ) {
 			self::finish( 'migrate', array( 'mcpaa_notice' => 'migrate_failed' ) );
 		}
 		$plan = $source->plan();
+		if ( ! hash_equals( $plan->digest(), $reviewed ) ) {
+			self::finish( 'migrate', array( 'mcpaa_notice' => 'migrate_changed' ) );
+		}
 		$only = array_values( array_intersect( $plan->section_ids(), $only ) );
 		if ( ! $only ) {
 			self::finish( 'migrate', array( 'mcpaa_notice' => 'migrate_nothing' ) );

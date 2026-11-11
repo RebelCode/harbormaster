@@ -155,6 +155,7 @@ final class Screens {
 			'migrate_partial' => array( 'warning', __( 'Import stopped at the time limit. Run it again to continue where it left off.', 'mcp-ai-agent' ) ),
 			'migrate_failed'  => array( 'error', __( 'That plugin was not found, so nothing was imported.', 'mcp-ai-agent' ) ),
 			'migrate_nothing' => array( 'warning', __( 'Pick at least one thing to import.', 'mcp-ai-agent' ) ),
+			'migrate_changed' => array( 'warning', __( 'What the import would do changed since this page loaded, so nothing was imported. Review the plan below again before importing.', 'mcp-ai-agent' ) ),
 			'source_off'      => array( 'success', __( 'The plugin is deactivated. Its data is still in the database.', 'mcp-ai-agent' ) ),
 			'source_off_fail' => array( 'error', __( 'The plugin could not be deactivated.', 'mcp-ai-agent' ) ),
 			'approval_mail_saved'   => array( 'success', __( 'Approval email settings saved.', 'mcp-ai-agent' ) ),
