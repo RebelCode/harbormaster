@@ -292,6 +292,23 @@ class Test_Tool_Gate extends TestCase {
 		$this->assertArrayNotHasKey( $session, Gate::stale_connections() );
 	}
 
+	public function test_a_connection_on_a_narrower_profile_is_not_reported_as_stale(): void {
+		$this->register_third_party( 'gate-profile/one' );
+		$this->baseline();
+		$profile = Repository::get( Repository::create( array( 'preset' => 'read-only', 'name' => 'Reader' ) ) );
+		Profiles::activate( $profile );
+		list( $session, $names ) = $this->connect_and_list();
+		Profiles::deactivate();
+
+		$this->assertNotContains( 'mcp-ai-agent-create-post', $names, 'control: the profile narrowed the list' );
+		$this->assertNotSame( Gate::current_fingerprint(), Gate::connections()[ $session ]['fingerprint'], 'control: it differs from the list an unprofiled viewer gets' );
+		$this->assertSame( array(), Gate::stale_connections() );
+
+		Settings::update( array( 'disabled_abilities' => array( 'mcp-ai-agent/get-site-info' ) ) );
+		Gate::reset();
+		$this->assertArrayHasKey( $session, Gate::stale_connections(), 'a real change still shows' );
+	}
+
 	public function test_stale_notice_shows_on_the_tools_screen(): void {
 		$this->register_third_party( 'gate-notice/one' );
 		$this->baseline();
