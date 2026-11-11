@@ -8,7 +8,7 @@ defined( 'ABSPATH' ) || exit;
 
 final class Schema {
 
-	public const VERSION        = 8;
+	public const VERSION        = 9;
 	public const VERSION_OPTION = 'mcpaa_db_version';
 
 	public static function table( string $name ): string {
