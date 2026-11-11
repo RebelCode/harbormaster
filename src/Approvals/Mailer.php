@@ -292,7 +292,7 @@ final class Mailer {
 		foreach ( $items as $item ) {
 			$row  = $item['row'];
 			$out .= '<div style="border:1px solid #c3c4c7;padding:12px 16px;margin:0 0 16px">';
-			$out .= '<p style="margin:0 0 6px"><strong>' . esc_html__( 'Tool', 'mcp-ai-agent' ) . ':</strong> <code>' . esc_html( (string) $row['ability'] ) . '</code><br>';
+			$out .= '<p style="margin:0 0 6px"><strong>' . esc_html__( 'Tool', 'mcp-ai-agent' ) . ':</strong> ' . wp_kses_post( Screens::tool_html( (string) $row['ability'] ) ) . '<br>';
 			$out .= '<strong>' . esc_html__( 'Connection', 'mcp-ai-agent' ) . ':</strong> ' . esc_html( self::connection( $row ) ) . '<br>';
 			$out .= '<strong>' . esc_html__( 'Risk', 'mcp-ai-agent' ) . ':</strong> ' . esc_html( Tier::label( $item['tier'] ) ) . '</p>';
 			if ( '' !== $item['preview'] ) {
@@ -330,7 +330,8 @@ final class Mailer {
 		$lines = array( sprintf( _n( 'An AI agent on %s is waiting for approval:', 'AI agents on %s are waiting for approval:', count( $items ), 'mcp-ai-agent' ), $site ), '' );
 		foreach ( $items as $item ) {
 			$row     = $item['row'];
-			$lines[] = __( 'Tool', 'mcp-ai-agent' ) . ': ' . $row['ability'];
+			$tool    = Screens::tool_label( (string) $row['ability'] );
+			$lines[] = __( 'Tool', 'mcp-ai-agent' ) . ': ' . $tool . ( $tool === $row['ability'] ? '' : ' (' . $row['ability'] . ')' );
 			$lines[] = __( 'Connection', 'mcp-ai-agent' ) . ': ' . self::connection( $row );
 			$lines[] = __( 'Risk', 'mcp-ai-agent' ) . ': ' . Tier::label( $item['tier'] );
 			if ( '' !== $item['preview'] ) {

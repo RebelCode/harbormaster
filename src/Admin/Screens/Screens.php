@@ -192,6 +192,17 @@ final class Screens {
 		return $ts ? sprintf( __( '%s ago', 'mcp-ai-agent' ), human_time_diff( $ts ) ) : '';
 	}
 
+	public static function tool_label( string $ability ): string {
+		$tool  = function_exists( 'wp_has_ability' ) && wp_has_ability( $ability ) ? wp_get_ability( $ability ) : null;
+		$label = $tool ? (string) $tool->get_label() : '';
+		return '' === $label ? $ability : $label;
+	}
+
+	public static function tool_html( string $ability ): string {
+		$label = self::tool_label( $ability );
+		return esc_html( $label ) . ( $label === $ability ? '' : ' <code class="mcpaa-muted">' . esc_html( $ability ) . '</code>' );
+	}
+
 	public static function client_label( string $client_id, int $user_id = 0 ): string {
 		if ( 'app-password' === $client_id ) {
 			return __( 'Application Password', 'mcp-ai-agent' );
