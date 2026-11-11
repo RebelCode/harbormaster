@@ -36,6 +36,11 @@ final class Packs {
 	/** @var array<string,string> Journal object type => pack id. */
 	private static array $types = array();
 
+	/** @var array<string,string> Full ability name => id of the pack that registered it. */
+	private static array $registered = array();
+
+	private static bool $abilities_ready = false;
+
 	/** @var array<string,true>|null */
 	private static ?array $pii_keys = null;
 
@@ -104,15 +109,18 @@ final class Packs {
 	 */
 	public static function register_abilities(): void {
 		self::init();
+		self::$abilities_ready = true;
 		foreach ( self::$packs as $pack ) {
 			if ( self::STATE_ACTIVE !== self::status( $pack )['state'] ) {
 				continue;
 			}
 			foreach ( $pack->abilities as $ability ) {
-				if ( function_exists( 'wp_has_ability' ) && wp_has_ability( Registry::PREFIX . $ability['name'] ) ) {
+				$full = Registry::PREFIX . $ability['name'];
+				if ( function_exists( 'wp_has_ability' ) && wp_has_ability( $full ) ) {
 					continue;
 				}
 				self::register_ability( $pack, $ability );
+				self::$registered[ $full ] = $pack->id;
 			}
 		}
 	}
@@ -134,12 +142,20 @@ final class Packs {
 			return null;
 		}
 		$short = substr( $name, strlen( Registry::PREFIX ) );
-		foreach ( self::all() as $pack ) {
-			if ( isset( $pack->abilities[ $short ] ) ) {
-				return $pack;
-			}
+		$pack  = self::get( self::$registered[ $name ] ?? '' );
+		return null !== $pack && isset( $pack->abilities[ $short ] ) ? $pack : null;
+	}
+
+	/**
+	 * Whether an ability with this name is already registered by anything
+	 * other than the pack, either the plugin itself or another plugin.
+	 */
+	private static function name_taken( string $pack, string $name ): bool {
+		$full = Registry::PREFIX . $name;
+		if ( ( self::$registered[ $full ] ?? '' ) === $pack ) {
+			return false;
 		}
-		return null;
+		return Support::is_registered( $full ) || ( ( self::$abilities_ready || did_action( 'wp_abilities_api_init' ) ) && function_exists( 'wp_has_ability' ) && wp_has_ability( $full ) );
 	}
 
 	/**
@@ -176,6 +192,9 @@ final class Packs {
 		$map = array();
 		foreach ( self::all() as $pack ) {
 			foreach ( $pack->abilities as $ability ) {
+				if ( self::name_taken( $pack->id, $ability['name'] ) ) {
+					continue;
+				}
 				$map[ Registry::PREFIX . $ability['name'] ] = $ability['tags'];
 			}
 		}
@@ -411,6 +430,9 @@ final class Packs {
 			if ( isset( $other->abilities[ $name ] ) ) {
 				return $fail( __( 'another pack already registers this name', 'mcp-ai-agent' ) );
 			}
+		}
+		if ( self::name_taken( $pack, $name ) ) {
+			return $fail( __( 'an ability with this name already exists', 'mcp-ai-agent' ) );
 		}
 		foreach ( array( 'label', 'description' ) as $required ) {
 			if ( empty( $def[ $required ] ) || ! is_string( $def[ $required ] ) ) {
