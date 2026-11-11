@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Safety;
 
+use RebelCode\McpAiAgent\Auth\BearerAuth;
 use RebelCode\McpAiAgent\Server;
 
 defined( 'ABSPATH' ) || exit;
@@ -55,10 +56,10 @@ final class Context {
 
 		$session_id = sanitize_text_field( (string) $request->get_header( 'Mcp-Session-Id' ) );
 		if ( '' === $session_id ) {
-			$session_id = self::token_session_id( $request, $user_id, $client_id );
+			$session_id = self::token_session_id( $user_id, $client_id );
 		}
 
-		return new Context( substr( $session_id, 0, 191 ), substr( sanitize_text_field( $client_id ), 0, 191 ), $user_id, self::credential_binding( $request, $user_id, $client_id ) );
+		return new Context( substr( $session_id, 0, 191 ), substr( sanitize_text_field( $client_id ), 0, 191 ), $user_id, self::credential_binding( $user_id, $client_id ) );
 	}
 
 	/**
@@ -111,14 +112,8 @@ final class Context {
 		return $this->user_id;
 	}
 
-	private static function credential_binding( \WP_REST_Request $request, int $user_id, string $client_id ): string {
-		$credential = '';
-		if ( function_exists( 'rest_get_authenticated_app_password' ) ) {
-			$credential = (string) rest_get_authenticated_app_password();
-		}
-		if ( '' === $credential ) {
-			$credential = (string) $request->get_header( 'Authorization' );
-		}
+	private static function credential_binding( int $user_id, string $client_id ): string {
+		$credential = self::credential();
 		return '' === $credential ? '' : hash_hmac( 'sha256', $user_id . '|' . $client_id . '|' . $credential, wp_salt( 'auth' ) );
 	}
 
@@ -126,14 +121,22 @@ final class Context {
 	 * A stable id for clients that send no Mcp-Session-Id header, derived from
 	 * the credential without storing it.
 	 */
-	private static function token_session_id( \WP_REST_Request $request, int $user_id, string $client_id ): string {
-		$credential = '';
+	private static function token_session_id( int $user_id, string $client_id ): string {
+		return 'tok-' . substr( hash_hmac( 'sha256', $user_id . '|' . $client_id . '|' . self::credential(), wp_salt( 'auth' ) ), 0, 32 );
+	}
+
+	/**
+	 * The connection behind the request: the Application Password's uuid, or
+	 * the OAuth refresh-token family, which survives access-token refreshes.
+	 */
+	private static function credential(): string {
 		if ( function_exists( 'rest_get_authenticated_app_password' ) ) {
-			$credential = (string) rest_get_authenticated_app_password();
+			$uuid = (string) rest_get_authenticated_app_password();
+			if ( '' !== $uuid ) {
+				return 'app:' . $uuid;
+			}
 		}
-		if ( '' === $credential ) {
-			$credential = (string) $request->get_header( 'Authorization' );
-		}
-		return 'tok-' . substr( hash_hmac( 'sha256', $user_id . '|' . $client_id . '|' . $credential, wp_salt( 'auth' ) ), 0, 32 );
+		$family = BearerAuth::family_id();
+		return '' === $family ? '' : 'oauth:' . $family;
 	}
 }

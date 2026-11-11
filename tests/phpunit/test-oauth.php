@@ -13,7 +13,12 @@ use RebelCode\McpAiAgent\Auth\RedirectableError;
 use RebelCode\McpAiAgent\Auth\RoleCeiling;
 use RebelCode\McpAiAgent\Auth\Store;
 use RebelCode\McpAiAgent\Auth\WellKnown;
+use RebelCode\McpAiAgent\Profiles\Presets;
+use RebelCode\McpAiAgent\Profiles\Profiles;
+use RebelCode\McpAiAgent\Profiles\Repository;
 use RebelCode\McpAiAgent\Safety\Context;
+use RebelCode\McpAiAgent\Safety\Guard;
+use RebelCode\McpAiAgent\Safety\GuardException;
 use RebelCode\McpAiAgent\Schema;
 use RebelCode\McpAiAgent\Server;
 
@@ -319,6 +324,54 @@ class Test_OAuth extends TestCase {
 		$this->assertFalse( $this->bearer_request( $second['access_token'], '/wp-json/mcp-ai-agent/mcp' ) );
 		$this->assertOAuthError( 'invalid_grant', fn() => $this->refresh( $second ) );
 		$this->assertSame( 1, $this->count_rows( 'audit', "event = 'oauth_refresh_replay'" ) );
+	}
+
+	public function test_an_approval_survives_an_access_token_refresh_in_the_same_family(): void {
+		$profile = Repository::get(
+			Repository::create(
+				array(
+					'name'          => 'Refresh',
+					'preset'        => Presets::FULL,
+					'approval_mode' => 'ask-all-writes',
+					'user_id'       => $this->admin_id,
+				)
+			)
+		);
+		$input = array( 'post_id' => 9, 'title' => 'after refresh' );
+		$first = $this->connect();
+
+		$held = $this->guarded_bearer_call( $first['access_token'], $profile, $input );
+		$this->assertInstanceOf( GuardException::class, $held );
+		$this->assertTrue( Guard::decide( (int) $held->approval_id(), Guard::STATUS_APPROVED, $this->admin_id ) );
+
+		$other = $this->guarded_bearer_call( $this->connect()['access_token'], $profile, $input );
+		$this->assertInstanceOf( GuardException::class, $other, 'control: another connection asks again' );
+
+		$second = $this->refresh( $first );
+		$this->assertNotSame( $first['access_token'], $second['access_token'] );
+		$this->assertNull( $this->guarded_bearer_call( $second['access_token'], $profile, $input ), 'the refreshed token uses the approval' );
+		$this->assertSame( Guard::STATUS_EXECUTED, (string) Guard::get_approval( (int) $held->approval_id() )['status'] );
+	}
+
+	/**
+	 * @param array<string,mixed> $profile
+	 * @param array<string,mixed> $input
+	 */
+	private function guarded_bearer_call( string $token, array $profile, array $input ): ?GuardException {
+		$this->assertSame( $this->admin_id, $this->bearer_request( $token, '/wp-json/mcp-ai-agent/mcp' ) );
+		Profiles::activate( $profile );
+		$request = new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' );
+		$request->set_header( 'Authorization', 'Bearer ' . $token );
+		Context::set( Context::from_request( $request ) );
+		Guard::end_call();
+		try {
+			Guard::check( 'mcp-ai-agent/update-post', $input, false );
+		} catch ( GuardException $e ) {
+			return $e;
+		} finally {
+			Guard::end_call();
+		}
+		return null;
 	}
 
 	public function test_a_refresh_reused_within_seconds_gets_no_token_and_keeps_the_connection(): void {
