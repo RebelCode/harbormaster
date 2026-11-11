@@ -1,0 +1,198 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent\Safety;
+
+use RebelCode\McpAiAgent\Abilities\Catalog;
+use RebelCode\McpAiAgent\Packs\Packs;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * A dry run of a write that waits for approval: what it will do, worked out
+ * from reads only when the approval is created and stored on the approval
+ * row. Packs describe their own writes through a `preview` callable; other
+ * plugins' abilities, and third-party pack abilities without one, get their
+ * label, description, annotations and the input with secrets scrubbed.
+ *
+ * Shape: kind, title, facts (label and value pairs), lists (label and items)
+ * and code (preformatted text). text() turns it into the short form returned
+ * to the agent.
+ */
+final class Preview {
+
+	private const TEXT_MAX = 900;
+
+	/**
+	 * @param array<string,mixed> $input
+	 * @return array{kind:string,title:string,facts:array<int,array{label:string,value:string}>,lists:array<int,array{label:string,items:array<int,string>}>,code:string}|null
+	 */
+	public static function build( string $ability, array $input ): ?array {
+		try {
+			$raw = Catalog::is_ours( $ability ) ? Packs::preview( $ability, $input ) : null;
+			if ( null === $raw && ( ! Catalog::is_ours( $ability ) || Packs::is_third_party_ability( $ability ) ) ) {
+				$raw = self::bridged( $ability, $input );
+			}
+		} catch ( \Throwable $e ) {
+			// A preview is a courtesy; failing to build one must not stop the approval request.
+			return null;
+		}
+		return self::normalize( $raw );
+	}
+
+	/**
+	 * @param array<string,mixed> $input
+	 * @return array<string,mixed>|null
+	 */
+	public static function bridged( string $ability, array $input ): ?array {
+		$object = function_exists( 'wp_has_ability' ) && wp_has_ability( $ability ) ? Catalog::ability( $ability ) : null;
+		if ( null === $object ) {
+			return null;
+		}
+		$meta        = $object->get_meta();
+		$annotations = isset( $meta['annotations'] ) && is_array( $meta['annotations'] ) ? $meta['annotations'] : array();
+		$flags       = array();
+		foreach ( $annotations as $key => $value ) {
+			if ( is_scalar( $value ) || null === $value ) {
+				$flags[] = $key . ': ' . ( is_bool( $value ) ? ( $value ? 'true' : 'false' ) : ( null === $value ? 'null' : (string) $value ) );
+			}
+		}
+		$truncated = false;
+		$clean     = Journal::scrub( $input, $truncated );
+		$facts     = array(
+			array( __( 'Tool', 'mcp-ai-agent' ), $ability ),
+			array( __( 'Plugin', 'mcp-ai-agent' ), (string) strtok( $ability, '/' ) ),
+			array( __( 'Description', 'mcp-ai-agent' ), (string) $object->get_description() ),
+			array( __( 'Kind', 'mcp-ai-agent' ), Catalog::ability_is_destructive( $object ) ? __( 'Destructive, or does not say otherwise', 'mcp-ai-agent' ) : __( 'Changes data, not marked destructive', 'mcp-ai-agent' ) ),
+			array( __( 'Undo', 'mcp-ai-agent' ), __( 'Another plugin makes this change, so it is outside the change history.', 'mcp-ai-agent' ) ),
+		);
+		if ( $truncated ) {
+			$facts[] = array( __( 'Input', 'mcp-ai-agent' ), __( 'Long values are shortened below.', 'mcp-ai-agent' ) );
+		}
+		return array(
+			'kind'  => 'bridged',
+			'title' => (string) $object->get_label(),
+			'facts' => $facts,
+			'lists' => array( array( __( 'Annotations', 'mcp-ai-agent' ), $flags ? $flags : array( __( 'None', 'mcp-ai-agent' ) ) ) ),
+			'code'  => (string) wp_json_encode( $clean, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ),
+		);
+	}
+
+	/**
+	 * Adds the size of a call that exceeds the allowance left to its preview.
+	 *
+	 * @param array<string,mixed>|null $preview
+	 * @param int                      $left    What the session had left, or PHP_INT_MAX when only a session grant limited it.
+	 * @return array<string,mixed>
+	 */
+	public static function with_batch( ?array $preview, int $writes, int $left ): array {
+		$preview          = $preview ?? array(
+			'kind'  => 'batch',
+			'title' => __( 'Changes many items in one call', 'mcp-ai-agent' ),
+		);
+		$preview['facts'] = (array) ( $preview['facts'] ?? array() );
+		array_unshift(
+			$preview['facts'],
+			array(
+				__( 'Items', 'mcp-ai-agent' ),
+				sprintf(
+					/* translators: %d: number of items the call changes */
+					_n( '%d item', '%d items', max( 1, $writes - 1 ), 'mcp-ai-agent' ),
+					max( 1, $writes - 1 )
+				),
+			),
+			array(
+				__( 'Allowance', 'mcp-ai-agent' ),
+				$left < PHP_INT_MAX
+					? sprintf(
+						/* translators: 1: number of changes the call makes, 2: changes the session has left */
+						__( 'Exceeds the remaining allowance: %1$d changes, %2$d left in this session. Needs a one-off approval.', 'mcp-ai-agent' ),
+						$writes,
+						$left
+					)
+					: __( 'Exceeds what is left of the low-risk session approval. Needs a one-off approval.', 'mcp-ai-agent' ),
+			)
+		);
+		return self::normalize( $preview ) ?? $preview;
+	}
+
+	/**
+	 * Accepts facts and lists either as keyed arrays or as [label, value] pairs.
+	 *
+	 * @param mixed $raw
+	 * @return array{kind:string,title:string,facts:array<int,array{label:string,value:string}>,lists:array<int,array{label:string,items:array<int,string>}>,code:string}|null
+	 */
+	public static function normalize( $raw ): ?array {
+		if ( ! is_array( $raw ) ) {
+			return null;
+		}
+		$facts = array();
+		foreach ( (array) ( $raw['facts'] ?? array() ) as $fact ) {
+			if ( ! is_array( $fact ) ) {
+				continue;
+			}
+			$label = (string) ( $fact['label'] ?? $fact[0] ?? '' );
+			$value = $fact['value'] ?? $fact[1] ?? '';
+			if ( '' !== $label && is_scalar( $value ) ) {
+				$facts[] = array(
+					'label' => $label,
+					'value' => (string) $value,
+				);
+			}
+		}
+		$lists = array();
+		foreach ( (array) ( $raw['lists'] ?? array() ) as $list ) {
+			if ( ! is_array( $list ) ) {
+				continue;
+			}
+			$label = (string) ( $list['label'] ?? $list[0] ?? '' );
+			$items = array_values( array_map( 'strval', array_filter( (array) ( $list['items'] ?? $list[1] ?? array() ), 'is_scalar' ) ) );
+			if ( '' !== $label ) {
+				$lists[] = array(
+					'label' => $label,
+					'items' => $items,
+				);
+			}
+		}
+		$preview = array(
+			'kind'  => sanitize_key( (string) ( $raw['kind'] ?? '' ) ),
+			'title' => (string) ( $raw['title'] ?? '' ),
+			'facts' => $facts,
+			'lists' => $lists,
+			'code'  => is_string( $raw['code'] ?? null ) ? $raw['code'] : '',
+		);
+		return '' === $preview['title'] && ! $facts && ! $lists && '' === $preview['code'] ? null : $preview;
+	}
+
+	/**
+	 * @return array{kind:string,title:string,facts:array<int,array{label:string,value:string}>,lists:array<int,array{label:string,items:array<int,string>}>,code:string}|null
+	 */
+	public static function decode( string $stored ): ?array {
+		return '' === $stored ? null : self::normalize( json_decode( $stored, true ) );
+	}
+
+	/**
+	 * The short form for the agent: title, facts and lists on one line each.
+	 * The pretty-printed input stays on the approvals screen, the agent sent it.
+	 *
+	 * @param array<string,mixed>|null $preview
+	 */
+	public static function text( ?array $preview ): string {
+		if ( null === $preview ) {
+			return '';
+		}
+		$lines = array();
+		if ( '' !== $preview['title'] ) {
+			$lines[] = $preview['title'];
+		}
+		foreach ( $preview['facts'] as $fact ) {
+			$lines[] = $fact['label'] . ': ' . $fact['value'];
+		}
+		foreach ( $preview['lists'] as $list ) {
+			$lines[] = $list['label'] . ': ' . ( $list['items'] ? implode( '; ', $list['items'] ) : __( 'none', 'mcp-ai-agent' ) );
+		}
+		$text = implode( "\n", $lines );
+		return mb_strlen( $text ) > self::TEXT_MAX ? mb_substr( $text, 0, self::TEXT_MAX ) . '…' : $text;
+	}
+}

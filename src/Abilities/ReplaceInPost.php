@@ -4,7 +4,6 @@ declare( strict_types=1 );
 
 namespace RebelCode\McpAiAgent\Abilities;
 
-
 defined( 'ABSPATH' ) || exit;
 
 final class ReplaceInPost {
@@ -17,14 +16,14 @@ final class ReplaceInPost {
 	private const DELIM       = "\x1f";
 	private const MAX_SNIPPET = 5;
 	private const CONTEXT     = 40;
-	private const DELIMITERS  = '/<!--\s*\/?wp:[a-z][a-z0-9_-]*(?:\/[a-z][a-z0-9_-]*)?(?:\s.*?)?-->/s';
+	private const MARKUP      = '/<!--.*?-->|<(script|style)\b[^>]*>.*?<\/\1\s*>|<!\[CDATA\[.*?\]\]>|<\/?[a-z](?:[^>"\']|"[^"]*"|\'[^\']*\')*>|<\/?[a-z][^>]*>|<![a-z][^>]*>|&(?:[a-z][a-z0-9]*|#[0-9]+|#x[0-9a-f]+);/is';
 
 	public static function register(): void {
 		Support::register(
 			'replace-in-post',
 			array(
 				'label'       => __( 'Replace text in a post', 'mcp-ai-agent' ),
-				'description' => __( 'Find and replace text in one post\'s content, and optionally its title or excerpt. The match is literal unless regex is true. A literal match ignores block delimiter comments such as <!-- wp:paragraph -->, so counts reflect visible content; a find that itself contains <!-- or a regex targets block markup on purpose. Pass expected_count to refuse the change when the number of matches differs, and dry_run to preview without saving. Block markup must stay valid. Pass expected (the version from get-post) to refuse the change if the post was edited since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+				'description' => __( 'Find and replace text in one post\'s content, and optionally its title or excerpt. The match is literal unless regex is true. A literal match only changes text: it skips block delimiter comments such as <!-- wp:paragraph --> with their attributes, HTML tags with their attribute values, and character entities, so counts reflect visible content. A find that itself contains < or a regex targets markup on purpose. Pass expected_count to refuse the change when the number of matches differs, and dry_run to preview without saving. A change that would break the block markup or change the post\'s block structure is refused; use update-post-blocks for that. Pass expected (the version from get-post) to refuse the change if the post was edited since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'post_id'        => array(
@@ -94,7 +93,7 @@ final class ReplaceInPost {
 	/**
 	 * @return array{0:string,1:int,2:array<int,string>}|\WP_Error
 	 */
-	private static function apply( string $pattern, bool $regex, string $replace, string $text, bool $skip_delimiters = false ) {
+	private static function apply( string $pattern, bool $regex, string $replace, string $text, bool $text_only = false ) {
 		$limit = ini_get( 'pcre.backtrack_limit' );
 		// phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.IniSet.Risky
 		ini_set( 'pcre.backtrack_limit', '200000' );
@@ -104,8 +103,8 @@ final class ReplaceInPost {
 				return Support::error( 'pattern_failed', __( 'The pattern could not be run on this text.', 'mcp-ai-agent' ) );
 			}
 			$hits = $found[0];
-			if ( $skip_delimiters && $count > 0 ) {
-				$hits  = self::outside_delimiters( $hits, $text );
+			if ( $text_only && $count > 0 ) {
+				$hits  = self::outside_markup( $hits, $text );
 				$count = count( $hits );
 			}
 			if ( 0 === $count ) {
@@ -120,7 +119,7 @@ final class ReplaceInPost {
 
 				$snippets[] = ( $from > 0 ? '...' : '' ) . $piece . ( $from + $len < mb_strlen( $text ) ? '...' : '' );
 			}
-			if ( $skip_delimiters ) {
+			if ( $text_only ) {
 				$new    = '';
 				$cursor = 0;
 				foreach ( $hits as $hit ) {
@@ -150,20 +149,24 @@ final class ReplaceInPost {
 	}
 
 	/**
+	 * Drops the hits that reach into a comment, tag or entity without
+	 * covering it whole.
+	 *
 	 * @param array<int,array{0:string,1:int}> $hits
 	 * @return array<int,array{0:string,1:int}>
 	 */
-	private static function outside_delimiters( array $hits, string $text ): array {
-		if ( 0 === preg_match_all( self::DELIMITERS, $text, $comments, PREG_OFFSET_CAPTURE ) ) {
+	private static function outside_markup( array $hits, string $text ): array {
+		if ( ! preg_match_all( self::MARKUP, $text, $markup, PREG_OFFSET_CAPTURE ) ) {
 			return $hits;
 		}
 		return array_values(
 			array_filter(
 				$hits,
-				static function ( array $hit ) use ( $comments ): bool {
+				static function ( array $hit ) use ( $markup ): bool {
 					$end = $hit[1] + strlen( $hit[0] );
-					foreach ( $comments[0] as $comment ) {
-						if ( $hit[1] < $comment[1] + strlen( $comment[0] ) && $end > $comment[1] ) {
+					foreach ( $markup[0] as $region ) {
+						$region_end = $region[1] + strlen( $region[0] );
+						if ( $hit[1] < $region_end && $end > $region[1] && ( $hit[1] > $region[1] || $end < $region_end ) ) {
 							return false;
 						}
 					}
@@ -192,15 +195,19 @@ final class ReplaceInPost {
 		if ( is_wp_error( $pattern ) ) {
 			return $pattern;
 		}
-		$replace = (string) ( $input['replace'] ?? '' );
-		$chosen  = ! empty( $input['fields'] ) && is_array( $input['fields'] ) ? array_values( array_intersect( array_keys( self::FIELDS ), $input['fields'] ) ) : array( 'content' );
+		$replace   = (string) ( $input['replace'] ?? '' );
+		$text_only = ! $regex && false === strpos( $find, '<' );
+		if ( $text_only && ( false !== strpos( $replace, '<!--' ) || false !== strpos( $replace, '-->' ) ) ) {
+			return Support::error( 'breaks_blocks', __( 'A text replacement cannot add comment markers such as <!-- or -->. To change block markup, include it in find or use update-post-blocks.', 'mcp-ai-agent' ) );
+		}
+		$chosen = ! empty( $input['fields'] ) && is_array( $input['fields'] ) ? array_values( array_intersect( array_keys( self::FIELDS ), $input['fields'] ) ) : array( 'content' );
 
 		$total   = 0;
 		$updates = array();
 		$report  = array();
 		foreach ( $chosen as $name ) {
 			$column = self::FIELDS[ $name ];
-			$result = self::apply( $pattern, $regex, $replace, (string) $post->$column, ! $regex && 'content' === $name && false === strpos( $find, '<!--' ) );
+			$result = self::apply( $pattern, $regex, $replace, (string) $post->$column, $text_only );
 			if ( is_wp_error( $result ) ) {
 				return $result;
 			}
@@ -208,8 +215,8 @@ final class ReplaceInPost {
 			if ( 0 === $count ) {
 				continue;
 			}
-			if ( 'content' === $name && ! BlockMarkup::change_ok( $post->post_content, $new ) ) {
-				return Support::error( 'breaks_blocks', __( 'That replacement would break the block markup, so nothing was changed.', 'mcp-ai-agent' ) );
+			if ( 'content' === $name && ! BlockMarkup::keeps_structure( $post->post_content, $new, $text_only ) ) {
+				return Support::error( 'breaks_blocks', __( 'That replacement would break the block markup or change the post\'s block structure, so nothing was changed. Use update-post-blocks to change blocks.', 'mcp-ai-agent' ) );
 			}
 			$total          += $count;
 			$updates[ $column ] = $new;

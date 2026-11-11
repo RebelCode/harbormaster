@@ -456,7 +456,56 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 	public function test_regex_replace_can_still_target_block_markup(): void {
 		$id = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => "<!-- wp:paragraph -->\n<p>Text</p>\n<!-- /wp:paragraph -->" ) );
 
-		$dry = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'paragraph', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) ) );
-		$this->assertSame( 2, $dry['replaced'] );
+		$dry = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '(<!-- wp:paragraph) -->', 'replace' => '$1 {"className":"x"} -->', 'regex' => true, 'dry_run' => true ) ) );
+		$this->assertSame( 1, $dry['replaced'] );
+		$this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '(<!-- wp:paragraph) -->', 'replace' => '$1 {"className":"x"} -->', 'regex' => true ) ) );
+		$this->assertSame( "<!-- wp:paragraph {\"className\":\"x\"} -->\n<p>Text</p>\n<!-- /wp:paragraph -->", get_post( $id )->post_content );
+	}
+
+	public function test_literal_replace_skips_tags_attribute_values_and_entities(): void {
+		$this->grant_network_power();
+		$content = '<!-- wp:paragraph {"className":"review"} --><p class="review">A <a href="https://example.com/review/" title="Read the review">review</a> of R&amp;D tools, amp and more.</p><!-- /wp:paragraph -->'
+			. '<!-- wp:image {"alt":"review"} --><figure class="wp-block-image"><img src="https://example.com/review.png" alt="review"/></figure><!-- /wp:image -->';
+		$id      = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => $content ) );
+
+		$dry = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'review', 'replace' => 'test', 'dry_run' => true ) ) );
+		$this->assertSame( 1, $dry['replaced'], 'only the link text is visible content' );
+
+		$this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'review', 'replace' => 'test', 'expected_count' => 1 ) ) );
+		$this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'amp', 'replace' => 'lamp', 'expected_count' => 1 ) ) );
+		$this->assertSame( str_replace( array( '">review</a>', 'tools, amp and' ), array( '">test</a>', 'tools, lamp and' ), $content ), get_post( $id )->post_content );
+		$this->assertSame( array( 'core/paragraph', 'core/image' ), array_values( array_filter( array_column( parse_blocks( get_post( $id )->post_content ), 'blockName' ) ) ) );
+	}
+
+	public function test_literal_replace_reaching_into_a_comment_or_tag_is_skipped_but_a_whole_entity_matches(): void {
+		$content = "<!-- wp:paragraph -->\n<p>Tom &amp; Jerry <!--more--> more</p>\n<!-- /wp:paragraph -->";
+		$id      = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => $content ) );
+
+		$this->assertSame( 0, $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'p>Tom', 'replace' => 'x', 'dry_run' => true ) ) )['replaced'] );
+		$this->assertSame( 1, $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'more', 'replace' => 'less', 'dry_run' => true ) ) )['replaced'] );
+		$this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '&amp;', 'replace' => 'and', 'expected_count' => 1 ) ) );
+		$this->assertSame( "<!-- wp:paragraph -->\n<p>Tom and Jerry <!--more--> more</p>\n<!-- /wp:paragraph -->", get_post( $id )->post_content );
+	}
+
+	public function test_a_replacement_that_changes_the_block_structure_is_refused(): void {
+		$content = "<!-- wp:paragraph -->\n<p>Text</p>\n<!-- /wp:paragraph -->";
+		$id      = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => $content ) );
+		$changes = $this->count_rows( 'changes' );
+
+		$attempts = array(
+			'text adds a block'       => array( 'find' => 'Text', 'replace' => 'Text<!-- wp:separator /-->' ),
+			'markup find adds one'    => array( 'find' => '<p>Text</p>', 'replace' => '<p>Text</p><!-- wp:separator /-->' ),
+			'regex renames the block' => array( 'find' => 'wp:paragraph', 'replace' => 'wp:heading', 'regex' => true ),
+		);
+		foreach ( $attempts as $label => $input ) {
+			$result = $this->run_ability( 'replace-in-post', array_merge( array( 'post_id' => $id ), $input ) );
+			$this->assertWPError( $result, $label );
+			$this->assertSame( 'mcpaa_breaks_blocks', $result->get_error_code(), $label );
+		}
+		$this->assertSame( $content, get_post( $id )->post_content );
+		$this->assertSame( $changes, $this->count_rows( 'changes' ) );
+
+		$this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '<p>Text</p>', 'replace' => '<p><strong>Text</strong></p>' ) ) );
+		$this->assertSame( "<!-- wp:paragraph -->\n<p><strong>Text</strong></p>\n<!-- /wp:paragraph -->", get_post( $id )->post_content );
 	}
 }

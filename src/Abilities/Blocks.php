@@ -251,7 +251,7 @@ final class Blocks {
 		}
 		$replace_all = array_key_exists( 'blocks', $input );
 		$path        = self::clean_path( $input['path'] ?? null );
-		if ( $replace_all === ( null !== $path ) || ( null !== $path && ! isset( $input['block'] ) ) ) {
+		if ( ( null !== $path ) === $replace_all || ( null !== $path && ! isset( $input['block'] ) ) ) {
 			return Support::error( 'bad_request', __( 'Pass either blocks, or path together with block.', 'mcp-ai-agent' ) );
 		}
 

@@ -404,6 +404,7 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 	}
 
 	public function test_acf_fields_read_write_undo_for_post_term_and_user(): void {
+		$this->grant_network_power();
 		$this->assertTrue( function_exists( 'acf_add_local_field_group' ), 'ACF is installed in the test site' );
 		acf_add_local_field_group(
 			array(
@@ -685,5 +686,47 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		$this->assertTrue( Journal::undo_change( $change ) );
 		$this->assertSame( 'Was', get_post_meta( $id, 'jrl_alpha', true ) );
 		$this->assertFalse( metadata_exists( 'post', $id, 'jrl_beta' ) );
+	}
+
+	public function test_acf_journal_names_real_fields_for_terms_and_users_and_undo_removes_new_ones(): void {
+		$this->grant_network_power();
+		acf_add_local_field_group(
+			array(
+				'key'      => 'group_jrx',
+				'title'    => 'Journal targets',
+				'fields'   => array(
+					array( 'key' => 'field_jrx_t', 'label' => 'Tagline', 'name' => 'jrx_tagline', 'type' => 'text' ),
+					array( 'key' => 'field_jrx_l', 'label' => 'Link', 'name' => 'jrx_link', 'type' => 'link' ),
+				),
+				'location' => array(
+					array( array( 'param' => 'taxonomy', 'operator' => '==', 'value' => 'category' ) ),
+					array( array( 'param' => 'user_form', 'operator' => '==', 'value' => 'all' ) ),
+				),
+			)
+		);
+		$term = self::factory()->category->create();
+		$user = self::factory()->user->create( array( 'role' => 'author' ) );
+		update_field( 'field_jrx_t', 'Kept', 'user_' . $user );
+
+		foreach ( array( array( 'term_id' => $term ), array( 'user_id' => $user ) ) as $target ) {
+			$selector = isset( $target['term_id'] ) ? 'term_' . $term : 'user_' . $user;
+			$before   = isset( $target['term_id'] ) ? null : 'Kept';
+			$link     = array( 'title' => 'Docs', 'url' => 'https://example.com/docs', 'target' => '' );
+			$result   = $this->assertOk( $this->run_ability( 'update-acf-fields', array_merge( $target, array( 'values' => array( 'jrx_tagline' => 'New', 'jrx_link' => $link ) ) ) ) );
+			$row      = $this->assertJournaled( $result, 'acf', 'update-acf-fields' );
+
+			$this->assertSame( array( 'jrx_tagline', 'jrx_link' ), array_keys( json_decode( $row['before'], true ) ), $selector );
+			$this->assertSame( array( 'jrx_tagline' => $before, 'jrx_link' => null ), json_decode( $row['before'], true ), $selector );
+			$this->assertSame( array( 'jrx_tagline' => 'New', 'jrx_link' => $link ), json_decode( $row['after'], true ), $selector );
+			$this->assertSame( array( 'jrx_tagline', 'jrx_link' ), $result['changed_fields'], $selector );
+			$this->assertStringNotContainsString( 'exists', $row['before'] . $row['after'] . implode( ',', $result['changed_fields'] ), $selector );
+
+			$this->assertTrue( Journal::undo_change( $result['change_id'] ), $selector );
+			$this->assertSame( $before, get_field( 'jrx_tagline', $selector, false ), $selector );
+			$this->assertNull( get_field( 'jrx_link', $selector, false ), $selector );
+			list( $kind, $id ) = isset( $target['term_id'] ) ? array( 'term', $term ) : array( 'user', $user );
+			$this->assertFalse( metadata_exists( $kind, $id, 'jrx_link' ), $selector . ' link did not exist before' );
+			$this->assertSame( null !== $before, metadata_exists( $kind, $id, 'jrx_tagline' ), $selector );
+		}
 	}
 }

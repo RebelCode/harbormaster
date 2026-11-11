@@ -24,6 +24,9 @@ class Test_Bridging_Safety extends TestCase {
 	private const DESTRUCTIVE = 'bridge-test/purge';
 	private const UNMARKED    = 'bridge-test/unmarked';
 	private const READ        = 'bridge-test/list';
+	private const FAILS       = 'bridge-test/fails';
+	private const THROWS      = 'bridge-test/throws';
+	private const READ_FAILS  = 'bridge-test/read-fails';
 
 	/** @var array<int,mixed> */
 	private array $ran = array();
@@ -39,7 +42,7 @@ class Test_Bridging_Safety extends TestCase {
 	}
 
 	public function tear_down(): void {
-		foreach ( array( self::WRITE, self::DESTRUCTIVE, self::UNMARKED, self::READ ) as $name ) {
+		foreach ( array( self::WRITE, self::DESTRUCTIVE, self::UNMARKED, self::READ, self::FAILS, self::THROWS, self::READ_FAILS ) as $name ) {
 			if ( wp_has_ability( $name ) ) {
 				wp_unregister_ability( $name );
 			}
@@ -95,6 +98,110 @@ class Test_Bridging_Safety extends TestCase {
 			array_pop( $wp_current_filter );
 			array_pop( $wp_current_filter );
 		}
+	}
+
+	private function register_failing(): void {
+		global $wp_current_filter;
+		$wp_current_filter[] = 'wp_abilities_api_init';
+		try {
+			$behaviour = array(
+				self::FAILS      => array( false, 'fails' ),
+				self::THROWS     => array( false, 'throws' ),
+				self::READ_FAILS => array( true, 'fails' ),
+			);
+			foreach ( $behaviour as $name => list( $readonly, $how ) ) {
+				wp_register_ability(
+					$name,
+					array(
+						'label'               => 'Bridge ' . $name,
+						'description'         => 'Bridge test ability',
+						'category'            => 'bridge-test',
+						'input_schema'        => array(
+							'type'       => 'object',
+							'properties' => array( 'item' => array( 'type' => 'string' ) ),
+						),
+						'execute_callback'    => function () use ( $how ) {
+							if ( 'throws' === $how ) {
+								throw new \RuntimeException( 'Upstream refused sk_live_' . str_repeat( 'Q', 24 ) );
+							}
+							return new \WP_Error( 'bridge_failed', 'Could not tag the item.' );
+						},
+						'permission_callback' => '__return_true',
+						'meta'                => array(
+							'annotations' => array( 'readonly' => $readonly, 'destructive' => false ),
+							'mcp'         => array( 'public' => true, 'type' => 'tool' ),
+						),
+					)
+				);
+			}
+		} finally {
+			array_pop( $wp_current_filter );
+		}
+	}
+
+	public function test_a_bridged_write_that_returns_an_error_is_journaled_as_failed(): void {
+		$this->register_failing();
+		$this->serve_bridged();
+		$result = wp_get_ability( self::FAILS )->execute( array( 'item' => 'card sk_live_' . str_repeat( 'Z', 24 ) ) );
+		$this->assertWPError( $result );
+
+		$rows = $this->changes( Journal::BRIDGED );
+		$this->assertCount( 1, $rows );
+		$this->assertSame( self::FAILS, $rows[0]['ability'] );
+		$this->assertSame( 'test-session', $rows[0]['session_id'] );
+		$after = json_decode( $rows[0]['after'], true );
+		$this->assertTrue( $after['failed'] );
+		$this->assertSame( 'bridge_failed', $after['error']['code'] );
+		$this->assertSame( 'Could not tag the item.', $after['error']['message'] );
+		$this->assertSame( 'card [redacted]', $after['input']['item'] );
+		$this->assertNull( $after['result'] );
+		$this->assertStringNotContainsString( 'sk_live_', $rows[0]['after'] );
+	}
+
+	public function test_a_bridged_write_that_throws_is_journaled_as_failed(): void {
+		$this->register_failing();
+		$this->serve_bridged();
+		try {
+			$result = wp_get_ability( self::THROWS )->execute( array( 'item' => 'a' ) );
+			$this->assertWPError( $result, 'WordPress 7.1 turns the exception into an error' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertStringStartsWith( 'Upstream refused', $e->getMessage() );
+		}
+
+		$rows = $this->changes( Journal::BRIDGED );
+		$this->assertCount( 1, $rows );
+		$after = json_decode( $rows[0]['after'], true );
+		$this->assertTrue( $after['failed'] );
+		$this->assertStringContainsString( 'Upstream refused', $after['error']['message'] );
+		$this->assertStringNotContainsString( 'sk_live_', $rows[0]['after'] );
+	}
+
+	public function test_failed_reads_and_failures_outside_mcp_are_not_journaled(): void {
+		$this->register_failing();
+		$this->serve_bridged();
+		$this->assertWPError( wp_get_ability( self::READ_FAILS )->execute( array( 'item' => 'a' ) ) );
+		Context::set( null );
+		$this->assertWPError( wp_get_ability( self::FAILS )->execute( array( 'item' => 'b' ) ) );
+		$this->assertCount( 0, $this->changes( Journal::BRIDGED ) );
+	}
+
+	public function test_a_successful_bridged_write_is_still_journaled_once(): void {
+		$this->serve_bridged();
+		wp_get_ability( self::WRITE )->execute( array( 'item' => 'shoes' ) );
+		$rows = $this->changes( Journal::BRIDGED );
+		$this->assertCount( 1, $rows );
+		$this->assertArrayNotHasKey( 'failed', json_decode( $rows[0]['after'], true ) );
+	}
+
+	public function test_the_activity_screen_marks_a_failed_bridged_call(): void {
+		Context::set( new Context( 'failed-only', 'app-password', $this->admin_id ) );
+		Journal::record_bridged( self::WRITE, array( 'item' => 'socks' ), new \WP_Error( 'bridge_failed', 'Out of stock.' ) );
+		wp_set_current_user( $this->admin_id );
+		ob_start();
+		ActivityScreen::render();
+		$html = (string) ob_get_clean();
+		$this->assertStringContainsString( 'Failed', $html );
+		$this->assertStringContainsString( 'Out of stock.', $html );
 	}
 
 	private function serve_bridged(): void {
@@ -414,5 +521,16 @@ class Test_Bridging_Safety extends TestCase {
 		RoleCeiling::activate( $this->admin_id, 'administrator' );
 		$this->assertSame( array( 'do_not_allow' ), RoleCeiling::filter_map_meta_cap( array( 'unfiltered_html' ), 'unfiltered_html', $this->admin_id, array() ) );
 		$this->assertSame( array( 'edit_posts' ), RoleCeiling::filter_map_meta_cap( array( 'edit_posts' ), 'edit_posts', $this->admin_id, array() ) );
+	}
+
+	public function test_the_super_admin_map_keeps_site_health_for_a_ceiling_that_can_install_plugins(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		grant_super_admin( $this->admin_id );
+		RoleCeiling::activate( $this->admin_id, 'administrator' );
+		$this->assertSame( array( 'view_site_health_checks' ), RoleCeiling::filter_map_meta_cap( array( 'view_site_health_checks' ), 'view_site_health_checks', $this->admin_id, array() ) );
+		RoleCeiling::activate( $this->admin_id, 'editor' );
+		$this->assertSame( array( 'do_not_allow' ), RoleCeiling::filter_map_meta_cap( array( 'view_site_health_checks' ), 'view_site_health_checks', $this->admin_id, array() ) );
 	}
 }

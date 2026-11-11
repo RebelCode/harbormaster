@@ -143,16 +143,25 @@ final class Journal {
 
 	/**
 	 * Record a write another plugin's ability made: what was asked and what it
-	 * returned. The owner sees it on the Activity screen; undo leaves it alone.
+	 * returned, or the error it failed with. The owner sees it on the Activity
+	 * screen; undo leaves it alone.
 	 *
 	 * @param mixed $input
 	 * @param mixed $result
 	 */
 	public static function record_bridged( string $ability, $input, $result ): int {
 		$truncated = false;
-		$input     = self::scrub( json_decode( (string) wp_json_encode( $input ), true ), $truncated );
-		$result    = self::scrub( json_decode( (string) wp_json_encode( $result ), true ), $truncated );
-		$encoded   = (string) wp_json_encode( $result );
+		$failure   = null;
+		if ( $result instanceof \WP_Error ) {
+			$failure = array(
+				'code'    => (string) $result->get_error_code(),
+				'message' => $result->get_error_message(),
+			);
+			$result  = null;
+		}
+		$input   = self::scrub( json_decode( (string) wp_json_encode( $input ), true ), $truncated );
+		$result  = self::scrub( json_decode( (string) wp_json_encode( $result ), true ), $truncated );
+		$encoded = (string) wp_json_encode( $result );
 		if ( strlen( $encoded ) > self::BRIDGED_MAX_BYTES ) {
 			$truncated = true;
 			$result    = array(
@@ -164,6 +173,10 @@ final class Journal {
 			'input'  => $input,
 			'result' => $result,
 		);
+		if ( null !== $failure ) {
+			$after['failed'] = true;
+			$after['error']  = self::scrub( $failure, $truncated );
+		}
 		if ( $truncated ) {
 			$after['truncated'] = true;
 		}
@@ -178,7 +191,7 @@ final class Journal {
 	 * @param mixed $value
 	 * @return mixed
 	 */
-	private static function scrub( $value, bool &$truncated, int $depth = 0 ) {
+	public static function scrub( $value, bool &$truncated, int $depth = 0 ) {
 		if ( is_string( $value ) ) {
 			$value = Redact::mask( $value );
 			if ( mb_strlen( $value ) > self::BRIDGED_MAX_STRING ) {

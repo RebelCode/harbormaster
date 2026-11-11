@@ -8,7 +8,7 @@ defined( 'ABSPATH' ) || exit;
 
 final class Schema {
 
-	public const VERSION        = 6;
+	public const VERSION        = 9;
 	public const VERSION_OPTION = 'mcpaa_db_version';
 
 	public static function table( string $name ): string {
@@ -32,6 +32,7 @@ final class Schema {
 		$approve = self::table( 'approvals' );
 		$audit   = self::table( 'audit' );
 		$grants  = self::table( 'grants' );
+		$links   = self::table( 'approval_links' );
 
 		dbDelta(
 			"CREATE TABLE {$changes} (
@@ -65,14 +66,21 @@ final class Schema {
 				mode varchar(32) NOT NULL DEFAULT 'ask',
 				forced tinyint(1) unsigned NOT NULL DEFAULT 0,
 				scope varchar(16) NOT NULL DEFAULT 'once',
+				tier varchar(16) NOT NULL DEFAULT '',
+				writes int(10) unsigned NOT NULL DEFAULT 1,
 				ability varchar(191) NOT NULL DEFAULT '',
 				input longtext NULL,
+				preview longtext NULL,
 				status varchar(20) NOT NULL DEFAULT 'pending',
 				created_at datetime NOT NULL,
 				decided_by bigint(20) unsigned NULL DEFAULT NULL,
 				decided_at datetime NULL DEFAULT NULL,
+				decided_via varchar(16) NOT NULL DEFAULT '',
+				decided_email varchar(191) NOT NULL DEFAULT '',
+				notice varchar(16) NOT NULL DEFAULT '',
 				PRIMARY KEY  (id),
 				KEY status (status),
+				KEY notice (notice),
 				KEY session_id (session_id)
 			) {$charset};"
 		);
@@ -103,7 +111,10 @@ final class Schema {
 				user_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				client_id varchar(191) NOT NULL DEFAULT '',
 				ability varchar(191) NOT NULL DEFAULT '',
+				tier varchar(16) NOT NULL DEFAULT '',
 				abilities longtext NULL,
+				max_writes int(10) unsigned NOT NULL DEFAULT 0,
+				writes int(10) unsigned NOT NULL DEFAULT 0,
 				approval_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				created_by bigint(20) unsigned NOT NULL DEFAULT 0,
 				created_at datetime NOT NULL,
@@ -116,10 +127,31 @@ final class Schema {
 			) {$charset};"
 		);
 
+		dbDelta(
+			"CREATE TABLE {$links} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				approval_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				action varchar(16) NOT NULL DEFAULT '',
+				recipient varchar(191) NOT NULL DEFAULT '',
+				user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				token_hash char(64) NOT NULL DEFAULT '',
+				created_at datetime NOT NULL,
+				expires_at datetime NOT NULL,
+				used_at datetime NULL DEFAULT NULL,
+				PRIMARY KEY  (id),
+				KEY approval_id (approval_id),
+				KEY recipient (recipient),
+				KEY expires_at (expires_at)
+			) {$charset};"
+		);
+
 		do_action( 'mcpaa_schema_install', self::VERSION );
 
 		if ( $previous > 0 && $previous < 6 ) {
 			self::keep_bridging();
+		}
+		if ( $previous > 0 && $previous < 7 ) {
+			Safety\Grants::migrate_tool_grants();
 		}
 
 		update_option( self::VERSION_OPTION, self::VERSION, false );
@@ -140,7 +172,7 @@ final class Schema {
 		}
 	}
 
-	private static function has_connections(): bool {
+	public static function has_connections(): bool {
 		global $wpdb;
 		if ( ToolGate\Gate::connections() ) {
 			return true;

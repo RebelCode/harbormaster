@@ -1,0 +1,344 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent\Approvals;
+
+use RebelCode\McpAiAgent\Abilities\Redact;
+use RebelCode\McpAiAgent\Admin\Menu;
+use RebelCode\McpAiAgent\Admin\Screens\Screens;
+use RebelCode\McpAiAgent\Profiles\Repository;
+use RebelCode\McpAiAgent\Safety\Guard;
+use RebelCode\McpAiAgent\Safety\Preview;
+use RebelCode\McpAiAgent\Safety\Tier;
+use RebelCode\McpAiAgent\Schema;
+use RebelCode\McpAiAgent\Settings;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Emails approvers when an agent asks for approval. New requests are queued
+ * on the approval row and sent by a short cron delay, so a burst from one
+ * agent session goes out as one email per approver listing them all. Each
+ * request is emailed once.
+ *
+ * Approvers are site users who can manage the plugin, plus optional external
+ * addresses. Anyone on the list can approve low-risk and other plugins'
+ * non-destructive changes from the email. Destructive and forced changes need
+ * a signed-in administrator, unless the site lets external approvers decide
+ * those too.
+ *
+ * phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+ */
+final class Mailer {
+
+	public const HOOK = 'mcpaa_approval_mail';
+
+	public const QUEUED = 'queued';
+	public const SENT   = 'sent';
+
+	public static function boot(): void {
+		add_action( 'mcpaa_approval_created', array( __CLASS__, 'queue' ) );
+		add_action( self::HOOK, array( __CLASS__, 'flush' ) );
+	}
+
+	public static function enabled(): bool {
+		return (bool) Settings::get( 'approval_email' );
+	}
+
+	public static function delay(): int {
+		return max( 0, (int) apply_filters( 'mcpaa_approval_mail_delay', 2 * MINUTE_IN_SECONDS ) );
+	}
+
+	public static function queue( int $approval_id ): void {
+		global $wpdb;
+		if ( $approval_id <= 0 || ! self::enabled() || ! self::recipients() ) {
+			return;
+		}
+		$wpdb->update( Schema::table( 'approvals' ), array( 'notice' => self::QUEUED ), array( 'id' => $approval_id ), array( '%s' ), array( '%d' ) );
+		if ( ! wp_next_scheduled( self::HOOK ) ) {
+			wp_schedule_single_event( time() + self::delay(), self::HOOK );
+		}
+	}
+
+	/**
+	 * Cron callback: send everything queued since the last run.
+	 *
+	 * @return int Emails sent.
+	 */
+	public static function flush(): int {
+		global $wpdb;
+		$table = Schema::table( 'approvals' );
+		$ids   = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM %i WHERE notice = %s ORDER BY id ASC', $table, self::QUEUED ) );
+		$rows  = array();
+		Guard::expire_stale();
+		foreach ( is_array( $ids ) ? $ids : array() as $id ) {
+			if ( ! $wpdb->query( $wpdb->prepare( 'UPDATE %i SET notice = %s WHERE id = %d AND notice = %s', $table, self::SENT, (int) $id, self::QUEUED ) ) ) {
+				continue;
+			}
+			$row = Guard::get_approval( (int) $id );
+			if ( null !== $row && Guard::STATUS_PENDING === $row['status'] ) {
+				$rows[] = $row;
+			}
+		}
+		if ( ! $rows || ! self::enabled() ) {
+			return 0;
+		}
+		$sent = 0;
+		foreach ( self::recipients() as $recipient ) {
+			$sent += self::send( $recipient, $rows ) ? 1 : 0;
+		}
+		return $sent;
+	}
+
+	/**
+	 * @return array<int,array{email:string,user_id:int}> Users first; user_id 0 marks an external approver.
+	 */
+	public static function recipients(): array {
+		$list = array();
+		foreach ( (array) Settings::get( 'approval_email_users' ) as $user_id ) {
+			$user = get_userdata( (int) $user_id );
+			if ( $user && user_can( $user, Menu::CAPABILITY ) && is_email( $user->user_email ) ) {
+				$list[ strtolower( $user->user_email ) ] = array(
+					'email'   => (string) $user->user_email,
+					'user_id' => (int) $user->ID,
+				);
+			}
+		}
+		foreach ( Settings::valid_emails( Settings::get( 'approval_email_external' ) ) as $email ) {
+			$key          = strtolower( $email );
+			$list[ $key ] = $list[ $key ] ?? array(
+				'email'   => $email,
+				'user_id' => 0,
+			);
+		}
+		return array_values( $list );
+	}
+
+	/**
+	 * Whether this approver is still on the list, for a link issued earlier.
+	 */
+	public static function is_approver( string $email, int $user_id ): bool {
+		foreach ( self::recipients() as $recipient ) {
+			if ( 0 === strcasecmp( $recipient['email'], $email ) && $recipient['user_id'] === $user_id ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The tier a stored request is decided under. Forced requests are
+	 * `always`; requests from before tiers count as destructive.
+	 *
+	 * @param array<string,mixed> $row
+	 */
+	public static function tier( array $row ): string {
+		if ( ! empty( $row['forced'] ) ) {
+			return Tier::ALWAYS;
+		}
+		$tier = (string) ( $row['tier'] ?? '' );
+		return in_array( $tier, array( Tier::LOW, Tier::BRIDGED, Tier::ALWAYS ), true ) ? $tier : Tier::DESTRUCTIVE;
+	}
+
+	/**
+	 * Whether an approver can decide this request from the email, without
+	 * signing in. Site users decide destructive and forced requests on the
+	 * Approvals screen.
+	 *
+	 * @param array<string,mixed> $row
+	 */
+	public static function link_allowed( array $row, int $user_id ): bool {
+		$tier = self::tier( $row );
+		if ( in_array( $tier, array( Tier::LOW, Tier::BRIDGED ), true ) ) {
+			return true;
+		}
+		return 0 === $user_id && (bool) Settings::get( 'approval_email_external_destructive' );
+	}
+
+	/**
+	 * @param array<string,mixed> $row
+	 * @return array<int,string>
+	 */
+	public static function actions_for( array $row, int $user_id ): array {
+		if ( ! self::link_allowed( $row, $user_id ) ) {
+			return array();
+		}
+		$actions = array( Links::APPROVE );
+		if ( Guard::session_grantable( $row ) ) {
+			$actions[] = Links::APPROVE_SESSION;
+		}
+		$actions[] = Links::REJECT;
+		return $actions;
+	}
+
+	/**
+	 * The last moment a link for this request may be used: the request's own
+	 * expiry, or sooner if filtered.
+	 *
+	 * @param array<string,mixed> $row
+	 */
+	public static function link_expiry( array $row ): int {
+		$ttl     = (int) Settings::get( 'approval_ttl' );
+		$ttl     = $ttl > 0 ? $ttl : DAY_IN_SECONDS;
+		$created = (int) strtotime( $row['created_at'] . ' UTC' );
+		$cap     = max( MINUTE_IN_SECONDS, (int) apply_filters( 'mcpaa_approval_link_ttl', $ttl ) );
+		return min( $created + $ttl, time() + $cap );
+	}
+
+	public static function url( string $token ): string {
+		return add_query_arg(
+			array(
+				'action' => Endpoint::ACTION,
+				'k'      => rawurlencode( $token ),
+			),
+			admin_url( 'admin-post.php' )
+		);
+	}
+
+	public static function screen_url( int $approval_id ): string {
+		return Screens::url( 'approvals', array( 'mcpaa_highlight' => $approval_id ) ) . '#mcpaa-approval-' . $approval_id;
+	}
+
+	/**
+	 * What the request will do, with contact details masked unless the site
+	 * shares them.
+	 *
+	 * @param array<string,mixed> $row
+	 */
+	public static function preview_text( array $row ): string {
+		$preview = Preview::decode( (string) ( $row['preview'] ?? '' ) );
+		if ( null !== $preview ) {
+			$masked = Redact::personal( $preview, array(), true );
+			return Preview::text( is_array( $masked ) ? $masked : null );
+		}
+		return (string) Redact::personal( Screens::summarize( (string) ( $row['input'] ?? '' ), 80, 6 ), array(), true );
+	}
+
+	/**
+	 * @param array<string,mixed> $row
+	 */
+	public static function connection( array $row ): string {
+		$profile = (int) $row['profile_id'] > 0 ? Repository::get( (int) $row['profile_id'] ) : null;
+		return null !== $profile ? (string) $profile['name'] : Screens::client_label( (string) $row['client_id'] );
+	}
+
+	/**
+	 * @param array{email:string,user_id:int}   $recipient
+	 * @param array<int,array<string,mixed>> $rows
+	 */
+	private static function send( array $recipient, array $rows ): bool {
+		$items = array();
+		foreach ( $rows as $row ) {
+			$links   = array();
+			$expires = self::link_expiry( $row );
+			foreach ( self::actions_for( $row, $recipient['user_id'] ) as $action ) {
+				$token = Links::create( (int) $row['id'], $action, $recipient['email'], $recipient['user_id'], $expires );
+				if ( '' !== $token ) {
+					$links[ $action ] = self::url( $token );
+				}
+			}
+			$items[] = array(
+				'row'     => $row,
+				'tier'    => self::tier( $row ),
+				'preview' => self::preview_text( $row ),
+				'links'   => $links,
+				'screen'  => $recipient['user_id'] > 0 ? self::screen_url( (int) $row['id'] ) : '',
+			);
+		}
+
+		$site = wp_specialchars_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES );
+		if ( 1 === count( $items ) ) {
+			/* translators: 1: site name, 2: tool name */
+			$subject = sprintf( __( '[%1$s] Approval needed: %2$s', 'mcp-ai-agent' ), $site, (string) $items[0]['row']['ability'] );
+		} else {
+			/* translators: 1: site name, 2: number of requests */
+			$subject = sprintf( _n( '[%1$s] %2$d change waiting for approval', '[%1$s] %2$d changes waiting for approval', count( $items ), 'mcp-ai-agent' ), $site, count( $items ) );
+		}
+		$text = self::text( $items, $site );
+		$alt  = static function ( $mailer ) use ( $text ): void {
+			$mailer->AltBody = $text; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		};
+		add_action( 'phpmailer_init', $alt );
+		$sent = wp_mail( $recipient['email'], $subject, self::html( $items, $site, $recipient['user_id'] > 0 ), array( 'Content-Type: text/html; charset=UTF-8' ) );
+		remove_action( 'phpmailer_init', $alt );
+		return $sent;
+	}
+
+	/**
+	 * @return array<string,string>
+	 */
+	private static function labels(): array {
+		return array(
+			Links::APPROVE         => __( 'Approve', 'mcp-ai-agent' ),
+			Links::APPROVE_SESSION => __( 'Approve all low-risk edits for this session', 'mcp-ai-agent' ),
+			Links::REJECT          => __( 'Reject', 'mcp-ai-agent' ),
+		);
+	}
+
+	/**
+	 * @param array<int,array<string,mixed>> $items
+	 */
+	private static function html( array $items, string $site, bool $site_user ): string {
+		$labels = self::labels();
+		$out  = '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.5;color:#1d2327;max-width:640px">';
+		/* translators: %s: site name */
+		$out .= '<p>' . esc_html( sprintf( _n( 'An AI agent on %s is waiting for approval:', 'AI agents on %s are waiting for approval:', count( $items ), 'mcp-ai-agent' ), $site ) ) . '</p>';
+		foreach ( $items as $item ) {
+			$row  = $item['row'];
+			$out .= '<div style="border:1px solid #c3c4c7;padding:12px 16px;margin:0 0 16px">';
+			$out .= '<p style="margin:0 0 6px"><strong>' . esc_html__( 'Tool', 'mcp-ai-agent' ) . ':</strong> <code>' . esc_html( (string) $row['ability'] ) . '</code><br>';
+			$out .= '<strong>' . esc_html__( 'Connection', 'mcp-ai-agent' ) . ':</strong> ' . esc_html( self::connection( $row ) ) . '<br>';
+			$out .= '<strong>' . esc_html__( 'Risk', 'mcp-ai-agent' ) . ':</strong> ' . esc_html( Tier::label( $item['tier'] ) ) . '</p>';
+			if ( '' !== $item['preview'] ) {
+				$out .= '<pre style="white-space:pre-wrap;background:#f6f7f7;padding:8px;margin:8px 0;font-size:13px">' . esc_html( $item['preview'] ) . '</pre>';
+			}
+			if ( $item['links'] ) {
+				$out .= '<p style="margin:12px 0 0">';
+				foreach ( $item['links'] as $action => $url ) {
+					$primary = Links::APPROVE === $action;
+					$out    .= '<a href="' . esc_url( $url ) . '" style="display:inline-block;margin:0 8px 8px 0;padding:8px 14px;text-decoration:none;border-radius:3px;' . ( $primary ? 'background:#2271b1;color:#fff' : 'border:1px solid #2271b1;color:#2271b1' ) . '">' . esc_html( $labels[ $action ] ) . '</a>';
+				}
+				$out .= '</p>';
+			} elseif ( '' !== $item['screen'] ) {
+				$out .= '<p style="margin:12px 0 0"><a href="' . esc_url( $item['screen'] ) . '" style="display:inline-block;padding:8px 14px;text-decoration:none;border-radius:3px;background:#2271b1;color:#fff">' . esc_html__( 'Review in WordPress', 'mcp-ai-agent' ) . '</a></p>';
+				$out .= '<p style="margin:4px 0 0;color:#646970;font-size:13px">' . esc_html__( 'Changes like this are approved by a signed-in administrator.', 'mcp-ai-agent' ) . '</p>';
+			} else {
+				$out .= '<p style="margin:8px 0 0;color:#646970;font-size:13px">' . esc_html__( 'A site administrator approves changes like this in WordPress.', 'mcp-ai-agent' ) . '</p>';
+			}
+			$out .= '</div>';
+		}
+		$out .= '<p style="color:#646970;font-size:13px">' . esc_html__( 'Each button works once and asks you to confirm before anything happens.', 'mcp-ai-agent' );
+		if ( $site_user ) {
+			$out .= ' <a href="' . esc_url( Screens::url( 'approvals' ) ) . '">' . esc_html__( 'Open all approvals', 'mcp-ai-agent' ) . '</a>';
+		}
+		$out .= '</p></div>';
+		return $out;
+	}
+
+	/**
+	 * @param array<int,array<string,mixed>> $items
+	 */
+	private static function text( array $items, string $site ): string {
+		$labels = self::labels();
+		/* translators: %s: site name */
+		$lines = array( sprintf( _n( 'An AI agent on %s is waiting for approval:', 'AI agents on %s are waiting for approval:', count( $items ), 'mcp-ai-agent' ), $site ), '' );
+		foreach ( $items as $item ) {
+			$row     = $item['row'];
+			$lines[] = __( 'Tool', 'mcp-ai-agent' ) . ': ' . $row['ability'];
+			$lines[] = __( 'Connection', 'mcp-ai-agent' ) . ': ' . self::connection( $row );
+			$lines[] = __( 'Risk', 'mcp-ai-agent' ) . ': ' . Tier::label( $item['tier'] );
+			if ( '' !== $item['preview'] ) {
+				$lines[] = $item['preview'];
+			}
+			foreach ( $item['links'] as $action => $url ) {
+				$lines[] = $labels[ $action ] . ': ' . $url;
+			}
+			if ( ! $item['links'] && '' !== $item['screen'] ) {
+				$lines[] = __( 'Review in WordPress', 'mcp-ai-agent' ) . ': ' . $item['screen'];
+			}
+			$lines[] = '';
+		}
+		return implode( "\n", $lines );
+	}
+}

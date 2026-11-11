@@ -22,6 +22,14 @@ abstract class TestCase extends \WP_UnitTestCase {
 		Context::set( new Context( 'test-session', 'app-password', $this->admin_id ) );
 	}
 
+	protected function grant_network_power(): void {
+		if ( is_multisite() ) {
+			grant_super_admin( $this->admin_id );
+			wp_set_current_user( 0 );
+			wp_set_current_user( $this->admin_id );
+		}
+	}
+
 	public function tear_down(): void {
 		Context::set( null );
 		\RebelCode\McpAiAgent\Auth\AppPasswordAuth::reset();

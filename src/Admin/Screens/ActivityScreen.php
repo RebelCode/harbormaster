@@ -125,6 +125,9 @@ final class ActivityScreen {
 		if ( $imported ) {
 			echo ' <span class="mcpaa-badge mcpaa-badge-muted">' . esc_html__( 'Imported', 'mcp-ai-agent' ) . '</span>';
 		}
+		if ( Journal::BRIDGED === $change['object_type'] && ! empty( ( (array) json_decode( (string) $change['after'], true ) )['failed'] ) ) {
+			echo ' <span class="mcpaa-badge mcpaa-badge-muted">' . esc_html__( 'Failed', 'mcp-ai-agent' ) . '</span>';
+		}
 		echo '</span><span class="mcpaa-muted">' . wp_kses_post( Screens::time_html( (string) $change['created_at'] ) ) . '</span></div>';
 
 		echo '<div class="mcpaa-diff">' . Diff::render( $change ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped

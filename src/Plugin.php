@@ -6,10 +6,14 @@ namespace RebelCode\McpAiAgent;
 
 use RebelCode\McpAiAgent\Abilities\Registry;
 use RebelCode\McpAiAgent\Admin\Connect\Page;
+use RebelCode\McpAiAgent\Approvals\Endpoint;
+use RebelCode\McpAiAgent\Approvals\Links;
+use RebelCode\McpAiAgent\Approvals\Mailer;
 use RebelCode\McpAiAgent\Admin\Menu;
 use RebelCode\McpAiAgent\Admin\Screens\Screens;
 use RebelCode\McpAiAgent\Auth\DiscoveryProbe;
 use RebelCode\McpAiAgent\Auth\OAuth;
+use RebelCode\McpAiAgent\Digest\Digest;
 use RebelCode\McpAiAgent\Doctor\Doctor;
 use RebelCode\McpAiAgent\Profiles\Profiles;
 use RebelCode\McpAiAgent\Safety\Audit;
@@ -47,6 +51,10 @@ final class Plugin {
 		Doctor::boot();
 		Gate::boot();
 		LegacyBridge::boot();
+		Digest::boot();
+		Mailer::boot();
+		Links::boot();
+		Endpoint::boot();
 
 		add_action( 'wp_before_execute_ability', array( __CLASS__, 'audit_tool_call' ), 10, 1 );
 

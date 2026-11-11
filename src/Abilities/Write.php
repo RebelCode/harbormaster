@@ -128,9 +128,9 @@ final class Write {
 	/**
 	 * @param array<string,mixed> $input
 	 */
-	public static function guard( string $ability, array $input, bool $destructive, bool $always_approve = false ): ?\WP_Error {
+	public static function guard( string $ability, array $input, bool $destructive, bool $always_approve = false, int $writes = 1 ): ?\WP_Error {
 		try {
-			Guard::check( $ability, $input, $destructive, $always_approve );
+			Guard::check( $ability, $input, $destructive, $always_approve, $writes );
 		} catch ( GuardException $e ) {
 			return $e->to_wp_error();
 		}
@@ -341,7 +341,7 @@ final class Write {
 		if ( isset( $spec['set'] ) ) {
 			if ( isset( $spec['add'] ) || isset( $spec['remove'] ) ) {
 				/* translators: %s: field name */
-				return Support::error( 'bad_list_change', sprintf( __( '"%s": set cannot be combined with add or remove.', 'mcp-ai-agent' ) , $label ) );
+				return Support::error( 'bad_list_change', sprintf( __( '"%s": set cannot be combined with add or remove.', 'mcp-ai-agent' ), $label ) );
 			}
 			$keep    = array_map( array( __CLASS__, 'item_key' ), $spec['set'] );
 			$dropped = array_filter(

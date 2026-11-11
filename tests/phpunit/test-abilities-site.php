@@ -139,6 +139,7 @@ class Test_Abilities_Site extends AbilitiesTestCase {
 	}
 
 	public function test_plugins_and_themes_are_listed_read_only(): void {
+		$this->grant_network_power();
 		$plugins = $this->assertOk( $this->run_ability( 'list-plugins' ) );
 		$this->assertGreaterThan( 0, $plugins['total'] );
 		$this->assertSame( array( 'file', 'name', 'version', 'active', 'update_available' ), array_keys( $plugins['items'][0] ) );
@@ -153,6 +154,7 @@ class Test_Abilities_Site extends AbilitiesTestCase {
 	}
 
 	public function test_site_health_summary(): void {
+		$this->grant_network_power();
 		add_filter(
 			'pre_http_request',
 			static function () {

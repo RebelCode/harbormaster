@@ -77,6 +77,9 @@ class Test_Upload_Url extends AbilitiesTestCase {
 	}
 
 	public function test_upload_url_keeps_the_role_ceiling_it_was_created_under(): void {
+		if ( is_multisite() ) {
+			grant_super_admin( $this->admin_id );
+		}
 		$this->assertTrue( user_can( $this->admin_id, 'unfiltered_html' ), 'precondition: the admin may upload HTML outside the ceiling' );
 		$this->connect_with_ceiling( 'author' );
 		$url = $this->create_url();
