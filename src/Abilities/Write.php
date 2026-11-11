@@ -629,7 +629,7 @@ final class Write {
 	 */
 	private static function assignable_taxonomy( string $taxonomy, \WP_Post $post ) {
 		$tax = get_taxonomy( sanitize_key( $taxonomy ) );
-		if ( ! $tax || ! in_array( $post->post_type, $tax->object_type, true ) || ! current_user_can( $tax->cap->assign_terms ) ) {
+		if ( ! $tax || ! Terms::taxonomy_allowed( $tax ) || ! in_array( $post->post_type, $tax->object_type, true ) || ! current_user_can( $tax->cap->assign_terms ) ) {
 			/* translators: %s: taxonomy slug */
 			return Support::error( 'terms_forbidden', sprintf( __( 'Terms in "%s" cannot be assigned to this post.', 'mcp-ai-agent' ), $taxonomy ), 403 );
 		}

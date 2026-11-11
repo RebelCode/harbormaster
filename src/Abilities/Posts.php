@@ -309,7 +309,10 @@ final class Posts {
 					break;
 				case 'terms':
 					$terms = array();
-					foreach ( get_object_taxonomies( $post->post_type ) as $taxonomy ) {
+					foreach ( get_object_taxonomies( $post->post_type, 'objects' ) as $taxonomy => $tax ) {
+						if ( ! Terms::taxonomy_allowed( $tax ) ) {
+							continue;
+						}
 						$ids = wp_get_object_terms( $post->ID, $taxonomy, array( 'fields' => 'ids' ) );
 						if ( ! is_wp_error( $ids ) && $ids ) {
 							$terms[ $taxonomy ] = array_map( 'intval', $ids );

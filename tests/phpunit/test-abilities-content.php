@@ -655,6 +655,34 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		$this->assertSame( 'Hello world', get_post( $id )->post_content );
 	}
 
+	public function test_posts_do_not_expose_or_assign_private_taxonomy_terms(): void {
+		register_taxonomy( 'mcpaa_visibility', 'post', array( 'public' => false, 'show_ui' => false, 'query_var' => false, 'rewrite' => false, 'show_in_nav_menus' => false ) );
+		$hidden = self::factory()->term->create( array( 'taxonomy' => 'mcpaa_visibility', 'name' => 'exclude-from-catalog' ) );
+		$other  = self::factory()->term->create( array( 'taxonomy' => 'mcpaa_visibility', 'name' => 'featured' ) );
+		$cat    = self::factory()->category->create( array( 'name' => 'Visible' ) );
+		$id     = self::factory()->post->create( array( 'post_status' => 'draft' ) );
+		wp_set_object_terms( $id, array( $hidden ), 'mcpaa_visibility' );
+		wp_set_object_terms( $id, array( $cat ), 'category' );
+
+		try {
+			$read  = $this->assertOk( $this->run_ability( 'get-post', array( 'post_id' => $id, 'fields' => array( 'terms' ) ) ) );
+			$terms = (array) $read['terms'];
+			$this->assertSame( array( $cat ), $terms['category'], 'control: a public taxonomy is listed' );
+			$this->assertArrayNotHasKey( 'mcpaa_visibility', $terms );
+
+			foreach ( array( array( 'terms' => array( 'mcpaa_visibility' => array( $other ) ) ), array( 'term_changes' => array( 'mcpaa_visibility' => array( 'add' => array( $other ) ) ) ) ) as $change ) {
+				$out = $this->run_ability( 'update-post', array_merge( array( 'post_id' => $id ), $change ) );
+				$this->assertWPError( $out, (string) wp_json_encode( $change ) );
+				$this->assertSame( 'mcpaa_terms_forbidden', $out->get_error_code() );
+			}
+			$this->assertSame( array( $hidden ), wp_get_object_terms( $id, 'mcpaa_visibility', array( 'fields' => 'ids' ) ) );
+
+			$this->assertOk( $this->run_ability( 'update-post', array( 'post_id' => $id, 'terms' => array( 'category' => array( $cat ) ) ) ) );
+		} finally {
+			unregister_taxonomy( 'mcpaa_visibility' );
+		}
+	}
+
 	public function test_update_term_stays_inside_the_taxonomies_agents_may_use(): void {
 		register_taxonomy( 'mcpaa_secret_tax', 'post', array( 'public' => false, 'show_ui' => false ) );
 		register_taxonomy( 'mcpaa_admin_tax', 'post', array( 'public' => false, 'show_ui' => true, 'show_in_rest' => true ) );
