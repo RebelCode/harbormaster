@@ -173,6 +173,15 @@ class Test_OAuth extends TestCase {
 		$this->assertOAuthError( 'invalid_redirect_uri', fn() => AuthorizationServer::register_client( array( 'client_name' => 'x' ) ) );
 	}
 
+	public function test_native_schemes_must_be_reverse_domain_names_or_known_editors(): void {
+		foreach ( array( 'vscode://anysphere.cursor-mcp/cb', 'vscode-insiders://x/cb', 'windsurf://x/cb', 'com.example.app:/oauth2redirect', 'io.github.someone.client://cb' ) as $uri ) {
+			$this->assertNotEmpty( $this->register( array( $uri ) )['client_id'], $uri );
+		}
+		foreach ( array( 'myapp://callback', 'ms-settings:privacy', 'shell:startup', 'search-ms:query=x', 'x-apple.systempreferences:com.apple.preference', 'steam://run/1', 'zoommtg://zoom.us/join' ) as $uri ) {
+			$this->assertOAuthError( 'invalid_redirect_uri', fn() => $this->register( array( $uri ) ) );
+		}
+	}
+
 	public function test_native_app_scheme_must_match_exactly(): void {
 		$client = $this->register( array( 'cursor://anysphere.cursor-mcp/oauth/callback' ) );
 		$this->assertOAuthError(
@@ -241,6 +250,21 @@ class Test_OAuth extends TestCase {
 		$html = (string) ob_get_clean();
 		$_GET = array();
 		$this->assertStringContainsString( 'cursor://anysphere.cursor-mcp/oauth/callback', $html );
+		$this->assertStringContainsString( 'the app that opens cursor://anysphere.cursor-mcp links on your device', $html );
+	}
+
+	public function test_consent_shows_where_access_goes_and_that_the_app_is_unverified(): void {
+		$client                    = $this->register( array( 'https://agent.example.org/oauth/callback' ) );
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		$_GET                      = $this->authorization_params( $client, Pkce::challenge_for( $this->verifier() ), array( 'redirect_uri' => 'https://agent.example.org/oauth/callback' ) );
+		ConsentScreen::handle();
+		ob_start();
+		ConsentScreen::render();
+		$html = (string) ob_get_clean();
+		$_GET = array();
+		$this->assertMatchesRegularExpression( '#mcpaa-consent-destination[^>]*>[^<]*<strong>agent\.example\.org</strong>#', $html );
+		$this->assertStringContainsString( 'mcpaa-unverified', $html );
+		$this->assertLessThan( strpos( $html, 'App</th>' ), strpos( $html, 'mcpaa-consent-destination' ), 'the destination comes before the app name' );
 	}
 
 	public function test_wrong_resource_is_rejected(): void {
@@ -289,11 +313,49 @@ class Test_OAuth extends TestCase {
 		$this->assertNotSame( $first['access_token'], $second['access_token'] );
 		$this->assertSame( $this->admin_id, $this->bearer_request( $second['access_token'], '/wp-json/mcp-ai-agent/mcp' ) );
 
+		$this->age_refresh_token( $first['refresh_token'], AuthorizationServer::REFRESH_GRACE + 1 );
 		$this->assertOAuthError( 'invalid_grant', fn() => $this->refresh( $first ) );
 
 		$this->assertFalse( $this->bearer_request( $second['access_token'], '/wp-json/mcp-ai-agent/mcp' ) );
 		$this->assertOAuthError( 'invalid_grant', fn() => $this->refresh( $second ) );
 		$this->assertSame( 1, $this->count_rows( 'audit', "event = 'oauth_refresh_replay'" ) );
+	}
+
+	public function test_a_refresh_retried_within_seconds_gets_the_same_new_tokens(): void {
+		$first  = $this->connect();
+		$second = $this->refresh( $first );
+		$again  = $this->refresh( $first );
+
+		$this->assertSame( $second['refresh_token'], $again['refresh_token'] );
+		$this->assertSame( $second['access_token'], $again['access_token'] );
+		$this->assertSame( $this->admin_id, $this->bearer_request( $second['access_token'], '/wp-json/mcp-ai-agent/mcp' ) );
+		$this->assertSame( 0, $this->count_rows( 'audit', "event = 'oauth_refresh_replay'" ) );
+
+		$third = $this->refresh( $second );
+		$this->assertNotSame( $second['refresh_token'], $third['refresh_token'] );
+	}
+
+	public function test_the_kept_refresh_response_opens_only_with_the_token_it_answered(): void {
+		global $wpdb;
+		$first = $this->connect();
+		$this->refresh( $first );
+		$stored = (string) get_transient( 'mcpaa_rt_next_' . Store::hash( $first['refresh_token'] ) );
+		$this->assertNotSame( '', $stored, 'control: the response is kept' );
+		$this->assertStringNotContainsString( 'mcpaa_rt_', (string) base64_decode( $stored ) );
+
+		// Another connection's token, pointed at the kept response, gets nothing out of it.
+		$other = $this->connect();
+		$wpdb->update( Schema::table( 'oauth_tokens' ), array( 'used_at' => time() ), array( 'token_hash' => Store::hash( $other['refresh_token'] ) ) );
+		set_transient( 'mcpaa_rt_next_' . Store::hash( $other['refresh_token'] ), $stored, 10 );
+		$this->assertOAuthError( 'invalid_grant', fn() => $this->refresh( $other ) );
+	}
+
+	public function test_a_refresh_retried_too_quickly_to_have_a_response_does_not_revoke(): void {
+		$first = $this->connect();
+		$this->refresh( $first );
+		delete_transient( 'mcpaa_rt_next_' . Store::hash( $first['refresh_token'] ) );
+		$this->assertOAuthError( 'invalid_grant', fn() => $this->refresh( $first ) );
+		$this->assertCount( 1, Store::list_grants() );
 	}
 
 	public function test_authorization_code_is_single_use(): void {
@@ -523,6 +585,11 @@ class Test_OAuth extends TestCase {
 				'client_id'     => $tokens['client_id'],
 			)
 		) + array( 'client_id' => $tokens['client_id'] );
+	}
+
+	private function age_refresh_token( string $token, int $seconds ): void {
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET used_at = used_at - %d WHERE token_hash = %s', Schema::table( 'oauth_tokens' ), $seconds, Store::hash( $token ) ) );
 	}
 
 	/**

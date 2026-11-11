@@ -16,9 +16,10 @@ defined( 'ABSPATH' ) || exit;
  */
 final class AuthorizationServer {
 
-	public const CODE_TTL         = 300;
-	public const MAX_CLIENTS      = 500;
-	public const REGISTER_PER_IP  = 20;
+	public const CODE_TTL        = 300;
+	public const MAX_CLIENTS     = 500;
+	public const REGISTER_PER_IP = 20;
+	public const REFRESH_GRACE   = 10;
 
 	public static function access_token_ttl(): int {
 		/**
@@ -56,7 +57,7 @@ final class AuthorizationServer {
 		$clean = array();
 		foreach ( $uris as $uri ) {
 			if ( ! is_string( $uri ) || ! RedirectUri::is_acceptable( $uri ) ) {
-				throw new OAuthError( 'invalid_redirect_uri', 'Redirect URIs must use HTTPS, or HTTP on localhost or 127.0.0.1.' );
+				throw new OAuthError( 'invalid_redirect_uri', 'Redirect URIs must use HTTPS, HTTP on localhost or 127.0.0.1, or a reverse domain name scheme such as com.example.app.' );
 			}
 			$clean[] = $uri;
 		}
@@ -347,6 +348,14 @@ final class AuthorizationServer {
 			throw new OAuthError( 'invalid_grant', 'The refresh token was revoked.' );
 		}
 		if ( null !== $row['used_at'] || ! Store::consume_token( (int) $row['id'] ) ) {
+			// A client that lost the response, or sent two refreshes at once, gets the same new tokens.
+			if ( null === $row['used_at'] || time() - (int) $row['used_at'] <= self::REFRESH_GRACE ) {
+				$successor = self::successor( $token );
+				if ( null === $successor ) {
+					throw new OAuthError( 'invalid_grant', 'The refresh token was used a moment ago. Try again.' );
+				}
+				return $successor;
+			}
 			Store::revoke_family( (string) $row['family_id'], 'refresh_replay' );
 			Audit::log( 'oauth_refresh_replay', array( 'client_id' => $client_id ) );
 			throw new OAuthError( 'invalid_grant', 'The refresh token was already used. The connection has been revoked; reconnect to continue.' );
@@ -363,7 +372,39 @@ final class AuthorizationServer {
 			throw new OAuthError( 'invalid_grant', 'The user who authorized this connection no longer exists.' );
 		}
 
-		return self::issue( (string) $row['family_id'], (string) $row['scope'] );
+		$issued = self::issue( (string) $row['family_id'], (string) $row['scope'] );
+		self::remember_successor( $token, $issued );
+		return $issued;
+	}
+
+	/**
+	 * Keep the response to a refresh for a few seconds, sealed with a key
+	 * derived from the refresh token it answered, which the site never
+	 * stores. Only a client holding that token can open it.
+	 *
+	 * @param array<string,mixed> $issued
+	 */
+	private static function remember_successor( string $token, array $issued ): void {
+		$nonce = random_bytes( SODIUM_CRYPTO_SECRETBOX_NONCEBYTES );
+		$box   = sodium_crypto_secretbox( (string) wp_json_encode( $issued ), $nonce, self::successor_key( $token ) );
+		set_transient( 'mcpaa_rt_next_' . Store::hash( $token ), base64_encode( $nonce . $box ), self::REFRESH_GRACE ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+	}
+
+	/**
+	 * @return array<string,mixed>|null
+	 */
+	private static function successor( string $token ): ?array {
+		$stored = base64_decode( (string) get_transient( 'mcpaa_rt_next_' . Store::hash( $token ) ), true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+		if ( false === $stored || strlen( $stored ) <= SODIUM_CRYPTO_SECRETBOX_NONCEBYTES ) {
+			return null;
+		}
+		$json = sodium_crypto_secretbox_open( substr( $stored, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES ), substr( $stored, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES ), self::successor_key( $token ) );
+		$data = false === $json ? null : json_decode( $json, true );
+		return is_array( $data ) ? $data : null;
+	}
+
+	private static function successor_key( string $token ): string {
+		return hash_hmac( 'sha256', $token, 'mcpaa-refresh-successor', true );
 	}
 
 	/**

@@ -150,10 +150,12 @@ final class ConsentScreen {
 			echo '<div class="notice notice-error inline"><p>' . esc_html( self::$error ) . '</p></div>';
 		}
 
+		echo '<p class="mcpaa-consent-destination" style="font-size:1.3em;margin:1em 0">' . esc_html__( 'Access goes to:', 'mcp-ai-agent' ) . ' <strong>' . esc_html( self::destination( (string) $request['redirect_uri'] ) ) . '</strong></p>';
+
 		echo '<p>' . esc_html__( 'An AI app is asking to work on this site as you, through MCP. Only approve it if you started this connection yourself.', 'mcp-ai-agent' ) . '</p>';
 
 		echo '<table class="form-table" role="presentation"><tbody>';
-		echo '<tr><th scope="row">' . esc_html__( 'App', 'mcp-ai-agent' ) . '</th><td><strong>' . esc_html( $client['client_name'] ) . '</strong><p class="description">' . esc_html__( 'The name is supplied by the app itself.', 'mcp-ai-agent' ) . '</p></td></tr>';
+		echo '<tr><th scope="row">' . esc_html__( 'App', 'mcp-ai-agent' ) . '</th><td><strong>' . esc_html( $client['client_name'] ) . '</strong> <span class="mcpaa-unverified" style="border:1px solid #d63638;border-radius:3px;color:#d63638;font-size:12px;padding:0 6px">' . esc_html__( 'Unverified', 'mcp-ai-agent' ) . '</span><p class="description">' . esc_html__( 'The app registered itself, so its name hasn\'t been checked. Check where access goes, shown above.', 'mcp-ai-agent' ) . '</p></td></tr>';
 		echo '<tr><th scope="row">' . esc_html__( 'Sends you back to', 'mcp-ai-agent' ) . '</th><td><code>' . esc_html( (string) $request['redirect_uri'] ) . '</code>';
 		if ( RedirectUri::is_loopback( (string) $request['redirect_uri'] ) ) {
 			echo '<p class="description">' . esc_html__( 'An app running on your own computer.', 'mcp-ai-agent' ) . '</p>';
@@ -207,6 +209,24 @@ final class ConsentScreen {
 		echo '<button type="submit" name="decision" value="approve" class="button button-primary">' . esc_html__( 'Approve', 'mcp-ai-agent' ) . '</button> ';
 		echo '<button type="submit" name="decision" value="deny" class="button">' . esc_html__( 'Deny', 'mcp-ai-agent' ) . '</button>';
 		echo '</p></form></div>';
+	}
+
+	/**
+	 * Where the approval is delivered, in words a person can check.
+	 */
+	private static function destination( string $uri ): string {
+		$scheme = strtolower( (string) wp_parse_url( $uri, PHP_URL_SCHEME ) );
+		$host   = (string) wp_parse_url( $uri, PHP_URL_HOST );
+		if ( RedirectUri::is_loopback( $uri ) ) {
+			$port = (int) wp_parse_url( $uri, PHP_URL_PORT );
+			/* translators: %s: host and port, such as 127.0.0.1:33418 */
+			return sprintf( __( 'an app on this computer (%s)', 'mcp-ai-agent' ), $host . ( $port > 0 ? ':' . $port : '' ) );
+		}
+		if ( 'https' === $scheme ) {
+			return $host;
+		}
+		/* translators: %s: the app's URL scheme, such as cursor:// */
+		return sprintf( __( 'the app that opens %s links on your device', 'mcp-ai-agent' ), $scheme . '://' . $host );
 	}
 
 	/**
