@@ -52,6 +52,21 @@ final class Tier {
 		return $destructive ? self::DESTRUCTIVE : self::LOW;
 	}
 
+	/**
+	 * How much scrutiny an approval under this tier got. An approval covers a
+	 * repeat of its call only under the same or a lower rank. Requests stored
+	 * before tiers rank as destructive.
+	 */
+	public static function rank( string $tier ): int {
+		$ranks = array(
+			self::LOW         => 0,
+			self::BRIDGED     => 1,
+			self::DESTRUCTIVE => 2,
+			self::ALWAYS      => 3,
+		);
+		return $ranks[ $tier ] ?? $ranks[ self::DESTRUCTIVE ];
+	}
+
 	public static function session_grantable( string $tier ): bool {
 		return self::LOW === $tier;
 	}

@@ -63,6 +63,7 @@ Pack ids use lowercase letters, numbers and hyphens. Ability names do the same a
 | `risk` | `read`, `write` or `destructive`. `write` is the default. |
 | `always_approve` | Optional, `true` or a callable receiving the input. Asks for approval in every approval mode. See below. |
 | `preview` | Optional callable receiving the input, for write and destructive abilities. Returns what the call will do, shown on its pending approval. See below. |
+| `state_version` | Optional callable receiving the input, for write and destructive abilities. Returns a string describing the target object's current state. See below. |
 | `execute` or `write` | Exactly one. See below. |
 | `tags`, `pii` | Added to the pack's. Reads are tagged `read-only` automatically. |
 | `object_type`, `versioned`, `idempotent` | See below. |
@@ -106,6 +107,10 @@ A write that needs approval falls into a risk tier. A non-destructive call to an
 ### Previews: `preview`
 
 When a call waits for approval, the `preview` callable runs once, with the call's input, and its result is stored on the approval and shown to the approver. A short text form goes back to the agent in the approval error. The callable must only read: it runs before anyone has approved anything. Return an array with any of `title` (string), `facts` (a list of `[label, value]` pairs), `lists` (a list of `[label, [items]]`) and `code` (preformatted text), or null for no preview. An exception thrown here is caught and the approval goes ahead without a preview.
+
+### Binding an approval to the object: `state_version`
+
+An approval covers the object as the approver saw it. When a call waits for approval, the `state_version` callable runs with the call's input and its result is stored on the approval; when the agent repeats the call, it runs again, and if the result differs the approval lapses and the agent has to ask again. Return whatever would make the approved change mean something else, such as an order's status and refunded total or a product's prices, or an empty string for no binding. It must only read. Other plugins' abilities can do the same through the `mcpaa_approval_state_version` filter, which gets the version, the ability name and the input.
 
 A write that has no restore handler for its `object_type` (the types `post` and `option` are built in) is accepted but marked "No undo" on the Tools screen and treated as destructive by Guard.
 

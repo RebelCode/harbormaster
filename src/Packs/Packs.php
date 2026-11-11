@@ -162,6 +162,18 @@ final class Packs {
 		return null !== $ability && null !== $ability['preview'] ? call_user_func( $ability['preview'], $input ) : null;
 	}
 
+	/**
+	 * The version of the object a pack write would change, for binding its
+	 * approval to that state. The pack's `state_version` callable gets the
+	 * call's input and must only read.
+	 *
+	 * @param array<string,mixed> $input
+	 */
+	public static function state_version( string $name, array $input ): string {
+		$ability = self::ability( $name );
+		return null !== $ability && null !== $ability['state_version'] ? (string) call_user_func( $ability['state_version'], $input ) : '';
+	}
+
 	public static function is_third_party_ability( string $name ): bool {
 		$pack = self::for_ability( $name );
 		return null !== $pack && ! $pack->bundled;
@@ -446,6 +458,10 @@ final class Packs {
 		if ( null !== $preview && ( ! is_callable( $preview ) || self::RISK_READ === $risk ) ) {
 			return $fail( __( 'preview must be a callable and the risk must be write or destructive', 'mcp-ai-agent' ) );
 		}
+		$state = $def['state_version'] ?? null;
+		if ( null !== $state && ( ! is_callable( $state ) || self::RISK_READ === $risk ) ) {
+			return $fail( __( 'state_version must be a callable and the risk must be write or destructive', 'mcp-ai-agent' ) );
+		}
 
 		$properties = isset( $def['input'] ) && is_array( $def['input'] ) ? $def['input'] : array();
 		$versioned  = self::RISK_READ !== $risk && ! empty( $def['versioned'] );
@@ -484,6 +500,7 @@ final class Packs {
 			'destructive' => self::RISK_DESTRUCTIVE === $risk || ( self::RISK_READ !== $risk && ! $undo ),
 			'always_approve' => self::RISK_READ === $risk ? false : $always,
 			'preview'     => $preview,
+			'state_version' => $state,
 			'tags'        => array_values( array_unique( $tags ) ),
 			'pii'         => self::name_list( $def['pii'] ?? array() ),
 		);

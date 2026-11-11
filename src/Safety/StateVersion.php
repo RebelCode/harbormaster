@@ -1,0 +1,62 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace RebelCode\McpAiAgent\Safety;
+
+use RebelCode\McpAiAgent\Abilities\Catalog;
+use RebelCode\McpAiAgent\Abilities\Posts;
+use RebelCode\McpAiAgent\Abilities\Registry;
+use RebelCode\McpAiAgent\Abilities\Write;
+use RebelCode\McpAiAgent\Packs\Packs;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * The state of the object a write targets, taken when an approval is asked
+ * for and again when the approved call is repeated. An approval only covers
+ * the object as the approver saw it: if the post was edited, the order
+ * refunded or the price changed in between, the approval no longer applies
+ * and the agent has to ask again.
+ *
+ * Pack abilities give a `state_version` callable; other plugins can answer
+ * through the `mcpaa_approval_state_version` filter. An empty version means
+ * the ability doesn't track one.
+ */
+final class StateVersion {
+
+	private const POST_ABILITIES = array( 'update-post', 'replace-in-post' );
+
+	/**
+	 * @param array<string,mixed> $input
+	 */
+	public static function of( string $ability, array $input ): string {
+		try {
+			$version = Catalog::is_ours( $ability ) ? self::ours( $ability, $input ) : '';
+		} catch ( \Throwable $e ) {
+			$version = '';
+		}
+		/**
+		 * The version of the object a write would change, such as its modified
+		 * time. An approval given for one version doesn't cover another.
+		 *
+		 * @param string              $version Empty when the ability tracks none.
+		 * @param string              $ability Full ability name.
+		 * @param array<string,mixed> $input   The call's input.
+		 */
+		$version = (string) apply_filters( 'mcpaa_approval_state_version', $version, $ability, $input );
+		return '' === $version ? '' : hash( 'sha256', $version );
+	}
+
+	/**
+	 * @param array<string,mixed> $input
+	 */
+	private static function ours( string $ability, array $input ): string {
+		$short = substr( $ability, strlen( Registry::PREFIX ) );
+		if ( in_array( $short, self::POST_ABILITIES, true ) ) {
+			$post = Posts::allowed_post( (int) ( $input['post_id'] ?? 0 ) );
+			return null === $post ? '' : 'post:' . $post->ID . ':' . Write::post_version( $post->ID );
+		}
+		return Packs::state_version( $ability, $input );
+	}
+}

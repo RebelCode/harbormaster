@@ -92,7 +92,8 @@ final class SettingsScreen {
 	 */
 	private static function approval_mail( array $s ): void {
 		echo '<h2>' . esc_html__( 'Approval emails', 'mcp-ai-agent' ) . '</h2>';
-		echo '<p class="description">' . esc_html__( 'Email approvers when an agent asks for approval, with buttons to approve or reject without signing in. Requests that arrive within a few minutes of each other share one email.', 'mcp-ai-agent' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Email approvers when an agent asks for approval, with buttons to approve or reject. Requests that arrive within a few minutes of each other share one email.', 'mcp-ai-agent' ) . '</p>';
+		echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'The buttons in these emails decide the request. Anyone or anything that can read an approver\'s mailbox can use them, including an AI assistant with access to that mail. Site approvers must also be signed in to WordPress as themselves; other approvers can only decide low-risk edits and other plugins\' non-destructive changes. Don\'t send approval emails to a mailbox the agent being approved can read.', 'mcp-ai-agent' ) . '</p></div>';
 		Screens::form_open( Actions::SAVE_APPROVAL_MAIL );
 		echo '<table class="form-table" role="presentation"><tbody>';
 		self::checkbox_row( 'approval_email', __( 'Send approval emails', 'mcp-ai-agent' ), __( 'Email approvers when a change waits for approval', 'mcp-ai-agent' ), (bool) $s['approval_email'] );
@@ -109,12 +110,11 @@ final class SettingsScreen {
 		foreach ( $users as $user ) {
 			echo '<label><input type="checkbox" name="approval_email_users[]" value="' . (int) $user->ID . '"' . checked( in_array( (int) $user->ID, $chosen, true ), true, false ) . '> ' . esc_html( $user->display_name . ' (' . $user->user_email . ')' ) . '</label><br>';
 		}
-		echo '<p class="description">' . esc_html__( 'Administrators who get the emails. Destructive changes and changes that always ask link to the Approvals screen, where they decide signed in.', 'mcp-ai-agent' ) . '</p></fieldset></td></tr>';
+		echo '<p class="description">' . esc_html__( 'Administrators who get the emails. Their buttons work only while they are signed in to WordPress. Destructive changes and changes that always ask link to the Approvals screen.', 'mcp-ai-agent' ) . '</p></fieldset></td></tr>';
 
 		echo '<tr><th scope="row"><label for="mcpaa-approval-external">' . esc_html__( 'Other approvers', 'mcp-ai-agent' ) . '</label></th><td>';
 		echo '<textarea id="mcpaa-approval-external" name="approval_email_external" rows="3" class="large-text code">' . esc_textarea( implode( "\n", (array) $s['approval_email_external'] ) ) . '</textarea>';
-		echo '<p class="description">' . esc_html__( 'One email address per line, such as a client\'s. They can approve low-risk edits and other plugins\' non-destructive changes from the email.', 'mcp-ai-agent' ) . '</p></td></tr>';
-		self::checkbox_row( 'approval_email_external_destructive', __( 'Destructive changes', 'mcp-ai-agent' ), __( 'Let other approvers also approve destructive changes and changes that always ask', 'mcp-ai-agent' ), (bool) $s['approval_email_external_destructive'], __( 'Deleting, publishing, refunds, order status changes and search-replace. Anyone with access to these inboxes can approve them.', 'mcp-ai-agent' ) );
+		echo '<p class="description">' . esc_html__( 'One email address per line, such as a client\'s. They can approve or reject low-risk edits and other plugins\' non-destructive changes from the email. Everything else is decided by an administrator in WordPress.', 'mcp-ai-agent' ) . '</p></td></tr>';
 		echo '</tbody></table>';
 		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Save approval email settings', 'mcp-ai-agent' ) . '</button></p></form>';
 	}

@@ -105,5 +105,10 @@ class Test_Schema_Upgrade extends TestCase {
 		$this->assertSame( Schema::VERSION, (int) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", Schema::VERSION_OPTION ) ) );
 		$this->assertSame( 1, (int) $wpdb->get_var( 'SELECT COUNT(*) FROM `' . Schema::table( 'approvals' ) . '`' ), 'existing approvals survive the upgrade' );
 		$this->assertSame( 1, (int) $wpdb->get_var( 'SELECT writes FROM `' . Schema::table( 'approvals' ) . '`' ), 'an existing approval counts as one write' );
+		foreach ( array( 'input_hash', 'state_version' ) as $column ) {
+			$this->assertContains( $column, $this->columns( 'approvals' ), "approvals.{$column}" );
+		}
+		$this->assertSame( hash( 'sha256', '{}' ), $wpdb->get_var( 'SELECT input_hash FROM `' . Schema::table( 'approvals' ) . '`' ), 'an existing approval gets the hash of its stored input' );
+		$this->assertSame( array( 'bucket', 'used', 'expires_at' ), $this->columns( 'counters' ) );
 	}
 }

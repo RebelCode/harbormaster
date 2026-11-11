@@ -19,11 +19,10 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Links {
 
-	public const APPROVE         = 'approve';
-	public const APPROVE_SESSION = 'approve_session';
-	public const REJECT          = 'reject';
+	public const APPROVE = 'approve';
+	public const REJECT  = 'reject';
 
-	public const ACTIONS = array( self::APPROVE, self::APPROVE_SESSION, self::REJECT );
+	public const ACTIONS = array( self::APPROVE, self::REJECT );
 
 	public static function boot(): void {
 		add_action( Retention::HOOK, array( __CLASS__, 'prune' ) );

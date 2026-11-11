@@ -394,7 +394,7 @@ final class Media {
 			return self::too_big( $limit );
 		}
 		$name   = Registry::PREFIX . 'upload-media';
-		$denied = Write::guard( $name, array_diff_key( $input, array( 'data' => 1 ) ), false );
+		$denied = Write::guard( $name, array_diff_key( $input, array( 'data' => 1 ) ) + array( 'data_sha256' => hash( 'sha256', $bytes ) ), false );
 		if ( $denied ) {
 			return $denied;
 		}

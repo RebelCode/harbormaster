@@ -32,15 +32,17 @@ final class ExecutionGate {
 
 	/**
 	 * WordPress fires `wp_after_execute_ability` only when a callback succeeds,
-	 * so a write that returns an error or throws would leave no record. The
-	 * callback of every other plugin's ability is wrapped to cover that case.
+	 * so a write that returns an error or throws would leave no record and
+	 * keep the limit allowance it reserved. Every ability's callback is
+	 * wrapped: a failure gives back what the call reserved unless it recorded
+	 * a change, and another plugin's failed write is journaled.
 	 *
 	 * @param mixed $args
 	 * @return mixed
 	 */
 	public static function watch_failures( $args, $name = '' ) {
 		$ability = (string) $name;
-		if ( ! is_array( $args ) || Catalog::is_ours( $ability ) || ! isset( $args['execute_callback'] ) || ! is_callable( $args['execute_callback'] ) ) {
+		if ( ! is_array( $args ) || ! isset( $args['execute_callback'] ) || ! is_callable( $args['execute_callback'] ) ) {
 			return $args;
 		}
 		$callback                 = $args['execute_callback'];
@@ -48,10 +50,12 @@ final class ExecutionGate {
 			try {
 				$result = $callback( ...$call );
 			} catch ( \Throwable $e ) {
+				Guard::release_writes();
 				self::journal_failure( $ability, $call[0] ?? null, new \WP_Error( 'mcpaa_exception', $e->getMessage() ) );
 				throw $e;
 			}
 			if ( is_wp_error( $result ) ) {
+				Guard::release_writes();
 				self::journal_failure( $ability, $call[0] ?? null, $result );
 			}
 			return $result;
@@ -100,13 +104,13 @@ final class ExecutionGate {
 	 * @param mixed $result
 	 */
 	public static function after_execute( $name = '', $input = null, $result = null ): void {
-		Guard::end_call();
-		self::$passed = '';
-
 		$ability = (string) $name;
 		if ( self::is_bridged_write( $ability ) ) {
 			Journal::record_bridged( $ability, $input, $result );
 		}
+
+		Guard::end_call();
+		self::$passed = '';
 	}
 
 	/**
