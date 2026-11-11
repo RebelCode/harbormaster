@@ -51,6 +51,11 @@ final class Seo {
 			),
 			'robots'   => 'rank_math_robots',
 			'primary'  => 'rank_math_primary_',
+			'caps'     => array(
+				'general'  => 'rank_math_onpage_general',
+				'social'   => 'rank_math_onpage_social',
+				'advanced' => 'rank_math_onpage_advanced',
+			),
 		),
 		'seopress'  => array(
 			'label'    => 'SEOPress',
@@ -68,8 +73,19 @@ final class Seo {
 			),
 			'noindex'  => '_seopress_robots_index',
 			'nofollow' => '_seopress_robots_follow',
-			'primary'  => array( 'category' => '_seopress_robots_primary_cat' ),
+			'primary'  => '_seopress_robots_primary_',
 		),
+	);
+
+	private const GROUPS = array(
+		'title'               => 'general',
+		'description'         => 'general',
+		'focus_keyword'       => 'general',
+		'canonical'           => 'advanced',
+		'og_title'            => 'social',
+		'og_description'      => 'social',
+		'twitter_title'       => 'social',
+		'twitter_description' => 'social',
 	);
 
 	private const NOINDEX = array(
@@ -102,9 +118,22 @@ final class Seo {
 		return self::ADAPTERS[ self::plugin() ?: 'yoast' ];
 	}
 
-	private static function primary_key( string $taxonomy ): string {
+	private static function primary_key( string $taxonomy, string $post_type ): string {
 		$primary = self::adapter()['primary'];
-		return is_array( $primary ) ? (string) ( $primary[ $taxonomy ] ?? '' ) : $primary . $taxonomy;
+		if ( 'seopress' !== self::plugin() ) {
+			return $primary . $taxonomy;
+		}
+		// SEOPress keeps the old key for one of category or product_cat per post type (product_cat first on products) and gives every other taxonomy its own.
+		$attached = get_object_taxonomies( $post_type );
+		$order    = 'product' === $post_type ? array( 'product_cat', 'category' ) : array( 'category', 'product_cat' );
+		$legacy   = '';
+		foreach ( $order as $candidate ) {
+			if ( in_array( $candidate, $attached, true ) ) {
+				$legacy = $candidate;
+				break;
+			}
+		}
+		return $taxonomy === $legacy ? '_seopress_robots_primary_cat' : $primary . 'term_' . $taxonomy;
 	}
 
 	/**
@@ -115,6 +144,19 @@ final class Seo {
 	private static function robots( int $post_id ): array {
 		$value = get_post_meta( $post_id, (string) self::adapter()['robots'], true );
 		return is_array( $value ) ? array_values( array_map( 'strval', $value ) ) : array();
+	}
+
+	/**
+	 * Rank Math applies a post type's own robots only while the post has none of its own, so a first write has to start from them.
+	 *
+	 * @return array<int,string>
+	 */
+	private static function robots_default( string $post_type ): array {
+		$titles = get_option( 'rank-math-options-titles' );
+		if ( ! is_array( $titles ) || empty( $titles[ "pt_{$post_type}_custom_robots" ] ) || 'off' === $titles[ "pt_{$post_type}_custom_robots" ] ) {
+			return array();
+		}
+		return array_values( array_map( 'strval', (array) ( $titles[ "pt_{$post_type}_robots" ] ?? array() ) ) );
 	}
 
 	private static function noindex_of( int $post_id ): string {
@@ -215,13 +257,15 @@ final class Seo {
 
 	/**
 	 * Yoast shows the advanced tab to users with its capability, or to everyone
-	 * when the site owner has not switched the advanced settings off.
+	 * when the site owner has not switched the advanced settings off. Rank Math
+	 * has a capability per tab of its metabox.
 	 */
-	private static function advanced_allowed(): bool {
-		if ( 'yoast' !== self::plugin() ) {
-			return true;
+	private static function group_allowed( string $group ): bool {
+		if ( 'yoast' === self::plugin() ) {
+			return 'advanced' !== $group || current_user_can( 'wpseo_edit_advanced_metadata' ) || current_user_can( 'wpseo_manage_options' ) || ! \WPSEO_Options::get( 'disableadvanced_meta' );
 		}
-		return current_user_can( 'wpseo_edit_advanced_metadata' ) || current_user_can( 'wpseo_manage_options' ) || ! \WPSEO_Options::get( 'disableadvanced_meta' );
+		$cap = (string) ( self::adapter()['caps'][ $group ] ?? '' );
+		return '' === $cap || current_user_can( $cap );
 	}
 
 	/**
@@ -245,7 +289,7 @@ final class Seo {
 
 		$primary = array();
 		foreach ( get_object_taxonomies( $post->post_type ) as $taxonomy ) {
-			$key     = self::primary_key( $taxonomy );
+			$key     = self::primary_key( $taxonomy, $post->post_type );
 			$term_id = '' === $key ? 0 : (int) get_post_meta( $post->ID, $key, true );
 			if ( $term_id > 0 ) {
 				$primary[ $taxonomy ] = $term_id;
@@ -267,13 +311,19 @@ final class Seo {
 		}
 		$adapter = self::adapter();
 		$changes = array();
-		$advance = array( $adapter['text']['canonical'] );
+		$groups  = array();
 		$primary = array();
 		$robots  = array();
 		foreach ( $adapter['text'] as $name => $key ) {
 			if ( array_key_exists( $name, $input ) ) {
 				$changes[ $key ] = (string) $input[ $name ];
+				$groups[ $key ]  = self::GROUPS[ $name ];
 			}
+		}
+		if ( 'rank-math' === self::plugin() && ( ( $input['twitter_title'] ?? '' ) !== '' || ( $input['twitter_description'] ?? '' ) !== '' ) ) {
+			// Rank Math shows the Facebook values on Twitter until this is off.
+			$changes['rank_math_twitter_use_facebook'] = 'off';
+			$groups['rank_math_twitter_use_facebook']  = 'social';
 		}
 		if ( isset( $input['noindex'] ) ) {
 			if ( ! isset( self::NOINDEX[ $input['noindex'] ] ) ) {
@@ -283,20 +333,20 @@ final class Seo {
 				return Support::error( 'bad_value', __( 'SEOPress has no setting that forces a post into search results. Use default or noindex.', 'mcp-ai-agent' ) );
 			}
 			if ( isset( $adapter['robots'] ) ) {
-				$robots['noindex'] = (string) $input['noindex'];
-				$advance[]         = $adapter['robots'];
+				$robots['noindex']            = (string) $input['noindex'];
+				$groups[ $adapter['robots'] ] = 'advanced';
 			} else {
 				$changes[ $adapter['noindex'] ] = 'seopress' === self::plugin() ? ( 'noindex' === $input['noindex'] ? 'yes' : '' ) : self::NOINDEX[ $input['noindex'] ];
-				$advance[]                      = $adapter['noindex'];
+				$groups[ $adapter['noindex'] ]  = 'advanced';
 			}
 		}
 		if ( array_key_exists( 'nofollow', $input ) ) {
 			if ( isset( $adapter['robots'] ) ) {
-				$robots['nofollow'] = (bool) $input['nofollow'];
-				$advance[]          = $adapter['robots'];
+				$robots['nofollow']           = (bool) $input['nofollow'];
+				$groups[ $adapter['robots'] ] = 'advanced';
 			} else {
 				$changes[ $adapter['nofollow'] ] = $input['nofollow'] ? ( 'seopress' === self::plugin() ? 'yes' : '1' ) : '';
-				$advance[]                       = $adapter['nofollow'];
+				$groups[ $adapter['nofollow'] ]  = 'advanced';
 			}
 		}
 		if ( array_key_exists( 'primary_term', $input ) ) {
@@ -304,8 +354,8 @@ final class Seo {
 			if ( is_wp_error( $term ) ) {
 				return $term;
 			}
-			$key = self::primary_key( $term['taxonomy'] );
-			if ( '' === $key ) {
+			$key = self::primary_key( $term['taxonomy'], $post->post_type );
+			if ( '' === $key || ( 'seopress' === self::plugin() && ! is_taxonomy_hierarchical( $term['taxonomy'] ) ) ) {
 				return Support::error( 'bad_taxonomy', __( 'The active SEO plugin has no primary term for that taxonomy.', 'mcp-ai-agent' ) );
 			}
 			$primary[]       = $key;
@@ -319,10 +369,10 @@ final class Seo {
 			if ( in_array( $key, $primary, true ) ) {
 				continue;
 			}
-			if ( in_array( $key, $advance, true ) && ! self::advanced_allowed() ) {
-				return Support::error( 'seo_advanced_forbidden', __( 'Your role cannot change the canonical URL or robots settings.', 'mcp-ai-agent' ), 403 );
+			if ( isset( $groups[ $key ] ) && ! self::group_allowed( $groups[ $key ] ) ) {
+				return Support::error( 'seo_advanced_forbidden', __( 'Your role cannot change those SEO settings.', 'mcp-ai-agent' ), 403 );
 			}
-			if ( ( 'yoast' === self::plugin() || ! is_protected_meta( $key, 'post' ) ) && ! current_user_can( 'edit_post_meta', $post->ID, $key ) ) {
+			if ( ! current_user_can( 'edit_post_meta', $post->ID, $key ) ) {
 				return Support::error( 'meta_forbidden', __( 'You cannot change those SEO fields on this post.', 'mcp-ai-agent' ), 403 );
 			}
 		}
@@ -338,7 +388,9 @@ final class Seo {
 					}
 				}
 				if ( array() !== $robots ) {
-					$current = self::robots( $post->ID );
+					$stored  = self::robots( $post->ID );
+					$default = array() === $stored ? self::robots_default( $post->post_type ) : array();
+					$current = array() === $stored ? $default : $stored;
 					if ( isset( $robots['noindex'] ) ) {
 						$current = array_diff( $current, array( 'index', 'noindex' ) );
 						if ( 'default' !== $robots['noindex'] ) {
@@ -352,7 +404,7 @@ final class Seo {
 						}
 					}
 					$current = array_values( array_unique( $current ) );
-					if ( array() === $current ) {
+					if ( array() === $current || ( array() === $stored && array() === array_merge( array_diff( $current, $default ), array_diff( $default, $current ) ) ) ) {
 						delete_post_meta( $post->ID, $adapter['robots'] );
 					} else {
 						update_post_meta( $post->ID, $adapter['robots'], $current );
