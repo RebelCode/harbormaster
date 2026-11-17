@@ -1,6 +1,6 @@
 === MCP AI Agent ===
 Contributors: rebelcode
-Tags: mcp, ai agent, claude, chatgpt, abilities api
+Tags: mcp, ai agent, abilities api, model context protocol, content management
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
@@ -8,7 +8,7 @@ Stable tag: 0.3.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Let Claude, ChatGPT or Cursor work on your WordPress site over MCP, with approvals, role limits and one-click undo of the content and settings the agent changes.
+Let AI assistants such as Claude, ChatGPT or Cursor work on your site over MCP, with approvals, role limits and undo for every change.
 
 == Description ==
 
@@ -56,7 +56,25 @@ MCP AI Agent runs on the WordPress Abilities API and the official MCP Adapter, a
 
 = Privacy =
 
-MCP AI Agent sends no data to RebelCode or any other service. The agent only reaches your site when you connect a client, and every call is logged on your site. When you ask the agent to add an image from a web address, the site downloads it from that address.
+MCP AI Agent has no account, no licence check, no update server and no analytics, and it sends no data to RebelCode. Every call an agent makes is logged on your site, and the Activity retention setting controls how long that log is kept. The plugin hooks into the WordPress personal data exporter and eraser.
+
+= External services =
+
+The plugin makes no request to a service run by its authors. It connects to the following only when you use the feature that needs it.
+
+The AI client you connect (Claude, ChatGPT, Cursor, VS Code or any other MCP client). You choose and connect the client. The client calls your site's MCP endpoint, and the plugin returns what the agent asked for: post content, media details, settings, and similar data, limited by the role ceiling and the tools you leave on. That data is then processed by the provider of the client you connected, under that provider's terms. The plugin sends nothing until a client you connected makes a request. Customer contact details stay masked unless you turn on sharing.
+
+* Anthropic (Claude): [Terms](https://www.anthropic.com/legal/consumer-terms), [Privacy](https://www.anthropic.com/legal/privacy)
+* OpenAI (ChatGPT): [Terms](https://openai.com/policies/terms-of-use), [Privacy](https://openai.com/policies/privacy-policy)
+* Cursor: [Terms](https://cursor.com/terms-of-service), [Privacy](https://cursor.com/privacy)
+
+For any other client, see that client's own terms and privacy policy.
+
+Media downloaded from a web address. When an agent uses the "upload media from URL" tool, your site downloads the file from the address the agent gave. The request is a plain GET from your server and carries no site data beyond the standard WordPress request headers. Only public addresses are fetched, redirects are re-checked, and the file size is capped. The address is chosen at request time, so there is no fixed provider. The tool is subject to approval and can be switched off under Tools.
+
+Connection doctor. The doctor requests your own site's addresses (home page, REST API, `/.well-known/` paths) to test the way a client reaches it. Nothing leaves your site.
+
+Email. The weekly digest and approval emails go to the people you list, or to the site administrator, through your site's normal email setup (`wp_mail`), so they pass through whatever mail service your site uses. They carry links to your own site. The digest can be switched off under Settings, and approval emails are off until you enable them.
 
 == Installation ==
 
