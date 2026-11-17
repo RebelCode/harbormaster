@@ -17,6 +17,10 @@ final class RunBanner {
 		if ( ! current_user_can( Menu::CAPABILITY ) ) {
 			return;
 		}
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( $screen && false === strpos( (string) $screen->id, Menu::SLUG ) ) {
+			return;
+		}
 		foreach ( Grants::active_runs() as $run ) {
 			$profile = Repository::get( $run['profile_id'] );
 			echo '<div class="notice notice-warning mcpaa-run-banner"><p>';

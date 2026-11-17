@@ -157,7 +157,7 @@ final class Server {
 			}
 		}
 		// phpcs:enable
-		$uri  = isset( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '';
+		$uri  = isset( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- only parsed to match the route, never stored or output; sanitize_text_field would strip percent-encoded octets the match depends on.
 		$path = urldecode( (string) wp_parse_url( $uri, PHP_URL_PATH ) );
 		$base = empty( $GLOBALS['wp_rewrite'] )
 			? (string) wp_parse_url( home_url( '/' . rest_get_url_prefix() . '/' ), PHP_URL_PATH )
