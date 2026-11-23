@@ -150,17 +150,6 @@ final class Support {
 		return self::error( 'not_found', sprintf( __( 'No %s with that ID.', 'mcp-ai-agent' ), $what ), 404 );
 	}
 
-	public static function load_admin(): void {
-		require_once ABSPATH . 'wp-admin/includes/file.php';
-		require_once ABSPATH . 'wp-admin/includes/media.php';
-		require_once ABSPATH . 'wp-admin/includes/image.php';
-		require_once ABSPATH . 'wp-admin/includes/misc.php';
-		require_once ABSPATH . 'wp-admin/includes/update.php';
-		require_once ABSPATH . 'wp-admin/includes/plugin.php';
-		require_once ABSPATH . 'wp-admin/includes/theme.php';
-		require_once ABSPATH . 'wp-admin/includes/nav-menu.php';
-	}
-
 	public static function text( string $value ): string {
 		return wp_strip_all_tags( html_entity_decode( $value, ENT_QUOTES, 'UTF-8' ) );
 	}

@@ -20,6 +20,8 @@ final class Rest {
 		$namespace = Endpoints::REST_NAMESPACE;
 		$base      = '/' . Endpoints::REST_BASE;
 
+		// Public by protocol (RFC 8414, 7591, 6749, 7009): clients call these before they hold a
+		// credential, and the token and revoke callbacks authenticate the client themselves.
 		$reads = array(
 			'/protected-resource'               => array( __CLASS__, 'protected_resource' ),
 			'/authorization-server'             => array( __CLASS__, 'authorization_server' ),

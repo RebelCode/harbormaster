@@ -4,7 +4,7 @@ Tags: mcp, ai agent, abilities api, model context protocol, content management
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.3.1
+Stable tag: 0.3.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -76,6 +76,8 @@ Connection doctor. The doctor requests your own site's addresses (home page, RES
 
 Email. The weekly digest and approval emails go to the people you list, or to the site administrator, through your site's normal email setup (`wp_mail`), so they pass through whatever mail service your site uses. They carry links to your own site. The digest can be switched off under Settings, and approval emails are off until you enable them.
 
+MCP AI Agent is an independent plugin by RebelCode and is not affiliated with or endorsed by the Model Context Protocol project or the Linux Foundation.
+
 == Installation ==
 
 1. Install and activate MCP AI Agent from Plugins → Add New.
@@ -99,7 +101,7 @@ Only if you allow it. Destructive actions such as trashing a post need your appr
 
 = What can the agent access? =
 
-What the role ceiling allows. Set it to Author and the agent can only do what an Author can, whoever connected it.
+Connecting an app lets it manage your site from outside WordPress, with the permissions of the person who approved it and within the profile chosen then. The role ceiling sets the most it can do: set it to Author and the agent can only do what an Author can, whoever connected it.
 
 = Can the agent run a find and replace across the whole database? =
 
@@ -119,6 +121,9 @@ Run the connection doctor under MCP AI Agent → Connect. It tests the path a cl
 6. The connection doctor tests the path an AI client takes to your site and explains anything that would block it.
 
 == Changelog ==
+
+= 0.3.2 =
+* Styles load through WordPress's style queue, admin files load only for the tools that use them, and the app approval screen says plainly what an approved app can do.
 
 = 0.3.1 =
 * SEO tools work with Rank Math, SEOPress and All in One SEO as well as Yoast, and follow each plugin's own permissions.
