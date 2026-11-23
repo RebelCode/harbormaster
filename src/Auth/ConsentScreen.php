@@ -152,7 +152,7 @@ final class ConsentScreen {
 
 		echo '<p class="mcpaa-consent-destination" style="font-size:1.3em;margin:1em 0">' . esc_html__( 'Access goes to:', 'mcp-ai-agent' ) . ' <strong>' . esc_html( self::destination( (string) $request['redirect_uri'] ) ) . '</strong></p>';
 
-		echo '<p>' . esc_html__( 'An AI app is asking to work on this site as you, through MCP. Only approve it if you started this connection yourself.', 'mcp-ai-agent' ) . '</p>';
+		echo '<p>' . esc_html__( 'An AI app is asking to work on this site as you, through MCP. Only approve it if you started this connection yourself.', 'mcp-ai-agent' ) . ' ' . esc_html__( 'Once approved, the app manages this site from outside it, with your permissions and within the profile you choose below.', 'mcp-ai-agent' ) . '</p>';
 
 		echo '<table class="form-table" role="presentation"><tbody>';
 		echo '<tr><th scope="row">' . esc_html__( 'App', 'mcp-ai-agent' ) . '</th><td><strong>' . esc_html( $client['client_name'] ) . '</strong> <span class="mcpaa-unverified" style="border:1px solid #d63638;border-radius:3px;color:#d63638;font-size:12px;padding:0 6px">' . esc_html__( 'Unverified', 'mcp-ai-agent' ) . '</span><p class="description">' . esc_html__( 'The app registered itself, so its name hasn\'t been checked. Check where access goes, shown above.', 'mcp-ai-agent' ) . '</p></td></tr>';

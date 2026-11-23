@@ -322,7 +322,15 @@ final class Media {
 	 * @return array<string,mixed>|\WP_Error
 	 */
 	public static function ingest( string $ability, array $file, array $input ) {
-		Support::load_admin();
+		if ( ! function_exists( 'media_handle_sideload' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/media.php';
+		}
+		if ( ! function_exists( 'wp_handle_sideload' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+		}
+		if ( ! function_exists( 'wp_generate_attachment_metadata' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/image.php';
+		}
 		$id = media_handle_sideload( $file, (int) ( $input['post_id'] ?? 0 ), isset( $input['title'] ) ? sanitize_text_field( (string) $input['title'] ) : null );
 		if ( is_wp_error( $id ) ) {
 			if ( ! empty( $file['tmp_name'] ) && file_exists( $file['tmp_name'] ) ) {
@@ -353,8 +361,10 @@ final class Media {
 		if ( $denied ) {
 			return $denied;
 		}
-		Support::load_admin();
 		$cap = self::max_bytes();
+		if ( ! function_exists( 'wp_tempnam' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+		}
 		$tmp = wp_tempnam( $url );
 		$res = self::fetch( $url, $tmp, $cap );
 		if ( is_wp_error( $res ) || 200 !== (int) wp_remote_retrieve_response_code( $res ) ) {
@@ -399,7 +409,9 @@ final class Media {
 		if ( $denied ) {
 			return $denied;
 		}
-		Support::load_admin();
+		if ( ! function_exists( 'wp_tempnam' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+		}
 		$tmp = wp_tempnam( (string) $input['filename'] );
 		file_put_contents( $tmp, $bytes ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 		return self::ingest(
@@ -582,9 +594,23 @@ final class Media {
 			array(
 				'methods'             => 'POST',
 				'callback'            => array( __CLASS__, 'handle_upload' ),
-				'permission_callback' => '__return_true',
+				'permission_callback' => array( __CLASS__, 'upload_permission' ),
 			)
 		);
+	}
+
+	/**
+	 * The upload URL carries its own credential: a single-use token minted for
+	 * a signed-in connection. The callback spends it and re-checks that connection.
+	 *
+	 * @return true|\WP_Error
+	 */
+	public static function upload_permission( \WP_REST_Request $request ) {
+		$data = get_option( self::TOKEN_PREFIX . hash( 'sha256', (string) $request['token'] ) );
+		if ( ! is_array( $data ) || (int) ( $data['expires_at'] ?? 0 ) < time() ) {
+			return Support::error( 'upload_url_invalid', __( 'This upload URL has expired or was already used.', 'mcp-ai-agent' ), 403 );
+		}
+		return true;
 	}
 
 	/**

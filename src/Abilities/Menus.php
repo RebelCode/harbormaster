@@ -246,7 +246,6 @@ final class Menus {
 		if ( $denied ) {
 			return $denied;
 		}
-		Support::load_admin();
 		$id = wp_update_nav_menu_item( $menu_id, 0, $args );
 		if ( is_wp_error( $id ) ) {
 			return $id;
@@ -302,7 +301,6 @@ final class Menus {
 					return Write::post_version( $id );
 				},
 				'mutate'      => static function () use ( $id, $menu_id, $args ) {
-					Support::load_admin();
 					$current = wp_setup_nav_menu_item( get_post( $id ) );
 					$args    = array_merge(
 						array(

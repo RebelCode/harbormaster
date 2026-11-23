@@ -26,8 +26,9 @@ final class ConnectionsPage {
 	}
 
 	public static function handle_revoke(): void {
+		self::require_capability();
 		$family_id = isset( $_POST['family_id'] ) ? sanitize_key( wp_unslash( $_POST['family_id'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked next.
-		self::authorize( 'mcpaa_oauth_revoke_' . $family_id );
+		check_admin_referer( 'mcpaa_oauth_revoke_' . $family_id );
 
 		$grant = Store::get_grant( $family_id );
 		if ( null !== $grant ) {
@@ -38,8 +39,9 @@ final class ConnectionsPage {
 	}
 
 	public static function handle_delete_client(): void {
+		self::require_capability();
 		$client_id = isset( $_POST['client_id'] ) ? sanitize_key( wp_unslash( $_POST['client_id'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked next.
-		self::authorize( 'mcpaa_oauth_delete_client_' . $client_id );
+		check_admin_referer( 'mcpaa_oauth_delete_client_' . $client_id );
 
 		if ( null !== Store::get_client( $client_id ) ) {
 			Store::delete_client( $client_id );
@@ -62,7 +64,6 @@ final class ConnectionsPage {
 		$notice = isset( $_GET['mcpaa_notice'] ) ? sanitize_key( wp_unslash( $_GET['mcpaa_notice'] ) ) : '';
 
 		echo '<div class="wrap">';
-		echo '<style>.mcpaa-conn{container-type:inline-size}.mcpaa-conn code{overflow-wrap:anywhere}@container (width < 40rem){.mcpaa-conn thead{display:none}.mcpaa-conn :is(table,tbody,tr,td){display:block;inline-size:100%;box-sizing:border-box}.mcpaa-conn tr{padding-block:0.5rem;border-block-end:1px solid oklch(0.9 0 none)}.mcpaa-conn td{padding-block:0.25rem}.mcpaa-conn td[data-label]::before{content:attr(data-label);display:block;font-weight:600}}</style>';
 		echo '<h1>' . esc_html__( 'Connections', 'mcp-ai-agent' ) . '</h1>';
 
 		if ( 'revoked' === $notice ) {
@@ -144,11 +145,10 @@ final class ConnectionsPage {
 		echo '</form>';
 	}
 
-	private static function authorize( string $nonce_action ): void {
+	private static function require_capability(): void {
 		if ( ! current_user_can( Menu::CAPABILITY ) ) {
 			wp_die( esc_html__( 'You are not allowed to manage connections.', 'mcp-ai-agent' ), 403 );
 		}
-		check_admin_referer( $nonce_action );
 	}
 
 	private static function back( string $notice ): void {

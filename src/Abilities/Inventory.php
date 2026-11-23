@@ -97,10 +97,12 @@ final class Inventory {
 	 * @return array<string,mixed>
 	 */
 	public static function list_plugins( $input = null ): array {
-		Support::load_admin();
 		$input   = Support::arr( $input );
 		$updates = get_site_transient( 'update_plugins' );
 		$rows    = array();
+		if ( ! function_exists( 'get_plugins' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
 		foreach ( get_plugins() as $file => $data ) {
 			$active = is_plugin_active( $file );
 			$status = $input['status'] ?? 'all';
@@ -124,7 +126,6 @@ final class Inventory {
 	 * @return array<string,mixed>
 	 */
 	public static function list_themes( $input = null ): array {
-		Support::load_admin();
 		$active = get_stylesheet();
 		$rows   = array();
 		foreach ( wp_get_themes() as $slug => $theme ) {
@@ -145,8 +146,19 @@ final class Inventory {
 	 * @return array<string,mixed>
 	 */
 	public static function site_health( $input = null ): array {
-		Support::load_admin();
-		require_once ABSPATH . 'wp-admin/includes/class-wp-site-health.php';
+		// The direct Site Health tests call these admin functions without loading their files.
+		if ( ! function_exists( 'get_plugins' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+		if ( ! function_exists( 'get_core_updates' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/update.php';
+		}
+		if ( ! function_exists( 'wp_check_php_version' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/misc.php';
+		}
+		if ( ! class_exists( 'WP_Site_Health' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/class-wp-site-health.php';
+		}
 		$health = \WP_Site_Health::get_instance();
 		$counts = array(
 			'good'        => 0,

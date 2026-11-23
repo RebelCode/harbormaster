@@ -28,6 +28,8 @@ final class Endpoint {
 
 	public const RATE_WINDOW = 10 * MINUTE_IN_SECONDS;
 
+	public const STYLE = 'mcpaa-approval';
+
 	public static function boot(): void {
 		add_action( 'admin_post_nopriv_' . self::ACTION, array( __CLASS__, 'handle' ) );
 		add_action( 'admin_post_' . self::ACTION, array( __CLASS__, 'handle' ) );
@@ -162,7 +164,7 @@ final class Endpoint {
 		$out  = '<!DOCTYPE html><html ' . get_language_attributes() . '><head><meta charset="utf-8">';
 		$out .= '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">';
 		$out .= '<title>' . esc_html( $page['title'] . ' | ' . $site ) . '</title>';
-		$out .= '<style>body{margin:0;background:#f0f0f1;color:#1d2327;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}main{max-width:560px;margin:40px auto;padding:24px;background:#fff;border:1px solid #c3c4c7}h1{font-size:22px;margin:0 0 12px}dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;margin:16px 0}dt{font-weight:600}dd{margin:0;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f7f7;padding:8px;font-size:13px}button,.button{display:inline-block;padding:10px 16px;font-size:15px;border:0;border-radius:3px;background:#2271b1;color:#fff;text-decoration:none;cursor:pointer}.muted{color:#646970;font-size:13px}@media (max-width:600px){body{background:#fff}main{margin:0;border:0}dl{grid-template-columns:1fr}}</style>';
+		$out .= self::stylesheet();
 		$out .= '</head><body><main>';
 		$out .= '<p class="muted">' . esc_html( $site ) . '</p>';
 		$out .= '<h1>' . esc_html( $page['title'] ) . '</h1>';
@@ -191,6 +193,15 @@ final class Endpoint {
 		}
 		$out .= '</main></body></html>';
 		return $out;
+	}
+
+	private static function stylesheet(): string {
+		if ( ! wp_style_is( self::STYLE, 'registered' ) ) {
+			wp_register_style( self::STYLE, MCPAA_URL . 'assets/approval.css', array(), MCPAA_VERSION );
+		}
+		ob_start();
+		wp_styles()->do_item( self::STYLE );
+		return (string) ob_get_clean();
 	}
 
 	private static function nonce_action( int $link_id ): string {

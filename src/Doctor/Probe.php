@@ -24,6 +24,8 @@ final class Probe {
 	}
 
 	public static function register(): void {
+		// The connection doctor calls this with a test Authorization header and no credential;
+		// respond() answers only requests carrying the doctor's hash and changes nothing.
 		register_rest_route(
 			Server::NAMESPACE,
 			'/' . self::ROUTE,

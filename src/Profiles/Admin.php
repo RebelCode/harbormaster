@@ -24,9 +24,10 @@ final class Admin {
 	}
 
 	public static function handle_save(): void {
+		self::require_capability();
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- checked right after the id is read.
 		$id = isset( $_POST['profile_id'] ) ? absint( wp_unslash( $_POST['profile_id'] ) ) : 0;
-		self::authorize( 'mcpaa_profile_save_' . $id );
+		check_admin_referer( 'mcpaa_profile_save_' . $id );
 
 		$input    = array(
 			'name'               => isset( $_POST['name'] ) ? sanitize_text_field( wp_unslash( $_POST['name'] ) ) : '',
@@ -98,8 +99,9 @@ final class Admin {
 	}
 
 	public static function handle_revoke(): void {
+		self::require_capability();
 		$id = isset( $_POST['profile_id'] ) ? absint( wp_unslash( $_POST['profile_id'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked next.
-		self::authorize( 'mcpaa_profile_revoke_' . $id );
+		check_admin_referer( 'mcpaa_profile_revoke_' . $id );
 
 		if ( null !== Repository::get( $id ) ) {
 			Profiles::revoke( $id, 'admin' );
@@ -330,11 +332,10 @@ final class Admin {
 		wp_die( wp_kses_post( $body ), esc_html__( 'Application Password issued', 'mcp-ai-agent' ), array( 'response' => 200 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- every value is escaped above.
 	}
 
-	private static function authorize( string $nonce_action ): void {
+	private static function require_capability(): void {
 		if ( ! current_user_can( Menu::CAPABILITY ) ) {
 			wp_die( esc_html__( 'You are not allowed to manage connections.', 'mcp-ai-agent' ), 403 );
 		}
-		check_admin_referer( $nonce_action );
 	}
 
 	/**
