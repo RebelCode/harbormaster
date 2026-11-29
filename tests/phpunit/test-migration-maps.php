@@ -1,17 +1,17 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Migration\Sources\AgentAbilitiesForMcp;
-use RebelCode\McpAiAgent\Migration\Sources\AiEngine;
-use RebelCode\McpAiAgent\Migration\Sources\CowboyMcp;
-use RebelCode\McpAiAgent\Migration\Sources\EasyMcpAi;
-use RebelCode\McpAiAgent\Migration\Sources\EnableAbilitiesForMcp;
-use RebelCode\McpAiAgent\Migration\Sources\MiniorangeSecureMcpServer;
-use RebelCode\McpAiAgent\Migration\Sources\RoyalMcp;
-use RebelCode\McpAiAgent\Migration\Sources\StifliFlexMcp;
-use RebelCode\McpAiAgent\Migration\Sources\WpVibe;
-use RebelCode\McpAiAgent\Migration\Sources\WspMcpAiAgentsConnector;
+use RebelCode\Harbormaster\Migration\Sources\AgentAbilitiesForMcp;
+use RebelCode\Harbormaster\Migration\Sources\AiEngine;
+use RebelCode\Harbormaster\Migration\Sources\CowboyMcp;
+use RebelCode\Harbormaster\Migration\Sources\EasyMcpAi;
+use RebelCode\Harbormaster\Migration\Sources\EnableAbilitiesForMcp;
+use RebelCode\Harbormaster\Migration\Sources\MiniorangeSecureMcpServer;
+use RebelCode\Harbormaster\Migration\Sources\RoyalMcp;
+use RebelCode\Harbormaster\Migration\Sources\StifliFlexMcp;
+use RebelCode\Harbormaster\Migration\Sources\WpVibe;
+use RebelCode\Harbormaster\Migration\Sources\WspMcpAiAgentsConnector;
 
 class Test_Migration_Maps extends TestCase {
 
@@ -65,8 +65,8 @@ class Test_Migration_Maps extends TestCase {
 	}
 
 	public function test_the_check_catches_a_rotted_target(): void {
-		$this->assertFalse( wp_has_ability( 'mcp-ai-agent/no-such-ability' ), 'control' );
-		$this->assertTrue( wp_has_ability( 'mcp-ai-agent/get-site-info' ), 'control' );
+		$this->assertFalse( wp_has_ability( 'harbormaster/no-such-ability' ), 'control' );
+		$this->assertTrue( wp_has_ability( 'harbormaster/get-site-info' ), 'control' );
 	}
 
 	public function test_easy_mcp_ai_maps_the_tools_wp_mayor_uses(): void {
@@ -74,17 +74,17 @@ class Test_Migration_Maps extends TestCase {
 		foreach ( array( 'get_error_log', 'get_site_info', 'list_cpt_items', 'get_cpt_item', 'create_cpt_item', 'update_cpt_item', 'delete_cpt_item', 'get_site_health' ) as $tool ) {
 			$this->assertArrayHasKey( $tool, $map, $tool );
 		}
-		$this->assertSame( 'mcp-ai-agent/get-error-log', $map['get_error_log']['ability'] );
-		$this->assertSame( 'mcp-ai-agent/get-site-info', $map['get_site_info']['ability'] );
-		$this->assertSame( 'mcp-ai-agent/list-posts', $map['list_cpt_items']['ability'] );
-		$this->assertSame( 'mcp-ai-agent/create-post', $map['create_cpt_item']['ability'] );
-		$this->assertSame( 'mcp-ai-agent/update-post', $map['update_cpt_item']['ability'] );
-		$this->assertSame( 'mcp-ai-agent/trash-post', $map['delete_cpt_item']['ability'] );
+		$this->assertSame( 'harbormaster/get-error-log', $map['get_error_log']['ability'] );
+		$this->assertSame( 'harbormaster/get-site-info', $map['get_site_info']['ability'] );
+		$this->assertSame( 'harbormaster/list-posts', $map['list_cpt_items']['ability'] );
+		$this->assertSame( 'harbormaster/create-post', $map['create_cpt_item']['ability'] );
+		$this->assertSame( 'harbormaster/update-post', $map['update_cpt_item']['ability'] );
+		$this->assertSame( 'harbormaster/trash-post', $map['delete_cpt_item']['ability'] );
 	}
 
 	public function test_easy_mcp_ai_revisions_are_mapped_and_generic_rest_writes_are_not(): void {
 		$map = EasyMcpAi::tool_map();
-		$this->assertSame( 'mcp-ai-agent/list-revisions', $map['list_revisions']['ability'] );
+		$this->assertSame( 'harbormaster/list-revisions', $map['list_revisions']['ability'] );
 		$this->assertArrayNotHasKey( 'rest_write', $map );
 	}
 }

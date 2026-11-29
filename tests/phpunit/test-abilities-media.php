@@ -1,16 +1,16 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Safety\Journal;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\Harbormaster\Settings;
 
 class Test_Abilities_Media extends AbilitiesTestCase {
 
 	public function set_up(): void {
 		parent::set_up();
 		add_filter(
-			'mcpaa_resolve_host',
+			'harbormaster_resolve_host',
 			static function ( $ips, $host ) {
 				if ( null !== $ips || filter_var( $host, FILTER_VALIDATE_IP ) ) {
 					return $ips;
@@ -85,9 +85,9 @@ class Test_Abilities_Media extends AbilitiesTestCase {
 		Settings::update( array( 'media_upload_max_mb' => 1 ) );
 		$big = $this->run_ability( 'upload-media', array( 'filename' => 'big.png', 'data' => base64_encode( str_repeat( 'a', 2 * MB_IN_BYTES ) ) ) );
 		$this->assertWPError( $big );
-		$this->assertSame( 'mcpaa_too_large', $big->get_error_code() );
+		$this->assertSame( 'harbormaster_too_large', $big->get_error_code() );
 
-		$this->assertSame( 'mcpaa_bad_data', $this->run_ability( 'upload-media', array( 'filename' => 'x.png', 'data' => '***' ) )->get_error_code() );
+		$this->assertSame( 'harbormaster_bad_data', $this->run_ability( 'upload-media', array( 'filename' => 'x.png', 'data' => '***' ) )->get_error_code() );
 		$this->assertWPError( $this->run_ability( 'upload-media', array( 'filename' => 'x.php', 'data' => base64_encode( '<?php echo 1;' ) ) ) );
 		$this->assertSame( 0, $this->count_rows( 'changes' ) );
 		$this->assertDeniedFor( 'subscriber', 'upload-media', array( 'filename' => 'dot.png', 'data' => self::PNG ) );
@@ -149,7 +149,7 @@ class Test_Abilities_Media extends AbilitiesTestCase {
 
 	public function test_one_time_upload_url_accepts_one_upload_then_expires(): void {
 		$made = $this->assertOk( $this->run_ability( 'create-upload-url', array( 'alt' => 'Large', 'title' => 'Large file' ) ) );
-		$this->assertStringContainsString( '/mcp-ai-agent/v1/upload/', $made['url'] );
+		$this->assertStringContainsString( '/harbormaster/v1/upload/', $made['url'] );
 		$this->assertSame( 'file', $made['field'] );
 		$this->assertGreaterThan( time(), strtotime( $made['expires_at'] ) );
 
@@ -174,17 +174,17 @@ class Test_Abilities_Media extends AbilitiesTestCase {
 
 	public function test_upload_url_expired_or_unknown_is_refused(): void {
 		$made = $this->assertOk( $this->run_ability( 'create-upload-url' ) );
-		delete_option( 'mcpaa_upl_' . hash( 'sha256', basename( $made['url'] ) ) );
+		delete_option( 'harbormaster_upl_' . hash( 'sha256', basename( $made['url'] ) ) );
 		wp_set_current_user( 0 );
 		$this->assertSame( 403, $this->post_file( $made['url'] )->get_status() );
-		$this->assertSame( 403, $this->post_file( rest_url( 'mcp-ai-agent/v1/upload/' . str_repeat( 'a', 40 ) ) )->get_status() );
+		$this->assertSame( 403, $this->post_file( rest_url( 'harbormaster/v1/upload/' . str_repeat( 'a', 40 ) ) )->get_status() );
 		wp_set_current_user( $this->admin_id );
 		$this->assertDeniedFor( 'subscriber', 'create-upload-url' );
 	}
 
 	public function test_upload_url_respects_kill_switch(): void {
 		Settings::update( array( 'kill_switch' => true ) );
-		$this->assertSame( 'mcpaa_kill_switch', $this->run_ability( 'create-upload-url' )->get_error_code() );
+		$this->assertSame( 'harbormaster_kill_switch', $this->run_ability( 'create-upload-url' )->get_error_code() );
 	}
 
 	public function test_attaching_to_a_post_needs_edit_rights_on_that_post(): void {
@@ -208,7 +208,7 @@ class Test_Abilities_Media extends AbilitiesTestCase {
 		wp_set_current_user( 0 );
 		$response = $this->post_file( $made['url'] );
 		$this->assertNotSame( 201, $response->get_status() );
-		$this->assertSame( 'mcpaa_kill_switch', $response->get_data()['code'] );
+		$this->assertSame( 'harbormaster_kill_switch', $response->get_data()['code'] );
 		$this->assertSame( 0, $this->count_rows( 'changes' ) );
 		$this->assertSame( 403, $this->post_file( $made['url'] )->get_status(), 'the token is spent even when refused' );
 	}
@@ -219,7 +219,7 @@ class Test_Abilities_Media extends AbilitiesTestCase {
 		$this->assertOk( $this->run_ability( 'update-media', array( 'media_id' => $this->make_image(), 'alt' => 'a' ) ) );
 		wp_set_current_user( 0 );
 		$response = $this->post_file( $made['url'] );
-		$this->assertSame( 'mcpaa_rate_limited', $response->get_data()['code'] );
+		$this->assertSame( 'harbormaster_rate_limited', $response->get_data()['code'] );
 	}
 
 	public function test_from_url_refuses_internal_addresses(): void {
@@ -251,14 +251,14 @@ class Test_Abilities_Media extends AbilitiesTestCase {
 		);
 		$result = $this->run_ability( 'upload-media-from-url', array( 'url' => 'https://example.org/huge.bin' ) );
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_too_large', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_too_large', $result->get_error_code() );
 		$this->assertTrue( $seen['stream'] );
 		$this->assertSame( MB_IN_BYTES + 1, $seen['limit_response_size'] );
 		$this->assertSame( 0, $this->count_rows( 'changes' ) );
 	}
 
 	public function test_from_url_fails_closed_when_the_host_does_not_resolve(): void {
-		add_filter( 'mcpaa_resolve_host', static fn() => array(), 20 );
+		add_filter( 'harbormaster_resolve_host', static fn() => array(), 20 );
 		$requests = 0;
 		add_filter(
 			'pre_http_request',
@@ -269,7 +269,7 @@ class Test_Abilities_Media extends AbilitiesTestCase {
 		);
 		$result = $this->run_ability( 'upload-media-from-url', array( 'url' => 'https://93.184.215.14/a.png' ) );
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_bad_url', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_bad_url', $result->get_error_code() );
 		$this->assertSame( 0, $requests );
 	}
 
@@ -291,26 +291,26 @@ class Test_Abilities_Media extends AbilitiesTestCase {
 	 * @dataProvider addresses_that_are_not_public
 	 */
 	public function test_from_url_refuses_addresses_the_php_flags_miss( string $ip ): void {
-		add_filter( 'mcpaa_resolve_host', static fn() => array( $ip ), 20 );
+		add_filter( 'harbormaster_resolve_host', static fn() => array( $ip ), 20 );
 		$result = $this->run_ability( 'upload-media-from-url', array( 'url' => 'https://93.184.215.14/a.png' ) );
-		$this->assertSame( 'mcpaa_bad_url', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_bad_url', $result->get_error_code() );
 	}
 
 	public function test_from_url_still_allows_addresses_next_to_the_refused_ranges(): void {
 		foreach ( array( '100.63.255.255', '100.128.0.1', '198.20.0.1' ) as $ip ) {
-			add_filter( 'mcpaa_resolve_host', static fn() => array( $ip ), 20 );
+			add_filter( 'harbormaster_resolve_host', static fn() => array( $ip ), 20 );
 			add_filter( 'pre_http_request', static fn() => new \WP_Error( 'stop', 'stub' ), 20 );
 			$result = $this->run_ability( 'upload-media-from-url', array( 'url' => 'https://93.184.215.14/a.png' ) );
-			$this->assertNotSame( 'mcpaa_bad_url', $result->get_error_code(), $ip );
-			remove_all_filters( 'mcpaa_resolve_host', 20 );
+			$this->assertNotSame( 'harbormaster_bad_url', $result->get_error_code(), $ip );
+			remove_all_filters( 'harbormaster_resolve_host', 20 );
 			remove_all_filters( 'pre_http_request', 20 );
 		}
 	}
 
 	public function test_from_url_refuses_a_host_with_any_private_address(): void {
-		add_filter( 'mcpaa_resolve_host', static fn() => array( '93.184.215.14', '10.0.0.7' ), 20 );
+		add_filter( 'harbormaster_resolve_host', static fn() => array( '93.184.215.14', '10.0.0.7' ), 20 );
 		$result = $this->run_ability( 'upload-media-from-url', array( 'url' => 'https://mixed.example.org/a.png' ) );
-		$this->assertSame( 'mcpaa_bad_url', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_bad_url', $result->get_error_code() );
 	}
 
 	public function test_from_url_rechecks_every_redirect_target(): void {
@@ -332,7 +332,7 @@ class Test_Abilities_Media extends AbilitiesTestCase {
 		);
 		$result = $this->run_ability( 'upload-media-from-url', array( 'url' => 'https://example.org/a.png' ) );
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_bad_url', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_bad_url', $result->get_error_code() );
 		$this->assertCount( 1, $seen );
 		$this->assertSame( 0, $seen[0][1] );
 		$this->assertSame( 0, $this->count_rows( 'changes' ) );
@@ -383,12 +383,12 @@ class Test_Abilities_Media extends AbilitiesTestCase {
 		foreach ( array( '100.64.0.1', '100.127.255.254', '198.18.0.1', '198.19.200.9', '192.0.0.8' ) as $ip ) {
 			$result = $this->run_ability( 'upload-media-from-url', array( 'url' => 'https://' . $ip . '/a.png' ) );
 			$this->assertWPError( $result, $ip );
-			$this->assertSame( 'mcpaa_bad_url', $result->get_error_code(), $ip );
+			$this->assertSame( 'harbormaster_bad_url', $result->get_error_code(), $ip );
 		}
 		$this->assertSame( 0, $requests );
 		$this->assertSame( 0, $this->count_rows( 'changes' ) );
 
-		$public_ips = new \ReflectionMethod( \RebelCode\McpAiAgent\Abilities\Media::class, 'public_ips' );
+		$public_ips = new \ReflectionMethod( \RebelCode\Harbormaster\Abilities\Media::class, 'public_ips' );
 		$public_ips->setAccessible( true );
 		foreach ( array( '64:ff9b::a00:1', '2002:a00:1::1', '::ffff:10.0.0.1', '100.64.0.1' ) as $ip ) {
 			$host = false !== strpos( $ip, ':' ) ? '[' . $ip . ']' : $ip;
@@ -401,7 +401,7 @@ class Test_Abilities_Media extends AbilitiesTestCase {
 	}
 
 	public function test_from_url_refuses_ipv6_forms_that_embed_or_hide_an_internal_address(): void {
-		$public_ips = new \ReflectionMethod( \RebelCode\McpAiAgent\Abilities\Media::class, 'public_ips' );
+		$public_ips = new \ReflectionMethod( \RebelCode\Harbormaster\Abilities\Media::class, 'public_ips' );
 		$public_ips->setAccessible( true );
 		foreach ( array( '::a00:1', '::7f00:1', '64:ff9b:1::a00:1', '2001:0:4136:e378:8000:63bf:3fff:fdd2', 'fec0::1', 'feff::1' ) as $ip ) {
 			$this->assertSame( array(), $public_ips->invoke( null, 'https://[' . $ip . ']/a.png' ), $ip );
@@ -431,7 +431,7 @@ class Test_Abilities_Media extends AbilitiesTestCase {
 		);
 		$result = $this->run_ability( 'upload-media-from-url', array( 'url' => 'https://93.184.215.14/a.png' ) );
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_bad_url', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_bad_url', $result->get_error_code() );
 		$this->assertSame( array( 'https://93.184.215.14/a.png' ), $urls, 'the blocked hop is never requested' );
 	}
 }

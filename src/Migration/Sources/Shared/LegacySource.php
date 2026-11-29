@@ -2,16 +2,16 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Migration\Sources\Shared;
+namespace RebelCode\Harbormaster\Migration\Sources\Shared;
 
-use RebelCode\McpAiAgent\Migration\Importer;
-use RebelCode\McpAiAgent\Migration\Plan;
-use RebelCode\McpAiAgent\Migration\Report;
-use RebelCode\McpAiAgent\Migration\Scrub;
-use RebelCode\McpAiAgent\Migration\Source;
-use RebelCode\McpAiAgent\Migration\State;
-use RebelCode\McpAiAgent\Safety\Audit;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Migration\Importer;
+use RebelCode\Harbormaster\Migration\Plan;
+use RebelCode\Harbormaster\Migration\Report;
+use RebelCode\Harbormaster\Migration\Scrub;
+use RebelCode\Harbormaster\Migration\Source;
+use RebelCode\Harbormaster\Migration\State;
+use RebelCode\Harbormaster\Safety\Audit;
+use RebelCode\Harbormaster\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -101,7 +101,7 @@ abstract class LegacySource implements Source {
 	 */
 	protected function history_notes(): array {
 		return array(
-			__( 'Imported entries keep their original time and show as imported. IP addresses and tool arguments that look like credentials are not copied.', 'mcp-ai-agent' ),
+			__( 'Imported entries keep their original time and show as imported. IP addresses and tool arguments that look like credentials are not copied.', 'harbormaster' ),
 		);
 	}
 
@@ -115,7 +115,7 @@ abstract class LegacySource implements Source {
 			$cache = array();
 			foreach ( $raw as $tool => $entry ) {
 				$cache[ $tool ] = array(
-					'ability'     => 'mcp-ai-agent/' . $entry[0],
+					'ability'     => 'harbormaster/' . $entry[0],
 					'group'       => $entry[1] ?? null,
 					'provisional' => ! empty( $entry[2] ),
 				);
@@ -168,11 +168,11 @@ abstract class LegacySource implements Source {
 			'retention' => $settings['values']['audit_retention_days'] ?? (int) Settings::get( 'audit_retention_days' ),
 		);
 
-		$plan->add_section( Plan::SECTION_SETTINGS, __( 'Settings', 'mcp-ai-agent' ), $settings['counts'], $settings['items'], $settings['notes'] );
-		$plan->add_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'mcp-ai-agent' ), $tools['counts'], $tools['items'], $tools['notes'] );
+		$plan->add_section( Plan::SECTION_SETTINGS, __( 'Settings', 'harbormaster' ), $settings['counts'], $settings['items'], $settings['notes'] );
+		$plan->add_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'harbormaster' ), $tools['counts'], $tools['items'], $tools['notes'] );
 
 		$history = $this->plan_history( (int) $plan->data['retention'] );
-		$plan->add_section( Plan::SECTION_HISTORY, __( 'History', 'mcp-ai-agent' ), $history['counts'], array(), $history['notes'] );
+		$plan->add_section( Plan::SECTION_HISTORY, __( 'History', 'harbormaster' ), $history['counts'], array(), $history['notes'] );
 
 		$plan->unmapped  = $this->unmapped_tools();
 		$plan->reconnect = array(
@@ -181,7 +181,7 @@ abstract class LegacySource implements Source {
 		);
 		$plan->notes     = array(
 			/* translators: %s: plugin name */
-			sprintf( __( 'OAuth clients, access tokens and API keys are never copied. They were issued by %s, so each client connects again here.', 'mcp-ai-agent' ), $this->label() ),
+			sprintf( __( 'OAuth clients, access tokens and API keys are never copied. They were issued by %s, so each client connects again here.', 'harbormaster' ), $this->label() ),
 		);
 
 		return $plan;
@@ -276,7 +276,7 @@ abstract class LegacySource implements Source {
 	 * @param mixed $value
 	 */
 	protected static function onoff( $value ): string {
-		return $value ? __( 'on', 'mcp-ai-agent' ) : __( 'off', 'mcp-ai-agent' );
+		return $value ? __( 'on', 'harbormaster' ) : __( 'off', 'harbormaster' );
 	}
 
 	/**
@@ -322,7 +322,7 @@ abstract class LegacySource implements Source {
 		$notes = $state['notes'];
 		if ( $left ) {
 			/* translators: %s: comma-separated list of setting names */
-			$notes[] = sprintf( __( 'Not carried over, set up again here if you still need them: %s.', 'mcp-ai-agent' ), implode( ', ', $left ) );
+			$notes[] = sprintf( __( 'Not carried over, set up again here if you still need them: %s.', 'harbormaster' ), implode( ', ', $left ) );
 		}
 		return array(
 			'values' => $state['values'],
@@ -369,9 +369,9 @@ abstract class LegacySource implements Source {
 			$was_off  = in_array( $ability, $current_off, true );
 			$already += $was_off ? 1 : 0;
 			$items[]  = array(
-				'label' => $ability . ( ! empty( $provisional[ $ability ] ) ? ' ' . __( '(name provisional)', 'mcp-ai-agent' ) : '' ),
+				'label' => $ability . ( ! empty( $provisional[ $ability ] ) ? ' ' . __( '(name provisional)', 'harbormaster' ) : '' ),
 				'from'  => self::onoff( ! $was_off ),
-				'to'    => __( 'off', 'mcp-ai-agent' ),
+				'to'    => __( 'off', 'harbormaster' ),
 				'state' => $was_off ? 'same' : 'change',
 			);
 		}
@@ -379,7 +379,7 @@ abstract class LegacySource implements Source {
 		$bridge = $this->bridge_setting();
 		if ( null !== $bridge ) {
 			$items[] = array(
-				'label' => __( 'Abilities from other plugins', 'mcp-ai-agent' ),
+				'label' => __( 'Abilities from other plugins', 'harbormaster' ),
 				'from'  => self::onoff( Settings::get( 'bridge_public_abilities' ) ),
 				'to'    => self::onoff( $bridge ),
 				'state' => (bool) Settings::get( 'bridge_public_abilities' ) === $bridge ? 'same' : 'change',
@@ -464,7 +464,7 @@ abstract class LegacySource implements Source {
 		$notes = array();
 		if ( ! $streams ) {
 			/* translators: %s: plugin name */
-			$notes[] = sprintf( __( 'No %s history tables were found.', 'mcp-ai-agent' ), $this->label() );
+			$notes[] = sprintf( __( 'No %s history tables were found.', 'harbormaster' ), $this->label() );
 		} else {
 			$notes = $this->history_notes();
 		}
@@ -512,7 +512,7 @@ abstract class LegacySource implements Source {
 		if ( $values && ! $report->dry_run ) {
 			Settings::update( $values );
 		}
-		$report->set_section( Plan::SECTION_SETTINGS, __( 'Settings', 'mcp-ai-agent' ), count( $values ), $same, true );
+		$report->set_section( Plan::SECTION_SETTINGS, __( 'Settings', 'harbormaster' ), count( $values ), $same, true );
 	}
 
 	private function run_tools( Plan $plan, Report $report ): void {
@@ -533,7 +533,7 @@ abstract class LegacySource implements Source {
 			}
 			Settings::update( $values );
 		}
-		$report->set_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'mcp-ai-agent' ), $changed, count( $disable ) - count( $added ), true );
+		$report->set_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'harbormaster' ), $changed, count( $disable ) - count( $added ), true );
 	}
 
 	/**
@@ -545,7 +545,7 @@ abstract class LegacySource implements Source {
 		$notes   = array();
 
 		if ( $report->dry_run ) {
-			$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'mcp-ai-agent' ), (int) ( $counts['activity_to_import'] ?? 0 ) + (int) ( $counts['changes_to_import'] ?? 0 ), (int) ( $counts['activity_too_old'] ?? 0 ), false, $notes );
+			$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'harbormaster' ), (int) ( $counts['activity_to_import'] ?? 0 ) + (int) ( $counts['changes_to_import'] ?? 0 ), (int) ( $counts['activity_too_old'] ?? 0 ), false, $notes );
 			return;
 		}
 
@@ -569,9 +569,9 @@ abstract class LegacySource implements Source {
 		}
 
 		if ( ! $complete ) {
-			$notes[] = __( 'Stopped at the time limit. Run it again to continue where it left off.', 'mcp-ai-agent' );
+			$notes[] = __( 'Stopped at the time limit. Run it again to continue where it left off.', 'harbormaster' );
 		}
-		$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'mcp-ai-agent' ), $imported, $skipped, $complete, $notes );
+		$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'harbormaster' ), $imported, $skipped, $complete, $notes );
 	}
 
 	/**

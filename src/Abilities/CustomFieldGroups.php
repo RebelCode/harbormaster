@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Abilities;
+namespace RebelCode\Harbormaster\Abilities;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -33,9 +33,9 @@ final class CustomFieldGroups {
 
 		return array(
 			'api_version' => 1,
-			'label'       => __( 'Advanced Custom Fields', 'mcp-ai-agent' ),
-			'version'     => MCPAA_VERSION,
-			'description' => __( 'Read and change ACF field values on posts, terms and users.', 'mcp-ai-agent' ),
+			'label'       => __( 'Advanced Custom Fields', 'harbormaster' ),
+			'version'     => HARBORMASTER_VERSION,
+			'description' => __( 'Read and change ACF field values on posts, terms and users.', 'harbormaster' ),
 			'requires'    => array(
 				'plugin' => array( 'advanced-custom-fields/acf.php', 'advanced-custom-fields-pro/acf.php' ),
 				'name'   => 'Advanced Custom Fields',
@@ -43,7 +43,7 @@ final class CustomFieldGroups {
 			),
 			'tags'        => array( 'content' ),
 			'skills'      => array(
-				__( 'List the field groups to learn the field names, read the current values with get-acf-fields, then change only the fields that need it with update-acf-fields, passing the version you read as expected. Use field_changes to add or remove items in repeater and relationship fields instead of replacing them.', 'mcp-ai-agent' ),
+				__( 'List the field groups to learn the field names, read the current values with get-acf-fields, then change only the fields that need it with update-acf-fields, passing the version you read as expected. Use field_changes to add or remove items in repeater and relationship fields instead of replacing them.', 'harbormaster' ),
 			),
 			'restore'     => array(
 				'acf' => array(
@@ -57,8 +57,8 @@ final class CustomFieldGroups {
 			),
 			'abilities'   => array(
 				'list-acf-field-groups' => array(
-					'label'       => __( 'List ACF field groups', 'mcp-ai-agent' ),
-					'description' => __( 'List the Advanced Custom Fields groups with each field\'s name, label and type.', 'mcp-ai-agent' ),
+					'label'       => __( 'List ACF field groups', 'harbormaster' ),
+					'description' => __( 'List the Advanced Custom Fields groups with each field\'s name, label and type.', 'harbormaster' ),
 					'input'       => array(
 						'limit' => Support::list_props()['limit'],
 					),
@@ -68,8 +68,8 @@ final class CustomFieldGroups {
 					'idempotent'  => true,
 				),
 				'get-acf-fields'        => array(
-					'label'       => __( 'Get ACF fields', 'mcp-ai-agent' ),
-					'description' => __( 'Read Advanced Custom Fields values for one post, term or user: pass exactly one of post_id, term_id, user_id. Pass fields for specific field names. Values are raw as stored unless format is true.', 'mcp-ai-agent' ),
+					'label'       => __( 'Get ACF fields', 'harbormaster' ),
+					'description' => __( 'Read Advanced Custom Fields values for one post, term or user: pass exactly one of post_id, term_id, user_id. Pass fields for specific field names. Values are raw as stored unless format is true.', 'harbormaster' ),
 					'input'       => array_merge(
 						$target,
 						array(
@@ -83,16 +83,16 @@ final class CustomFieldGroups {
 					'idempotent'  => true,
 				),
 				'update-acf-fields'     => array(
-					'label'       => __( 'Update ACF fields', 'mcp-ai-agent' ),
-					'description' => __( 'Set Advanced Custom Fields values on one post, term or user: pass exactly one of post_id, term_id, user_id, and values as an object of field name to value. Fields you leave out are not touched. For a repeater or relationship field, pass field_changes with add and remove to change items without replacing the rest. Only fields defined in an ACF field group can be set. Pass expected (the version from get-acf-fields) to refuse the change if any of the item\'s fields changed since you read them. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+					'label'       => __( 'Update ACF fields', 'harbormaster' ),
+					'description' => __( 'Set Advanced Custom Fields values on one post, term or user: pass exactly one of post_id, term_id, user_id, and values as an object of field name to value. Fields you leave out are not touched. For a repeater or relationship field, pass field_changes with add and remove to change items without replacing the rest. Only fields defined in an ACF field group can be set. Pass expected (the version from get-acf-fields) to refuse the change if any of the item\'s fields changed since you read them. The change is recorded and the site owner can undo it.', 'harbormaster' ),
 					'input'       => array_merge(
 						$target,
 						array(
 							'values'          => array(
 								'type'        => 'object',
-								'description' => __( 'Field name mapped to its new value; null deletes the value.', 'mcp-ai-agent' ),
+								'description' => __( 'Field name mapped to its new value; null deletes the value.', 'harbormaster' ),
 							),
-							'field_changes'   => Write::list_patch_schema( __( 'Field name mapped to {add, remove} or {set}, for repeater, relationship and other list fields.', 'mcp-ai-agent' ) ),
+							'field_changes'   => Write::list_patch_schema( __( 'Field name mapped to {add, remove} or {set}, for repeater, relationship and other list fields.', 'harbormaster' ) ),
 							'confirm_replace' => Write::confirm_replace_schema(),
 						)
 					),
@@ -244,7 +244,7 @@ final class CustomFieldGroups {
 		$input    = Support::arr( $input );
 		$selector = self::selector( $input );
 		if ( null === $selector ) {
-			return Support::error( 'bad_target', __( 'Pass exactly one of post_id, term_id or user_id.', 'mcp-ai-agent' ) );
+			return Support::error( 'bad_target', __( 'Pass exactly one of post_id, term_id or user_id.', 'harbormaster' ) );
 		}
 		if ( ! self::can_access( $selector ) ) {
 			return Support::not_found( 'target' );
@@ -257,7 +257,7 @@ final class CustomFieldGroups {
 				$name = (string) $name;
 				if ( ! isset( $allowed[ $name ] ) ) {
 					/* translators: %s: field name */
-					return Support::error( 'unknown_field', sprintf( __( '"%s" is not an ACF field on this item.', 'mcp-ai-agent' ), $name ), 403 );
+					return Support::error( 'unknown_field', sprintf( __( '"%s" is not an ACF field on this item.', 'harbormaster' ), $name ), 403 );
 				}
 				$values[ $name ] = get_field( $allowed[ $name ]['key'], $selector, $format );
 			}
@@ -330,10 +330,10 @@ final class CustomFieldGroups {
 		$values   = $input['values'] ?? array();
 		$changes  = $input['field_changes'] ?? array();
 		if ( null === $selector ) {
-			return Support::error( 'bad_target', __( 'Pass exactly one of post_id, term_id or user_id.', 'mcp-ai-agent' ) );
+			return Support::error( 'bad_target', __( 'Pass exactly one of post_id, term_id or user_id.', 'harbormaster' ) );
 		}
 		if ( ! is_array( $values ) || ! is_array( $changes ) || ( array() === $values && array() === $changes ) ) {
-			return Support::error( 'nothing_to_change', __( 'Pass at least one field value.', 'mcp-ai-agent' ) );
+			return Support::error( 'nothing_to_change', __( 'Pass at least one field value.', 'harbormaster' ) );
 		}
 		if ( ! self::can_access( $selector ) ) {
 			return Support::not_found( 'target' );
@@ -343,12 +343,12 @@ final class CustomFieldGroups {
 		$unknown = array_diff( array_map( 'strval', array_merge( array_keys( $values ), array_keys( $changes ) ) ), array_keys( $defined ) );
 		if ( $unknown ) {
 			/* translators: %s: comma separated field names */
-			return Support::error( 'unknown_field', sprintf( __( 'Not ACF fields on this item: %s.', 'mcp-ai-agent' ), implode( ', ', $unknown ) ), 403 );
+			return Support::error( 'unknown_field', sprintf( __( 'Not ACF fields on this item: %s.', 'harbormaster' ), implode( ', ', $unknown ) ), 403 );
 		}
 		foreach ( array_merge( array_keys( $values ), array_keys( $changes ) ) as $name ) {
 			if ( ! self::can_edit_field( $selector, (string) $name ) ) {
 				/* translators: %s: field name */
-				return Support::error( 'meta_forbidden', sprintf( __( 'You cannot change the field "%s".', 'mcp-ai-agent' ), (string) $name ), 403 );
+				return Support::error( 'meta_forbidden', sprintf( __( 'You cannot change the field "%s".', 'harbormaster' ), (string) $name ), 403 );
 			}
 		}
 
@@ -356,7 +356,7 @@ final class CustomFieldGroups {
 		foreach ( $changes as $name => $spec ) {
 			if ( array_key_exists( $name, $values ) ) {
 				/* translators: %s: field name */
-				return Support::error( 'bad_list_change', sprintf( __( '"%s" is in both values and field_changes.', 'mcp-ai-agent' ), (string) $name ) );
+				return Support::error( 'bad_list_change', sprintf( __( '"%s" is in both values and field_changes.', 'harbormaster' ), (string) $name ) );
 			}
 			$now = get_field( $defined[ $name ]['key'], $selector, false );
 			$new = Write::list_patch( is_array( $now ) ? $now : ( null === $now || '' === $now || false === $now ? array() : array( $now ) ), $spec, ! empty( $input['confirm_replace'] ), (string) $name );

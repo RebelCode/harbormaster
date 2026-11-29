@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Auth;
+namespace RebelCode\Harbormaster\Auth;
 
-use RebelCode\McpAiAgent\Schema;
+use RebelCode\Harbormaster\Schema;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -124,7 +124,7 @@ final class Store {
 	 */
 	public static function create_client( string $name, array $redirect_uris, array $metadata ): string {
 		global $wpdb;
-		$client_id = 'mcpaa_' . bin2hex( random_bytes( 16 ) );
+		$client_id = 'harbormaster_' . bin2hex( random_bytes( 16 ) );
 		$wpdb->insert(
 			Schema::table( 'oauth_clients' ),
 			array(
@@ -230,7 +230,7 @@ final class Store {
 	 */
 	public static function create_code( array $data ): string {
 		global $wpdb;
-		$code = self::random( 'mcpaa_ac_' );
+		$code = self::random( 'harbormaster_ac_' );
 		$wpdb->insert(
 			Schema::table( 'oauth_codes' ),
 			array(
@@ -313,7 +313,7 @@ final class Store {
 
 	public static function create_token( string $type, string $family_id, int $ttl ): string {
 		global $wpdb;
-		$token = self::random( self::TYPE_ACCESS === $type ? 'mcpaa_at_' : 'mcpaa_rt_' );
+		$token = self::random( self::TYPE_ACCESS === $type ? 'harbormaster_at_' : 'harbormaster_rt_' );
 		$wpdb->insert(
 			Schema::table( 'oauth_tokens' ),
 			array(

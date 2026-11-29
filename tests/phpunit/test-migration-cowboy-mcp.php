@@ -1,13 +1,13 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Migration\Importer;
-use RebelCode\McpAiAgent\Migration\Sources\CowboyMcp;
-use RebelCode\McpAiAgent\Migration\Sources\Shared\LegacySource;
-use RebelCode\McpAiAgent\Migration\State;
-use RebelCode\McpAiAgent\Schema;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Migration\Importer;
+use RebelCode\Harbormaster\Migration\Sources\CowboyMcp;
+use RebelCode\Harbormaster\Migration\Sources\Shared\LegacySource;
+use RebelCode\Harbormaster\Migration\State;
+use RebelCode\Harbormaster\Schema;
+use RebelCode\Harbormaster\Settings;
 
 require_once __DIR__ . '/class-legacy-source-testcase.php';
 
@@ -212,13 +212,13 @@ class Test_Migration_Cowboy_Mcp extends Legacy_Source_TestCase {
 		$this->source->run( $this->source->plan() );
 		$off = Settings::get( 'disabled_abilities' );
 
-		$this->assertContains( 'mcp-ai-agent/update-post', $off );
-		$this->assertContains( 'mcp-ai-agent/trash-post', $off );
-		$this->assertContains( 'mcp-ai-agent/replace-in-post', $off );
-		$this->assertNotContains( 'mcp-ai-agent/list-posts', $off );
-		$this->assertNotContains( 'mcp-ai-agent/get-post', $off );
-		$this->assertNotContains( 'mcp-ai-agent/list-comments', $off );
-		$this->assertNotContains( 'mcp-ai-agent/moderate-comment', $off, 'wp_update_comment is allowed even though wp_delete_comment is not' );
+		$this->assertContains( 'harbormaster/update-post', $off );
+		$this->assertContains( 'harbormaster/trash-post', $off );
+		$this->assertContains( 'harbormaster/replace-in-post', $off );
+		$this->assertNotContains( 'harbormaster/list-posts', $off );
+		$this->assertNotContains( 'harbormaster/get-post', $off );
+		$this->assertNotContains( 'harbormaster/list-comments', $off );
+		$this->assertNotContains( 'harbormaster/moderate-comment', $off, 'wp_update_comment is allowed even though wp_delete_comment is not' );
 	}
 
 	public function test_all_and_an_empty_list_switch_nothing_off(): void {
@@ -256,7 +256,7 @@ class Test_Migration_Cowboy_Mcp extends Legacy_Source_TestCase {
 		$this->assertSame( $this->a_day_ago, $row['created_at'] );
 		$data = json_decode( $row['data'], true );
 		$this->assertSame( 'wp_search_replace', $data['tool'] );
-		$this->assertSame( 'mcp-ai-agent/replace-in-post', $data['ability'] );
+		$this->assertSame( 'harbormaster/replace-in-post', $data['ability'] );
 		$this->assertSame( 'error', $data['status'] );
 		$this->assertSame( $id, $data['source_id'] );
 		foreach ( array( '203.0.113.9', 'abc123def456', 'Desk key', 'sess-1' ) as $left_behind ) {
@@ -389,9 +389,9 @@ class Test_Migration_Cowboy_Mcp extends Legacy_Source_TestCase {
 
 	public function test_the_names_in_the_map_are_the_plugins_own_tools(): void {
 		$map = CowboyMcp::tool_map();
-		$this->assertSame( 'mcp-ai-agent/replace-in-post', $map['wp_search_replace']['ability'] );
-		$this->assertSame( 'mcp-ai-agent/update-acf-fields', $map['wp_acf_update_field']['ability'] );
-		$this->assertSame( 'mcp-ai-agent/list-rest-routes', $map['wp_get_rest_routes']['ability'] );
+		$this->assertSame( 'harbormaster/replace-in-post', $map['wp_search_replace']['ability'] );
+		$this->assertSame( 'harbormaster/update-acf-fields', $map['wp_acf_update_field']['ability'] );
+		$this->assertSame( 'harbormaster/list-rest-routes', $map['wp_get_rest_routes']['ability'] );
 		foreach ( array_keys( $map ) as $name ) {
 			$this->assertMatchesRegularExpression( '/^wp_[a-z_]+$/', $name );
 		}

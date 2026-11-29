@@ -2,16 +2,16 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Migration\Sources;
+namespace RebelCode\Harbormaster\Migration\Sources;
 
-use RebelCode\McpAiAgent\Migration\Importer;
-use RebelCode\McpAiAgent\Migration\Plan;
-use RebelCode\McpAiAgent\Migration\Report;
-use RebelCode\McpAiAgent\Migration\Scrub;
-use RebelCode\McpAiAgent\Migration\Source;
-use RebelCode\McpAiAgent\Migration\State;
-use RebelCode\McpAiAgent\Safety\Audit;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Migration\Importer;
+use RebelCode\Harbormaster\Migration\Plan;
+use RebelCode\Harbormaster\Migration\Report;
+use RebelCode\Harbormaster\Migration\Scrub;
+use RebelCode\Harbormaster\Migration\Source;
+use RebelCode\Harbormaster\Migration\State;
+use RebelCode\Harbormaster\Safety\Audit;
+use RebelCode\Harbormaster\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -78,7 +78,7 @@ final class WpVibe implements Source {
 		 *
 		 * @param array<string,string> $map
 		 */
-		return (array) apply_filters( 'mcpaa_migration_vibe_ai_operation_map', $map );
+		return (array) apply_filters( 'harbormaster_migration_vibe_ai_operation_map', $map );
 	}
 
 	/**
@@ -119,16 +119,16 @@ final class WpVibe implements Source {
 		$settings = $this->plan_settings();
 		$history  = $this->plan_history();
 
-		$plan->add_section( Plan::SECTION_SETTINGS, __( 'Settings', 'mcp-ai-agent' ), $settings['counts'], $settings['items'], $settings['notes'] );
-		$plan->add_section( Plan::SECTION_HISTORY, __( 'Approval log', 'mcp-ai-agent' ), $history['counts'], array(), $history['notes'] );
+		$plan->add_section( Plan::SECTION_SETTINGS, __( 'Settings', 'harbormaster' ), $settings['counts'], $settings['items'], $settings['notes'] );
+		$plan->add_section( Plan::SECTION_HISTORY, __( 'Approval log', 'harbormaster' ), $history['counts'], array(), $history['notes'] );
 
 		$plan->unmapped  = $this->unmapped_operations();
 		$plan->reconnect = array(
 			'clients' => array(),
-			'keys'    => $this->option_exists( 'wpvibe_connection_status' ) ? array( __( 'WPVibe application password', 'mcp-ai-agent' ) ) : array(),
+			'keys'    => $this->option_exists( 'wpvibe_connection_status' ) ? array( __( 'WPVibe application password', 'harbormaster' ) ) : array(),
 		);
 		$plan->notes     = array(
-			__( 'WPVibe runs its tools on its own hosted service, so the tool list and any tool switches are not stored on this site and cannot be carried over. Connections are not copied: the application password WPVibe uses stays on your user profile, where you can revoke it once you have reconnected.', 'mcp-ai-agent' ),
+			__( 'WPVibe runs its tools on its own hosted service, so the tool list and any tool switches are not stored on this site and cannot be carried over. Connections are not copied: the application password WPVibe uses stays on your user profile, where you can revoke it once you have reconnected.', 'harbormaster' ),
 		);
 		return $plan;
 	}
@@ -140,7 +140,7 @@ final class WpVibe implements Source {
 
 		if ( in_array( Plan::SECTION_SETTINGS, $only, true ) ) {
 			$same = (int) ( $plan->sections[ Plan::SECTION_SETTINGS ]['counts']['unchanged'] ?? 0 );
-			$report->set_section( Plan::SECTION_SETTINGS, __( 'Settings', 'mcp-ai-agent' ), 0, $same, true );
+			$report->set_section( Plan::SECTION_SETTINGS, __( 'Settings', 'harbormaster' ), 0, $same, true );
 		}
 		if ( in_array( Plan::SECTION_HISTORY, $only, true ) ) {
 			$this->run_history( $plan, $report, $options );
@@ -165,18 +165,18 @@ final class WpVibe implements Source {
 	private function plan_settings(): array {
 		$items = array();
 		$notes = array();
-		$on    = __( 'on', 'mcp-ai-agent' );
+		$on    = __( 'on', 'harbormaster' );
 
 		if ( $this->option_exists( 'wpvibe_bypass_approvals' ) || $this->is_active() || $this->table_exists() ) {
 			$bypass  = self::bypass_on( get_option( 'wpvibe_bypass_approvals', array() ) );
 			$items[] = array(
-				'label' => __( 'Destructive actions need approval', 'mcp-ai-agent' ),
-				'from'  => Settings::get( 'destructive_requires_approval' ) ? $on : __( 'off', 'mcp-ai-agent' ),
-				'to'    => Settings::get( 'destructive_requires_approval' ) ? $on : __( 'off', 'mcp-ai-agent' ),
+				'label' => __( 'Destructive actions need approval', 'harbormaster' ),
+				'from'  => Settings::get( 'destructive_requires_approval' ) ? $on : __( 'off', 'harbormaster' ),
+				'to'    => Settings::get( 'destructive_requires_approval' ) ? $on : __( 'off', 'harbormaster' ),
 				'state' => 'same',
 			);
 			if ( $bypass ) {
-				$notes[] = __( 'WPVibe was running with approvals bypassed. That is not carried over: approvals here stay on.', 'mcp-ai-agent' );
+				$notes[] = __( 'WPVibe was running with approvals bypassed. That is not carried over: approvals here stay on.', 'harbormaster' );
 			}
 		}
 
@@ -189,7 +189,7 @@ final class WpVibe implements Source {
 		}
 		if ( $left ) {
 			/* translators: %s: comma-separated list of setting names */
-			$notes[] = sprintf( __( 'Not carried over, set up again here if you still need them: %s.', 'mcp-ai-agent' ), implode( ', ', $left ) );
+			$notes[] = sprintf( __( 'Not carried over, set up again here if you still need them: %s.', 'harbormaster' ), implode( ', ', $left ) );
 		}
 
 		return array(
@@ -220,7 +220,7 @@ final class WpVibe implements Source {
 		if ( ! $this->table_exists() ) {
 			return array(
 				'counts' => $counts,
-				'notes'  => array( __( 'No WPVibe approval log was found.', 'mcp-ai-agent' ) ),
+				'notes'  => array( __( 'No WPVibe approval log was found.', 'harbormaster' ) ),
 			);
 		}
 		$last   = (int) State::value( self::ID, 'activity_last_id', 0 );
@@ -236,7 +236,7 @@ final class WpVibe implements Source {
 		return array(
 			'counts' => $counts,
 			'notes'  => array(
-				__( 'WPVibe logs only the destructive actions it ran after an approval. Imported entries keep their original time and show as imported. Commands and results that look like credentials are not copied.', 'mcp-ai-agent' ),
+				__( 'WPVibe logs only the destructive actions it ran after an approval. Imported entries keep their original time and show as imported. Commands and results that look like credentials are not copied.', 'harbormaster' ),
 			),
 		);
 	}
@@ -270,7 +270,7 @@ final class WpVibe implements Source {
 	 */
 	private function run_history( Plan $plan, Report $report, array $options ): void {
 		global $wpdb;
-		$label  = __( 'Approval log', 'mcp-ai-agent' );
+		$label  = __( 'Approval log', 'harbormaster' );
 		$counts = (array) ( $plan->sections[ Plan::SECTION_HISTORY ]['counts'] ?? array() );
 
 		if ( $report->dry_run ) {
@@ -326,7 +326,7 @@ final class WpVibe implements Source {
 			}
 		}
 
-		$notes = $complete ? array() : array( __( 'Stopped at the time limit. Run it again to continue where it left off.', 'mcp-ai-agent' ) );
+		$notes = $complete ? array() : array( __( 'Stopped at the time limit. Run it again to continue where it left off.', 'harbormaster' ) );
 		$report->set_section( Plan::SECTION_HISTORY, $label, $imported, $skipped, $complete, $notes );
 	}
 

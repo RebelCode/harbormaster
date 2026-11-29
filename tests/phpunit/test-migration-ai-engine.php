@@ -1,15 +1,15 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Admin\Screens\MigrateScreen;
-use RebelCode\McpAiAgent\Migration\Importer;
-use RebelCode\McpAiAgent\Migration\Registry;
-use RebelCode\McpAiAgent\Migration\Sources\AiEngine;
-use RebelCode\McpAiAgent\Migration\State;
-use RebelCode\McpAiAgent\Safety\Journal;
-use RebelCode\McpAiAgent\Schema;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Admin\Screens\MigrateScreen;
+use RebelCode\Harbormaster\Migration\Importer;
+use RebelCode\Harbormaster\Migration\Registry;
+use RebelCode\Harbormaster\Migration\Sources\AiEngine;
+use RebelCode\Harbormaster\Migration\State;
+use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\Harbormaster\Schema;
+use RebelCode\Harbormaster\Settings;
 
 class Test_Migration_Ai_Engine extends TestCase {
 
@@ -284,9 +284,9 @@ class Test_Migration_Ai_Engine extends TestCase {
 		);
 		$this->source->run( $this->source->plan() );
 		$off = Settings::get( 'disabled_abilities' );
-		$this->assertContains( 'mcp-ai-agent/rest-read', $off );
-		$this->assertContains( 'mcp-ai-agent/list-rest-routes', $off );
-		$this->assertNotContains( 'mcp-ai-agent/update-post', $off );
+		$this->assertContains( 'harbormaster/rest-read', $off );
+		$this->assertContains( 'harbormaster/list-rest-routes', $off );
+		$this->assertNotContains( 'harbormaster/update-post', $off );
 
 		Settings::update( array( 'disabled_abilities' => array() ) );
 		$this->options(
@@ -297,8 +297,8 @@ class Test_Migration_Ai_Engine extends TestCase {
 		);
 		$this->source->run( $this->source->plan() );
 		$off = Settings::get( 'disabled_abilities' );
-		$this->assertContains( 'mcp-ai-agent/update-post', $off );
-		$this->assertContains( 'mcp-ai-agent/list-posts', $off );
+		$this->assertContains( 'harbormaster/update-post', $off );
+		$this->assertContains( 'harbormaster/list-posts', $off );
 	}
 
 	public function test_dry_run_writes_nothing_and_source_is_untouched(): void {
@@ -489,12 +489,12 @@ class Test_Migration_Ai_Engine extends TestCase {
 
 	public function test_the_name_map_only_points_at_our_abilities_or_provisional_ones(): void {
 		foreach ( AiEngine::tool_map() as $tool => $entry ) {
-			$this->assertStringStartsWith( 'mcp-ai-agent/', $entry['ability'] );
+			$this->assertStringStartsWith( 'harbormaster/', $entry['ability'] );
 			if ( ! $entry['provisional'] ) {
 				$this->assertTrue( wp_has_ability( $entry['ability'] ), $tool . ' -> ' . $entry['ability'] . ' must be registered' );
 			}
 		}
-		$this->assertSame( 'mcp-ai-agent/replace-in-post', AiEngine::tool_map()['alter_post']['ability'] );
+		$this->assertSame( 'harbormaster/replace-in-post', AiEngine::tool_map()['alter_post']['ability'] );
 	}
 
 	public function test_the_screen_warns_that_deactivating_also_turns_off_the_chatbot(): void {
@@ -509,7 +509,7 @@ class Test_Migration_Ai_Engine extends TestCase {
 
 		$this->assertStringContainsString( 'Deactivate AI Engine', $html );
 		$this->assertSame( 2, substr_count( $html, 'also a chatbot' ), 'shown beside the button and in its confirmation' );
-		$this->assertStringContainsString( 'data-mcpaa-confirm="AI Engine is also a chatbot', $html );
+		$this->assertStringContainsString( 'data-harbormaster-confirm="AI Engine is also a chatbot', $html );
 	}
 
 	public function test_the_pro_plugin_folder_counts_as_active_too(): void {

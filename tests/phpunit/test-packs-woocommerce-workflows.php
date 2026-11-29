@@ -1,18 +1,18 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Abilities\Catalog;
-use RebelCode\McpAiAgent\Packs\Packs;
-use RebelCode\McpAiAgent\Profiles\Presets;
-use RebelCode\McpAiAgent\Profiles\Profiles;
-use RebelCode\McpAiAgent\Profiles\Repository;
-use RebelCode\McpAiAgent\Safety\Context;
-use RebelCode\McpAiAgent\Safety\Guard;
-use RebelCode\McpAiAgent\Safety\GuardException;
-use RebelCode\McpAiAgent\Safety\Journal;
-use RebelCode\McpAiAgent\Safety\Preview;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Abilities\Catalog;
+use RebelCode\Harbormaster\Packs\Packs;
+use RebelCode\Harbormaster\Profiles\Presets;
+use RebelCode\Harbormaster\Profiles\Profiles;
+use RebelCode\Harbormaster\Profiles\Repository;
+use RebelCode\Harbormaster\Safety\Context;
+use RebelCode\Harbormaster\Safety\Guard;
+use RebelCode\Harbormaster\Safety\GuardException;
+use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\Harbormaster\Safety\Preview;
+use RebelCode\Harbormaster\Settings;
 
 class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 
@@ -131,7 +131,7 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 		foreach ( $done['items'] as $item ) {
 			$row = Journal::get_change( $item['change_id'] );
 			$this->assertSame( 'woo_product', $row['object_type'] );
-			$this->assertSame( 'mcp-ai-agent/bulk-update-prices', $row['ability'] );
+			$this->assertSame( 'harbormaster/bulk-update-prices', $row['ability'] );
 			$this->assertSame( (string) $item['id'], $row['object_id'] );
 		}
 		$batch = Journal::get_change( $done['batch_id'] );
@@ -222,15 +222,15 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 
 	public function test_bad_price_arguments_are_refused(): void {
 		$a = $this->product()->get_id();
-		$this->assertSame( 'mcpaa_nothing_to_change', $this->run_ability( 'bulk-update-prices', array( 'product_ids' => array( $a ) ) )->get_error_code() );
-		$this->assertSame( 'mcpaa_bad_value', $this->run_ability( 'bulk-update-prices', array( 'product_ids' => array( $a ), 'mode' => 'set' ) )->get_error_code() );
-		$this->assertSame( 'mcpaa_bad_value', $this->run_ability( 'bulk-update-prices', array( 'product_ids' => array( $a ), 'clear_sale' => true, 'mode' => 'set', 'value' => 1 ) )->get_error_code() );
-		$this->assertSame( 'mcpaa_bad_value', $this->run_ability( 'bulk-update-prices', array( 'product_ids' => array( $a ), 'mode' => 'set', 'value' => 1, 'round_ending' => '99' ) )->get_error_code() );
-		$this->assertSame( 'mcpaa_bad_date', $this->run_ability( 'bulk-update-prices', array( 'product_ids' => array( $a ), 'sale_from' => '2030-02-01', 'sale_to' => '2030-01-01' ) )->get_error_code() );
-		$this->assertSame( 'mcpaa_no_selection', $this->run_ability( 'bulk-update-prices', array( 'mode' => 'set', 'value' => 1 ) )->get_error_code() );
+		$this->assertSame( 'harbormaster_nothing_to_change', $this->run_ability( 'bulk-update-prices', array( 'product_ids' => array( $a ) ) )->get_error_code() );
+		$this->assertSame( 'harbormaster_bad_value', $this->run_ability( 'bulk-update-prices', array( 'product_ids' => array( $a ), 'mode' => 'set' ) )->get_error_code() );
+		$this->assertSame( 'harbormaster_bad_value', $this->run_ability( 'bulk-update-prices', array( 'product_ids' => array( $a ), 'clear_sale' => true, 'mode' => 'set', 'value' => 1 ) )->get_error_code() );
+		$this->assertSame( 'harbormaster_bad_value', $this->run_ability( 'bulk-update-prices', array( 'product_ids' => array( $a ), 'mode' => 'set', 'value' => 1, 'round_ending' => '99' ) )->get_error_code() );
+		$this->assertSame( 'harbormaster_bad_date', $this->run_ability( 'bulk-update-prices', array( 'product_ids' => array( $a ), 'sale_from' => '2030-02-01', 'sale_to' => '2030-01-01' ) )->get_error_code() );
+		$this->assertSame( 'harbormaster_no_selection', $this->run_ability( 'bulk-update-prices', array( 'mode' => 'set', 'value' => 1 ) )->get_error_code() );
 		$this->assertWPError( $this->run_ability( 'bulk-update-prices', array( 'product_ids' => array( $a ), 'mode' => 'multiply', 'value' => 2 ) ) );
 		$this->assertWPError( $this->run_ability( 'bulk-update-prices', array( 'product_ids' => array( $a ), 'mode' => 'set', 'value' => 2, 'colour' => 'red' ) ) );
-		$this->assertSame( 'mcpaa_nothing_selected', $this->run_ability( 'bulk-update-prices', array( 'product_ids' => array( 999999 ), 'mode' => 'set', 'value' => 1 ) )->get_error_code() );
+		$this->assertSame( 'harbormaster_nothing_selected', $this->run_ability( 'bulk-update-prices', array( 'product_ids' => array( 999999 ), 'mode' => 'set', 'value' => 1 ) )->get_error_code() );
 	}
 
 	public function test_selection_by_category_tag_sku_search_and_ids(): void {
@@ -295,17 +295,17 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 		$confirm = array( 'confirm' => true, 'token' => $preview['token'] );
 		$changes = $this->count_rows( 'changes' );
 
-		$this->assertSame( 'mcpaa_preview_required', $this->run_ability( 'bulk-update-prices', array_merge( $input, array( 'confirm' => true ) ) )->get_error_code() );
-		$this->assertSame( 'mcpaa_preview_changed', $this->run_ability( 'bulk-update-prices', array_merge( $input, array( 'confirm' => true, 'token' => 'junk' ) ) )->get_error_code() );
-		$this->assertSame( 'mcpaa_preview_changed', $this->run_ability( 'bulk-update-prices', array_merge( $input, array( 'value' => 50 ), $confirm ) )->get_error_code(), 'another change' );
-		$this->assertSame( 'mcpaa_preview_changed', $this->run_ability( 'bulk-update-prices', array_merge( $input, array( 'product_ids' => array( $a ) ), $confirm ) )->get_error_code(), 'another selection' );
-		$this->assertSame( 'mcpaa_preview_changed', $this->run_ability( 'bulk-update-stock', array( 'product_ids' => array( $a, $b ), 'mode' => 'set', 'quantity' => 1, 'confirm' => true, 'token' => $preview['token'] ) )->get_error_code(), 'another ability' );
+		$this->assertSame( 'harbormaster_preview_required', $this->run_ability( 'bulk-update-prices', array_merge( $input, array( 'confirm' => true ) ) )->get_error_code() );
+		$this->assertSame( 'harbormaster_preview_changed', $this->run_ability( 'bulk-update-prices', array_merge( $input, array( 'confirm' => true, 'token' => 'junk' ) ) )->get_error_code() );
+		$this->assertSame( 'harbormaster_preview_changed', $this->run_ability( 'bulk-update-prices', array_merge( $input, array( 'value' => 50 ), $confirm ) )->get_error_code(), 'another change' );
+		$this->assertSame( 'harbormaster_preview_changed', $this->run_ability( 'bulk-update-prices', array_merge( $input, array( 'product_ids' => array( $a ) ), $confirm ) )->get_error_code(), 'another selection' );
+		$this->assertSame( 'harbormaster_preview_changed', $this->run_ability( 'bulk-update-stock', array( 'product_ids' => array( $a, $b ), 'mode' => 'set', 'quantity' => 1, 'confirm' => true, 'token' => $preview['token'] ) )->get_error_code(), 'another ability' );
 
 		$forged = explode( '.', $preview['token'] );
-		$this->assertSame( 'mcpaa_preview_changed', $this->run_ability( 'bulk-update-prices', array_merge( $input, array( 'confirm' => true, 'token' => ( (int) $forged[0] + 86400 ) . '.' . $forged[1] ) ) )->get_error_code(), 'a longer expiry cannot be forged' );
+		$this->assertSame( 'harbormaster_preview_changed', $this->run_ability( 'bulk-update-prices', array_merge( $input, array( 'confirm' => true, 'token' => ( (int) $forged[0] + 86400 ) . '.' . $forged[1] ) ) )->get_error_code(), 'a longer expiry cannot be forged' );
 
 		$this->as_role( 'shop_manager' );
-		$this->assertSame( 'mcpaa_preview_changed', $this->run_ability( 'bulk-update-prices', array_merge( $input, $confirm ) )->get_error_code(), 'another user' );
+		$this->assertSame( 'harbormaster_preview_changed', $this->run_ability( 'bulk-update-prices', array_merge( $input, $confirm ) )->get_error_code(), 'another user' );
 		wp_set_current_user( $this->admin_id );
 
 		$this->assertSame( $changes, $this->count_rows( 'changes' ) );
@@ -314,7 +314,7 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 		$done = $this->assertOk( $this->run_ability( 'bulk-update-prices', array_merge( $input, $confirm ) ) );
 		$this->assertSame( 2, $done['count'] );
 		$replay = $this->run_ability( 'bulk-update-prices', array_merge( $input, $confirm ) );
-		$this->assertSame( 'mcpaa_preview_changed', $replay->get_error_code(), 'a token works once, because the prices moved' );
+		$this->assertSame( 'harbormaster_preview_changed', $replay->get_error_code(), 'a token works once, because the prices moved' );
 		$this->assertSame( '22.00', $this->stored( $a )->get_regular_price() );
 	}
 
@@ -331,7 +331,7 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 		$changes = $this->count_rows( 'changes' );
 
 		$result = $this->run_ability( 'bulk-update-prices', array_merge( $input, array( 'confirm' => true, 'token' => $preview['token'] ) ) );
-		$this->assertSame( 'mcpaa_preview_changed', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_preview_changed', $result->get_error_code() );
 		$this->assertSame( 409, $result->get_error_data()['status'] );
 		$this->assertSame( '20.00', $this->stored( $a )->get_regular_price(), 'not even the untouched product is changed' );
 		$this->assertSame( '12.00', $this->stored( $b )->get_regular_price(), 'the person\'s price is kept' );
@@ -348,13 +348,13 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 		$preview = $this->assertOk( $this->run_ability( 'bulk-update-prices', $input ) );
 
 		$this->product( array( 'name' => 'Late', 'cats' => array( $mugs ) ) );
-		$this->assertSame( 'mcpaa_preview_changed', $this->run_ability( 'bulk-update-prices', array_merge( $input, array( 'confirm' => true, 'token' => $preview['token'] ) ) )->get_error_code() );
+		$this->assertSame( 'harbormaster_preview_changed', $this->run_ability( 'bulk-update-prices', array_merge( $input, array( 'confirm' => true, 'token' => $preview['token'] ) ) )->get_error_code() );
 	}
 
 	public function test_an_expired_token_is_refused(): void {
 		$a = $this->product( array( 'price' => '20.00' ) )->get_id();
 		add_filter(
-			'mcpaa_woo_bulk_preview_seconds',
+			'harbormaster_woo_bulk_preview_seconds',
 			static function () {
 				return -5;
 			}
@@ -363,7 +363,7 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 		$preview = $this->assertOk( $this->run_ability( 'bulk-update-prices', $input ) );
 
 		$result = $this->run_ability( 'bulk-update-prices', array_merge( $input, array( 'confirm' => true, 'token' => $preview['token'] ) ) );
-		$this->assertSame( 'mcpaa_preview_expired', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_preview_expired', $result->get_error_code() );
 		$this->assertSame( '20.00', $this->stored( $a )->get_regular_price() );
 	}
 
@@ -448,12 +448,12 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 		$this->assertCount( 501, $ids );
 
 		$result = $this->run_ability( 'bulk-update-prices', array( 'product_ids' => $ids, 'mode' => 'set', 'value' => 5 ) );
-		$this->assertSame( 'mcpaa_too_many_items', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_too_many_items', $result->get_error_code() );
 		$this->assertSame( 501, $result->get_error_data()['count'] );
 		$this->assertSame( 500, $result->get_error_data()['max'] );
 
 		$stock = $this->run_ability( 'bulk-update-stock', array( 'product_ids' => $ids, 'mode' => 'set', 'quantity' => 5 ) );
-		$this->assertSame( 'mcpaa_too_many_items', $stock->get_error_code() );
+		$this->assertSame( 'harbormaster_too_many_items', $stock->get_error_code() );
 
 		$ok = $this->assertOk( $this->run_ability( 'bulk-update-prices', array( 'product_ids' => array_slice( $ids, 0, 500 ), 'mode' => 'set', 'value' => 5 ) ) );
 		$this->assertSame( 500, $ok['count'] + $ok['skipped_count'] );
@@ -496,7 +496,7 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 
 		$held = $this->run_ability( 'bulk-update-prices', $input );
 
-		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $held->get_error_code() );
 		$this->assertSame( array( 'once' ), $held->get_error_data()['approval_options'] );
 		$this->assertStringContainsString( '11 changes', $held->get_error_message(), 'the batch header counts as one write' );
 		$this->assertSame( 0, $this->session_changes( 'bulk-over' ), 'nothing is written while it waits' );
@@ -524,7 +524,7 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 
 		$held = $this->run_ability( 'bulk-update-prices', array_merge( $input, array( 'confirm' => true, 'token' => $preview['token'] ) ) );
 
-		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $held->get_error_code() );
 		$this->assertStringContainsString( '4 changes', $held->get_error_message() );
 		$this->assertSame( 0, $this->session_changes( 'bulk-exact' ) );
 	}
@@ -538,11 +538,11 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 		$preview = $this->assertOk( $this->run_ability( 'bulk-update-stock', $input ) );
 		$result  = $this->run_ability( 'bulk-update-stock', array_merge( $input, array( 'confirm' => true, 'token' => $preview['token'] ) ) );
 
-		$this->assertSame( 'mcpaa_rate_limited', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_rate_limited', $result->get_error_code() );
 	}
 
 	public function test_a_session_grant_pays_for_the_whole_batch_and_never_covers_more_than_it_has_left(): void {
-		add_filter( 'mcpaa_session_grant_writes', static fn() => 5 );
+		add_filter( 'harbormaster_session_grant_writes', static fn() => 5 );
 		$profile = Repository::get(
 			Repository::create(
 				array(
@@ -556,7 +556,7 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 		Profiles::activate( $profile );
 		Context::set( new Context( 'bulk-grant', 'app-password', $this->admin_id, 'cred-a' ) );
 		try {
-			Guard::check( 'mcp-ai-agent/update-post', array( 'n' => 1 ), false );
+			Guard::check( 'harbormaster/update-post', array( 'n' => 1 ), false );
 			$this->fail( 'Expected an approval request.' );
 		} catch ( GuardException $e ) {
 			$this->assertTrue( Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id, Guard::SCOPE_SESSION ) );
@@ -571,7 +571,7 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 		$input   = array_merge( $input, array( 'confirm' => true, 'token' => $preview['token'] ) );
 		$held    = $this->run_ability( 'bulk-update-prices', $input );
 
-		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $held->get_error_code() );
 		$this->assertSame( array( 'once' ), $held->get_error_data()['approval_options'], 'a grant cannot be made for a batch that exceeds it' );
 		$this->assertSame( 1, $this->count_rows( 'grants', $grant . ' AND writes = 4' ), 'the grant was not touched' );
 		$this->assertSame( 3, $this->session_changes( 'bulk-grant' ) );
@@ -596,7 +596,7 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 		$confirm = array_merge( $input, array( 'confirm' => true, 'token' => $preview['token'] ) );
 
 		$held = $this->run_ability( 'bulk-update-prices', $confirm );
-		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $held->get_error_code() );
 		$this->assertSame( '30.00', $this->stored( $live )->get_regular_price() );
 		$this->assertSame( '25.00', $this->stored( $draft )->get_regular_price(), 'nothing is applied while it waits' );
 
@@ -609,15 +609,15 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 	public function test_the_bulk_tools_need_permission_and_are_annotated_as_writes(): void {
 		$a = $this->product()->get_id();
 		foreach ( array( 'bulk-update-prices', 'bulk-update-stock', 'find-stuck-orders' ) as $name ) {
-			$this->assertTrue( wp_has_ability( 'mcp-ai-agent/' . $name ), $name );
+			$this->assertTrue( wp_has_ability( 'harbormaster/' . $name ), $name );
 		}
 		$this->assertDeniedFor( 'subscriber', 'bulk-update-prices', array( 'product_ids' => array( $a ), 'mode' => 'set', 'value' => 1 ) );
 		$this->assertDeniedFor( 'editor', 'bulk-update-stock', array( 'product_ids' => array( $a ), 'mode' => 'set', 'quantity' => 1 ) );
 		$this->assertDeniedFor( 'author', 'find-stuck-orders' );
 
-		$this->assertFalse( Catalog::is_readonly( 'mcp-ai-agent/bulk-update-prices' ) );
-		$this->assertFalse( Catalog::is_readonly( 'mcp-ai-agent/bulk-update-stock' ) );
-		$this->assertTrue( Catalog::is_readonly( 'mcp-ai-agent/find-stuck-orders' ) );
+		$this->assertFalse( Catalog::is_readonly( 'harbormaster/bulk-update-prices' ) );
+		$this->assertFalse( Catalog::is_readonly( 'harbormaster/bulk-update-stock' ) );
+		$this->assertTrue( Catalog::is_readonly( 'harbormaster/find-stuck-orders' ) );
 
 		$pack = Packs::get( 'woocommerce' );
 		$this->assertSame( 'write', $pack->abilities['bulk-update-prices']['risk'] );
@@ -625,20 +625,20 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 	}
 
 	public function test_a_read_only_connection_cannot_run_the_bulk_writes(): void {
-		$id = \RebelCode\McpAiAgent\Profiles\Repository::create(
+		$id = \RebelCode\Harbormaster\Profiles\Repository::create(
 			array(
 				'name'    => 'Read only',
 				'preset'  => 'read-only',
 				'user_id' => $this->admin_id,
 			)
 		);
-		\RebelCode\McpAiAgent\Profiles\Profiles::activate( \RebelCode\McpAiAgent\Profiles\Repository::get( $id ) );
+		\RebelCode\Harbormaster\Profiles\Profiles::activate( \RebelCode\Harbormaster\Profiles\Repository::get( $id ) );
 
-		$this->assertTrue( \RebelCode\McpAiAgent\Profiles\Profiles::allows( 'mcp-ai-agent/find-stuck-orders' ) );
-		$this->assertFalse( \RebelCode\McpAiAgent\Profiles\Profiles::allows( 'mcp-ai-agent/bulk-update-prices' ) );
-		$this->assertFalse( \RebelCode\McpAiAgent\Profiles\Profiles::allows( 'mcp-ai-agent/bulk-update-stock' ) );
-		$full = \RebelCode\McpAiAgent\Profiles\Presets::get( 'editorial' );
-		$this->assertNotContains( 'mcp-ai-agent/bulk-update-prices', $full['allow'], 'profiles that list their tools do not get them' );
+		$this->assertTrue( \RebelCode\Harbormaster\Profiles\Profiles::allows( 'harbormaster/find-stuck-orders' ) );
+		$this->assertFalse( \RebelCode\Harbormaster\Profiles\Profiles::allows( 'harbormaster/bulk-update-prices' ) );
+		$this->assertFalse( \RebelCode\Harbormaster\Profiles\Profiles::allows( 'harbormaster/bulk-update-stock' ) );
+		$full = \RebelCode\Harbormaster\Profiles\Presets::get( 'editorial' );
+		$this->assertNotContains( 'harbormaster/bulk-update-prices', $full['allow'], 'profiles that list their tools do not get them' );
 	}
 
 	public function test_stock_set_add_and_subtract(): void {
@@ -705,11 +705,11 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 
 	public function test_bad_stock_arguments_are_refused(): void {
 		$a = $this->product()->get_id();
-		$this->assertSame( 'mcpaa_nothing_to_change', $this->run_ability( 'bulk-update-stock', array( 'product_ids' => array( $a ) ) )->get_error_code() );
-		$this->assertSame( 'mcpaa_bad_value', $this->run_ability( 'bulk-update-stock', array( 'product_ids' => array( $a ), 'mode' => 'add' ) )->get_error_code() );
-		$this->assertSame( 'mcpaa_bad_value', $this->run_ability( 'bulk-update-stock', array( 'product_ids' => array( $a ), 'quantity' => 3 ) )->get_error_code() );
-		$this->assertSame( 'mcpaa_bad_value', $this->run_ability( 'bulk-update-stock', array( 'product_ids' => array( $a ), 'manage_stock' => true ) )->get_error_code() );
-		$this->assertSame( 'mcpaa_bad_value', $this->run_ability( 'bulk-update-stock', array( 'product_ids' => array( $a ), 'manage_stock' => false, 'mode' => 'set', 'quantity' => 1 ) )->get_error_code() );
+		$this->assertSame( 'harbormaster_nothing_to_change', $this->run_ability( 'bulk-update-stock', array( 'product_ids' => array( $a ) ) )->get_error_code() );
+		$this->assertSame( 'harbormaster_bad_value', $this->run_ability( 'bulk-update-stock', array( 'product_ids' => array( $a ), 'mode' => 'add' ) )->get_error_code() );
+		$this->assertSame( 'harbormaster_bad_value', $this->run_ability( 'bulk-update-stock', array( 'product_ids' => array( $a ), 'quantity' => 3 ) )->get_error_code() );
+		$this->assertSame( 'harbormaster_bad_value', $this->run_ability( 'bulk-update-stock', array( 'product_ids' => array( $a ), 'manage_stock' => true ) )->get_error_code() );
+		$this->assertSame( 'harbormaster_bad_value', $this->run_ability( 'bulk-update-stock', array( 'product_ids' => array( $a ), 'manage_stock' => false, 'mode' => 'set', 'quantity' => 1 ) )->get_error_code() );
 		$this->assertWPError( $this->run_ability( 'bulk-update-stock', array( 'product_ids' => array( $a ), 'mode' => 'set', 'quantity' => -1 ) ) );
 	}
 
@@ -757,7 +757,7 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 		$this->assertFalse( $restored->get_manage_stock() );
 		$this->assertSame( 'outofstock', $restored->get_stock_status() );
 		$this->assertSame( 10, $this->stored( $a )->get_stock_quantity() );
-		$this->assertSame( 'mcp-ai-agent/bulk-update-stock', Journal::get_change( $items[ $b ]['change_id'] )['ability'] );
+		$this->assertSame( 'harbormaster/bulk-update-stock', Journal::get_change( $items[ $b ]['change_id'] )['ability'] );
 	}
 
 	public function test_the_stock_token_is_bound_to_the_stock_at_preview_time(): void {
@@ -770,17 +770,17 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 		$sold->set_stock_quantity( 8 );
 		$sold->save();
 
-		$this->assertSame( 'mcpaa_preview_changed', $this->run_ability( 'bulk-update-stock', array_merge( $input, array( 'confirm' => true, 'token' => $preview['token'] ) ) )->get_error_code() );
+		$this->assertSame( 'harbormaster_preview_changed', $this->run_ability( 'bulk-update-stock', array_merge( $input, array( 'confirm' => true, 'token' => $preview['token'] ) ) )->get_error_code() );
 		$this->assertSame( 8, $this->stored( $a )->get_stock_quantity() );
 
 		add_filter(
-			'mcpaa_woo_bulk_preview_seconds',
+			'harbormaster_woo_bulk_preview_seconds',
 			static function () {
 				return -1;
 			}
 		);
 		$late = $this->assertOk( $this->run_ability( 'bulk-update-stock', $input ) );
-		$this->assertSame( 'mcpaa_preview_expired', $this->run_ability( 'bulk-update-stock', array_merge( $input, array( 'confirm' => true, 'token' => $late['token'] ) ) )->get_error_code() );
+		$this->assertSame( 'harbormaster_preview_expired', $this->run_ability( 'bulk-update-stock', array_merge( $input, array( 'confirm' => true, 'token' => $late['token'] ) ) )->get_error_code() );
 	}
 
 	private function order( string $status, int $days, array $args = array() ): \WC_Order {
@@ -925,7 +925,7 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 		$this->assertStringNotContainsString( 'pat.buyer@example.com', wp_json_encode( $result ) );
 		$this->assertStringNotContainsString( 'Pat ', wp_json_encode( $result ) );
 
-		add_filter( 'mcpaa_share_customer_contact', '__return_true' );
+		add_filter( 'harbormaster_share_customer_contact', '__return_true' );
 		$open = $this->assertOk( $this->run_ability( 'find-stuck-orders' ) )['items'][0];
 		$this->assertSame( 'Pat Buyer', $open['billing_name'] );
 		$this->assertSame( 'pat.buyer@example.com', $open['billing_email'] );
@@ -939,7 +939,7 @@ class Test_Packs_WooCommerce_Workflows extends AbilitiesTestCase {
 	}
 
 	public function test_the_storage_mode_in_use_is_reported_so_the_runs_can_be_told_apart(): void {
-		$mode = getenv( 'MCPAA_WC_STORAGE' ) ?: 'default';
+		$mode = getenv( 'HARBORMASTER_WC_STORAGE' ) ?: 'default';
 		$hpos = \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
 		$this->order( 'processing', 5 );
 		$this->assertSame( 1, $this->assertOk( $this->run_ability( 'find-stuck-orders' ) )['total'], 'storage mode ' . $mode . ( $hpos ? ' (HPOS)' : ' (posts)' ) );

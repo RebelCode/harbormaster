@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Profiles;
+namespace RebelCode\Harbormaster\Profiles;
 
-use RebelCode\McpAiAgent\Schema;
+use RebelCode\Harbormaster\Schema;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -94,7 +94,7 @@ final class Repository {
 		global $wpdb;
 		$clean = self::sanitize( $input );
 		if ( '' === $clean['name'] ) {
-			$clean['name'] = (string) ( Presets::get( (string) $clean['preset'] )['label'] ?? __( 'Connection', 'mcp-ai-agent' ) );
+			$clean['name'] = (string) ( Presets::get( (string) $clean['preset'] )['label'] ?? __( 'Connection', 'harbormaster' ) );
 		}
 		$now = time();
 		$wpdb->insert(
@@ -194,7 +194,7 @@ final class Repository {
 			array(
 				'name'         => sprintf(
 					/* translators: %s: role name */
-					__( 'Existing connections (%s)', 'mcp-ai-agent' ),
+					__( 'Existing connections (%s)', 'harbormaster' ),
 					$label
 				),
 				'preset'       => Presets::FULL,

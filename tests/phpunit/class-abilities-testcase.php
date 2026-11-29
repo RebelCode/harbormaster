@@ -1,9 +1,9 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Safety\Journal;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\Harbormaster\Settings;
 
 abstract class AbilitiesTestCase extends TestCase {
 
@@ -16,7 +16,7 @@ abstract class AbilitiesTestCase extends TestCase {
 	 * @return mixed
 	 */
 	protected function run_ability( string $name, array $input = array() ) {
-		$ability = wp_get_ability( 'mcp-ai-agent/' . $name );
+		$ability = wp_get_ability( 'harbormaster/' . $name );
 		$this->assertNotNull( $ability, $name . ' is registered' );
 		return $ability->execute( $input );
 	}
@@ -41,7 +41,7 @@ abstract class AbilitiesTestCase extends TestCase {
 		$row = Journal::get_change( $result['change_id'] );
 		$this->assertNotNull( $row );
 		$this->assertSame( $type, $row['object_type'] );
-		$this->assertSame( 'mcp-ai-agent/' . $ability, $row['ability'] );
+		$this->assertSame( 'harbormaster/' . $ability, $row['ability'] );
 		return $row;
 	}
 

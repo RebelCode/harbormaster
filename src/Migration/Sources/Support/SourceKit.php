@@ -2,16 +2,16 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Migration\Sources\Support;
+namespace RebelCode\Harbormaster\Migration\Sources\Support;
 
-use RebelCode\McpAiAgent\Migration\Importer;
-use RebelCode\McpAiAgent\Migration\Plan;
-use RebelCode\McpAiAgent\Migration\Release;
-use RebelCode\McpAiAgent\Migration\Report;
-use RebelCode\McpAiAgent\Migration\Scrub;
-use RebelCode\McpAiAgent\Migration\State;
-use RebelCode\McpAiAgent\Safety\Audit;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Migration\Importer;
+use RebelCode\Harbormaster\Migration\Plan;
+use RebelCode\Harbormaster\Migration\Release;
+use RebelCode\Harbormaster\Migration\Report;
+use RebelCode\Harbormaster\Migration\Scrub;
+use RebelCode\Harbormaster\Migration\State;
+use RebelCode\Harbormaster\Safety\Audit;
+use RebelCode\Harbormaster\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -132,12 +132,12 @@ trait SourceKit {
 		}
 		/**
 		 * Filters this source's tool to ability map, for abilities added after
-		 * this plugin shipped. The filter name is `mcpaa_migration_` plus the
+		 * this plugin shipped. The filter name is `harbormaster_migration_` plus the
 		 * source id with dashes as underscores, plus `_tool_map`.
 		 *
 		 * @param array<string,array{ability:string,group:?string,provisional:bool}> $map
 		 */
-		return (array) apply_filters( 'mcpaa_migration_' . str_replace( '-', '_', self::ID ) . '_tool_map', $map );
+		return (array) apply_filters( 'harbormaster_migration_' . str_replace( '-', '_', self::ID ) . '_tool_map', $map );
 	}
 
 	public function plan(): Plan {
@@ -155,11 +155,11 @@ trait SourceKit {
 			'retention' => $settings['values']['audit_retention_days'] ?? (int) Settings::get( 'audit_retention_days' ),
 		);
 
-		$plan->add_section( Plan::SECTION_SETTINGS, __( 'Settings', 'mcp-ai-agent' ), $settings['counts'], $settings['items'], $settings['notes'] );
-		$plan->add_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'mcp-ai-agent' ), $tools['counts'], $tools['items'], $tools['notes'] );
+		$plan->add_section( Plan::SECTION_SETTINGS, __( 'Settings', 'harbormaster' ), $settings['counts'], $settings['items'], $settings['notes'] );
+		$plan->add_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'harbormaster' ), $tools['counts'], $tools['items'], $tools['notes'] );
 
 		$history = $this->plan_history( (int) $plan->data['retention'] );
-		$plan->add_section( Plan::SECTION_HISTORY, __( 'History', 'mcp-ai-agent' ), $history['counts'], array(), $history['notes'] );
+		$plan->add_section( Plan::SECTION_HISTORY, __( 'History', 'harbormaster' ), $history['counts'], array(), $history['notes'] );
 
 		$plan->unmapped  = $this->unmapped_tools();
 		$plan->reconnect = array(
@@ -307,7 +307,7 @@ trait SourceKit {
 
 	private static function on_off( $value ): string {
 		if ( is_bool( $value ) ) {
-			return $value ? __( 'on', 'mcp-ai-agent' ) : __( 'off', 'mcp-ai-agent' );
+			return $value ? __( 'on', 'harbormaster' ) : __( 'off', 'harbormaster' );
 		}
 		return (string) $value;
 	}
@@ -375,8 +375,8 @@ trait SourceKit {
 			$already  += $was_off ? 1 : 0;
 			$items[]   = array(
 				'label' => $label,
-				'from'  => $was_off ? __( 'off', 'mcp-ai-agent' ) : __( 'on', 'mcp-ai-agent' ),
-				'to'    => __( 'off', 'mcp-ai-agent' ),
+				'from'  => $was_off ? __( 'off', 'harbormaster' ) : __( 'on', 'harbormaster' ),
+				'to'    => __( 'off', 'harbormaster' ),
 				'state' => $was_off ? 'same' : 'change',
 			);
 		};
@@ -385,7 +385,7 @@ trait SourceKit {
 			if ( in_array( false, $info['tools'], true ) ) {
 				continue;
 			}
-			$add( $ability, $ability . ( $info['provisional'] ? ' ' . __( '(name provisional)', 'mcp-ai-agent' ) : '' ) );
+			$add( $ability, $ability . ( $info['provisional'] ? ' ' . __( '(name provisional)', 'harbormaster' ) : '' ) );
 		}
 
 		$notes  = $this->tool_notes();
@@ -400,9 +400,9 @@ trait SourceKit {
 			}
 			$notes   = array_merge( $notes, $other['notes'] );
 			$items[] = array(
-				'label' => __( 'Abilities from other plugins', 'mcp-ai-agent' ),
-				'from'  => Settings::get( 'bridge_public_abilities' ) ? __( 'on', 'mcp-ai-agent' ) : __( 'off', 'mcp-ai-agent' ),
-				'to'    => $bridge ? __( 'on, allowed ones only', 'mcp-ai-agent' ) : __( 'off', 'mcp-ai-agent' ),
+				'label' => __( 'Abilities from other plugins', 'harbormaster' ),
+				'from'  => Settings::get( 'bridge_public_abilities' ) ? __( 'on', 'harbormaster' ) : __( 'off', 'harbormaster' ),
+				'to'    => $bridge ? __( 'on, allowed ones only', 'harbormaster' ) : __( 'off', 'harbormaster' ),
 				'state' => (bool) Settings::get( 'bridge_public_abilities' ) === $bridge ? 'same' : 'change',
 			);
 		}
@@ -469,9 +469,9 @@ trait SourceKit {
 
 		$notes = array();
 		if ( $found ) {
-			$notes[] = __( 'Imported entries keep their original time and show as imported. IP addresses and tool arguments that look like credentials are not copied.', 'mcp-ai-agent' );
+			$notes[] = __( 'Imported entries keep their original time and show as imported. IP addresses and tool arguments that look like credentials are not copied.', 'harbormaster' );
 		} else {
-			$notes[] = __( 'No history tables from this plugin were found.', 'mcp-ai-agent' );
+			$notes[] = __( 'No history tables from this plugin were found.', 'harbormaster' );
 		}
 		return array(
 			'counts' => $counts,
@@ -514,7 +514,7 @@ trait SourceKit {
 		if ( $values && ! $report->dry_run ) {
 			Settings::update( $values );
 		}
-		$report->set_section( Plan::SECTION_SETTINGS, __( 'Settings', 'mcp-ai-agent' ), count( $values ), $same, true );
+		$report->set_section( Plan::SECTION_SETTINGS, __( 'Settings', 'harbormaster' ), count( $values ), $same, true );
 	}
 
 	private function run_tools( Plan $plan, Report $report ): void {
@@ -542,10 +542,10 @@ trait SourceKit {
 			if ( $released ) {
 				$changed += count( $released );
 				/* translators: %s: comma-separated ability names */
-				$notes[] = sprintf( __( 'Released from the Schema Gate hold because they were on the source\'s allowlist: %s.', 'mcp-ai-agent' ), implode( ', ', $released ) );
+				$notes[] = sprintf( __( 'Released from the Schema Gate hold because they were on the source\'s allowlist: %s.', 'harbormaster' ), implode( ', ', $released ) );
 			}
 		}
-		$report->set_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'mcp-ai-agent' ), $changed, count( $disable ) - count( $added ), true, $notes );
+		$report->set_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'harbormaster' ), $changed, count( $disable ) - count( $added ), true, $notes );
 	}
 
 	/**
@@ -557,7 +557,7 @@ trait SourceKit {
 		$notes   = array();
 
 		if ( $report->dry_run ) {
-			$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'mcp-ai-agent' ), (int) ( $counts['activity_to_import'] ?? 0 ) + (int) ( $counts['changes_to_import'] ?? 0 ), (int) ( $counts['activity_too_old'] ?? 0 ), false, $notes );
+			$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'harbormaster' ), (int) ( $counts['activity_to_import'] ?? 0 ) + (int) ( $counts['changes_to_import'] ?? 0 ), (int) ( $counts['activity_too_old'] ?? 0 ), false, $notes );
 			return;
 		}
 
@@ -583,9 +583,9 @@ trait SourceKit {
 		}
 
 		if ( ! $complete ) {
-			$notes[] = __( 'Stopped at the time limit. Run it again to continue where it left off.', 'mcp-ai-agent' );
+			$notes[] = __( 'Stopped at the time limit. Run it again to continue where it left off.', 'harbormaster' );
 		}
-		$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'mcp-ai-agent' ), $imported, $skipped, $complete, $notes );
+		$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'harbormaster' ), $imported, $skipped, $complete, $notes );
 	}
 
 	/**

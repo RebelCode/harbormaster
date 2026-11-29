@@ -2,11 +2,11 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Migration\Sources;
+namespace RebelCode\Harbormaster\Migration\Sources;
 
-use RebelCode\McpAiAgent\Migration\Scrub;
-use RebelCode\McpAiAgent\Migration\Source;
-use RebelCode\McpAiAgent\Migration\Sources\Support\SourceKit;
+use RebelCode\Harbormaster\Migration\Scrub;
+use RebelCode\Harbormaster\Migration\Source;
+use RebelCode\Harbormaster\Migration\Sources\Support\SourceKit;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -42,7 +42,7 @@ final class WspMcpAiAgentsConnector implements Source {
 	}
 
 	protected function settings_notes(): array {
-		$notes = array( __( 'WSP MCP has no settings for rate limit, retention or a kill switch to carry over; its limits are built in.', 'mcp-ai-agent' ) );
+		$notes = array( __( 'WSP MCP has no settings for rate limit, retention or a kill switch to carry over; its limits are built in.', 'harbormaster' ) );
 
 		$left = array();
 		if ( self::truthy( $this->option( 'wsp_mcp_context_enabled' ) ) ) {
@@ -53,7 +53,7 @@ final class WspMcpAiAgentsConnector implements Source {
 		}
 		if ( $left ) {
 			/* translators: %s: comma-separated list of setting names */
-			$notes[] = sprintf( __( 'Not carried over, set up again here if you still need them: %s.', 'mcp-ai-agent' ), implode( ', ', $left ) );
+			$notes[] = sprintf( __( 'Not carried over, set up again here if you still need them: %s.', 'harbormaster' ), implode( ', ', $left ) );
 		}
 		return $notes;
 	}
@@ -79,7 +79,7 @@ final class WspMcpAiAgentsConnector implements Source {
 
 	protected function tool_notes(): array {
 		if ( null === $this->option( 'wsp_mcp_abilities' ) ) {
-			return array( __( 'WSP MCP never saved its tool switches, so it ran on its defaults and nothing is switched off here.', 'mcp-ai-agent' ) );
+			return array( __( 'WSP MCP never saved its tool switches, so it ran on its defaults and nothing is switched off here.', 'harbormaster' ) );
 		}
 		return array();
 	}
@@ -126,20 +126,20 @@ final class WspMcpAiAgentsConnector implements Source {
 
 	protected function reconnect_keys(): array {
 		$key = $this->option( 'wsp_mcp_api_key' );
-		return is_string( $key ) && '' !== $key ? array( __( 'API key', 'mcp-ai-agent' ) ) : array();
+		return is_string( $key ) && '' !== $key ? array( __( 'API key', 'harbormaster' ) ) : array();
 	}
 
 	protected function plan_notes(): array {
 		global $wpdb;
 		$notes = array(
-			__( 'The API key and OAuth clients are never copied. They were issued by WSP MCP, so each client connects again here.', 'mcp-ai-agent' ),
+			__( 'The API key and OAuth clients are never copied. They were issued by WSP MCP, so each client connects again here.', 'harbormaster' ),
 		);
 		if ( $this->table_exists( 'redirects' ) ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			$redirects = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $this->table( 'redirects' ) ) );
 			if ( $redirects > 0 ) {
 				/* translators: %d: number of redirects */
-				$notes[] = sprintf( _n( 'WSP MCP also holds %d redirect that it serves on your site. It stays with that plugin, so keep WSP MCP active if you rely on it.', 'WSP MCP also holds %d redirects that it serves on your site. They stay with that plugin, so keep WSP MCP active if you rely on them.', $redirects, 'mcp-ai-agent' ), $redirects );
+				$notes[] = sprintf( _n( 'WSP MCP also holds %d redirect that it serves on your site. It stays with that plugin, so keep WSP MCP active if you rely on it.', 'WSP MCP also holds %d redirects that it serves on your site. They stay with that plugin, so keep WSP MCP active if you rely on them.', $redirects, 'harbormaster' ), $redirects );
 			}
 		}
 		return $notes;

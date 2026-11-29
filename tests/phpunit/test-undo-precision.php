@@ -1,13 +1,13 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Admin\Screens\Actions;
-use RebelCode\McpAiAgent\Admin\Screens\ActivityScreen;
-use RebelCode\McpAiAgent\Admin\Screens\Screens;
-use RebelCode\McpAiAgent\Safety\Guard;
-use RebelCode\McpAiAgent\Safety\Journal;
-use RebelCode\McpAiAgent\Schema;
+use RebelCode\Harbormaster\Admin\Screens\Actions;
+use RebelCode\Harbormaster\Admin\Screens\ActivityScreen;
+use RebelCode\Harbormaster\Admin\Screens\Screens;
+use RebelCode\Harbormaster\Safety\Guard;
+use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\Harbormaster\Schema;
 
 class Test_Undo_Precision extends AbilitiesTestCase {
 
@@ -59,7 +59,7 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 	private function run_search_replace( array $input ): array {
 		$first = $this->run_ability( 'search-replace-run', $input );
 		$this->assertWPError( $first );
-		$this->assertSame( 'mcpaa_approval_required', $first->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $first->get_error_code() );
 		$this->assertTrue( Guard::decide( (int) $first->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
 		return $this->assertOk( $this->run_ability( 'search-replace-run', $input ) );
 	}
@@ -99,7 +99,7 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 			array(
 				'session_id'  => 'test-session',
 				'client_id'   => 'x',
-				'ability'     => 'mcp-ai-agent/replace-in-post',
+				'ability'     => 'harbormaster/replace-in-post',
 				'object_type' => 'post',
 				'object_id'   => (string) $id,
 				'before'      => wp_json_encode( $before ),
@@ -189,7 +189,7 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 
 		$held = $this->run_ability( 'update-post-blocks', $input );
 		$this->assertWPError( $held );
-		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $held->get_error_code() );
 		$this->core_churn( $id );
 		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
 
@@ -214,14 +214,14 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 		$this->require_approval();
 
 		$held = $this->run_ability( 'update-post-blocks', $input );
-		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $held->get_error_code() );
 		wp_update_post( array( 'ID' => $id, 'post_content' => '<!-- wp:paragraph --><p>A person rewrote it.</p><!-- /wp:paragraph -->' ) );
 		$this->core_churn( $id );
 		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
 
 		$conflict = $this->run_ability( 'update-post-blocks', $input );
 		$this->assertWPError( $conflict );
-		$this->assertSame( 'mcpaa_conflict', $conflict->get_error_code() );
+		$this->assertSame( 'harbormaster_conflict', $conflict->get_error_code() );
 		$this->assertStringContainsString( 'A person rewrote it.', get_post( $id )->post_content );
 	}
 
@@ -232,7 +232,7 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 		$this->assertArrayNotHasKey( '_encloseme', Journal::snapshot_post( $id )['meta'] );
 
 		add_filter(
-			'mcpaa_journal_ignored_meta',
+			'harbormaster_journal_ignored_meta',
 			static function ( array $keys ): array {
 				$keys[] = 'view_count';
 				return $keys;
@@ -262,7 +262,7 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 
 		$named = array_merge( $input, array( 'tables' => array( $wpdb->postmeta ) ) );
 		$held  = $this->run_ability( 'search-replace-preview', $named );
-		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code(), 'other tables have to be named and approved' );
+		$this->assertSame( 'harbormaster_approval_required', $held->get_error_code(), 'other tables have to be named and approved' );
 		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
 		$named_preview = $this->assertOk( $this->run_ability( 'search-replace-preview', $named ) );
 		$this->assertSame( array( $wpdb->postmeta ), $named_preview['searched_tables'] );
@@ -321,7 +321,7 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 		$this->assertCount( 12, $undone );
 		$this->assertSame( array( $seo5 ), array_column( Journal::last_skipped(), 'change_id' ) );
 		$this->assertSame( Journal::ERROR_CHANGED_SINCE, Journal::last_skipped()[0]['reason'] );
-		$this->assertSame( 'mcp-ai-agent/update-post-seo', Journal::last_skipped()[0]['ability'] );
+		$this->assertSame( 'harbormaster/update-post-seo', Journal::last_skipped()[0]['ability'] );
 
 		$this->assertSame( 'Person verdict 5', $this->meta( $posts[5], 'verdict' ), 'the search-replace undo left the human edit alone' );
 		$this->assertSame( 'Person description 5', $this->meta( $posts[5], '_yoast_wpseo_metadesc' ) );
@@ -363,7 +363,7 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 	public function test_search_replace_without_cells_falls_back_to_table_checksums(): void {
 		global $wpdb;
 		$a = $this->article( 1 );
-		add_filter( 'mcpaa_search_replace_row_undo_bytes', '__return_zero' );
+		add_filter( 'harbormaster_search_replace_row_undo_bytes', '__return_zero' );
 
 		$run    = $this->run_search_replace( array( 'search' => self::GO_OLD, 'replace' => self::GO_NEW, 'tables' => array( $wpdb->postmeta ) ) );
 		$change = Journal::get_change( $run['change_id'] );
@@ -424,12 +424,12 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 		update_post_meta( $id, 'verdict', 'Person verdict' );
 
 		$location = $this->run_action( Actions::UNDO_SESSION, array( 'session_id' => 'test-session' ) );
-		$this->assertStringContainsString( 'mcpaa_notice=session_partial', $location );
+		$this->assertStringContainsString( 'harbormaster_notice=session_partial', $location );
 		$this->assertSame( 'Article 1', get_post( $id )->post_title );
 		$this->assertNotNull( Journal::get_change( $undone['change_id'] )['undone_at'] );
 		$this->assertSame( 'Person verdict', $this->meta( $id, 'verdict' ) );
 
-		$_GET['mcpaa_notice'] = 'session_partial';
+		$_GET['harbormaster_notice'] = 'session_partial';
 		ob_start();
 		ActivityScreen::render();
 		$html = (string) ob_get_clean();

@@ -1,21 +1,21 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Auth\AppPasswordAuth;
-use RebelCode\McpAiAgent\Auth\BearerAuth;
-use RebelCode\McpAiAgent\Auth\RoleCeiling;
-use RebelCode\McpAiAgent\Doctor\AppPassword;
-use RebelCode\McpAiAgent\Profiles\Admin;
-use RebelCode\McpAiAgent\Profiles\Presets;
-use RebelCode\McpAiAgent\Profiles\Profiles;
-use RebelCode\McpAiAgent\Profiles\Repository;
-use RebelCode\McpAiAgent\Safety\Context;
-use RebelCode\McpAiAgent\Safety\Guard;
-use RebelCode\McpAiAgent\Safety\GuardException;
-use RebelCode\McpAiAgent\Schema;
-use RebelCode\McpAiAgent\Settings;
-use RebelCode\McpAiAgent\ToolGate\Gate;
+use RebelCode\Harbormaster\Auth\AppPasswordAuth;
+use RebelCode\Harbormaster\Auth\BearerAuth;
+use RebelCode\Harbormaster\Auth\RoleCeiling;
+use RebelCode\Harbormaster\Doctor\AppPassword;
+use RebelCode\Harbormaster\Profiles\Admin;
+use RebelCode\Harbormaster\Profiles\Presets;
+use RebelCode\Harbormaster\Profiles\Profiles;
+use RebelCode\Harbormaster\Profiles\Repository;
+use RebelCode\Harbormaster\Safety\Context;
+use RebelCode\Harbormaster\Safety\Guard;
+use RebelCode\Harbormaster\Safety\GuardException;
+use RebelCode\Harbormaster\Schema;
+use RebelCode\Harbormaster\Settings;
+use RebelCode\Harbormaster\ToolGate\Gate;
 
 /**
  * Adversarial checks for the HIGH findings raised against 0.3.0. Each test
@@ -144,7 +144,7 @@ class Test_Security_Highs extends TestCase {
 		$post_id = self::factory()->post->create( array( 'post_title' => 'Untouched', 'post_status' => 'draft' ) );
 		$server  = $this->fresh_rest_server();
 		$session = $this->session( $server, $route );
-		$this->rpc( $server, $route, 'tools/call', array( 'name' => 'mcp-ai-agent-update-post', 'arguments' => array( 'post_id' => $post_id, 'title' => 'Changed by agent' ) ), $session );
+		$this->rpc( $server, $route, 'tools/call', array( 'name' => 'harbormaster-update-post', 'arguments' => array( 'post_id' => $post_id, 'title' => 'Changed by agent' ) ), $session );
 		Context::set( null );
 		return get_post( $post_id )->post_title;
 	}
@@ -155,11 +155,11 @@ class Test_Security_Highs extends TestCase {
 
 	public function test_h1_control_the_pretty_mcp_route_gets_the_profile_and_the_ceiling(): void {
 		list( $profile, $password ) = $this->read_only_password( $this->admin_id );
-		$_SERVER['REQUEST_URI'] = '/wp-json/mcp-ai-agent/mcp';
+		$_SERVER['REQUEST_URI'] = '/wp-json/harbormaster/mcp';
 		$this->assertSame( $this->admin_id, $this->authenticate( $this->admin_id, $password ) );
 		$this->assertTrue( AppPasswordAuth::ceiling_active() );
 		$this->assertSame( $profile['id'], Profiles::active_id() );
-		$this->assertSame( 'Untouched', $this->try_update_post_over_mcp( '/mcp-ai-agent/mcp' ), 'control: a read-only profile cannot write' );
+		$this->assertSame( 'Untouched', $this->try_update_post_over_mcp( '/harbormaster/mcp' ), 'control: a read-only profile cannot write' );
 	}
 
 	public function test_h1_core_dispatches_rest_route_from_a_non_root_path_and_from_post(): void {
@@ -168,20 +168,20 @@ class Test_Security_Highs extends TestCase {
 		$this->assertContains( 'rest_route', $wp->public_query_vars );
 		remove_action( 'parse_request', 'rest_api_loaded' );
 
-		$_SERVER['REQUEST_URI'] = '/sample-page/?rest_route=/mcp-ai-agent/mcp';
-		$_GET['rest_route']     = '/mcp-ai-agent/mcp';
+		$_SERVER['REQUEST_URI'] = '/sample-page/?rest_route=/harbormaster/mcp';
+		$_GET['rest_route']     = '/harbormaster/mcp';
 		$wp->query_vars         = array();
 		$wp->parse_request();
-		$this->assertSame( '/mcp-ai-agent/mcp', $wp->query_vars['rest_route'] ?? null, 'core reads rest_route from the query string on any front-end path' );
+		$this->assertSame( '/harbormaster/mcp', $wp->query_vars['rest_route'] ?? null, 'core reads rest_route from the query string on any front-end path' );
 
 		unset( $_GET['rest_route'] );
 		$_SERVER['REQUEST_URI'] = '/';
-		$_POST['rest_route']    = '/mcp-ai-agent/mcp';
+		$_POST['rest_route']    = '/harbormaster/mcp';
 		$wp->query_vars         = array();
 		$wp->matched_rule       = null;
 		$wp->matched_query      = null;
 		$wp->parse_request();
-		$this->assertSame( '/mcp-ai-agent/mcp', $wp->query_vars['rest_route'] ?? null, 'core reads rest_route from a form body' );
+		$this->assertSame( '/harbormaster/mcp', $wp->query_vars['rest_route'] ?? null, 'core reads rest_route from a form body' );
 		$wp->query_vars    = array();
 		$wp->matched_rule  = null;
 		$wp->matched_query = null;
@@ -189,13 +189,13 @@ class Test_Security_Highs extends TestCase {
 
 	public function test_h1_rest_route_query_on_a_non_root_path_keeps_the_profile_and_ceiling(): void {
 		list( $profile, $password ) = $this->read_only_password( $this->admin_id );
-		$_SERVER['REQUEST_URI'] = '/sample-page/?rest_route=/mcp-ai-agent/mcp';
-		$_GET['rest_route']     = '/mcp-ai-agent/mcp';
+		$_SERVER['REQUEST_URI'] = '/sample-page/?rest_route=/harbormaster/mcp';
+		$_GET['rest_route']     = '/harbormaster/mcp';
 
 		$this->assertSame( $this->admin_id, $this->authenticate( $this->admin_id, $password ) );
 		$ceiling = AppPasswordAuth::ceiling_active();
 		$active  = Profiles::active_id();
-		$title   = $this->try_update_post_over_mcp( '/mcp-ai-agent/mcp' );
+		$title   = $this->try_update_post_over_mcp( '/harbormaster/mcp' );
 
 		$this->assertSame( 'Untouched', $title, 'a read-only password must not write through /sample-page/?rest_route=' );
 		$this->assertTrue( $ceiling, 'the role ceiling must be on' );
@@ -206,12 +206,12 @@ class Test_Security_Highs extends TestCase {
 		list( $profile, $password ) = $this->read_only_password( $this->admin_id );
 		// A form-encoded body that is also the JSON-RPC message: PHP fills $_POST['rest_route'] from it.
 		$_SERVER['REQUEST_URI'] = '/';
-		$_POST['rest_route']    = '/mcp-ai-agent/mcp';
+		$_POST['rest_route']    = '/harbormaster/mcp';
 
 		$this->assertSame( $this->admin_id, $this->authenticate( $this->admin_id, $password ) );
 		$ceiling = AppPasswordAuth::ceiling_active();
 		$active  = Profiles::active_id();
-		$title   = $this->try_update_post_over_mcp( '/mcp-ai-agent/mcp' );
+		$title   = $this->try_update_post_over_mcp( '/harbormaster/mcp' );
 
 		$this->assertSame( 'Untouched', $title, 'a read-only password must not write through a POSTed rest_route' );
 		$this->assertTrue( $ceiling, 'the role ceiling must be on' );
@@ -281,9 +281,9 @@ class Test_Security_Highs extends TestCase {
 		$this->assertCount( 0, \WP_Application_Passwords::get_user_application_passwords( $super ) );
 
 		$_POST                = array(
-			'action'         => 'mcpaa_profile_save',
+			'action'         => 'harbormaster_profile_save',
 			'profile_id'     => '0',
-			'_wpnonce'       => wp_create_nonce( 'mcpaa_profile_save_0' ),
+			'_wpnonce'       => wp_create_nonce( 'harbormaster_profile_save_0' ),
 			'name'           => 'Escalate',
 			'preset'         => Presets::FULL,
 			'ceiling_role'   => 'administrator',
@@ -348,7 +348,7 @@ class Test_Security_Highs extends TestCase {
 	 */
 	private function ability( string $name, array $input ) {
 		Guard::end_call();
-		$ability = wp_get_ability( 'mcp-ai-agent/' . $name );
+		$ability = wp_get_ability( 'harbormaster/' . $name );
 		$this->assertNotNull( $ability, $name . ' is registered' );
 		return $ability->execute( $input );
 	}
@@ -358,7 +358,7 @@ class Test_Security_Highs extends TestCase {
 		$this->woo_profile( true );
 		$result = $this->ability( 'update-woo-product', array( 'product_id' => $id, 'regular_price' => '0.01' ) );
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_approval_required', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $result->get_error_code() );
 		$this->assertSame( '20.00', wc_get_product( $id )->get_regular_price() );
 	}
 
@@ -368,7 +368,7 @@ class Test_Security_Highs extends TestCase {
 		$result = $this->ability( 'update-woo-product', array( 'product_id' => $id, 'regular_price' => '0.01' ) );
 		$price  = wc_get_product( $id )->get_regular_price();
 		$this->assertSame( '20.00', $price, 'a live price must not change without approval' );
-		$this->assertTrue( is_wp_error( $result ) && 'mcpaa_approval_required' === $result->get_error_code() );
+		$this->assertTrue( is_wp_error( $result ) && 'harbormaster_approval_required' === $result->get_error_code() );
 	}
 
 	public function test_h4_a_live_coupon_amount_change_still_asks_with_the_flag_off(): void {
@@ -387,7 +387,7 @@ class Test_Security_Highs extends TestCase {
 		$result = $this->ability( 'update-woo-coupon', array( 'coupon_id' => $coupon->get_id(), 'amount' => '100' ) );
 		$amount = ( new \WC_Coupon( $coupon->get_id() ) )->get_amount();
 		$this->assertSame( '5', (string) $amount, 'a live coupon must not jump to 100% off without approval' );
-		$this->assertTrue( is_wp_error( $result ) && 'mcpaa_approval_required' === $result->get_error_code() );
+		$this->assertTrue( is_wp_error( $result ) && 'harbormaster_approval_required' === $result->get_error_code() );
 	}
 
 	/* ------------------------------------------------------------------ */
@@ -410,7 +410,7 @@ class Test_Security_Highs extends TestCase {
 	}
 
 	public function test_h5_control_an_identical_repeat_consumes_its_approval(): void {
-		$ability = 'mcp-ai-agent/search-replace-run';
+		$ability = 'harbormaster/search-replace-run';
 		$input   = array( 'search' => '\d{4}', 'replace' => 'YEAR', 'regex' => true );
 		$first   = $this->approval_reason( $ability, $input );
 		$this->assertSame( GuardException::APPROVAL_REQUIRED, $first->reason() );
@@ -420,7 +420,7 @@ class Test_Security_Highs extends TestCase {
 
 	public function test_h5_an_approval_does_not_cover_a_case_variant_of_its_input(): void {
 		$collation = $this->input_collation();
-		$ability   = 'mcp-ai-agent/search-replace-run';
+		$ability   = 'harbormaster/search-replace-run';
 		$approved  = array( 'search' => '\d{4}', 'replace' => 'YEAR', 'regex' => true );
 		$variant   = array( 'search' => '\D{4}', 'replace' => 'YEAR', 'regex' => true );
 
@@ -435,7 +435,7 @@ class Test_Security_Highs extends TestCase {
 
 	public function test_h5_a_pending_request_is_not_reused_for_a_case_variant(): void {
 		$collation = $this->input_collation();
-		$ability   = 'mcp-ai-agent/search-replace-run';
+		$ability   = 'harbormaster/search-replace-run';
 		$first     = $this->approval_reason( $ability, array( 'search' => 'Draft', 'replace' => 'x' ) );
 		$second    = $this->approval_reason( $ability, array( 'search' => 'DRAFT', 'replace' => 'x' ) );
 		$this->assertNotSame( $first->approval_id(), $second->approval_id(), 'a different input needs its own approval row (collation: ' . $collation . ')' );
@@ -481,8 +481,8 @@ class Test_Security_Highs extends TestCase {
 		$ran = false;
 		$this->register_unannotated_write( 'sec-highs/wipe-lower', $ran );
 		$server  = $this->fresh_rest_server();
-		$session = $this->session( $server, '/mcp-ai-agent/mcp' );
-		$this->rpc( $server, '/mcp-ai-agent/mcp', 'tools/call', array( 'name' => 'sec-highs-wipe-lower', 'arguments' => new \stdClass() ), $session );
+		$session = $this->session( $server, '/harbormaster/mcp' );
+		$this->rpc( $server, '/harbormaster/mcp', 'tools/call', array( 'name' => 'sec-highs-wipe-lower', 'arguments' => new \stdClass() ), $session );
 		Context::set( null );
 		$this->assertFalse( $ran );
 		$this->assertSame( 1, $this->count_rows( 'approvals', "ability = 'sec-highs/wipe-lower'" ) );
@@ -492,30 +492,30 @@ class Test_Security_Highs extends TestCase {
 		$ran = false;
 		$this->register_unannotated_write( 'sec-highs/wipe-upper', $ran );
 		$server  = $this->fresh_rest_server();
-		$session = $this->session( $server, '/MCP-AI-AGENT/mcp' );
+		$session = $this->session( $server, '/HARBORMASTER/mcp' );
 		$this->assertNotSame( '', $session, 'precondition: WordPress serves the MCP route under the uppercased path' );
-		$call = $this->rpc( $server, '/MCP-AI-AGENT/mcp', 'tools/call', array( 'name' => 'sec-highs-wipe-upper', 'arguments' => new \stdClass() ), $session );
+		$call = $this->rpc( $server, '/HARBORMASTER/mcp', 'tools/call', array( 'name' => 'sec-highs-wipe-upper', 'arguments' => new \stdClass() ), $session );
 		Context::set( null );
 		$this->assertFalse( $ran, 'the bridged write ran with no Guard: ' . wp_json_encode( $call['data'] ) );
 	}
 
 	public function test_h6_a_plugin_issued_password_on_an_uppercased_route_is_refused(): void {
 		list( , $password ) = $this->read_only_password( $this->admin_id );
-		$_SERVER['REQUEST_URI'] = '/wp-json/MCP-AI-AGENT/mcp';
+		$_SERVER['REQUEST_URI'] = '/wp-json/HARBORMASTER/mcp';
 		$this->authenticate( $this->admin_id, $password );
 		$this->assertFalse( AppPasswordAuth::ceiling_active(), 'no ceiling goes on for the uppercased path' );
-		$title = $this->try_update_post_over_mcp( '/MCP-AI-AGENT/mcp' );
+		$title = $this->try_update_post_over_mcp( '/HARBORMASTER/mcp' );
 		$this->assertSame( 'Untouched', $title, 'restrict_routes refuses our password off the exact MCP route' );
 	}
 
 	public function test_h6_a_users_own_password_on_an_uppercased_route_gets_the_default_ceiling(): void {
 		list( $password ) = \WP_Application_Passwords::create_new_application_password( $this->admin_id, array( 'name' => 'their own' ) );
 
-		$_SERVER['REQUEST_URI'] = '/wp-json/mcp-ai-agent/mcp';
+		$_SERVER['REQUEST_URI'] = '/wp-json/harbormaster/mcp';
 		$this->authenticate( $this->admin_id, $password );
 		$this->assertSame( 'editor', RoleCeiling::active_role(), 'control: the lowercase route caps it at editor' );
 
-		$_SERVER['REQUEST_URI'] = '/wp-json/MCP-AI-AGENT/mcp';
+		$_SERVER['REQUEST_URI'] = '/wp-json/HARBORMASTER/mcp';
 		$this->authenticate( $this->admin_id, $password );
 		$this->assertSame( 'editor', RoleCeiling::active_role(), 'the uppercased route must get the same ceiling' );
 	}

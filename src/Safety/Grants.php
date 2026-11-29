@@ -2,12 +2,12 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Safety;
+namespace RebelCode\Harbormaster\Safety;
 
-use RebelCode\McpAiAgent\Profiles\Profiles;
-use RebelCode\McpAiAgent\Profiles\Repository;
-use RebelCode\McpAiAgent\Schema;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Profiles\Profiles;
+use RebelCode\Harbormaster\Profiles\Repository;
+use RebelCode\Harbormaster\Schema;
+use RebelCode\Harbormaster\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -46,7 +46,7 @@ final class Grants {
 	 * longer than the approval lifetime setting.
 	 */
 	public static function session_ttl(): int {
-		$ttl      = max( MINUTE_IN_SECONDS, (int) apply_filters( 'mcpaa_session_grant_ttl', 2 * HOUR_IN_SECONDS ) );
+		$ttl      = max( MINUTE_IN_SECONDS, (int) apply_filters( 'harbormaster_session_grant_ttl', 2 * HOUR_IN_SECONDS ) );
 		$approval = (int) Settings::get( 'approval_ttl' );
 		return $approval > 0 ? min( $ttl, max( MINUTE_IN_SECONDS, $approval ) ) : $ttl;
 	}
@@ -56,7 +56,7 @@ final class Grants {
 	 * never more than the connection's changes-per-session limit.
 	 */
 	public static function session_writes(): int {
-		$cap   = max( 1, (int) apply_filters( 'mcpaa_session_grant_writes', self::DEFAULT_SESSION_WRITES ) );
+		$cap   = max( 1, (int) apply_filters( 'harbormaster_session_grant_writes', self::DEFAULT_SESSION_WRITES ) );
 		$limit = Profiles::limit( 'writes_per_session' );
 		return $limit > 0 ? min( $cap, $limit ) : $cap;
 	}
@@ -185,30 +185,30 @@ final class Grants {
 	public static function start_run( int $profile_id, int $seconds, array $abilities, int $by, bool $confirmed_production = false ) {
 		global $wpdb;
 		if ( $profile_id <= 0 ) {
-			return new \WP_Error( 'mcpaa_run_profile', __( 'Unattended runs need a stored connection profile.', 'mcp-ai-agent' ) );
+			return new \WP_Error( 'harbormaster_run_profile', __( 'Unattended runs need a stored connection profile.', 'harbormaster' ) );
 		}
 		if ( ! user_can( $by, 'manage_options' ) ) {
-			return new \WP_Error( 'mcpaa_run_forbidden', __( 'Only an administrator can start an unattended run.', 'mcp-ai-agent' ) );
+			return new \WP_Error( 'harbormaster_run_forbidden', __( 'Only an administrator can start an unattended run.', 'harbormaster' ) );
 		}
 		$profile = Repository::get( $profile_id );
 		if ( null === $profile || Repository::STATUS_ACTIVE !== $profile['status'] ) {
-			return new \WP_Error( 'mcpaa_run_profile', __( 'That connection profile was not found.', 'mcp-ai-agent' ) );
+			return new \WP_Error( 'harbormaster_run_profile', __( 'That connection profile was not found.', 'harbormaster' ) );
 		}
 		if ( ApprovalMode::TRUSTED_SESSION !== $profile['approval_mode'] ) {
-			return new \WP_Error( 'mcpaa_run_mode', __( 'Unattended runs are only available on profiles set to Trusted session.', 'mcp-ai-agent' ) );
+			return new \WP_Error( 'harbormaster_run_mode', __( 'Unattended runs are only available on profiles set to Trusted session.', 'harbormaster' ) );
 		}
 		if ( 'production' === $profile['environment'] && ! $confirmed_production ) {
-			return new \WP_Error( 'mcpaa_run_production', __( 'This profile is marked as production. Confirm the run to start it.', 'mcp-ai-agent' ) );
+			return new \WP_Error( 'harbormaster_run_production', __( 'This profile is marked as production. Confirm the run to start it.', 'harbormaster' ) );
 		}
 		if ( Settings::get( 'kill_switch' ) ) {
-			return new \WP_Error( 'mcpaa_run_kill_switch', __( 'The kill switch is on, so no run can start.', 'mcp-ai-agent' ) );
+			return new \WP_Error( 'harbormaster_run_kill_switch', __( 'The kill switch is on, so no run can start.', 'harbormaster' ) );
 		}
 
 		$seconds = min( self::MAX_RUN_HOURS * HOUR_IN_SECONDS, max( MINUTE_IN_SECONDS, $seconds ) );
 		$list    = array_values( array_unique( array_filter( array_map( 'sanitize_text_field', $abilities ), static fn( $name ) => '' !== $name ) ) );
 		// An empty list means every ability, so a list that filtered down to nothing must not start a run.
 		if ( $abilities && ! $list ) {
-			return new \WP_Error( 'mcpaa_run_abilities', __( 'Choose at least one tool for the run, or let it cover every tool.', 'mcp-ai-agent' ) );
+			return new \WP_Error( 'harbormaster_run_abilities', __( 'Choose at least one tool for the run, or let it cover every tool.', 'harbormaster' ) );
 		}
 
 		self::end_runs_for_profile( $profile_id, $by, 'replaced' );

@@ -2,11 +2,11 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Abilities;
+namespace RebelCode\Harbormaster\Abilities;
 
-use RebelCode\McpAiAgent\Safety\Guard;
-use RebelCode\McpAiAgent\Safety\GuardException;
-use RebelCode\McpAiAgent\Safety\Journal;
+use RebelCode\Harbormaster\Safety\Guard;
+use RebelCode\Harbormaster\Safety\GuardException;
+use RebelCode\Harbormaster\Safety\Journal;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -53,7 +53,7 @@ final class Write {
 	public static function expected_schema(): array {
 		return array(
 			'type'        => 'string',
-			'description' => __( 'The "version" returned when you last read this object. If it has changed since, nothing is written and a conflict error with the current version is returned.', 'mcp-ai-agent' ),
+			'description' => __( 'The "version" returned when you last read this object. If it has changed since, nothing is written and a conflict error with the current version is returned.', 'harbormaster' ),
 		);
 	}
 
@@ -63,7 +63,7 @@ final class Write {
 	public static function confirm_replace_schema(): array {
 		return array(
 			'type'        => 'boolean',
-			'description' => __( 'Needed when a set would remove items that are there now.', 'mcp-ai-agent' ),
+			'description' => __( 'Needed when a set would remove items that are there now.', 'harbormaster' ),
 		);
 	}
 
@@ -102,10 +102,10 @@ final class Write {
 			return null;
 		}
 		return new \WP_Error(
-			'mcpaa_unknown_argument',
+			'harbormaster_unknown_argument',
 			sprintf(
 				/* translators: 1: tool name, 2: unknown argument names, 3: accepted argument names */
-				__( 'Unknown argument(s) for %1$s: %2$s. Accepted arguments: %3$s. Nothing was changed.', 'mcp-ai-agent' ),
+				__( 'Unknown argument(s) for %1$s: %2$s. Accepted arguments: %3$s. Nothing was changed.', 'harbormaster' ),
 				substr( $name, strlen( Registry::PREFIX ) ),
 				implode( ', ', $unknown ),
 				implode( ', ', self::$registered[ $name ] )
@@ -322,8 +322,8 @@ final class Write {
 			return null;
 		}
 		return new \WP_Error(
-			'mcpaa_conflict',
-			__( 'This has changed since you read it, so nothing was written. Read it again and repeat the change on top of the current version.', 'mcp-ai-agent' ),
+			'harbormaster_conflict',
+			__( 'This has changed since you read it, so nothing was written. Read it again and repeat the change on top of the current version.', 'harbormaster' ),
 			array(
 				'status'          => 409,
 				'expected'        => (string) $input['expected'],
@@ -383,18 +383,18 @@ final class Write {
 		$current = array_values( $current );
 		if ( ! is_array( $spec ) || array() === $spec || array_diff( array_keys( $spec ), self::LIST_OPS ) ) {
 			/* translators: %s: field name */
-			return Support::error( 'bad_list_change', sprintf( __( '"%s" takes an object with add, remove or set, each a list.', 'mcp-ai-agent' ), $label ) );
+			return Support::error( 'bad_list_change', sprintf( __( '"%s" takes an object with add, remove or set, each a list.', 'harbormaster' ), $label ) );
 		}
 		foreach ( $spec as $op => $items ) {
 			if ( ! is_array( $items ) ) {
 				/* translators: 1: field name, 2: add, remove or set */
-				return Support::error( 'bad_list_change', sprintf( __( '"%1$s": %2$s must be a list.', 'mcp-ai-agent' ), $label, $op ) );
+				return Support::error( 'bad_list_change', sprintf( __( '"%1$s": %2$s must be a list.', 'harbormaster' ), $label, $op ) );
 			}
 		}
 		if ( isset( $spec['set'] ) ) {
 			if ( isset( $spec['add'] ) || isset( $spec['remove'] ) ) {
 				/* translators: %s: field name */
-				return Support::error( 'bad_list_change', sprintf( __( '"%s": set cannot be combined with add or remove.', 'mcp-ai-agent' ), $label ) );
+				return Support::error( 'bad_list_change', sprintf( __( '"%s": set cannot be combined with add or remove.', 'harbormaster' ), $label ) );
 			}
 			$keep    = array_map( array( __CLASS__, 'item_key' ), $spec['set'] );
 			$dropped = array_filter(
@@ -405,10 +405,10 @@ final class Write {
 			);
 			if ( $dropped && ! $confirm ) {
 				return new \WP_Error(
-					'mcpaa_confirm_replace',
+					'harbormaster_confirm_replace',
 					sprintf(
 						/* translators: 1: field name, 2: number of items */
-						__( '"%1$s": this set would remove %2$d item(s) that are there now. Use add and remove, or repeat with confirm_replace set to true.', 'mcp-ai-agent' ),
+						__( '"%1$s": this set would remove %2$d item(s) that are there now. Use add and remove, or repeat with confirm_replace set to true.', 'harbormaster' ),
 						$label,
 						count( $dropped )
 					),
@@ -488,19 +488,19 @@ final class Write {
 			}
 			if ( array_key_exists( $key, $meta ) ) {
 				/* translators: %s: meta key */
-				return Support::error( 'bad_list_change', sprintf( __( '"%s" is in both meta and meta_changes.', 'mcp-ai-agent' ), $key ) );
+				return Support::error( 'bad_list_change', sprintf( __( '"%s" is in both meta and meta_changes.', 'harbormaster' ), $key ) );
 			}
 			if ( PostMeta::is_url_key( $key, $post ) ) {
 				/* translators: %s: meta key */
-				return Support::error( 'bad_list_change', sprintf( __( '"%s" holds one URL, so use meta to set it.', 'mcp-ai-agent' ), $key ) );
+				return Support::error( 'bad_list_change', sprintf( __( '"%s" holds one URL, so use meta to set it.', 'harbormaster' ), $key ) );
 			}
 			if ( count( get_post_meta( $post->ID, $key, false ) ) > 1 ) {
 				/* translators: %s: meta key */
-				return Support::error( 'meta_multiple_rows', sprintf( __( '"%s" is stored as several separate values, so it cannot be changed as one list. Use meta to set it.', 'mcp-ai-agent' ), $key ) );
+				return Support::error( 'meta_multiple_rows', sprintf( __( '"%s" is stored as several separate values, so it cannot be changed as one list. Use meta to set it.', 'harbormaster' ), $key ) );
 			}
 			if ( ! self::holds_list( $key, $post ) ) {
 				/* translators: %s: meta key */
-				return Support::error( 'bad_meta_type', sprintf( __( '"%s" takes a single value. Only fields registered as an array or object, or that already hold a list, take a list.', 'mcp-ai-agent' ), $key ) );
+				return Support::error( 'bad_meta_type', sprintf( __( '"%s" takes a single value. Only fields registered as an array or object, or that already hold a list, take a list.', 'harbormaster' ), $key ) );
 			}
 			$now  = get_post_meta( $post->ID, $key, true );
 			$list = is_array( $now ) ? $now : ( '' === $now || null === $now ? array() : array( $now ) );
@@ -530,7 +530,7 @@ final class Write {
 			}
 			if ( isset( $plan['terms'][ $tax->name ] ) ) {
 				/* translators: %s: taxonomy slug */
-				return Support::error( 'bad_list_change', sprintf( __( '"%s" is in both terms and term_changes.', 'mcp-ai-agent' ), $tax->name ) );
+				return Support::error( 'bad_list_change', sprintf( __( '"%s" is in both terms and term_changes.', 'harbormaster' ), $tax->name ) );
 			}
 			$now = wp_get_object_terms( $post->ID, $tax->name, array( 'fields' => 'ids' ) );
 			$new = self::list_patch( is_wp_error( $now ) ? array() : array_map( 'intval', $now ), self::int_items( $spec ), $confirm, $tax->name );
@@ -606,11 +606,11 @@ final class Write {
 		$problem = PostMeta::key_problem( $key, $post );
 		if ( null !== $problem ) {
 			/* translators: 1: meta key, 2: reason */
-			return Support::error( 'meta_forbidden', sprintf( __( 'The meta key "%1$s" cannot be changed: %2$s.', 'mcp-ai-agent' ), $key, $problem ), 403 );
+			return Support::error( 'meta_forbidden', sprintf( __( 'The meta key "%1$s" cannot be changed: %2$s.', 'harbormaster' ), $key, $problem ), 403 );
 		}
 		if ( ! PostMeta::filter_allows( $key, $post ) && ! current_user_can( 'edit_post_meta', $post->ID, $key ) ) {
 			/* translators: %s: meta key */
-			return Support::error( 'meta_forbidden', sprintf( __( 'The meta key "%s" cannot be changed.', 'mcp-ai-agent' ), $key ), 403 );
+			return Support::error( 'meta_forbidden', sprintf( __( 'The meta key "%s" cannot be changed.', 'harbormaster' ), $key ), 403 );
 		}
 		return null;
 	}
@@ -629,7 +629,7 @@ final class Write {
 			$url = is_string( $value ) && 1 === preg_match( '#^https?://#i', trim( $value ) ) ? esc_url_raw( trim( $value ), array( 'http', 'https' ) ) : '';
 			if ( '' === $url ) {
 				/* translators: %s: meta key */
-				return Support::error( 'bad_meta_url', sprintf( __( '"%s" needs a full http or https URL.', 'mcp-ai-agent' ), $key ) );
+				return Support::error( 'bad_meta_url', sprintf( __( '"%s" needs a full http or https URL.', 'harbormaster' ), $key ) );
 			}
 			return $url;
 		}
@@ -637,7 +637,7 @@ final class Write {
 		$type       = $registered[ $key ]['type'] ?? '';
 		$bad        = static function () use ( $key, $type ) {
 			/* translators: 1: meta key, 2: registered type */
-			return Support::error( 'bad_meta_type', sprintf( __( '"%1$s" is registered as %2$s, and that value does not fit.', 'mcp-ai-agent' ), $key, $type ) );
+			return Support::error( 'bad_meta_type', sprintf( __( '"%1$s" is registered as %2$s, and that value does not fit.', 'harbormaster' ), $key, $type ) );
 		};
 		switch ( $type ) {
 			case 'integer':
@@ -654,7 +654,7 @@ final class Write {
 		}
 		if ( ( is_array( $value ) || is_object( $value ) ) && ! self::holds_list( $key, $post ) ) {
 			/* translators: %s: meta key */
-			return Support::error( 'bad_meta_type', sprintf( __( '"%s" takes a single value. Only fields registered as an array or object, or that already hold a list, take a list.', 'mcp-ai-agent' ), $key ) );
+			return Support::error( 'bad_meta_type', sprintf( __( '"%s" takes a single value. Only fields registered as an array or object, or that already hold a list, take a list.', 'harbormaster' ), $key ) );
 		}
 		return $value;
 	}
@@ -675,7 +675,7 @@ final class Write {
 		$tax = get_taxonomy( sanitize_key( $taxonomy ) );
 		if ( ! $tax || ! Terms::taxonomy_allowed( $tax ) || ! in_array( $post->post_type, $tax->object_type, true ) || ! current_user_can( $tax->cap->assign_terms ) ) {
 			/* translators: %s: taxonomy slug */
-			return Support::error( 'terms_forbidden', sprintf( __( 'Terms in "%s" cannot be assigned to this post.', 'mcp-ai-agent' ), $taxonomy ), 403 );
+			return Support::error( 'terms_forbidden', sprintf( __( 'Terms in "%s" cannot be assigned to this post.', 'harbormaster' ), $taxonomy ), 403 );
 		}
 		return $tax;
 	}

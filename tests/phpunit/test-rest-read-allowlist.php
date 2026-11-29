@@ -1,9 +1,9 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Abilities\RestRead;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Abilities\RestRead;
+use RebelCode\Harbormaster\Settings;
 
 class Test_Rest_Read_Allowlist extends AbilitiesTestCase {
 
@@ -69,7 +69,7 @@ class Test_Rest_Read_Allowlist extends AbilitiesTestCase {
 		foreach ( $refused as $route ) {
 			$result = $this->read( $route );
 			$this->assertWPError( $result, $route );
-			$this->assertSame( 'mcpaa_route_forbidden', $result->get_error_code(), $route );
+			$this->assertSame( 'harbormaster_route_forbidden', $result->get_error_code(), $route );
 		}
 		$this->assertSame( array(), $this->dispatched, 'nothing refused reaches the REST server' );
 	}
@@ -107,10 +107,10 @@ class Test_Rest_Read_Allowlist extends AbilitiesTestCase {
 			'/wp/v2/posts?rest_route=/wp/v2/users',
 			'https://example.org/wp-json/wp/v2/users',
 			'https://example.org/?rest_route=/wp/v2/settings',
-			'/mcp-ai-agent/v1/anything',
-			'/MCP-AI-AGENT/v1/anything',
+			'/harbormaster/v1/anything',
+			'/HARBORMASTER/v1/anything',
 			'/wp/v2/users/1/application-passwords',
-			'/wp/v2/%2e%2e/mcp-ai-agent/v1',
+			'/wp/v2/%2e%2e/harbormaster/v1',
 			'/wc/v3/products/../orders',
 			'/wc/v3/products%2F..%2Forders',
 			'/WC/V3/ORDERS',
@@ -164,9 +164,9 @@ class Test_Rest_Read_Allowlist extends AbilitiesTestCase {
 		$this->assertWPError( $this->read( '/wp/v2/users' ), 'the setting opens only what it names' );
 
 		add_filter(
-			'mcpaa_rest_read_routes',
+			'harbormaster_rest_read_routes',
 			static function ( array $routes ): array {
-				return array_merge( $routes, array( '/wp/v2/users', '/mcp-ai-agent/v1', '/wp/v2/users/1/application-passwords', '/batch/v1' ) );
+				return array_merge( $routes, array( '/wp/v2/users', '/harbormaster/v1', '/wp/v2/users/1/application-passwords', '/batch/v1' ) );
 			}
 		);
 		$users = $this->assertOk( $this->read( '/wp/v2/users', array( 'context' => 'edit' ) ) );
@@ -174,14 +174,14 @@ class Test_Rest_Read_Allowlist extends AbilitiesTestCase {
 		foreach ( $users['data'] as $user ) {
 			$this->assertStringContainsString( '***@', $user['email'], 'user emails stay masked on a widened route' );
 		}
-		$this->assertWPError( $this->read( '/mcp-ai-agent/v1/anything' ) );
+		$this->assertWPError( $this->read( '/harbormaster/v1/anything' ) );
 		$this->assertWPError( $this->read( '/wp/v2/users/' . $this->admin_id . '/application-passwords' ) );
 		$this->assertWPError( $this->read( '/batch/v1' ) );
 	}
 
 	public function test_a_narrowing_filter_closes_default_routes(): void {
 		add_filter(
-			'mcpaa_rest_read_routes',
+			'harbormaster_rest_read_routes',
 			static function ( array $routes ): array {
 				return array_values( array_diff( $routes, array( '/wp/v2/posts' ) ) );
 			}
@@ -212,7 +212,7 @@ class Test_Rest_Read_Allowlist extends AbilitiesTestCase {
 		$namespaces = $this->assertOk( $this->run_ability( 'list-rest-routes' ) )['namespaces'];
 		$this->assertContains( 'wp/v2', $namespaces );
 		$this->assertNotContains( 'wp-site-health/v1', $namespaces );
-		$this->assertNotContains( 'mcp-ai-agent/v1', $namespaces );
+		$this->assertNotContains( 'harbormaster/v1', $namespaces );
 		$this->assertNotContains( 'oembed/1.0', $namespaces );
 
 		$routes = array_column( $this->assertOk( $this->run_ability( 'list-rest-routes', array( 'namespace' => 'wp/v2', 'limit' => 100 ) ) )['routes'], 'route' );
@@ -232,14 +232,14 @@ class Test_Rest_Read_Allowlist extends AbilitiesTestCase {
 
 		wp_set_current_user( $this->admin_id );
 		add_filter(
-			'mcpaa_rest_read_routes',
+			'harbormaster_rest_read_routes',
 			static function ( array $routes ): array {
 				$routes[] = '/wp/v2/settings';
 				return $routes;
 			}
 		);
 		$this->assertSame( 200, $this->assertOk( $this->read( '/wp/v2/settings' ) )['status'], 'control: an administrator without a ceiling can read it' );
-		\RebelCode\McpAiAgent\Auth\RoleCeiling::activate( $this->admin_id, 'editor' );
+		\RebelCode\Harbormaster\Auth\RoleCeiling::activate( $this->admin_id, 'editor' );
 		$capped = $this->assertOk( $this->read( '/wp/v2/settings' ) );
 		$this->assertGreaterThanOrEqual( 400, $capped['status'], 'the role ceiling still limits a widened route' );
 	}

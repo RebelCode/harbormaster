@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Abilities;
+namespace RebelCode\Harbormaster\Abilities;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -14,8 +14,8 @@ final class Users {
 		Support::register(
 			'list-users',
 			array(
-				'label'       => __( 'List users', 'mcp-ai-agent' ),
-				'description' => __( 'List site users. Returns id, name, login and roles by default; pass fields for url, registered, description, or email when your account can list users. Names and emails are masked unless the site owner shares contact details.', 'mcp-ai-agent' ),
+				'label'       => __( 'List users', 'harbormaster' ),
+				'description' => __( 'List site users. Returns id, name, login and roles by default; pass fields for url, registered, description, or email when your account can list users. Names and emails are masked unless the site owner shares contact details.', 'harbormaster' ),
 				'category'    => Registry::CATEGORY_USERS,
 				'properties'  => Support::with_list_props(
 					array(
@@ -35,8 +35,8 @@ final class Users {
 		Support::register(
 			'get-user',
 			array(
-				'label'       => __( 'Get user', 'mcp-ai-agent' ),
-				'description' => __( 'Get one user by ID. Email is only returned to accounts that can list users.', 'mcp-ai-agent' ),
+				'label'       => __( 'Get user', 'harbormaster' ),
+				'description' => __( 'Get one user by ID. Email is only returned to accounts that can list users.', 'harbormaster' ),
 				'category'    => Registry::CATEGORY_USERS,
 				'properties'  => array(
 					'user_id' => array(

@@ -1,14 +1,14 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Admin\Screens\Diff;
-use RebelCode\McpAiAgent\Packs\Packs;
-use RebelCode\McpAiAgent\Safety\Audit;
-use RebelCode\McpAiAgent\Safety\Guard;
-use RebelCode\McpAiAgent\Safety\Journal;
-use RebelCode\McpAiAgent\Schema;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Admin\Screens\Diff;
+use RebelCode\Harbormaster\Packs\Packs;
+use RebelCode\Harbormaster\Safety\Audit;
+use RebelCode\Harbormaster\Safety\Guard;
+use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\Harbormaster\Schema;
+use RebelCode\Harbormaster\Settings;
 
 class Test_Packs_WooCommerce extends AbilitiesTestCase {
 
@@ -83,7 +83,7 @@ class Test_Packs_WooCommerce extends AbilitiesTestCase {
 			if ( ! in_array( $name, array( 'list-woo-order-refunds', 'create-woo-refund' ), true ) ) {
 				$this->assertDoesNotMatchRegularExpression( '/refund/', $name );
 			}
-			$this->assertTrue( wp_has_ability( 'mcp-ai-agent/' . $name ), $name );
+			$this->assertTrue( wp_has_ability( 'harbormaster/' . $name ), $name );
 		}
 		foreach ( array( 'update-woo-product-price', 'update-woo-product-stock', 'update-woo-product-status', 'add-woo-order-note', 'update-woo-product', 'create-woo-product', 'update-woo-product-variation', 'update-woo-order-status', 'create-woo-coupon', 'update-woo-coupon', 'bulk-update-prices', 'bulk-update-stock' ) as $name ) {
 			$this->assertTrue( $pack->abilities[ $name ]['undo'], $name . ' can be undone' );
@@ -118,7 +118,7 @@ class Test_Packs_WooCommerce extends AbilitiesTestCase {
 
 		$result = $this->run_ability( 'update-woo-product-price', array( 'product_id' => $id, 'regular_price' => '99', 'expected' => $stale ) );
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_conflict', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_conflict', $result->get_error_code() );
 		$this->assertSame( '30.00', $result->get_error_data()['current']['regular_price'] );
 		$this->assertSame( '30.00', $this->stored( $id )->get_regular_price(), 'the person\'s price is kept' );
 		$this->assertSame( $changes, $this->count_rows( 'changes' ) );
@@ -169,11 +169,11 @@ class Test_Packs_WooCommerce extends AbilitiesTestCase {
 		foreach ( array( 'free', '-3' ) as $bad ) {
 			$result = $this->run_ability( 'update-woo-product-price', array( 'product_id' => $id, 'regular_price' => $bad ) );
 			$this->assertWPError( $result, $bad );
-			$this->assertSame( 'mcpaa_bad_price', $result->get_error_code() );
+			$this->assertSame( 'harbormaster_bad_price', $result->get_error_code() );
 		}
 		$result = $this->run_ability( 'update-woo-product-price', array( 'product_id' => $id, 'sale_price' => '25' ) );
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_bad_price', $result->get_error_code(), 'a sale price above the regular price is refused' );
+		$this->assertSame( 'harbormaster_bad_price', $result->get_error_code(), 'a sale price above the regular price is refused' );
 		$this->assertWPError( $this->run_ability( 'update-woo-product-price', array( 'product_id' => $id ) ) );
 		$this->assertSame( '20.00', $this->stored( $id )->get_regular_price() );
 		$this->assertSame( 0, $this->count_rows( 'changes' ) );
@@ -183,7 +183,7 @@ class Test_Packs_WooCommerce extends AbilitiesTestCase {
 		$variable->save();
 		$result = $this->run_ability( 'update-woo-product-price', array( 'product_id' => $variable->get_id(), 'regular_price' => '10' ) );
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_price_on_variations', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_price_on_variations', $result->get_error_code() );
 	}
 
 	public function test_stock_rules(): void {
@@ -191,7 +191,7 @@ class Test_Packs_WooCommerce extends AbilitiesTestCase {
 
 		$result = $this->run_ability( 'update-woo-product-stock', array( 'product_id' => $id, 'stock_status' => 'outofstock' ) );
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_stock_status_derived', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_stock_status_derived', $result->get_error_code() );
 
 		$off = $this->assertOk( $this->run_ability( 'update-woo-product-stock', array( 'product_id' => $id, 'manage_stock' => false, 'stock_status' => 'outofstock' ) ) );
 		$this->assertSame( 'outofstock', $this->stored( $id )->get_stock_status() );
@@ -199,7 +199,7 @@ class Test_Packs_WooCommerce extends AbilitiesTestCase {
 
 		$result = $this->run_ability( 'update-woo-product-stock', array( 'product_id' => $id, 'stock_quantity' => 5 ) );
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_stock_not_tracked', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_stock_not_tracked', $result->get_error_code() );
 
 		$this->assertTrue( Journal::undo_change( $off['change_id'] ) );
 		$this->assertTrue( $this->stored( $id )->get_manage_stock() );
@@ -212,7 +212,7 @@ class Test_Packs_WooCommerce extends AbilitiesTestCase {
 
 		$first = $this->run_ability( 'update-woo-product-status', array( 'product_id' => $id, 'status' => 'publish' ) );
 		$this->assertWPError( $first, 'publishing waits for approval' );
-		$this->assertSame( 'mcpaa_approval_required', $first->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $first->get_error_code() );
 		$this->assertSame( 'draft', $this->stored( $id )->get_status() );
 		$this->assertTrue( Guard::decide( (int) $first->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
 
@@ -228,7 +228,7 @@ class Test_Packs_WooCommerce extends AbilitiesTestCase {
 		$id     = $this->product()->get_id();
 		$result = $this->run_ability( 'update-woo-product-price', array( 'product_id' => $id, 'price' => '5' ) );
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_unknown_argument', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_unknown_argument', $result->get_error_code() );
 		$this->assertSame( '20.00', $this->stored( $id )->get_regular_price() );
 	}
 
@@ -292,7 +292,7 @@ class Test_Packs_WooCommerce extends AbilitiesTestCase {
 
 		$stale = $this->run_ability( 'add-woo-order-note', array( 'order_id' => $id, 'note' => 'Second', 'expected' => $detail['version'] ) );
 		$this->assertWPError( $stale );
-		$this->assertSame( 'mcpaa_conflict', $stale->get_error_code() );
+		$this->assertSame( 'harbormaster_conflict', $stale->get_error_code() );
 		$this->assertCount( $base + 1, wc_get_order_notes( array( 'order_id' => $id ) ) );
 
 		$this->assertTrue( Journal::undo_change( $result['change_id'] ) );
@@ -311,7 +311,7 @@ class Test_Packs_WooCommerce extends AbilitiesTestCase {
 
 		$result = $this->run_ability( 'add-woo-order-note', array( 'order_id' => $id, 'note' => 'Your parcel shipped.', 'customer_note' => true ) );
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_approval_required', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $result->get_error_code() );
 		$this->assertCount( $base + 1, wc_get_order_notes( array( 'order_id' => $id ) ), 'the customer note was not sent' );
 	}
 
@@ -321,8 +321,8 @@ class Test_Packs_WooCommerce extends AbilitiesTestCase {
 		$id = $order->get_id();
 		$this->require_approval();
 		$this->trust_all();
-		\RebelCode\McpAiAgent\Safety\Context::set( new \RebelCode\McpAiAgent\Safety\Context( 'woo-session', 'app-password', $this->admin_id, 'cred' ) );
-		$this->assertSame( 1, count( \RebelCode\McpAiAgent\Safety\Grants::active_runs() ), 'a whole-profile run is live' );
+		\RebelCode\Harbormaster\Safety\Context::set( new \RebelCode\Harbormaster\Safety\Context( 'woo-session', 'app-password', $this->admin_id, 'cred' ) );
+		$this->assertSame( 1, count( \RebelCode\Harbormaster\Safety\Grants::active_runs() ), 'a whole-profile run is live' );
 		$base = count( wc_get_order_notes( array( 'order_id' => $id ) ) );
 
 		$this->assertOk( $this->run_ability( 'add-woo-order-note', array( 'order_id' => $id, 'note' => 'Private.' ) ) );
@@ -330,7 +330,7 @@ class Test_Packs_WooCommerce extends AbilitiesTestCase {
 		$input  = array( 'order_id' => $id, 'note' => 'Your parcel shipped.', 'customer_note' => true );
 		$result = $this->run_ability( 'add-woo-order-note', $input );
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_approval_required', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $result->get_error_code() );
 		$this->assertCount( $base + 1, wc_get_order_notes( array( 'order_id' => $id ) ), 'only the private note was added' );
 
 		$approval = (int) $result->get_error_data()['approval_id'];

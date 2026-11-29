@@ -2,13 +2,13 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Safety;
+namespace RebelCode\Harbormaster\Safety;
 
-use RebelCode\McpAiAgent\Abilities\Catalog;
-use RebelCode\McpAiAgent\Abilities\Posts;
-use RebelCode\McpAiAgent\Abilities\Registry;
-use RebelCode\McpAiAgent\Abilities\Write;
-use RebelCode\McpAiAgent\Packs\Packs;
+use RebelCode\Harbormaster\Abilities\Catalog;
+use RebelCode\Harbormaster\Abilities\Posts;
+use RebelCode\Harbormaster\Abilities\Registry;
+use RebelCode\Harbormaster\Abilities\Write;
+use RebelCode\Harbormaster\Packs\Packs;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -20,7 +20,7 @@ defined( 'ABSPATH' ) || exit;
  * and the agent has to ask again.
  *
  * Pack abilities give a `state_version` callable; other plugins can answer
- * through the `mcpaa_approval_state_version` filter. An empty version means
+ * through the `harbormaster_approval_state_version` filter. An empty version means
  * the ability doesn't track one.
  */
 final class StateVersion {
@@ -44,7 +44,7 @@ final class StateVersion {
 		 * @param string              $ability Full ability name.
 		 * @param array<string,mixed> $input   The call's input.
 		 */
-		$version = (string) apply_filters( 'mcpaa_approval_state_version', $version, $ability, $input );
+		$version = (string) apply_filters( 'harbormaster_approval_state_version', $version, $ability, $input );
 		return '' === $version ? '' : hash( 'sha256', $version );
 	}
 

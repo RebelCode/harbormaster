@@ -1,13 +1,13 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Profiles\Presets;
-use RebelCode\McpAiAgent\Profiles\Profiles;
-use RebelCode\McpAiAgent\Profiles\Repository;
-use RebelCode\McpAiAgent\Safety\Guard;
-use RebelCode\McpAiAgent\Safety\Preview;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Profiles\Presets;
+use RebelCode\Harbormaster\Profiles\Profiles;
+use RebelCode\Harbormaster\Profiles\Repository;
+use RebelCode\Harbormaster\Safety\Guard;
+use RebelCode\Harbormaster\Safety\Preview;
+use RebelCode\Harbormaster\Settings;
 
 /**
  * Money on live WooCommerce items always waits for the owner, and what the
@@ -49,7 +49,7 @@ class Test_Security_Money extends TestCase {
 	 */
 	private function run_ability( string $name, array $input ) {
 		Guard::end_call();
-		$ability = wp_get_ability( 'mcp-ai-agent/' . $name );
+		$ability = wp_get_ability( 'harbormaster/' . $name );
 		$this->assertNotNull( $ability, $name . ' is registered' );
 		return $ability->execute( $input );
 	}
@@ -59,7 +59,7 @@ class Test_Security_Money extends TestCase {
 	 */
 	private function assertAsks( $result, string $message = '' ): void {
 		$this->assertWPError( $result, $message );
-		$this->assertSame( 'mcpaa_approval_required', $result->get_error_code(), $message );
+		$this->assertSame( 'harbormaster_approval_required', $result->get_error_code(), $message );
 	}
 
 	/**

@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Abilities;
+namespace RebelCode\Harbormaster\Abilities;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -22,9 +22,9 @@ final class Redirects {
 	public static function pack(): array {
 		return array(
 			'api_version' => 1,
-			'label'       => __( 'Yoast SEO Premium redirects', 'mcp-ai-agent' ),
-			'version'     => MCPAA_VERSION,
-			'description' => __( 'List and add the plain 301 and 302 redirects of Yoast SEO Premium.', 'mcp-ai-agent' ),
+			'label'       => __( 'Yoast SEO Premium redirects', 'harbormaster' ),
+			'version'     => HARBORMASTER_VERSION,
+			'description' => __( 'List and add the plain 301 and 302 redirects of Yoast SEO Premium.', 'harbormaster' ),
 			'requires'    => array(
 				'plugin' => array( 'wordpress-seo-premium/wp-seo-premium.php' ),
 				'name'   => 'Yoast SEO Premium',
@@ -32,7 +32,7 @@ final class Redirects {
 			),
 			'tags'        => array( 'seo', 'redirects' ),
 			'skills'      => array(
-				__( 'Check list-redirects before adding one, so the old URL is not already redirected. create-redirect adds a plain 301 (permanent) or 302 (temporary) from an old path to a new URL and waits for approval. Regular expression redirects are not supported.', 'mcp-ai-agent' ),
+				__( 'Check list-redirects before adding one, so the old URL is not already redirected. create-redirect adds a plain 301 (permanent) or 302 (temporary) from an old path to a new URL and waits for approval. Regular expression redirects are not supported.', 'harbormaster' ),
 			),
 			'restore'     => array(
 				self::TYPE => array(
@@ -44,8 +44,8 @@ final class Redirects {
 			),
 			'abilities'   => array(
 				'list-redirects' => array(
-					'label'       => __( 'List redirects', 'mcp-ai-agent' ),
-					'description' => __( 'List the redirects set up in Yoast SEO Premium with their old URL, target, type and format. Pass search to filter by old URL or target.', 'mcp-ai-agent' ),
+					'label'       => __( 'List redirects', 'harbormaster' ),
+					'description' => __( 'List the redirects set up in Yoast SEO Premium with their old URL, target, type and format. Pass search to filter by old URL or target.', 'harbormaster' ),
 					'input'       => array(
 						'search' => array( 'type' => 'string' ),
 						'limit'  => array(
@@ -64,16 +64,16 @@ final class Redirects {
 					'idempotent'  => true,
 				),
 				'create-redirect' => array(
-					'label'       => __( 'Create redirect', 'mcp-ai-agent' ),
-					'description' => __( 'Add a plain redirect in Yoast SEO Premium from an old path to a new URL, as 301 (permanent, the default) or 302 (temporary). The old URL must not be redirected already. It waits for approval, is recorded, and the site owner can undo it.', 'mcp-ai-agent' ),
+					'label'       => __( 'Create redirect', 'harbormaster' ),
+					'description' => __( 'Add a plain redirect in Yoast SEO Premium from an old path to a new URL, as 301 (permanent, the default) or 302 (temporary). The old URL must not be redirected already. It waits for approval, is recorded, and the site owner can undo it.', 'harbormaster' ),
 					'input'       => array(
 						'origin' => array(
 							'type'        => 'string',
-							'description' => __( 'The old URL or path, for example /old-page/.', 'mcp-ai-agent' ),
+							'description' => __( 'The old URL or path, for example /old-page/.', 'harbormaster' ),
 						),
 						'target' => array(
 							'type'        => 'string',
-							'description' => __( 'Where it should go: a full http(s) URL or a path starting with a slash.', 'mcp-ai-agent' ),
+							'description' => __( 'Where it should go: a full http(s) URL or a path starting with a slash.', 'harbormaster' ),
 						),
 						'type'   => array(
 							'type'    => 'integer',
@@ -217,18 +217,18 @@ final class Redirects {
 		$type     = (int) ( $input['type'] ?? 301 );
 		$external = '' !== $target && self::is_external( $target );
 		$facts    = array(
-			array( __( 'Old URL', 'mcp-ai-agent' ), '/' . $origin ),
-			array( __( 'Goes to', 'mcp-ai-agent' ), $target ),
-			array( __( 'Type', 'mcp-ai-agent' ), 302 === $type ? __( '302, temporary', 'mcp-ai-agent' ) : __( '301, permanent', 'mcp-ai-agent' ) ),
+			array( __( 'Old URL', 'harbormaster' ), '/' . $origin ),
+			array( __( 'Goes to', 'harbormaster' ), $target ),
+			array( __( 'Type', 'harbormaster' ), 302 === $type ? __( '302, temporary', 'harbormaster' ) : __( '301, permanent', 'harbormaster' ) ),
 		);
 		if ( $external ) {
 			/* translators: %s: host name of the target */
-			$facts[] = array( __( 'External site', 'mcp-ai-agent' ), sprintf( __( 'Visitors are sent away from this site, to %s. Check that you trust it.', 'mcp-ai-agent' ), (string) wp_parse_url( $target, PHP_URL_HOST ) ) );
+			$facts[] = array( __( 'External site', 'harbormaster' ), sprintf( __( 'Visitors are sent away from this site, to %s. Check that you trust it.', 'harbormaster' ), (string) wp_parse_url( $target, PHP_URL_HOST ) ) );
 		}
 		return array(
 			'kind'  => 'yoast_redirect',
 			/* translators: 1: old path, 2: target */
-			'title' => sprintf( __( 'Redirect /%1$s to %2$s', 'mcp-ai-agent' ), $origin, $target ),
+			'title' => sprintf( __( 'Redirect /%1$s to %2$s', 'harbormaster' ), $origin, $target ),
 			'facts' => $facts,
 		);
 	}
@@ -244,25 +244,25 @@ final class Redirects {
 		$type   = (int) ( $input['type'] ?? 301 );
 
 		if ( '' === $origin || '' === $target ) {
-			return Support::error( 'bad_redirect', __( 'Give an old path and a target that is a full http(s) URL or starts with a slash.', 'mcp-ai-agent' ) );
+			return Support::error( 'bad_redirect', __( 'Give an old path and a target that is a full http(s) URL or starts with a slash.', 'harbormaster' ) );
 		}
 		if ( ! in_array( $type, self::CODES, true ) ) {
-			return Support::error( 'bad_redirect', __( 'type must be 301 or 302.', 'mcp-ai-agent' ) );
+			return Support::error( 'bad_redirect', __( 'type must be 301 or 302.', 'harbormaster' ) );
 		}
 		if ( self::protected_origin( $origin ) ) {
-			return Support::error( 'protected_origin', __( 'Login, admin, XML-RPC and REST API addresses cannot be redirected. Nothing was changed.', 'mcp-ai-agent' ), 403 );
+			return Support::error( 'protected_origin', __( 'Login, admin, XML-RPC and REST API addresses cannot be redirected. Nothing was changed.', 'harbormaster' ), 403 );
 		}
 		$existing = self::all();
 		if ( isset( $existing[ $origin ] ) ) {
 			/* translators: %s: old URL */
-			return Support::error( 'redirect_exists', sprintf( __( '"%s" is already redirected. Nothing was changed.', 'mcp-ai-agent' ), $origin ), 409 );
+			return Support::error( 'redirect_exists', sprintf( __( '"%s" is already redirected. Nothing was changed.', 'harbormaster' ), $origin ), 409 );
 		}
 		$target_path = ltrim( (string) wp_parse_url( $target, PHP_URL_PATH ), '/' );
 		if ( 0 !== strpos( $target, '/' ) && 0 !== stripos( $target, home_url() ) ) {
 			$target_path = null;
 		}
 		if ( null !== $target_path && ( $target_path === $origin || ( isset( $existing[ $target_path ] ) && ltrim( $existing[ $target_path ]['target'], '/' ) === $origin ) ) ) {
-			return Support::error( 'redirect_loop', __( 'That redirect would send visitors in a circle.', 'mcp-ai-agent' ), 409 );
+			return Support::error( 'redirect_loop', __( 'That redirect would send visitors in a circle.', 'harbormaster' ), 409 );
 		}
 
 		return array(
@@ -273,7 +273,7 @@ final class Redirects {
 			'mutate'   => static function () use ( $origin, $target, $type ) {
 				$created = self::manager()->create_redirect( new \WPSEO_Redirect( $origin, $target, $type, \WPSEO_Redirect_Formats::PLAIN ) );
 				if ( ! $created ) {
-					return Support::error( 'redirect_failed', __( 'Yoast SEO Premium did not accept the redirect.', 'mcp-ai-agent' ), 500 );
+					return Support::error( 'redirect_failed', __( 'Yoast SEO Premium did not accept the redirect.', 'harbormaster' ), 500 );
 				}
 				return self::snapshot( $origin );
 			},

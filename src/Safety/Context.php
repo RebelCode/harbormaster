@@ -2,10 +2,10 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Safety;
+namespace RebelCode\Harbormaster\Safety;
 
-use RebelCode\McpAiAgent\Auth\BearerAuth;
-use RebelCode\McpAiAgent\Server;
+use RebelCode\Harbormaster\Auth\BearerAuth;
+use RebelCode\Harbormaster\Server;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -52,7 +52,7 @@ final class Context {
 		 * @param string           $client_id
 		 * @param \WP_REST_Request $request
 		 */
-		$client_id = (string) apply_filters( 'mcpaa_context_client_id', 'app-password', $request );
+		$client_id = (string) apply_filters( 'harbormaster_context_client_id', 'app-password', $request );
 		$uuid      = function_exists( 'rest_get_authenticated_app_password' ) ? (string) rest_get_authenticated_app_password() : '';
 		if ( 'app-password' === $client_id && '' !== $uuid ) {
 			$client_id = 'app-password:' . $uuid;

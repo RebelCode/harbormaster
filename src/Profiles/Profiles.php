@@ -2,14 +2,14 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Profiles;
+namespace RebelCode\Harbormaster\Profiles;
 
-use RebelCode\McpAiAgent\Abilities\Catalog;
-use RebelCode\McpAiAgent\Auth\AppPasswordAuth;
-use RebelCode\McpAiAgent\Auth\RoleCeiling;
-use RebelCode\McpAiAgent\Auth\Store;
-use RebelCode\McpAiAgent\Safety\Audit;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Abilities\Catalog;
+use RebelCode\Harbormaster\Auth\AppPasswordAuth;
+use RebelCode\Harbormaster\Auth\RoleCeiling;
+use RebelCode\Harbormaster\Auth\Store;
+use RebelCode\Harbormaster\Safety\Audit;
+use RebelCode\Harbormaster\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -24,8 +24,8 @@ final class Profiles {
 	private static ?array $active = null;
 
 	public static function boot(): void {
-		add_action( 'mcpaa_schema_install', array( Repository::class, 'install_table' ) );
-		add_action( 'mcpaa_schema_install', array( Upgrade::class, 'run' ), 20 );
+		add_action( 'harbormaster_schema_install', array( Repository::class, 'install_table' ) );
+		add_action( 'harbormaster_schema_install', array( Upgrade::class, 'run' ), 20 );
 		add_filter( 'mcp_adapter_tools_list', array( __CLASS__, 'filter_tools_list' ), 19, 2 );
 
 		if ( is_admin() ) {
@@ -64,7 +64,7 @@ final class Profiles {
 	public static function legacy( string $role ): array {
 		return array(
 			'id'                 => 0,
-			'name'               => __( 'Existing connection', 'mcp-ai-agent' ),
+			'name'               => __( 'Existing connection', 'harbormaster' ),
 			'preset'             => Presets::FULL,
 			'user_id'            => 0,
 			'ceiling_role'       => $role,
@@ -166,12 +166,12 @@ final class Profiles {
 	 * @return mixed
 	 */
 	public static function filter_tools_list( $tools, $server = null ) {
-		if ( null === self::$active || ! is_array( $tools ) || ! $server instanceof \WP\MCP\Core\McpServer || \RebelCode\McpAiAgent\Server::SERVER_ID !== $server->get_server_id() ) {
+		if ( null === self::$active || ! is_array( $tools ) || ! $server instanceof \WP\MCP\Core\McpServer || \RebelCode\Harbormaster\Server::SERVER_ID !== $server->get_server_id() ) {
 			return $tools;
 		}
 		$kept = array();
 		foreach ( $tools as $tool ) {
-			$ability = \RebelCode\McpAiAgent\Compat::ability_of( \RebelCode\McpAiAgent\Compat::tool( $server, $tool->getName() ) );
+			$ability = \RebelCode\Harbormaster\Compat::ability_of( \RebelCode\Harbormaster\Compat::tool( $server, $tool->getName() ) );
 			if ( '' !== $ability && self::allows( $ability ) ) {
 				$kept[] = $tool;
 			}
@@ -195,7 +195,7 @@ final class Profiles {
 		}
 		Repository::set_status( $profile_id, Repository::STATUS_REVOKED );
 
-		$families = $wpdb->get_col( $wpdb->prepare( 'SELECT family_id FROM %i WHERE profile_id = %d AND revoked_at IS NULL', \RebelCode\McpAiAgent\Schema::table( 'oauth_grants' ), $profile_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$families = $wpdb->get_col( $wpdb->prepare( 'SELECT family_id FROM %i WHERE profile_id = %d AND revoked_at IS NULL', \RebelCode\Harbormaster\Schema::table( 'oauth_grants' ), $profile_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		foreach ( $families as $family_id ) {
 			Store::revoke_family( (string) $family_id, 'profile_revoked' );
 			++$counts['grants'];
@@ -306,7 +306,7 @@ final class Profiles {
 			array(
 				'name'         => '' !== $client_name ? sprintf(
 					/* translators: 1: app name, 2: preset name */
-					__( '%1$s (%2$s)', 'mcp-ai-agent' ),
+					__( '%1$s (%2$s)', 'harbormaster' ),
 					$client_name,
 					$profile['name']
 				) : $profile['name'],
@@ -330,23 +330,23 @@ final class Profiles {
 		$lines   = array();
 		$lines[] = sprintf(
 			/* translators: %s: preset name */
-			__( 'Tools: %s', 'mcp-ai-agent' ),
-			$preset ? $preset['label'] : __( 'Read only', 'mcp-ai-agent' )
+			__( 'Tools: %s', 'harbormaster' ),
+			$preset ? $preset['label'] : __( 'Read only', 'harbormaster' )
 		);
 		$roles   = wp_roles()->roles;
 		$role    = isset( $roles[ $profile['ceiling_role'] ]['name'] ) ? translate_user_role( (string) $roles[ $profile['ceiling_role'] ]['name'] ) : (string) $profile['ceiling_role'];
 		$lines[] = sprintf(
 			/* translators: %s: role name */
-			__( 'Most it can do: %s', 'mcp-ai-agent' ),
+			__( 'Most it can do: %s', 'harbormaster' ),
 			$role
 		);
 		if ( $profile['calls_per_minute'] > 0 ) {
 			/* translators: %d: calls per minute */
-			$lines[] = sprintf( __( '%d calls a minute', 'mcp-ai-agent' ), $profile['calls_per_minute'] );
+			$lines[] = sprintf( __( '%d calls a minute', 'harbormaster' ), $profile['calls_per_minute'] );
 		}
 		if ( $profile['writes_per_session'] > 0 ) {
 			/* translators: %d: changes per session */
-			$lines[] = sprintf( __( '%d changes a session', 'mcp-ai-agent' ), $profile['writes_per_session'] );
+			$lines[] = sprintf( __( '%d changes a session', 'harbormaster' ), $profile['writes_per_session'] );
 		}
 		return $lines;
 	}

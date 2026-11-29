@@ -2,44 +2,44 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Admin\Screens;
+namespace RebelCode\Harbormaster\Admin\Screens;
 
-use RebelCode\McpAiAgent\Abilities\RestRead;
-use RebelCode\McpAiAgent\Admin\Menu;
-use RebelCode\McpAiAgent\Digest\Digest;
-use RebelCode\McpAiAgent\Migration\Registry;
-use RebelCode\McpAiAgent\Migration\State;
-use RebelCode\McpAiAgent\Safety\Grants;
-use RebelCode\McpAiAgent\Safety\Guard;
-use RebelCode\McpAiAgent\Safety\Journal;
-use RebelCode\McpAiAgent\Server;
-use RebelCode\McpAiAgent\Settings;
-use RebelCode\McpAiAgent\ToolGate\Gate;
+use RebelCode\Harbormaster\Abilities\RestRead;
+use RebelCode\Harbormaster\Admin\Menu;
+use RebelCode\Harbormaster\Digest\Digest;
+use RebelCode\Harbormaster\Migration\Registry;
+use RebelCode\Harbormaster\Migration\State;
+use RebelCode\Harbormaster\Safety\Grants;
+use RebelCode\Harbormaster\Safety\Guard;
+use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\Harbormaster\Server;
+use RebelCode\Harbormaster\Settings;
+use RebelCode\Harbormaster\ToolGate\Gate;
 
 defined( 'ABSPATH' ) || exit;
 
 final class Actions {
 
-	public const UNDO_CHANGE    = 'mcpaa_undo_change';
-	public const UNDO_SESSION   = 'mcpaa_undo_session';
-	public const DECIDE         = 'mcpaa_decide_approval';
-	public const SAVE_TOOLS     = 'mcpaa_save_tools';
-	public const READ_ONLY      = 'mcpaa_read_only_mode';
-	public const SAVE_SETTINGS  = 'mcpaa_save_settings';
-	public const KILL_SWITCH    = 'mcpaa_kill_switch';
-	public const EXPORT_AUDIT   = 'mcpaa_export_audit';
-	public const RUN_MIGRATION  = 'mcpaa_run_migration';
-	public const DEACTIVATE_SRC = 'mcpaa_deactivate_source';
-	public const DISMISS_MIGRATE = 'mcpaa_dismiss_migration';
-	public const START_RUN       = 'mcpaa_start_run';
-	public const END_RUN         = 'mcpaa_end_run';
-	public const SAVE_DIGEST     = 'mcpaa_save_digest';
-	public const TEST_DIGEST     = 'mcpaa_test_digest';
-	public const SAVE_APPROVAL_MAIL = 'mcpaa_save_approval_mail';
+	public const UNDO_CHANGE    = 'harbormaster_undo_change';
+	public const UNDO_SESSION   = 'harbormaster_undo_session';
+	public const DECIDE         = 'harbormaster_decide_approval';
+	public const SAVE_TOOLS     = 'harbormaster_save_tools';
+	public const READ_ONLY      = 'harbormaster_read_only_mode';
+	public const SAVE_SETTINGS  = 'harbormaster_save_settings';
+	public const KILL_SWITCH    = 'harbormaster_kill_switch';
+	public const EXPORT_AUDIT   = 'harbormaster_export_audit';
+	public const RUN_MIGRATION  = 'harbormaster_run_migration';
+	public const DEACTIVATE_SRC = 'harbormaster_deactivate_source';
+	public const DISMISS_MIGRATE = 'harbormaster_dismiss_migration';
+	public const START_RUN       = 'harbormaster_start_run';
+	public const END_RUN         = 'harbormaster_end_run';
+	public const SAVE_DIGEST     = 'harbormaster_save_digest';
+	public const TEST_DIGEST     = 'harbormaster_test_digest';
+	public const SAVE_APPROVAL_MAIL = 'harbormaster_save_approval_mail';
 
 	public static function boot(): void {
 		foreach ( self::all() as $action ) {
-			add_action( 'admin_post_' . $action, array( __CLASS__, 'handle_' . substr( $action, 6 ) ) );
+			add_action( 'admin_post_' . $action, array( __CLASS__, 'handle_' . substr( $action, strlen( 'harbormaster_' ) ) ) );
 		}
 	}
 
@@ -52,7 +52,7 @@ final class Actions {
 
 	public static function authorize( string $action ): void {
 		if ( ! current_user_can( Menu::CAPABILITY ) ) {
-			wp_die( esc_html__( 'You are not allowed to do this.', 'mcp-ai-agent' ), '', array( 'response' => 403 ) );
+			wp_die( esc_html__( 'You are not allowed to do this.', 'harbormaster' ), '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( $action );
 	}
@@ -76,15 +76,15 @@ final class Actions {
 			self::finish(
 				'activity',
 				array(
-					'mcpaa_notice'   => 'undo_conflict',
-					'mcpaa_conflict' => $change_id,
+					'harbormaster_notice'   => 'undo_conflict',
+					'harbormaster_conflict' => $change_id,
 				)
 			);
 		}
 		if ( ! $ok && Journal::ERROR_CODE_IN_USE === Journal::last_error() ) {
-			self::finish( 'activity', array( 'mcpaa_notice' => 'undo_code_in_use' ) );
+			self::finish( 'activity', array( 'harbormaster_notice' => 'undo_code_in_use' ) );
 		}
-		self::finish( 'activity', array( 'mcpaa_notice' => $ok ? 'undone' : 'undo_failed' ) );
+		self::finish( 'activity', array( 'harbormaster_notice' => $ok ? 'undone' : 'undo_failed' ) );
 	}
 
 	public static function handle_undo_session(): void {
@@ -95,9 +95,9 @@ final class Actions {
 		$skipped = Journal::last_skipped();
 		if ( $skipped ) {
 			set_transient( ActivityScreen::REPORT_TRANSIENT . get_current_user_id(), $skipped, 10 * MINUTE_IN_SECONDS );
-			self::finish( 'activity', array( 'mcpaa_notice' => $undone ? 'session_partial' : 'session_conflict' ) );
+			self::finish( 'activity', array( 'harbormaster_notice' => $undone ? 'session_partial' : 'session_conflict' ) );
 		}
-		self::finish( 'activity', array( 'mcpaa_notice' => $undone ? 'session_undone' : 'session_nothing' ) );
+		self::finish( 'activity', array( 'harbormaster_notice' => $undone ? 'session_undone' : 'session_nothing' ) );
 	}
 
 	public static function handle_decide_approval(): void {
@@ -111,7 +111,7 @@ final class Actions {
 		$scope   = 'approve_session' === $decision ? Guard::SCOPE_SESSION : Guard::SCOPE_ONCE;
 		$ok      = $id > 0 && '' !== $status && Guard::decide( $id, $status, get_current_user_id(), $scope );
 		$notice  = $ok ? ( 'approve_session' === $decision ? 'approved_session' : ( $approve ? 'approved' : 'rejected' ) ) : 'decide_failed';
-		self::finish( 'approvals', array( 'mcpaa_notice' => $notice ) );
+		self::finish( 'approvals', array( 'harbormaster_notice' => $notice ) );
 	}
 
 	public static function handle_start_run(): void {
@@ -124,10 +124,10 @@ final class Actions {
 		$confirmed  = ! empty( $_POST['confirm_production'] );
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 		if ( $limited && ! $abilities ) {
-			self::finish( 'approvals', array( 'mcpaa_notice' => 'run_no_abilities' ) );
+			self::finish( 'approvals', array( 'harbormaster_notice' => 'run_no_abilities' ) );
 		}
 		$result = Grants::start_run( $profile_id, max( 1, $hours ) * HOUR_IN_SECONDS, $limited ? $abilities : array(), get_current_user_id(), $confirmed );
-		self::finish( 'approvals', array( 'mcpaa_notice' => is_wp_error( $result ) ? 'run_failed' : 'run_started' ) );
+		self::finish( 'approvals', array( 'harbormaster_notice' => is_wp_error( $result ) ? 'run_failed' : 'run_started' ) );
 	}
 
 	public static function handle_end_run(): void {
@@ -137,7 +137,7 @@ final class Actions {
 		Grants::end_run( $run_id, get_current_user_id() );
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing
 		$back = isset( $_POST['_wp_http_referer'] ) ? esc_url_raw( wp_unslash( $_POST['_wp_http_referer'] ) ) : '';
-		wp_safe_redirect( '' !== $back ? add_query_arg( 'mcpaa_notice', 'run_ended', $back ) : Screens::url( 'approvals', array( 'mcpaa_notice' => 'run_ended' ) ) );
+		wp_safe_redirect( '' !== $back ? add_query_arg( 'harbormaster_notice', 'run_ended', $back ) : Screens::url( 'approvals', array( 'harbormaster_notice' => 'run_ended' ) ) );
 		exit;
 	}
 
@@ -164,7 +164,7 @@ final class Actions {
 				'enabled'  => $released,
 			)
 		);
-		self::finish( 'tools', array( 'mcpaa_notice' => 'tools_saved' ) );
+		self::finish( 'tools', array( 'harbormaster_notice' => 'tools_saved' ) );
 	}
 
 	public static function handle_read_only_mode(): void {
@@ -173,7 +173,7 @@ final class Actions {
 		$on = ! empty( $_POST['read_only'] );
 		Settings::update( array( 'read_only_mode' => $on ) );
 		Screens::log( $on ? 'read_only_on' : 'read_only_off' );
-		self::finish( 'tools', array( 'mcpaa_notice' => $on ? 'readonly_on' : 'readonly_off' ) );
+		self::finish( 'tools', array( 'harbormaster_notice' => $on ? 'readonly_on' : 'readonly_off' ) );
 	}
 
 	public static function handle_kill_switch(): void {
@@ -185,7 +185,7 @@ final class Actions {
 			Grants::end_all_runs( get_current_user_id(), 'kill_switch' );
 		}
 		Screens::log( $on ? 'kill_switch_on' : 'kill_switch_off' );
-		self::finish( 'settings', array( 'mcpaa_notice' => $on ? 'kill_on' : 'kill_off' ) );
+		self::finish( 'settings', array( 'harbormaster_notice' => $on ? 'kill_on' : 'kill_off' ) );
 	}
 
 	public static function handle_save_settings(): void {
@@ -212,7 +212,7 @@ final class Actions {
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 		Settings::update( $values );
 		Screens::log( 'settings_changed', $values );
-		self::finish( 'settings', array( 'mcpaa_notice' => 'settings_saved' ) );
+		self::finish( 'settings', array( 'harbormaster_notice' => 'settings_saved' ) );
 	}
 
 	public static function handle_save_digest(): void {
@@ -233,7 +233,7 @@ final class Actions {
 		Settings::update( $values );
 		Screens::log( 'settings_changed', $values );
 		$dropped = count( $tokens ) > count( array_unique( array_map( 'strtolower', $values['digest_recipients'] ) ) );
-		self::finish( 'settings', array( 'mcpaa_notice' => $dropped ? 'digest_invalid' : 'digest_saved' ) );
+		self::finish( 'settings', array( 'harbormaster_notice' => $dropped ? 'digest_invalid' : 'digest_saved' ) );
 	}
 
 	public static function handle_save_approval_mail(): void {
@@ -256,14 +256,14 @@ final class Actions {
 		Settings::update( $values );
 		Screens::log( 'settings_changed', $values );
 		$dropped = count( $tokens ) > count( array_unique( array_map( 'strtolower', $values['approval_email_external'] ) ) );
-		self::finish( 'settings', array( 'mcpaa_notice' => $dropped ? 'approval_mail_invalid' : 'approval_mail_saved' ) );
+		self::finish( 'settings', array( 'harbormaster_notice' => $dropped ? 'approval_mail_invalid' : 'approval_mail_saved' ) );
 	}
 
 	public static function handle_test_digest(): void {
 		self::authorize( self::TEST_DIGEST );
 		$user = wp_get_current_user();
 		$sent = is_email( $user->user_email ) && Digest::send( array( $user->user_email ), true );
-		self::finish( 'settings', array( 'mcpaa_notice' => $sent ? 'digest_test_sent' : 'digest_test_failed' ) );
+		self::finish( 'settings', array( 'harbormaster_notice' => $sent ? 'digest_test_sent' : 'digest_test_failed' ) );
 	}
 
 	/**
@@ -289,15 +289,15 @@ final class Actions {
 		$reviewed = isset( $_POST['plan'] ) ? sanitize_key( wp_unslash( $_POST['plan'] ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 		if ( null === $source || ! $source->detect() ) {
-			self::finish( 'migrate', array( 'mcpaa_notice' => 'migrate_failed' ) );
+			self::finish( 'migrate', array( 'harbormaster_notice' => 'migrate_failed' ) );
 		}
 		$plan = $source->plan();
 		if ( ! hash_equals( $plan->digest(), $reviewed ) ) {
-			self::finish( 'migrate', array( 'mcpaa_notice' => 'migrate_changed' ) );
+			self::finish( 'migrate', array( 'harbormaster_notice' => 'migrate_changed' ) );
 		}
 		$only = array_values( array_intersect( $plan->section_ids(), $only ) );
 		if ( ! $only ) {
-			self::finish( 'migrate', array( 'mcpaa_notice' => 'migrate_nothing' ) );
+			self::finish( 'migrate', array( 'harbormaster_notice' => 'migrate_nothing' ) );
 		}
 		$report = $source->run(
 			$plan,
@@ -306,24 +306,24 @@ final class Actions {
 				'time_limit' => 20,
 			)
 		);
-		self::finish( 'migrate', array( 'mcpaa_notice' => $report->complete() ? 'migrated' : 'migrate_partial' ) );
+		self::finish( 'migrate', array( 'harbormaster_notice' => $report->complete() ? 'migrated' : 'migrate_partial' ) );
 	}
 
 	public static function handle_deactivate_source(): void {
 		if ( ! current_user_can( 'activate_plugins' ) ) {
-			wp_die( esc_html__( 'You are not allowed to do this.', 'mcp-ai-agent' ), '', array( 'response' => 403 ) );
+			wp_die( esc_html__( 'You are not allowed to do this.', 'harbormaster' ), '', array( 'response' => 403 ) );
 		}
 		self::authorize( self::DEACTIVATE_SRC );
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing
 		$source = isset( $_POST['source'] ) ? Registry::get( sanitize_key( wp_unslash( $_POST['source'] ) ) ) : null;
 		$file   = null !== $source ? $source->plugin_file() : '';
 		if ( '' === $file ) {
-			self::finish( 'migrate', array( 'mcpaa_notice' => 'source_off_fail' ) );
+			self::finish( 'migrate', array( 'harbormaster_notice' => 'source_off_fail' ) );
 		}
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		deactivate_plugins( $file );
 		Screens::log( 'migration_source_deactivated', array( 'source' => $source->id() ) );
-		self::finish( 'migrate', array( 'mcpaa_notice' => is_plugin_active( $file ) ? 'source_off_fail' : 'source_off' ) );
+		self::finish( 'migrate', array( 'harbormaster_notice' => is_plugin_active( $file ) ? 'source_off_fail' : 'source_off' ) );
 	}
 
 	public static function handle_dismiss_migration(): void {
@@ -340,7 +340,7 @@ final class Actions {
 		$csv     = AuditQuery::csv( $filters );
 		nocache_headers();
 		header( 'Content-Type: text/csv; charset=utf-8' );
-		header( 'Content-Disposition: attachment; filename="mcp-ai-agent-audit-' . gmdate( 'Y-m-d' ) . '.csv"' );
+		header( 'Content-Disposition: attachment; filename="harbormaster-audit-' . gmdate( 'Y-m-d' ) . '.csv"' );
 		echo $csv; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		exit;
 	}

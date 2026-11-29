@@ -1,11 +1,11 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Migration\Plan;
-use RebelCode\McpAiAgent\Migration\Sources\MiniorangeSecureMcpServer;
-use RebelCode\McpAiAgent\Schema;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Migration\Plan;
+use RebelCode\Harbormaster\Migration\Sources\MiniorangeSecureMcpServer;
+use RebelCode\Harbormaster\Schema;
+use RebelCode\Harbormaster\Settings;
 
 require_once __DIR__ . '/class-migration-source-testcase.php';
 
@@ -239,15 +239,15 @@ class Test_Migration_Miniorange extends Migration_Source_Testcase {
 		$plan = $this->source->plan();
 		$off  = $plan->data['disable'];
 
-		$this->assertContains( 'mcp-ai-agent/trash-post', $off, 'none of its three trash abilities is granted' );
-		$this->assertContains( 'mcp-ai-agent/create-term', $off );
-		$this->assertNotContains( 'mcp-ai-agent/get-post', $off, 'post-get is granted, which is enough' );
-		$this->assertNotContains( 'mcp-ai-agent/update-post', $off );
-		$this->assertNotContains( 'mcp-ai-agent/get-media', $off );
+		$this->assertContains( 'harbormaster/trash-post', $off, 'none of its three trash abilities is granted' );
+		$this->assertContains( 'harbormaster/create-term', $off );
+		$this->assertNotContains( 'harbormaster/get-post', $off, 'post-get is granted, which is enough' );
+		$this->assertNotContains( 'harbormaster/update-post', $off );
+		$this->assertNotContains( 'harbormaster/get-media', $off );
 
 		$this->source->run( $plan );
-		$this->assertContains( 'mcp-ai-agent/trash-post', Settings::get( 'disabled_abilities' ) );
-		$this->assertNotContains( 'mcp-ai-agent/get-post', Settings::get( 'disabled_abilities' ) );
+		$this->assertContains( 'harbormaster/trash-post', Settings::get( 'disabled_abilities' ) );
+		$this->assertNotContains( 'harbormaster/get-post', Settings::get( 'disabled_abilities' ) );
 	}
 
 	public function test_a_wildcard_grant_a_disabled_agent_or_no_grants_switch_nothing_off(): void {
@@ -261,12 +261,12 @@ class Test_Migration_Miniorange extends Migration_Source_Testcase {
 	}
 
 	public function test_abilities_already_switched_off_here_stay_off(): void {
-		Settings::update( array( 'disabled_abilities' => array( 'mcp-ai-agent/get-user' ) ) );
+		Settings::update( array( 'disabled_abilities' => array( 'harbormaster/get-user' ) ) );
 		$this->grant( array( 'mosmcp/post-get' ) );
 
 		$this->source->run( $this->source->plan() );
 
-		$this->assertContains( 'mcp-ai-agent/get-user', Settings::get( 'disabled_abilities' ) );
+		$this->assertContains( 'harbormaster/get-user', Settings::get( 'disabled_abilities' ) );
 	}
 
 	public function test_history_is_mapped_without_the_ip_login_or_request_id(): void {

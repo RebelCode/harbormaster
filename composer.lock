@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "3f97f1441f7338986c004ab4e0f0c095",
+    "content-hash": "d56638cb16e1bcef2cca3d1dab06e24f",
     "packages": [
         {
             "name": "wordpress/mcp-adapter",
@@ -2612,5 +2612,5 @@
     "platform-overrides": {
         "php": "7.4"
     },
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }

@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Abilities;
+namespace RebelCode\Harbormaster\Abilities;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -97,7 +97,7 @@ final class Seo {
 		),
 	);
 
-	private const JOURNAL_KEY = 'mcpaa:aioseo';
+	private const JOURNAL_KEY = 'harbormaster:aioseo';
 
 	private const AIOSEO_MODEL = 'AIOSEO\\Plugin\\Common\\Models\\Post';
 
@@ -133,7 +133,7 @@ final class Seo {
 		} elseif ( defined( 'AIOSEO_VERSION' ) && class_exists( self::AIOSEO_MODEL ) ) {
 			$found = 'aioseo';
 		}
-		$chosen = apply_filters( 'mcpaa_seo_plugin', $found );
+		$chosen = apply_filters( 'harbormaster_seo_plugin', $found );
 		return isset( self::ADAPTERS[ $chosen ] ) ? $chosen : '';
 	}
 
@@ -246,16 +246,16 @@ final class Seo {
 			$properties[ $name ] = array( 'type' => 'string' );
 		}
 		/* translators: %s: a variable of the SEO plugin */
-		$properties['title']['description'] = sprintf( __( 'SEO title. Variables of the SEO plugin such as %s are kept as written. An empty string clears it.', 'mcp-ai-agent' ), self::adapter()['variable'] );
+		$properties['title']['description'] = sprintf( __( 'SEO title. Variables of the SEO plugin such as %s are kept as written. An empty string clears it.', 'harbormaster' ), self::adapter()['variable'] );
 		$properties['noindex']              = array(
 			'type'        => 'string',
 			'enum'        => array_keys( self::NOINDEX ),
-			'description' => __( '"noindex" hides the post from search engines, "index" forces it in (Yoast SEO, Rank Math and All in One SEO), "default" follows the post type setting.', 'mcp-ai-agent' ),
+			'description' => __( '"noindex" hides the post from search engines, "index" forces it in (Yoast SEO, Rank Math and All in One SEO), "default" follows the post type setting.', 'harbormaster' ),
 		);
 		$properties['nofollow']             = array( 'type' => 'boolean' );
 		$properties['primary_term']         = array(
 			'type'        => 'object',
-			'description' => __( 'Sets the primary term the SEO plugin uses for the post, for example the primary category. The term has to be assigned to the post already; a term_id of 0 clears it.', 'mcp-ai-agent' ),
+			'description' => __( 'Sets the primary term the SEO plugin uses for the post, for example the primary category. The term has to be assigned to the post already; a term_id of 0 clears it.', 'harbormaster' ),
 			'properties'  => array(
 				'taxonomy' => array( 'type' => 'string' ),
 				'term_id'  => array(
@@ -272,9 +272,9 @@ final class Seo {
 
 		return array(
 			'api_version' => 1,
-			'label'       => self::active() ? self::adapter()['label'] : __( 'Yoast SEO', 'mcp-ai-agent' ),
-			'version'     => MCPAA_VERSION,
-			'description' => __( 'Read and change the SEO fields of posts for Yoast SEO, Rank Math, SEOPress or All in One SEO.', 'mcp-ai-agent' ),
+			'label'       => self::active() ? self::adapter()['label'] : __( 'Yoast SEO', 'harbormaster' ),
+			'version'     => HARBORMASTER_VERSION,
+			'description' => __( 'Read and change the SEO fields of posts for Yoast SEO, Rank Math, SEOPress or All in One SEO.', 'harbormaster' ),
 			'requires'    => array(
 				'plugin' => array_merge( ...array_column( self::ADAPTERS, 'plugins' ) ),
 				'name'   => self::active() ? self::adapter()['label'] : 'Yoast SEO',
@@ -282,12 +282,12 @@ final class Seo {
 			),
 			'tags'        => array( 'seo', 'content' ),
 			'skills'      => array(
-				__( 'Read a post\'s SEO fields with get-post-seo, then change only the ones that need it with update-post-seo, passing the version you read as expected. Variables of the SEO plugin are stored as written; keep them unless asked to replace them.', 'mcp-ai-agent' ),
+				__( 'Read a post\'s SEO fields with get-post-seo, then change only the ones that need it with update-post-seo, passing the version you read as expected. Variables of the SEO plugin are stored as written; keep them unless asked to replace them.', 'harbormaster' ),
 			),
 			'abilities'   => array(
 				'get-post-seo'    => array(
-					'label'       => __( 'Get post SEO', 'mcp-ai-agent' ),
-					'description' => __( 'Read the SEO title, meta description, focus keyword, canonical URL, robots settings, social titles and primary terms of a post. Values are as stored, so variables are not expanded.', 'mcp-ai-agent' ),
+					'label'       => __( 'Get post SEO', 'harbormaster' ),
+					'description' => __( 'Read the SEO title, meta description, focus keyword, canonical URL, robots settings, social titles and primary terms of a post. Values are as stored, so variables are not expanded.', 'harbormaster' ),
 					'input'       => array( 'post_id' => $post_id ),
 					'required'    => array( 'post_id' ),
 					'execute'     => array( __CLASS__, 'get' ),
@@ -296,8 +296,8 @@ final class Seo {
 					'idempotent'  => true,
 				),
 				'update-post-seo' => array(
-					'label'         => __( 'Update post SEO', 'mcp-ai-agent' ),
-					'description'   => __( 'Set the SEO fields of a post. Only the fields you pass change; an empty string clears a field. Pass expected (the version from get-post-seo) to refuse the change if the post was edited since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+					'label'         => __( 'Update post SEO', 'harbormaster' ),
+					'description'   => __( 'Set the SEO fields of a post. Only the fields you pass change; an empty string clears a field. Pass expected (the version from get-post-seo) to refuse the change if the post was edited since you read it. The change is recorded and the site owner can undo it.', 'harbormaster' ),
 					'input'         => array_merge( array( 'post_id' => $post_id ), $properties ),
 					'required'      => array( 'post_id' ),
 					'write'         => array( __CLASS__, 'plan' ),
@@ -435,10 +435,10 @@ final class Seo {
 		}
 		if ( isset( $input['noindex'] ) ) {
 			if ( ! isset( self::NOINDEX[ $input['noindex'] ] ) ) {
-				return Support::error( 'bad_value', __( 'noindex must be default, index or noindex.', 'mcp-ai-agent' ) );
+				return Support::error( 'bad_value', __( 'noindex must be default, index or noindex.', 'harbormaster' ) );
 			}
 			if ( 'seopress' === self::plugin() && 'index' === $input['noindex'] ) {
-				return Support::error( 'bad_value', __( 'SEOPress has no setting that forces a post into search results. Use default or noindex.', 'mcp-ai-agent' ) );
+				return Support::error( 'bad_value', __( 'SEOPress has no setting that forces a post into search results. Use default or noindex.', 'harbormaster' ) );
 			}
 			if ( isset( $adapter['robots'] ) ) {
 				$robots['noindex']            = (string) $input['noindex'];
@@ -464,13 +464,13 @@ final class Seo {
 			}
 			$key = self::primary_key( $term['taxonomy'], $post->post_type );
 			if ( '' === $key || ( 'seopress' === self::plugin() && ! is_taxonomy_hierarchical( $term['taxonomy'] ) ) ) {
-				return Support::error( 'bad_taxonomy', __( 'The active SEO plugin has no primary term for that taxonomy.', 'mcp-ai-agent' ) );
+				return Support::error( 'bad_taxonomy', __( 'The active SEO plugin has no primary term for that taxonomy.', 'harbormaster' ) );
 			}
 			$primary[]       = $key;
 			$changes[ $key ] = $term['term_id'] > 0 ? (string) $term['term_id'] : '';
 		}
 		if ( array() === $changes && array() === $robots ) {
-			return Support::error( 'nothing_to_change', __( 'Pass at least one SEO field to change.', 'mcp-ai-agent' ) );
+			return Support::error( 'nothing_to_change', __( 'Pass at least one SEO field to change.', 'harbormaster' ) );
 		}
 
 		foreach ( array_merge( array_keys( $changes ), isset( $adapter['robots'] ) && $robots ? array( $adapter['robots'] ) : array() ) as $key ) {
@@ -478,10 +478,10 @@ final class Seo {
 				continue;
 			}
 			if ( isset( $groups[ $key ] ) && ! self::group_allowed( $groups[ $key ] ) ) {
-				return Support::error( 'seo_advanced_forbidden', __( 'Your role cannot change those SEO settings.', 'mcp-ai-agent' ), 403 );
+				return Support::error( 'seo_advanced_forbidden', __( 'Your role cannot change those SEO settings.', 'harbormaster' ), 403 );
 			}
 			if ( ! current_user_can( 'edit_post_meta', $post->ID, $key ) ) {
-				return Support::error( 'meta_forbidden', __( 'You cannot change those SEO fields on this post.', 'mcp-ai-agent' ), 403 );
+				return Support::error( 'meta_forbidden', __( 'You cannot change those SEO fields on this post.', 'harbormaster' ), 403 );
 			}
 		}
 
@@ -547,7 +547,7 @@ final class Seo {
 		}
 		if ( isset( $input['noindex'] ) || array_key_exists( 'nofollow', $input ) ) {
 			if ( isset( $input['noindex'] ) && ! isset( self::NOINDEX[ $input['noindex'] ] ) ) {
-				return Support::error( 'bad_value', __( 'noindex must be default, index or noindex.', 'mcp-ai-agent' ) );
+				return Support::error( 'bad_value', __( 'noindex must be default, index or noindex.', 'harbormaster' ) );
 			}
 			$was              = $state['default'] ? 'default' : ( $state['noindex'] ? 'noindex' : 'index' );
 			$index            = isset( $input['noindex'] ) ? (string) $input['noindex'] : $was;
@@ -577,11 +577,11 @@ final class Seo {
 			$data['primary_term'] = $terms;
 		}
 		if ( array() === $data ) {
-			return Support::error( 'nothing_to_change', __( 'Pass at least one SEO field to change.', 'mcp-ai-agent' ) );
+			return Support::error( 'nothing_to_change', __( 'Pass at least one SEO field to change.', 'harbormaster' ) );
 		}
 		foreach ( $groups as $group ) {
 			if ( ! self::group_allowed( $group ) ) {
-				return Support::error( 'seo_advanced_forbidden', __( 'Your role cannot change those SEO settings.', 'mcp-ai-agent' ), 403 );
+				return Support::error( 'seo_advanced_forbidden', __( 'Your role cannot change those SEO settings.', 'harbormaster' ), 403 );
 			}
 		}
 
@@ -590,7 +590,7 @@ final class Seo {
 			static function ( \WP_Post $post ) use ( $data ) {
 				$saved = call_user_func( array( self::AIOSEO_MODEL, 'savePost' ), $post->ID, $data );
 				if ( is_string( $saved ) && '' !== $saved ) {
-					return Support::error( 'seo_save_failed', __( 'All in One SEO did not save the change.', 'mcp-ai-agent' ), 500 );
+					return Support::error( 'seo_save_failed', __( 'All in One SEO did not save the change.', 'harbormaster' ), 500 );
 				}
 				return self::get( array( 'post_id' => $post->ID ) );
 			}
@@ -630,29 +630,29 @@ final class Seo {
 	 */
 	private static function primary_change( \WP_Post $post, $spec ) {
 		if ( ! is_array( $spec ) || ! isset( $spec['taxonomy'], $spec['term_id'] ) || ! is_numeric( $spec['term_id'] ) ) {
-			return Support::error( 'bad_value', __( 'primary_term needs a taxonomy and a term_id.', 'mcp-ai-agent' ) );
+			return Support::error( 'bad_value', __( 'primary_term needs a taxonomy and a term_id.', 'harbormaster' ) );
 		}
 		$taxonomy = sanitize_key( (string) $spec['taxonomy'] );
 		$tax      = get_taxonomy( $taxonomy );
 		if ( ! $tax || ! Terms::taxonomy_allowed( $tax ) || ! in_array( $taxonomy, get_object_taxonomies( $post->post_type ), true ) ) {
 			/* translators: %s: taxonomy slug */
-			return Support::error( 'bad_taxonomy', sprintf( __( 'The taxonomy "%s" does not apply to this post.', 'mcp-ai-agent' ), $taxonomy ) );
+			return Support::error( 'bad_taxonomy', sprintf( __( 'The taxonomy "%s" does not apply to this post.', 'harbormaster' ), $taxonomy ) );
 		}
 		if ( ! current_user_can( $tax->cap->assign_terms ) ) {
-			return Support::error( 'meta_forbidden', __( 'You cannot change those SEO fields on this post.', 'mcp-ai-agent' ), 403 );
+			return Support::error( 'meta_forbidden', __( 'You cannot change those SEO fields on this post.', 'harbormaster' ), 403 );
 		}
 		$term_id = (int) $spec['term_id'];
 		if ( $term_id < 0 ) {
-			return Support::error( 'bad_value', __( 'term_id must be 0 or a term ID.', 'mcp-ai-agent' ) );
+			return Support::error( 'bad_value', __( 'term_id must be 0 or a term ID.', 'harbormaster' ) );
 		}
 		if ( $term_id > 0 ) {
 			if ( ! get_term( $term_id, $taxonomy ) instanceof \WP_Term ) {
 				/* translators: 1: term ID, 2: taxonomy slug */
-				return Support::error( 'term_not_found', sprintf( __( 'Term %1$d does not exist in "%2$s".', 'mcp-ai-agent' ), $term_id, $taxonomy ), 404 );
+				return Support::error( 'term_not_found', sprintf( __( 'Term %1$d does not exist in "%2$s".', 'harbormaster' ), $term_id, $taxonomy ), 404 );
 			}
 			if ( ! has_term( $term_id, $taxonomy, $post ) ) {
 				/* translators: %d: term ID */
-				return Support::error( 'term_not_assigned', sprintf( __( 'Term %d is not assigned to this post. Assign it first, then make it the primary term.', 'mcp-ai-agent' ), $term_id ), 409 );
+				return Support::error( 'term_not_assigned', sprintf( __( 'Term %d is not assigned to this post. Assign it first, then make it the primary term.', 'harbormaster' ), $term_id ), 409 );
 			}
 		}
 		return array(

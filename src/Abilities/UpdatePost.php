@@ -2,15 +2,15 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Abilities;
+namespace RebelCode\Harbormaster\Abilities;
 
-use RebelCode\McpAiAgent\Safety\ApprovalMode;
+use RebelCode\Harbormaster\Safety\ApprovalMode;
 
 defined( 'ABSPATH' ) || exit;
 
 final class UpdatePost {
 
-	public const NAME = 'mcp-ai-agent/update-post';
+	public const NAME = 'harbormaster/update-post';
 
 	private const FIELD_MAP = array(
 		'title'   => 'post_title',
@@ -24,19 +24,19 @@ final class UpdatePost {
 		Support::register(
 			'update-post',
 			array(
-				'label'       => __( 'Update post', 'mcp-ai-agent' ),
-				'description' => __( 'Change the title, content, excerpt, status or slug of an existing post or page. Only the fields you pass are changed; everything else, including meta and terms, stays as it is. Use term_changes and meta_changes to add or remove list items without replacing the rest. Pass expected (the version from get-post) so the change is refused if someone edited the post since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+				'label'       => __( 'Update post', 'harbormaster' ),
+				'description' => __( 'Change the title, content, excerpt, status or slug of an existing post or page. Only the fields you pass are changed; everything else, including meta and terms, stays as it is. Use term_changes and meta_changes to add or remove list items without replacing the rest. Pass expected (the version from get-post) so the change is refused if someone edited the post since you read it. The change is recorded and the site owner can undo it.', 'harbormaster' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'post_id'         => array(
 						'type'        => 'integer',
 						'minimum'     => 1,
-						'description' => __( 'ID of the post or page.', 'mcp-ai-agent' ),
+						'description' => __( 'ID of the post or page.', 'harbormaster' ),
 					),
 					'title'           => array( 'type' => 'string' ),
 					'content'         => array(
 						'type'        => 'string',
-						'description' => __( 'Full post content (block markup or HTML). Replaces the existing content; for a small edit use replace-in-post.', 'mcp-ai-agent' ),
+						'description' => __( 'Full post content (block markup or HTML). Replaces the existing content; for a small edit use replace-in-post.', 'harbormaster' ),
 					),
 					'excerpt'         => array( 'type' => 'string' ),
 					'status'          => array(
@@ -46,14 +46,14 @@ final class UpdatePost {
 					'slug'            => array( 'type' => 'string' ),
 					'meta'            => array(
 						'type'        => 'object',
-						'description' => __( 'Custom fields to set; a null value deletes the field. Other fields are left alone.', 'mcp-ai-agent' ),
+						'description' => __( 'Custom fields to set; a null value deletes the field. Other fields are left alone.', 'harbormaster' ),
 					),
-					'meta_changes'    => Write::list_patch_schema( __( 'Custom fields that hold a list: field name mapped to {add, remove} or {set}.', 'mcp-ai-agent' ) ),
+					'meta_changes'    => Write::list_patch_schema( __( 'Custom fields that hold a list: field name mapped to {add, remove} or {set}.', 'harbormaster' ) ),
 					'terms'           => array(
 						'type'        => 'object',
-						'description' => __( 'Taxonomy slug mapped to a list of term IDs. Replaces the post\'s terms in that taxonomy; to keep the current ones use term_changes.', 'mcp-ai-agent' ),
+						'description' => __( 'Taxonomy slug mapped to a list of term IDs. Replaces the post\'s terms in that taxonomy; to keep the current ones use term_changes.', 'harbormaster' ),
 					),
-					'term_changes'    => Write::list_patch_schema( __( 'Taxonomy slug mapped to {add, remove} or {set}, each a list of term IDs.', 'mcp-ai-agent' ) ),
+					'term_changes'    => Write::list_patch_schema( __( 'Taxonomy slug mapped to {add, remove} or {set}, each a list of term IDs.', 'harbormaster' ) ),
 					'confirm_replace' => Write::confirm_replace_schema(),
 				),
 				'required'    => array( 'post_id' ),
@@ -138,7 +138,7 @@ final class UpdatePost {
 			}
 		}
 		if ( 1 === count( $postarr ) && ! Write::has_extras( $input ) ) {
-			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'mcp-ai-agent' ) );
+			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'harbormaster' ) );
 		}
 		$plan = Write::prepare_extras( $post, $input );
 		if ( is_wp_error( $plan ) ) {

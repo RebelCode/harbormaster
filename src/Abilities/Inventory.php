@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Abilities;
+namespace RebelCode\Harbormaster\Abilities;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -12,8 +12,8 @@ final class Inventory {
 		Support::register(
 			'list-plugins',
 			array(
-				'label'       => __( 'List plugins', 'mcp-ai-agent' ),
-				'description' => __( 'List installed plugins with version, active state and whether an update is available. Read only.', 'mcp-ai-agent' ),
+				'label'       => __( 'List plugins', 'harbormaster' ),
+				'description' => __( 'List installed plugins with version, active state and whether an update is available. Read only.', 'harbormaster' ),
 				'category'    => Registry::CATEGORY_SITE,
 				'properties'  => Support::with_list_props(
 					array(
@@ -35,8 +35,8 @@ final class Inventory {
 		Support::register(
 			'list-themes',
 			array(
-				'label'       => __( 'List themes', 'mcp-ai-agent' ),
-				'description' => __( 'List installed themes with version and which one is active. Read only.', 'mcp-ai-agent' ),
+				'label'       => __( 'List themes', 'harbormaster' ),
+				'description' => __( 'List installed themes with version and which one is active. Read only.', 'harbormaster' ),
 				'category'    => Registry::CATEGORY_SITE,
 				'properties'  => Support::list_props(),
 				'exec'        => array( __CLASS__, 'list_themes' ),
@@ -51,8 +51,8 @@ final class Inventory {
 		Support::register(
 			'get-site-health',
 			array(
-				'label'       => __( 'Get site health', 'mcp-ai-agent' ),
-				'description' => __( 'Run the WordPress Site Health checks that finish within one request and summarize the result: counts by status and the items that need attention.', 'mcp-ai-agent' ),
+				'label'       => __( 'Get site health', 'harbormaster' ),
+				'description' => __( 'Run the WordPress Site Health checks that finish within one request and summarize the result: counts by status and the items that need attention.', 'harbormaster' ),
 				'category'    => Registry::CATEGORY_SITE,
 				'exec'        => array( __CLASS__, 'site_health' ),
 				'perm'        => static function (): bool {
@@ -66,8 +66,8 @@ final class Inventory {
 		Support::register(
 			'search',
 			array(
-				'label'       => __( 'Search content', 'mcp-ai-agent' ),
-				'description' => __( 'Search across all public post types. Returns id, title, type, status and link for each match.', 'mcp-ai-agent' ),
+				'label'       => __( 'Search content', 'harbormaster' ),
+				'description' => __( 'Search across all public post types. Returns id, title, type, status and link for each match.', 'harbormaster' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'query'      => array(

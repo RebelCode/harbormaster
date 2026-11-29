@@ -1,13 +1,13 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Migration\Plan;
-use RebelCode\McpAiAgent\Migration\Registry;
-use RebelCode\McpAiAgent\Migration\Report;
-use RebelCode\McpAiAgent\Migration\Source;
-use RebelCode\McpAiAgent\Migration\Sources\EasyMcpAi;
-use RebelCode\McpAiAgent\Migration\State;
+use RebelCode\Harbormaster\Migration\Plan;
+use RebelCode\Harbormaster\Migration\Registry;
+use RebelCode\Harbormaster\Migration\Report;
+use RebelCode\Harbormaster\Migration\Source;
+use RebelCode\Harbormaster\Migration\Sources\EasyMcpAi;
+use RebelCode\Harbormaster\Migration\State;
 
 class Fake_Migration_Source implements Source {
 
@@ -65,7 +65,7 @@ class Test_Migration_Registry extends TestCase {
 		$fake = new Fake_Migration_Source();
 		$base = count( Registry::sources() );
 		add_filter(
-			'mcpaa_migration_sources',
+			'harbormaster_migration_sources',
 			static function ( array $sources ) use ( $fake ): array {
 				$sources[] = $fake;
 				$sources[] = 'not a source';

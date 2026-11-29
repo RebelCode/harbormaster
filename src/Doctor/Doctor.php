@@ -2,13 +2,13 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Doctor;
+namespace RebelCode\Harbormaster\Doctor;
 
 defined( 'ABSPATH' ) || exit;
 
 final class Doctor {
 
-	public const OPTION = 'mcpaa_doctor_last';
+	public const OPTION = 'harbormaster_doctor_last';
 
 	public static function boot(): void {
 		Probe::boot();

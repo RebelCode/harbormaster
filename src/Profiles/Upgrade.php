@@ -2,18 +2,18 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Profiles;
+namespace RebelCode\Harbormaster\Profiles;
 
-use RebelCode\McpAiAgent\Auth\AppPasswordAuth;
-use RebelCode\McpAiAgent\Schema;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Auth\AppPasswordAuth;
+use RebelCode\Harbormaster\Schema;
+use RebelCode\Harbormaster\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
 final class Upgrade {
 
 	public const VERSION        = 1;
-	public const VERSION_OPTION = 'mcpaa_profiles_version';
+	public const VERSION_OPTION = 'harbormaster_profiles_version';
 
 	/**
 	 * Point every connection that predates profiles at an auto-created
@@ -129,7 +129,7 @@ final class Upgrade {
 				array(
 					'name'   => sprintf(
 						/* translators: %s: plugin name */
-						__( 'Migrated from %s', 'mcp-ai-agent' ),
+						__( 'Migrated from %s', 'harbormaster' ),
 						$label
 					),
 					'preset' => Presets::FULL,
@@ -146,7 +146,7 @@ final class Upgrade {
 		 * @param string              $source_id Migration source id.
 		 * @param array<string,mixed> $fields
 		 */
-		do_action( 'mcpaa_migrated_profile', $id, $source_id, $fields );
+		do_action( 'harbormaster_migrated_profile', $id, $source_id, $fields );
 		return $id;
 	}
 }

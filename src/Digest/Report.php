@@ -2,18 +2,18 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Digest;
+namespace RebelCode\Harbormaster\Digest;
 
-use RebelCode\McpAiAgent\Abilities\Redact;
-use RebelCode\McpAiAgent\Admin\Screens\Screens;
-use RebelCode\McpAiAgent\Auth\Store;
-use RebelCode\McpAiAgent\Migration\Importer;
-use RebelCode\McpAiAgent\Profiles\Repository;
-use RebelCode\McpAiAgent\Safety\Guard;
-use RebelCode\McpAiAgent\Safety\GuardException;
-use RebelCode\McpAiAgent\Safety\Journal;
-use RebelCode\McpAiAgent\Schema;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Abilities\Redact;
+use RebelCode\Harbormaster\Admin\Screens\Screens;
+use RebelCode\Harbormaster\Auth\Store;
+use RebelCode\Harbormaster\Migration\Importer;
+use RebelCode\Harbormaster\Profiles\Repository;
+use RebelCode\Harbormaster\Safety\Guard;
+use RebelCode\Harbormaster\Safety\GuardException;
+use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\Harbormaster\Schema;
+use RebelCode\Harbormaster\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -164,7 +164,7 @@ final class Report {
 			$profile = Repository::get( $profile_id );
 			if ( $profile && '' !== (string) $profile['name'] ) {
 				/* translators: 1: connection name, 2: profile name */
-				return sprintf( __( '%1$s, profile %2$s', 'mcp-ai-agent' ), $label, (string) $profile['name'] );
+				return sprintf( __( '%1$s, profile %2$s', 'harbormaster' ), $label, (string) $profile['name'] );
 			}
 		}
 		return $label;
@@ -246,13 +246,13 @@ final class Report {
 	private static function reason_label( string $reason ): string {
 		switch ( $reason ) {
 			case GuardException::RATE_LIMITED:
-				return __( 'Hit a call or change limit', 'mcp-ai-agent' );
+				return __( 'Hit a call or change limit', 'harbormaster' );
 			case GuardException::KILL_SWITCH:
-				return __( 'Kill switch was on', 'mcp-ai-agent' );
+				return __( 'Kill switch was on', 'harbormaster' );
 			case GuardException::FORBIDDEN:
-				return __( 'Not allowed by the role ceiling, profile or tool settings', 'mcp-ai-agent' );
+				return __( 'Not allowed by the role ceiling, profile or tool settings', 'harbormaster' );
 			case GuardException::APPROVAL_REQUIRED:
-				return __( 'Needed approval', 'mcp-ai-agent' );
+				return __( 'Needed approval', 'harbormaster' );
 		}
 		return ucfirst( str_replace( '_', ' ', $reason ) );
 	}

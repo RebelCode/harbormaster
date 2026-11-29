@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Abilities;
+namespace RebelCode\Harbormaster\Abilities;
 
-use RebelCode\McpAiAgent\Safety\Journal;
+use RebelCode\Harbormaster\Safety\Journal;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -25,7 +25,7 @@ final class SiteSettings {
 			'blogdescription'        => array( 'type' => 'string' ),
 			'timezone_string'        => array(
 				'type'        => 'string',
-				'description' => __( 'A timezone name such as Europe/Lisbon.', 'mcp-ai-agent' ),
+				'description' => __( 'A timezone name such as Europe/Lisbon.', 'harbormaster' ),
 			),
 			'date_format'            => array( 'type' => 'string' ),
 			'posts_per_page'         => array(
@@ -42,8 +42,8 @@ final class SiteSettings {
 		Support::register(
 			'get-settings',
 			array(
-				'label'       => __( 'Get settings', 'mcp-ai-agent' ),
-				'description' => __( 'Read the site title, tagline, timezone, date format, posts per page, default comment status and permalink structure.', 'mcp-ai-agent' ),
+				'label'       => __( 'Get settings', 'harbormaster' ),
+				'description' => __( 'Read the site title, tagline, timezone, date format, posts per page, default comment status and permalink structure.', 'harbormaster' ),
 				'category'    => Registry::CATEGORY_SITE,
 				'exec'        => array( __CLASS__, 'get_settings' ),
 				'perm'        => array( __CLASS__, 'can_manage' ),
@@ -55,8 +55,8 @@ final class SiteSettings {
 		Support::register(
 			'update-settings',
 			array(
-				'label'       => __( 'Update settings', 'mcp-ai-agent' ),
-				'description' => __( 'Change the site title, tagline, timezone, date format, posts per page or default comment status. Settings you leave out stay as they are. The permalink structure is read-only. Pass expected (the version from get-settings) to refuse the change if the settings were edited since you read them. May wait for the site owner\'s approval.', 'mcp-ai-agent' ),
+				'label'       => __( 'Update settings', 'harbormaster' ),
+				'description' => __( 'Change the site title, tagline, timezone, date format, posts per page or default comment status. Settings you leave out stay as they are. The permalink structure is read-only. Pass expected (the version from get-settings) to refuse the change if the settings were edited since you read them. May wait for the site owner\'s approval.', 'harbormaster' ),
 				'category'    => Registry::CATEGORY_SITE,
 				'properties'  => $props,
 				'exec'        => array( __CLASS__, 'update_settings' ),
@@ -123,7 +123,7 @@ final class SiteSettings {
 				case 'timezone_string':
 					$value = (string) $value;
 					if ( '' !== $value && ! in_array( $value, timezone_identifiers_list(), true ) ) {
-						return Support::error( 'bad_timezone', __( 'That is not a valid timezone name.', 'mcp-ai-agent' ) );
+						return Support::error( 'bad_timezone', __( 'That is not a valid timezone name.', 'harbormaster' ) );
 					}
 					break;
 				default:
@@ -132,7 +132,7 @@ final class SiteSettings {
 			$clean[ $name ] = $value;
 		}
 		if ( ! $clean ) {
-			return Support::error( 'nothing_to_change', __( 'Pass at least one setting to change.', 'mcp-ai-agent' ) );
+			return Support::error( 'nothing_to_change', __( 'Pass at least one setting to change.', 'harbormaster' ) );
 		}
 		$conflict = Write::check_expected( $input, array( __CLASS__, 'version' ), array( __CLASS__, 'values' ) );
 		if ( $conflict ) {

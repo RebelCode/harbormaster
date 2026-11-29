@@ -2,33 +2,33 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Auth;
+namespace RebelCode\Harbormaster\Auth;
 
-use RebelCode\McpAiAgent\Admin\Menu;
-use RebelCode\McpAiAgent\Doctor\AppPassword;
-use RebelCode\McpAiAgent\Profiles\Admin as ProfilesAdmin;
-use RebelCode\McpAiAgent\Profiles\Repository;
-use RebelCode\McpAiAgent\Safety\Audit;
+use RebelCode\Harbormaster\Admin\Menu;
+use RebelCode\Harbormaster\Doctor\AppPassword;
+use RebelCode\Harbormaster\Profiles\Admin as ProfilesAdmin;
+use RebelCode\Harbormaster\Profiles\Repository;
+use RebelCode\Harbormaster\Safety\Audit;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * MCP AI Agent > Connections: apps connected through OAuth, with revoke.
+ * Harbormaster > Connections: apps connected through OAuth, with revoke.
  */
 final class ConnectionsPage {
 
 	public const PAGE = Menu::SLUG . '-connections';
 
 	public static function boot(): void {
-		add_action( 'mcpaa_admin_page_' . self::PAGE, array( __CLASS__, 'render' ) );
-		add_action( 'admin_post_mcpaa_oauth_revoke', array( __CLASS__, 'handle_revoke' ) );
-		add_action( 'admin_post_mcpaa_oauth_delete_client', array( __CLASS__, 'handle_delete_client' ) );
+		add_action( 'harbormaster_admin_page_' . self::PAGE, array( __CLASS__, 'render' ) );
+		add_action( 'admin_post_harbormaster_oauth_revoke', array( __CLASS__, 'handle_revoke' ) );
+		add_action( 'admin_post_harbormaster_oauth_delete_client', array( __CLASS__, 'handle_delete_client' ) );
 	}
 
 	public static function handle_revoke(): void {
 		self::require_capability();
 		$family_id = isset( $_POST['family_id'] ) ? sanitize_key( wp_unslash( $_POST['family_id'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked next.
-		check_admin_referer( 'mcpaa_oauth_revoke_' . $family_id );
+		check_admin_referer( 'harbormaster_oauth_revoke_' . $family_id );
 
 		$grant = Store::get_grant( $family_id );
 		if ( null !== $grant ) {
@@ -41,7 +41,7 @@ final class ConnectionsPage {
 	public static function handle_delete_client(): void {
 		self::require_capability();
 		$client_id = isset( $_POST['client_id'] ) ? sanitize_key( wp_unslash( $_POST['client_id'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked next.
-		check_admin_referer( 'mcpaa_oauth_delete_client_' . $client_id );
+		check_admin_referer( 'harbormaster_oauth_delete_client_' . $client_id );
 
 		if ( null !== Store::get_client( $client_id ) ) {
 			Store::delete_client( $client_id );
@@ -61,78 +61,78 @@ final class ConnectionsPage {
 			$profiles[ $profile['id'] ] = $profile;
 		}
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$notice = isset( $_GET['mcpaa_notice'] ) ? sanitize_key( wp_unslash( $_GET['mcpaa_notice'] ) ) : '';
+		$notice = isset( $_GET['harbormaster_notice'] ) ? sanitize_key( wp_unslash( $_GET['harbormaster_notice'] ) ) : '';
 
 		echo '<div class="wrap">';
-		echo '<h1>' . esc_html__( 'Connections', 'mcp-ai-agent' ) . '</h1>';
+		echo '<h1>' . esc_html__( 'Connections', 'harbormaster' ) . '</h1>';
 
 		if ( 'revoked' === $notice ) {
-			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Connection revoked. The app has to be approved again to reconnect.', 'mcp-ai-agent' ) . '</p></div>';
+			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Connection revoked. The app has to be approved again to reconnect.', 'harbormaster' ) . '</p></div>';
 		} elseif ( 'deleted' === $notice ) {
-			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'App removed, along with its connections.', 'mcp-ai-agent' ) . '</p></div>';
+			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'App removed, along with its connections.', 'harbormaster' ) . '</p></div>';
 		} elseif ( isset( self::profile_notices()[ $notice ] ) ) {
 			echo '<div class="notice notice-' . esc_attr( self::profile_notices()[ $notice ][0] ) . ' is-dismissible"><p>' . esc_html( self::profile_notices()[ $notice ][1] ) . '</p></div>';
 		}
 
 		ProfilesAdmin::render();
 
-		echo '<p>' . esc_html__( 'Apps approved through the sign-in screen. Each one acts as the person who approved it, under the profile chosen then.', 'mcp-ai-agent' ) . '</p>';
+		echo '<p>' . esc_html__( 'Apps approved through the sign-in screen. Each one acts as the person who approved it, under the profile chosen then.', 'harbormaster' ) . '</p>';
 
-		echo '<h2>' . esc_html__( 'Connected apps', 'mcp-ai-agent' ) . '</h2>';
-		echo '<div class="mcpaa-conn"><table class="widefat striped"><thead><tr>';
-		foreach ( array( __( 'App', 'mcp-ai-agent' ), __( 'Approved by', 'mcp-ai-agent' ), __( 'Profile', 'mcp-ai-agent' ), __( 'Connected', 'mcp-ai-agent' ), __( 'Last used', 'mcp-ai-agent' ), __( 'Stays signed in until', 'mcp-ai-agent' ), '' ) as $heading ) {
+		echo '<h2>' . esc_html__( 'Connected apps', 'harbormaster' ) . '</h2>';
+		echo '<div class="harbormaster-conn"><table class="widefat striped"><thead><tr>';
+		foreach ( array( __( 'App', 'harbormaster' ), __( 'Approved by', 'harbormaster' ), __( 'Profile', 'harbormaster' ), __( 'Connected', 'harbormaster' ), __( 'Last used', 'harbormaster' ), __( 'Stays signed in until', 'harbormaster' ), '' ) as $heading ) {
 			echo '<th scope="col">' . esc_html( $heading ) . '</th>';
 		}
 		echo '</tr></thead><tbody>';
 		if ( empty( $grants ) ) {
-			echo '<tr><td colspan="7">' . esc_html__( 'No apps are connected yet.', 'mcp-ai-agent' ) . '</td></tr>';
+			echo '<tr><td colspan="7">' . esc_html__( 'No apps are connected yet.', 'harbormaster' ) . '</td></tr>';
 		}
 		foreach ( $grants as $grant ) {
 			$user = get_userdata( (int) $grant['user_id'] );
 			echo '<tr>';
 			echo '<td><strong>' . esc_html( (string) ( $grant['client_name'] ?? '' ) ) . '</strong></td>';
-			echo '<td data-label="' . esc_attr__( 'Approved by', 'mcp-ai-agent' ) . '">' . esc_html( $user ? $user->display_name : '#' . (int) $grant['user_id'] ) . '</td>';
-			echo '<td data-label="' . esc_attr__( 'Profile', 'mcp-ai-agent' ) . '">' . esc_html( self::profile_label( $grant, $profiles ) ) . '</td>';
-			echo '<td data-label="' . esc_attr__( 'Connected', 'mcp-ai-agent' ) . '">' . esc_html( self::date( (int) $grant['created_at'] ) ) . '</td>';
-			echo '<td data-label="' . esc_attr__( 'Last used', 'mcp-ai-agent' ) . '">' . esc_html( empty( $grant['last_used_at'] ) ? __( 'Not yet', 'mcp-ai-agent' ) : self::date( (int) $grant['last_used_at'] ) ) . '</td>';
-			echo '<td data-label="' . esc_attr__( 'Stays signed in until', 'mcp-ai-agent' ) . '">' . esc_html( self::date( (int) $grant['expires_at'] ) ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Approved by', 'harbormaster' ) . '">' . esc_html( $user ? $user->display_name : '#' . (int) $grant['user_id'] ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Profile', 'harbormaster' ) . '">' . esc_html( self::profile_label( $grant, $profiles ) ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Connected', 'harbormaster' ) . '">' . esc_html( self::date( (int) $grant['created_at'] ) ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Last used', 'harbormaster' ) . '">' . esc_html( empty( $grant['last_used_at'] ) ? __( 'Not yet', 'harbormaster' ) : self::date( (int) $grant['last_used_at'] ) ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Stays signed in until', 'harbormaster' ) . '">' . esc_html( self::date( (int) $grant['expires_at'] ) ) . '</td>';
 			echo '<td>';
-			self::button( 'mcpaa_oauth_revoke', 'family_id', (string) $grant['family_id'], __( 'Revoke', 'mcp-ai-agent' ), __( 'Revoke this connection? The app is signed out and has to be approved again to reconnect.', 'mcp-ai-agent' ) );
+			self::button( 'harbormaster_oauth_revoke', 'family_id', (string) $grant['family_id'], __( 'Revoke', 'harbormaster' ), __( 'Revoke this connection? The app is signed out and has to be approved again to reconnect.', 'harbormaster' ) );
 			echo '</td></tr>';
 		}
 		echo '</tbody></table></div>';
 
-		echo '<h2>' . esc_html__( 'Registered apps', 'mcp-ai-agent' ) . '</h2>';
-		echo '<p>' . esc_html__( 'Apps register themselves before asking for approval. Registered apps that are never approved are removed after a day.', 'mcp-ai-agent' ) . '</p>';
-		echo '<div class="mcpaa-conn"><table class="widefat striped"><thead><tr>';
-		foreach ( array( __( 'App', 'mcp-ai-agent' ), __( 'Redirect URIs', 'mcp-ai-agent' ), __( 'Registered', 'mcp-ai-agent' ), __( 'Active connections', 'mcp-ai-agent' ), '' ) as $heading ) {
+		echo '<h2>' . esc_html__( 'Registered apps', 'harbormaster' ) . '</h2>';
+		echo '<p>' . esc_html__( 'Apps register themselves before asking for approval. Registered apps that are never approved are removed after a day.', 'harbormaster' ) . '</p>';
+		echo '<div class="harbormaster-conn"><table class="widefat striped"><thead><tr>';
+		foreach ( array( __( 'App', 'harbormaster' ), __( 'Redirect URIs', 'harbormaster' ), __( 'Registered', 'harbormaster' ), __( 'Active connections', 'harbormaster' ), '' ) as $heading ) {
 			echo '<th scope="col">' . esc_html( $heading ) . '</th>';
 		}
 		echo '</tr></thead><tbody>';
 		if ( empty( $clients ) ) {
-			echo '<tr><td colspan="5">' . esc_html__( 'No apps have registered.', 'mcp-ai-agent' ) . '</td></tr>';
+			echo '<tr><td colspan="5">' . esc_html__( 'No apps have registered.', 'harbormaster' ) . '</td></tr>';
 		}
 		foreach ( $clients as $client ) {
 			$uris     = json_decode( (string) $client['redirect_uris'], true );
 			$uri_list = array_map( static fn( $uri ) => '<code>' . esc_html( (string) $uri ) . '</code>', is_array( $uris ) ? $uris : array() );
 			echo '<tr>';
 			echo '<td><strong>' . esc_html( (string) $client['client_name'] ) . '</strong><br><code>' . esc_html( (string) $client['client_id'] ) . '</code></td>';
-			echo '<td data-label="' . esc_attr__( 'Redirect URIs', 'mcp-ai-agent' ) . '">' . wp_kses(
+			echo '<td data-label="' . esc_attr__( 'Redirect URIs', 'harbormaster' ) . '">' . wp_kses(
 				implode( '<br>', $uri_list ),
 				array(
 					'code' => array(),
 					'br'   => array(),
 				)
 			) . '</td>';
-			echo '<td data-label="' . esc_attr__( 'Registered', 'mcp-ai-agent' ) . '">' . esc_html( self::date( (int) $client['created_at'] ) ) . '</td>';
-			echo '<td data-label="' . esc_attr__( 'Active connections', 'mcp-ai-agent' ) . '">' . esc_html( number_format_i18n( (int) $client['active'] ) ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Registered', 'harbormaster' ) . '">' . esc_html( self::date( (int) $client['created_at'] ) ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Active connections', 'harbormaster' ) . '">' . esc_html( number_format_i18n( (int) $client['active'] ) ) . '</td>';
 			echo '<td>';
-			self::button( 'mcpaa_oauth_delete_client', 'client_id', (string) $client['client_id'], __( 'Remove', 'mcp-ai-agent' ), __( 'Remove this app? Its connections are signed out too.', 'mcp-ai-agent' ) );
+			self::button( 'harbormaster_oauth_delete_client', 'client_id', (string) $client['client_id'], __( 'Remove', 'harbormaster' ), __( 'Remove this app? Its connections are signed out too.', 'harbormaster' ) );
 			echo '</td></tr>';
 		}
 		echo '</tbody></table></div>';
 
-		echo '<p>' . esc_html__( 'Apps that connect with an Application Password are managed on each user\'s profile.', 'mcp-ai-agent' ) . ' <a href="' . esc_url( admin_url( 'profile.php#application-passwords-section' ) ) . '">' . esc_html__( 'Your Application Passwords', 'mcp-ai-agent' ) . '</a></p>';
+		echo '<p>' . esc_html__( 'Apps that connect with an Application Password are managed on each user\'s profile.', 'harbormaster' ) . ' <a href="' . esc_url( admin_url( 'profile.php#application-passwords-section' ) ) . '">' . esc_html__( 'Your Application Passwords', 'harbormaster' ) . '</a></p>';
 		echo '</div>';
 	}
 
@@ -141,18 +141,18 @@ final class ConnectionsPage {
 		echo '<input type="hidden" name="action" value="' . esc_attr( $action ) . '">';
 		echo '<input type="hidden" name="' . esc_attr( $field ) . '" value="' . esc_attr( $value ) . '">';
 		wp_nonce_field( $action . '_' . $value );
-		echo '<button type="submit" class="button button-link-delete" data-mcpaa-confirm="' . esc_attr( $confirm ) . '">' . esc_html( $label ) . '</button>';
+		echo '<button type="submit" class="button button-link-delete" data-harbormaster-confirm="' . esc_attr( $confirm ) . '">' . esc_html( $label ) . '</button>';
 		echo '</form>';
 	}
 
 	private static function require_capability(): void {
 		if ( ! current_user_can( Menu::CAPABILITY ) ) {
-			wp_die( esc_html__( 'You are not allowed to manage connections.', 'mcp-ai-agent' ), 403 );
+			wp_die( esc_html__( 'You are not allowed to manage connections.', 'harbormaster' ), 403 );
 		}
 	}
 
 	private static function back( string $notice ): void {
-		wp_safe_redirect( add_query_arg( 'mcpaa_notice', $notice, admin_url( 'admin.php?page=' . self::PAGE ) ) );
+		wp_safe_redirect( add_query_arg( 'harbormaster_notice', $notice, admin_url( 'admin.php?page=' . self::PAGE ) ) );
 		exit;
 	}
 
@@ -161,13 +161,13 @@ final class ConnectionsPage {
 	 */
 	private static function profile_notices(): array {
 		return array(
-			'saved'              => array( 'success', __( 'Profile saved.', 'mcp-ai-agent' ) ),
-			'created'            => array( 'success', __( 'Profile created.', 'mcp-ai-agent' ) ),
-			'profile_revoked'    => array( 'success', __( 'Profile revoked. Every connection that used it stopped working.', 'mcp-ai-agent' ) ),
-			'missing'            => array( 'error', __( 'That profile or user no longer exists.', 'mcp-ai-agent' ) ),
-			'need_user'          => array( 'error', __( 'Pick the person the Application Password is for.', 'mcp-ai-agent' ) ),
-			'password_failed'    => array( 'error', __( 'The profile was created, but the Application Password could not be.', 'mcp-ai-agent' ) ),
-			'password_forbidden' => array( 'error', __( 'You are not allowed to create an Application Password for that user.', 'mcp-ai-agent' ) ),
+			'saved'              => array( 'success', __( 'Profile saved.', 'harbormaster' ) ),
+			'created'            => array( 'success', __( 'Profile created.', 'harbormaster' ) ),
+			'profile_revoked'    => array( 'success', __( 'Profile revoked. Every connection that used it stopped working.', 'harbormaster' ) ),
+			'missing'            => array( 'error', __( 'That profile or user no longer exists.', 'harbormaster' ) ),
+			'need_user'          => array( 'error', __( 'Pick the person the Application Password is for.', 'harbormaster' ) ),
+			'password_failed'    => array( 'error', __( 'The profile was created, but the Application Password could not be.', 'harbormaster' ) ),
+			'password_forbidden' => array( 'error', __( 'You are not allowed to create an Application Password for that user.', 'harbormaster' ) ),
 			'network_password'   => array( 'error', AppPassword::network_message() ),
 		);
 	}

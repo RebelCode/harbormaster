@@ -2,26 +2,26 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\ToolGate;
+namespace RebelCode\Harbormaster\ToolGate;
 
-use RebelCode\McpAiAgent\Abilities\Catalog;
-use RebelCode\McpAiAgent\Abilities\Registry;
-use RebelCode\McpAiAgent\Compat;
-use RebelCode\McpAiAgent\Auth\RoleCeiling;
-use RebelCode\McpAiAgent\Packs\Packs;
-use RebelCode\McpAiAgent\Profiles\Profiles;
-use RebelCode\McpAiAgent\Profiles\Repository;
-use RebelCode\McpAiAgent\Safety\Audit;
-use RebelCode\McpAiAgent\Safety\Context;
-use RebelCode\McpAiAgent\Server;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Abilities\Catalog;
+use RebelCode\Harbormaster\Abilities\Registry;
+use RebelCode\Harbormaster\Compat;
+use RebelCode\Harbormaster\Auth\RoleCeiling;
+use RebelCode\Harbormaster\Packs\Packs;
+use RebelCode\Harbormaster\Profiles\Profiles;
+use RebelCode\Harbormaster\Profiles\Repository;
+use RebelCode\Harbormaster\Safety\Audit;
+use RebelCode\Harbormaster\Safety\Context;
+use RebelCode\Harbormaster\Server;
+use RebelCode\Harbormaster\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
 final class Gate {
 
-	public const CONNECTIONS_OPTION = 'mcpaa_tool_connections';
-	public const LOGGED_OPTION      = 'mcpaa_quarantine_logged';
+	public const CONNECTIONS_OPTION = 'harbormaster_tool_connections';
+	public const LOGGED_OPTION      = 'harbormaster_quarantine_logged';
 
 	private const MAX_CONNECTIONS = 100;
 	private const TOUCH_INTERVAL  = 300;
@@ -48,7 +48,7 @@ final class Gate {
 	 */
 	public static function evaluate( array $names ): array {
 		self::$cache = self::$cache ?? array();
-		$flatten     = (bool) apply_filters( 'mcpaa_schema_flatten_unions', false );
+		$flatten     = (bool) apply_filters( 'harbormaster_schema_flatten_unions', false );
 		$result      = array(
 			'ok'          => array(),
 			'quarantined' => array(),
@@ -76,7 +76,7 @@ final class Gate {
 	private static function evaluate_one( string $name, bool $flatten ): array {
 		$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( $name ) : null;
 		if ( ! $ability instanceof \WP_Ability ) {
-			return array( 'reason' => __( 'The ability is not registered.', 'mcp-ai-agent' ) );
+			return array( 'reason' => __( 'The ability is not registered.', 'harbormaster' ) );
 		}
 
 		try {
@@ -84,16 +84,16 @@ final class Gate {
 			$output = SchemaNormalizer::normalize( $ability->get_output_schema(), $flatten );
 			$empty  = array() === (array) $ability->get_output_schema();
 		} catch ( \Throwable $e ) {
-			return array( 'reason' => __( 'The schema could not be read.', 'mcp-ai-agent' ) );
+			return array( 'reason' => __( 'The schema could not be read.', 'harbormaster' ) );
 		}
 
 		if ( $input['errors'] ) {
 			/* translators: %s: first schema problem */
-			return array( 'reason' => sprintf( __( 'Input schema: %s', 'mcp-ai-agent' ), $input['errors'][0] ) );
+			return array( 'reason' => sprintf( __( 'Input schema: %s', 'harbormaster' ), $input['errors'][0] ) );
 		}
 		if ( ! $empty && $output['errors'] ) {
 			/* translators: %s: first schema problem */
-			return array( 'reason' => sprintf( __( 'Output schema: %s', 'mcp-ai-agent' ), $output['errors'][0] ) );
+			return array( 'reason' => sprintf( __( 'Output schema: %s', 'harbormaster' ), $output['errors'][0] ) );
 		}
 
 		return array(

@@ -6,7 +6,7 @@ defined( 'ABSPATH' ) || exit;
 // Several tools can share one ability; it is switched off only when every tool behind it is off.
 // Provisional abilities are still being built, so their names may change.
 
-$mcpaa_map = array(
+$harbormaster_map = array(
 	'get_posts'                  => array( 'list-posts' ),
 	'get_pages'                  => array( 'list-posts' ),
 	'search'                     => array( 'list-posts' ),
@@ -74,14 +74,14 @@ $mcpaa_map = array(
 	'verify_rendered_page'       => array( 'get-site-health' ),
 );
 
-$mcpaa_prefix = 'mcp-ai-agent/';
-$mcpaa_out    = array();
-foreach ( $mcpaa_map as $mcpaa_tool => $mcpaa_entry ) {
-	$mcpaa_out[ $mcpaa_tool ] = array(
-		'ability'     => $mcpaa_prefix . $mcpaa_entry[0],
-		'group'       => $mcpaa_entry[1] ?? null,
-		'provisional' => ! empty( $mcpaa_entry[2] ),
+$harbormaster_prefix = 'harbormaster/';
+$harbormaster_out    = array();
+foreach ( $harbormaster_map as $harbormaster_tool => $harbormaster_entry ) {
+	$harbormaster_out[ $harbormaster_tool ] = array(
+		'ability'     => $harbormaster_prefix . $harbormaster_entry[0],
+		'group'       => $harbormaster_entry[1] ?? null,
+		'provisional' => ! empty( $harbormaster_entry[2] ),
 	);
 }
 
-return $mcpaa_out;
+return $harbormaster_out;

@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Abilities;
+namespace RebelCode\Harbormaster\Abilities;
 
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -60,7 +60,7 @@ final class RestRead {
 	 * Refused even when a filter or the settings allow them.
 	 */
 	private const DENIED = array(
-		'#^/mcp-ai-agent(/|$)#i',
+		'#^/harbormaster(/|$)#i',
 		'#^/mcp(/|$)#i',
 		'#^/wp-abilities(/|$)#i',
 		'#^/batch(/|$)#i',
@@ -74,13 +74,13 @@ final class RestRead {
 		Support::register(
 			'rest-read',
 			array(
-				'label'       => __( 'Read a REST route', 'mcp-ai-agent' ),
-				'description' => __( 'Make a GET request to a content REST route on this site (posts, pages, media, terms, post types, blocks, patterns, templates, menus and, with WooCommerce, products) as the connected user, so normal REST permissions apply. Use list-rest-routes to see which routes are open. Pass params as the query string, for example per_page and _fields. Customer contact details in the response are masked. Responses over about 100 KB are refused: narrow them with _fields or per_page.', 'mcp-ai-agent' ),
+				'label'       => __( 'Read a REST route', 'harbormaster' ),
+				'description' => __( 'Make a GET request to a content REST route on this site (posts, pages, media, terms, post types, blocks, patterns, templates, menus and, with WooCommerce, products) as the connected user, so normal REST permissions apply. Use list-rest-routes to see which routes are open. Pass params as the query string, for example per_page and _fields. Customer contact details in the response are masked. Responses over about 100 KB are refused: narrow them with _fields or per_page.', 'harbormaster' ),
 				'category'    => Registry::CATEGORY_SITE,
 				'properties'  => array(
 					'route'  => array(
 						'type'        => 'string',
-						'description' => __( 'Route path such as /wp/v2/posts or /wp/v2/posts/12.', 'mcp-ai-agent' ),
+						'description' => __( 'Route path such as /wp/v2/posts or /wp/v2/posts/12.', 'harbormaster' ),
 					),
 					'params' => array( 'type' => 'object' ),
 				),
@@ -95,8 +95,8 @@ final class RestRead {
 		Support::register(
 			'list-rest-routes',
 			array(
-				'label'       => __( 'List REST routes', 'mcp-ai-agent' ),
-				'description' => __( 'List the REST API namespaces on this site that rest-read can reach, or the readable routes in one namespace.', 'mcp-ai-agent' ),
+				'label'       => __( 'List REST routes', 'harbormaster' ),
+				'description' => __( 'List the REST API namespaces on this site that rest-read can reach, or the readable routes in one namespace.', 'harbormaster' ),
 				'category'    => Registry::CATEGORY_SITE,
 				'properties'  => array(
 					'namespace' => array( 'type' => 'string' ),
@@ -146,7 +146,7 @@ final class RestRead {
 		 *
 		 * @param array<int,string> $routes
 		 */
-		$routes = (array) apply_filters( 'mcpaa_rest_read_routes', $routes );
+		$routes = (array) apply_filters( 'harbormaster_rest_read_routes', $routes );
 
 		$clean = array();
 		foreach ( $routes as $route ) {
@@ -231,7 +231,7 @@ final class RestRead {
 		 * @param bool   $allowed Whether the route is on the allowlist.
 		 * @param string $route   The normalised route.
 		 */
-		return (bool) apply_filters( 'mcpaa_rest_read_route_allowed', self::in_list( $route, self::allowed_routes() ), $route );
+		return (bool) apply_filters( 'harbormaster_rest_read_route_allowed', self::in_list( $route, self::allowed_routes() ), $route );
 	}
 
 	/**
@@ -299,7 +299,7 @@ final class RestRead {
 		list( $raw, $query ) = self::split( (string) ( $input['route'] ?? '' ) );
 		$route               = self::normalise( $raw );
 		if ( null === $route || ! self::route_allowed( $route ) ) {
-			return Support::error( 'route_forbidden', __( 'That route cannot be read through this tool. list-rest-routes shows the routes that are open.', 'mcp-ai-agent' ), 403 );
+			return Support::error( 'route_forbidden', __( 'That route cannot be read through this tool. list-rest-routes shows the routes that are open.', 'harbormaster' ), 403 );
 		}
 
 		$request = new \WP_REST_Request( 'GET', $route );
@@ -325,8 +325,8 @@ final class RestRead {
 
 		if ( strlen( $encoded ) > self::MAX_BYTES ) {
 			return new \WP_Error(
-				'mcpaa_response_too_large',
-				__( 'The response is too large. Narrow it with _fields, per_page or a more specific route.', 'mcp-ai-agent' ),
+				'harbormaster_response_too_large',
+				__( 'The response is too large. Narrow it with _fields, per_page or a more specific route.', 'harbormaster' ),
 				array( 'status' => 413 )
 			);
 		}

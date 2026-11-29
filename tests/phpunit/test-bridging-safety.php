@@ -1,22 +1,22 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Admin\Screens\ActivityScreen;
-use RebelCode\McpAiAgent\Abilities\UpdatePost;
-use RebelCode\McpAiAgent\Auth\AppPasswordAuth;
-use RebelCode\McpAiAgent\Auth\RoleCeiling;
-use RebelCode\McpAiAgent\Profiles\Presets;
-use RebelCode\McpAiAgent\Profiles\Profiles;
-use RebelCode\McpAiAgent\Profiles\Repository;
-use RebelCode\McpAiAgent\Safety\CallGuard;
-use RebelCode\McpAiAgent\Safety\Context;
-use RebelCode\McpAiAgent\Safety\Guard;
-use RebelCode\McpAiAgent\Safety\Journal;
-use RebelCode\McpAiAgent\Schema;
-use RebelCode\McpAiAgent\Server;
-use RebelCode\McpAiAgent\Settings;
-use RebelCode\McpAiAgent\ToolGate\Gate;
+use RebelCode\Harbormaster\Admin\Screens\ActivityScreen;
+use RebelCode\Harbormaster\Abilities\UpdatePost;
+use RebelCode\Harbormaster\Auth\AppPasswordAuth;
+use RebelCode\Harbormaster\Auth\RoleCeiling;
+use RebelCode\Harbormaster\Profiles\Presets;
+use RebelCode\Harbormaster\Profiles\Profiles;
+use RebelCode\Harbormaster\Profiles\Repository;
+use RebelCode\Harbormaster\Safety\CallGuard;
+use RebelCode\Harbormaster\Safety\Context;
+use RebelCode\Harbormaster\Safety\Guard;
+use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\Harbormaster\Schema;
+use RebelCode\Harbormaster\Server;
+use RebelCode\Harbormaster\Settings;
+use RebelCode\Harbormaster\ToolGate\Gate;
 
 class Test_Bridging_Safety extends TestCase {
 
@@ -266,7 +266,7 @@ class Test_Bridging_Safety extends TestCase {
 	public function test_an_upgrade_with_an_application_password_connection_keeps_bridging_on(): void {
 		if ( is_multisite() ) {
 			// Site-activated, the upgrade sweep revokes every plugin password first, so there is no connection to keep.
-			update_site_option( 'active_sitewide_plugins', array( plugin_basename( MCPAA_FILE ) => time() ) );
+			update_site_option( 'active_sitewide_plugins', array( plugin_basename( HARBORMASTER_FILE ) => time() ) );
 		}
 		delete_option( Settings::OPTION );
 		update_user_meta( $this->admin_id, AppPasswordAuth::META, array( 'uuid-1' ) );
@@ -308,14 +308,14 @@ class Test_Bridging_Safety extends TestCase {
 	public function test_default_mode_asks_for_destructive_and_unannotated_bridged_writes_only(): void {
 		$this->assertSame( '', $this->guard_code( self::READ ) );
 		$this->assertSame( '', $this->guard_code( self::WRITE ) );
-		$this->assertSame( 'mcpaa_approval_required', $this->guard_code( self::DESTRUCTIVE ) );
-		$this->assertSame( 'mcpaa_approval_required', $this->guard_code( self::UNMARKED ), 'no annotation counts as a destructive write' );
+		$this->assertSame( 'harbormaster_approval_required', $this->guard_code( self::DESTRUCTIVE ) );
+		$this->assertSame( 'harbormaster_approval_required', $this->guard_code( self::UNMARKED ), 'no annotation counts as a destructive write' );
 	}
 
 	public function test_ask_all_writes_asks_for_every_bridged_write(): void {
 		$this->use_mode( 'ask-all-writes' );
-		$this->assertSame( 'mcpaa_approval_required', $this->guard_code( self::WRITE ) );
-		$this->assertSame( 'mcpaa_approval_required', $this->guard_code( self::DESTRUCTIVE ) );
+		$this->assertSame( 'harbormaster_approval_required', $this->guard_code( self::WRITE ) );
+		$this->assertSame( 'harbormaster_approval_required', $this->guard_code( self::DESTRUCTIVE ) );
 		$this->assertSame( '', $this->guard_code( self::READ ) );
 		$this->assertSame( 1, $this->count_rows( 'approvals', "ability = '" . self::WRITE . "' AND mode = 'ask-all-writes'" ) );
 	}
@@ -323,21 +323,21 @@ class Test_Bridging_Safety extends TestCase {
 	public function test_a_trusted_run_does_not_cover_a_destructive_bridged_write(): void {
 		$this->trust_all();
 		$this->assertSame( '', $this->guard_code( self::WRITE ) );
-		$this->assertSame( 'mcpaa_approval_required', $this->guard_code( self::DESTRUCTIVE ) );
-		$this->assertSame( 'mcpaa_approval_required', $this->guard_code( self::UNMARKED ) );
+		$this->assertSame( 'harbormaster_approval_required', $this->guard_code( self::DESTRUCTIVE ) );
+		$this->assertSame( 'harbormaster_approval_required', $this->guard_code( self::UNMARKED ) );
 		$this->assertSame( 1, $this->count_rows( 'approvals', "ability = '" . self::DESTRUCTIVE . "' AND forced = 1" ) );
 	}
 
 	public function test_an_approved_destructive_bridged_write_runs_once(): void {
 		$input = array( 'item' => 'all' );
 		$error = CallGuard::guard_ability( self::DESTRUCTIVE, $input );
-		$this->assertSame( 'mcpaa_approval_required', $error->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $error->get_error_code() );
 		$this->assertTrue( Guard::decide( (int) $error->get_error_data()['approval_id'], Guard::STATUS_APPROVED, $this->admin_id ) );
 
 		Guard::end_call();
 		$this->assertNull( CallGuard::guard_ability( self::DESTRUCTIVE, $input ) );
 		Guard::end_call();
-		$this->assertSame( 'mcpaa_approval_required', CallGuard::guard_ability( self::DESTRUCTIVE, $input )->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', CallGuard::guard_ability( self::DESTRUCTIVE, $input )->get_error_code() );
 	}
 
 	public function test_a_bridged_write_is_journaled_with_input_and_result(): void {
@@ -472,7 +472,7 @@ class Test_Bridging_Safety extends TestCase {
 		wp_get_ability( self::WRITE )->execute( array( 'item' => 'one' ) );
 		$this->assertCount( 1, $this->changes( Journal::BRIDGED ) );
 
-		$this->assertSame( 'mcpaa_rate_limited', $this->guard_code( self::WRITE ) );
+		$this->assertSame( 'harbormaster_rate_limited', $this->guard_code( self::WRITE ) );
 	}
 
 	private function as_site_owner(): void {

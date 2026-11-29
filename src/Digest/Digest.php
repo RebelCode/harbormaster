@@ -2,16 +2,16 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Digest;
+namespace RebelCode\Harbormaster\Digest;
 
-use RebelCode\McpAiAgent\Schema;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Schema;
+use RebelCode\Harbormaster\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
 final class Digest {
 
-	public const HOOK = 'mcpaa_weekly_digest';
+	public const HOOK = 'harbormaster_weekly_digest';
 
 	public static function boot(): void {
 		add_action( self::HOOK, array( __CLASS__, 'run' ) );

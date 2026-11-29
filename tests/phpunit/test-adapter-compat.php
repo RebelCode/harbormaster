@@ -1,14 +1,14 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Compat;
-use RebelCode\McpAiAgent\Profiles\Profiles;
-use RebelCode\McpAiAgent\Safety\Context;
-use RebelCode\McpAiAgent\Server;
-use RebelCode\McpAiAgent\Settings;
-use RebelCode\McpAiAgent\ToolGate\Gate;
-use RebelCode\McpAiAgent\ToolGate\SiteHealth;
+use RebelCode\Harbormaster\Compat;
+use RebelCode\Harbormaster\Profiles\Profiles;
+use RebelCode\Harbormaster\Safety\Context;
+use RebelCode\Harbormaster\Server;
+use RebelCode\Harbormaster\Settings;
+use RebelCode\Harbormaster\ToolGate\Gate;
+use RebelCode\Harbormaster\ToolGate\SiteHealth;
 
 class Test_Adapter_Compat extends TestCase {
 
@@ -111,7 +111,7 @@ class Test_Adapter_Compat extends TestCase {
 		$info = Compat::info();
 		$file = wp_normalize_path( $info['file'] );
 
-		if ( getenv( 'MCPAA_LEGACY_ADAPTER' ) && class_exists( 'WooCommerce' ) ) {
+		if ( getenv( 'HARBORMASTER_LEGACY_ADAPTER' ) && class_exists( 'WooCommerce' ) ) {
 			$this->assertStringContainsString( '/plugins/woocommerce/vendor/wordpress/mcp-adapter/', $file, 'WooCommerce\'s bundled adapter was loaded first, as the bootstrap arranged' );
 			$this->assertSame( 'woocommerce', $info['source'] );
 			$this->assertFalse( $info['modern'] );
@@ -120,7 +120,7 @@ class Test_Adapter_Compat extends TestCase {
 		} else {
 			$this->assertStringContainsString( '/vendor/wordpress/mcp-adapter/', $file );
 			$this->assertStringNotContainsString( '/woocommerce/', $file );
-			$this->assertSame( 'mcp-ai-agent', $info['source'] );
+			$this->assertSame( 'harbormaster', $info['source'] );
 			$this->assertTrue( $info['modern'] );
 			$this->assertSame( '0.7.1', $info['version'] );
 		}
@@ -137,14 +137,14 @@ class Test_Adapter_Compat extends TestCase {
 	public function test_tools_list_works_and_lists_our_tools(): void {
 		list( $server, $session ) = $this->connect();
 		$names = array_column( $this->listed( $server, $session ), 'name' );
-		$this->assertContains( 'mcp-ai-agent-get-site-info', $names );
-		$this->assertContains( 'mcp-ai-agent-update-post', $names );
+		$this->assertContains( 'harbormaster-get-site-info', $names );
+		$this->assertContains( 'harbormaster-update-post', $names );
 	}
 
 	public function test_tools_call_runs_a_read_tool(): void {
 		update_option( 'blogname', 'Compat Site' );
 		list( $server, $session ) = $this->connect();
-		$response                 = $this->call( $server, $session, 'mcp-ai-agent-get-site-info' );
+		$response                 = $this->call( $server, $session, 'harbormaster-get-site-info' );
 		$this->assertFalse( $this->refused( $response ), wp_json_encode( $response ) );
 		$this->assertStringContainsString( 'Compat Site', (string) wp_json_encode( $response['result'] ) );
 	}
@@ -192,7 +192,7 @@ class Test_Adapter_Compat extends TestCase {
 			list( $server, $session ) = $this->connect();
 			$names                    = array_column( $this->listed( $server, $session ), 'name' );
 			$this->assertNotContains( 'compat-first-deleter', $names, $label );
-			$this->assertContains( 'mcp-ai-agent-get-site-info', $names, $label );
+			$this->assertContains( 'harbormaster-get-site-info', $names, $label );
 
 			$response = $this->call( $server, $session, 'compat-first-deleter' );
 			$this->assertTrue( $this->refused( $response ), $label . ' ' . wp_json_encode( $response ) );
@@ -206,7 +206,7 @@ class Test_Adapter_Compat extends TestCase {
 		$this->first_run();
 		update_option( 'easy_mcp_ai_enabled_abilities', array( 'compat-first/deleter' ) );
 
-		$source = new \RebelCode\McpAiAgent\Migration\Sources\EasyMcpAi();
+		$source = new \RebelCode\Harbormaster\Migration\Sources\EasyMcpAi();
 		$source->run( $source->plan() );
 		Gate::reset();
 
@@ -306,7 +306,7 @@ class Test_Adapter_Compat extends TestCase {
 		$tools = $this->listed( $server, $session );
 		$names = array_column( $tools, 'name' );
 		$this->assertNotContains( 'compat-gate-broken', $names );
-		$this->assertContains( 'mcp-ai-agent-get-site-info', $names );
+		$this->assertContains( 'harbormaster-get-site-info', $names );
 		$this->assertContains( 'compat-gate-normalised', $names );
 
 		$schema = $tools[ array_search( 'compat-gate-normalised', $names, true ) ]['inputSchema'];
@@ -350,11 +350,11 @@ class Test_Adapter_Compat extends TestCase {
 		Profiles::activate( Profiles::from_preset( 'read-only', wp_get_current_user(), 'author' ) );
 
 		$names = array_column( $this->listed( $server, $session ), 'name' );
-		$this->assertContains( 'mcp-ai-agent-get-post', $names );
-		$this->assertNotContains( 'mcp-ai-agent-update-post', $names );
-		$this->assertNotContains( 'mcp-ai-agent-list-users', $names );
+		$this->assertContains( 'harbormaster-get-post', $names );
+		$this->assertNotContains( 'harbormaster-update-post', $names );
+		$this->assertNotContains( 'harbormaster-list-users', $names );
 
-		$refused = $this->call( $server, $session, 'mcp-ai-agent-list-users' );
+		$refused = $this->call( $server, $session, 'harbormaster-list-users' );
 		$this->assertTrue( $this->refused( $refused ), wp_json_encode( $refused ) );
 		$this->assertStringContainsString( 'not allowed', $this->refusal_text( $refused ) );
 	}
@@ -363,9 +363,9 @@ class Test_Adapter_Compat extends TestCase {
 		Settings::update( array( 'calls_per_minute' => 2 ) );
 		list( $server, $session ) = $this->connect();
 
-		$this->assertFalse( $this->refused( $this->call( $server, $session, 'mcp-ai-agent-get-site-info' ) ) );
-		$this->assertFalse( $this->refused( $this->call( $server, $session, 'mcp-ai-agent-get-site-info' ) ) );
-		$third = $this->call( $server, $session, 'mcp-ai-agent-get-site-info' );
+		$this->assertFalse( $this->refused( $this->call( $server, $session, 'harbormaster-get-site-info' ) ) );
+		$this->assertFalse( $this->refused( $this->call( $server, $session, 'harbormaster-get-site-info' ) ) );
+		$third = $this->call( $server, $session, 'harbormaster-get-site-info' );
 		$this->assertTrue( $this->refused( $third ), wp_json_encode( $third ) );
 		$this->assertStringContainsString( 'Too many calls', $this->refusal_text( $third ) );
 	}
@@ -409,7 +409,7 @@ class Test_Adapter_Compat extends TestCase {
 	 * @return array{status:int,data:mixed}
 	 */
 	private function post_raw( \WP_REST_Server $server, string $session, array $body ): array {
-		$request = new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' );
+		$request = new \WP_REST_Request( 'POST', '/harbormaster/mcp' );
 		$request->set_header( 'Content-Type', 'application/json' );
 		$request->set_header( 'MCP-Protocol-Version', '2025-06-18' );
 		$request->set_header( 'Mcp-Session-Id', $session );
@@ -451,8 +451,8 @@ class Test_Adapter_Compat extends TestCase {
 		$post_id                  = self::factory()->post->create( array( 'post_title' => 'Original' ) );
 		Profiles::activate( Profiles::from_preset( 'read-only', wp_get_current_user(), 'author' ) );
 		if ( ! $with_bridge ) {
-			remove_filter( 'rest_dispatch_request', array( \RebelCode\McpAiAgent\LegacyBridge::class, 'before_dispatch' ), 5 );
-			remove_filter( 'rest_post_dispatch', array( \RebelCode\McpAiAgent\LegacyBridge::class, 'after_dispatch' ), 5 );
+			remove_filter( 'rest_dispatch_request', array( \RebelCode\Harbormaster\LegacyBridge::class, 'before_dispatch' ), 5 );
+			remove_filter( 'rest_post_dispatch', array( \RebelCode\Harbormaster\LegacyBridge::class, 'after_dispatch' ), 5 );
 		}
 		return array( $server, $session, $post_id );
 	}
@@ -475,7 +475,7 @@ class Test_Adapter_Compat extends TestCase {
 
 		$call           = $this->write_call( $post_id );
 		$call['params'] = array(
-			'name'   => 'mcp-ai-agent-get-site-info',
+			'name'   => 'harbormaster-get-site-info',
 			'params' => $call['params'],
 		);
 		$response       = $this->raw_post( $server, $session, $call );
@@ -535,8 +535,8 @@ class Test_Adapter_Compat extends TestCase {
 			$this->assertFalse( $this->wipe_ran, 'a destructive bridged write asks even in a trusted run' );
 
 			global $wpdb;
-			$approval = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE ability = %s AND status = %s', \RebelCode\McpAiAgent\Schema::table( 'approvals' ), 'compat-gate/shape-wipe', 'pending' ) );
-			$this->assertTrue( \RebelCode\McpAiAgent\Safety\Guard::decide( $approval, 'approved', $this->admin_id ) );
+			$approval = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE ability = %s AND status = %s', \RebelCode\Harbormaster\Schema::table( 'approvals' ), 'compat-gate/shape-wipe', 'pending' ) );
+			$this->assertTrue( \RebelCode\Harbormaster\Safety\Guard::decide( $approval, 'approved', $this->admin_id ) );
 			$response = $this->raw_post( $server, $session, $this->write_call() );
 		} finally {
 			unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
@@ -547,12 +547,12 @@ class Test_Adapter_Compat extends TestCase {
 
 	public function test_a_disabled_ability_is_refused_on_the_abilities_api_path(): void {
 		Server::tools();
-		Settings::update( array( 'disabled_abilities' => array( 'mcp-ai-agent/get-site-info' ) ) );
+		Settings::update( array( 'disabled_abilities' => array( 'harbormaster/get-site-info' ) ) );
 		Gate::reset();
 
-		$result = wp_get_ability( 'mcp-ai-agent/get-site-info' )->execute( array() );
+		$result = wp_get_ability( 'harbormaster/get-site-info' )->execute( array() );
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_forbidden', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_forbidden', $result->get_error_code() );
 	}
 
 	public function test_a_held_ability_is_refused_on_the_abilities_api_path(): void {
@@ -587,21 +587,21 @@ class Test_Adapter_Compat extends TestCase {
 
 	public function test_calls_outside_an_mcp_request_are_not_gated(): void {
 		Server::tools();
-		Settings::update( array( 'disabled_abilities' => array( 'mcp-ai-agent/get-site-info' ) ) );
+		Settings::update( array( 'disabled_abilities' => array( 'harbormaster/get-site-info' ) ) );
 		Gate::reset();
 		Context::set( null );
 
-		$this->assertIsArray( wp_get_ability( 'mcp-ai-agent/get-site-info' )->execute( array() ) );
+		$this->assertIsArray( wp_get_ability( 'harbormaster/get-site-info' )->execute( array() ) );
 	}
 
 	public function test_where_the_pre_execute_filter_is_missing_the_before_execute_action_still_refuses(): void {
 		Server::tools();
-		remove_filter( 'wp_pre_execute_ability', array( \RebelCode\McpAiAgent\Safety\ExecutionGate::class, 'pre_execute' ), 1 );
-		Settings::update( array( 'disabled_abilities' => array( 'mcp-ai-agent/get-site-info' ) ) );
+		remove_filter( 'wp_pre_execute_ability', array( \RebelCode\Harbormaster\Safety\ExecutionGate::class, 'pre_execute' ), 1 );
+		Settings::update( array( 'disabled_abilities' => array( 'harbormaster/get-site-info' ) ) );
 		Gate::reset();
 
-		$this->expectException( \RebelCode\McpAiAgent\Safety\GuardException::class );
-		wp_get_ability( 'mcp-ai-agent/get-site-info' )->execute( array() );
+		$this->expectException( \RebelCode\Harbormaster\Safety\GuardException::class );
+		wp_get_ability( 'harbormaster/get-site-info' )->execute( array() );
 	}
 }
 

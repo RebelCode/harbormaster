@@ -1,10 +1,10 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Safety\Context;
-use RebelCode\McpAiAgent\Schema;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Safety\Context;
+use RebelCode\Harbormaster\Schema;
+use RebelCode\Harbormaster\Settings;
 
 abstract class TestCase extends \WP_UnitTestCase {
 
@@ -32,9 +32,9 @@ abstract class TestCase extends \WP_UnitTestCase {
 
 	public function tear_down(): void {
 		Context::set( null );
-		\RebelCode\McpAiAgent\Auth\AppPasswordAuth::reset();
-		\RebelCode\McpAiAgent\Auth\RoleCeiling::deactivate();
-		\RebelCode\McpAiAgent\Profiles\Profiles::deactivate();
+		\RebelCode\Harbormaster\Auth\AppPasswordAuth::reset();
+		\RebelCode\Harbormaster\Auth\RoleCeiling::deactivate();
+		\RebelCode\Harbormaster\Profiles\Profiles::deactivate();
 		parent::tear_down();
 	}
 
@@ -43,22 +43,22 @@ abstract class TestCase extends \WP_UnitTestCase {
 	 * profile with an unattended run an administrator started.
 	 */
 	protected function trust_all(): void {
-		$id = \RebelCode\McpAiAgent\Profiles\Repository::create(
+		$id = \RebelCode\Harbormaster\Profiles\Repository::create(
 			array(
 				'name'          => 'Test trusted',
-				'preset'        => \RebelCode\McpAiAgent\Profiles\Presets::FULL,
+				'preset'        => \RebelCode\Harbormaster\Profiles\Presets::FULL,
 				'approval_mode' => 'trusted-session',
 				'user_id'       => $this->admin_id,
 			)
 		);
-		$profile = \RebelCode\McpAiAgent\Profiles\Repository::get( $id );
-		\RebelCode\McpAiAgent\Safety\Grants::start_run( $id, HOUR_IN_SECONDS, array(), $this->admin_id );
-		\RebelCode\McpAiAgent\Profiles\Profiles::activate( $profile );
+		$profile = \RebelCode\Harbormaster\Profiles\Repository::get( $id );
+		\RebelCode\Harbormaster\Safety\Grants::start_run( $id, HOUR_IN_SECONDS, array(), $this->admin_id );
+		\RebelCode\Harbormaster\Profiles\Profiles::activate( $profile );
 	}
 
 	protected function require_approval(): void {
-		\RebelCode\McpAiAgent\Safety\Grants::end_all_runs( $this->admin_id, 'test' );
-		\RebelCode\McpAiAgent\Profiles\Profiles::deactivate();
+		\RebelCode\Harbormaster\Safety\Grants::end_all_runs( $this->admin_id, 'test' );
+		\RebelCode\Harbormaster\Profiles\Profiles::deactivate();
 	}
 
 	/**
@@ -102,7 +102,7 @@ abstract class TestCase extends \WP_UnitTestCase {
 	 * @return array{status:int,data:array<string,mixed>,headers:array<string,string>}
 	 */
 	protected function mcp_rpc( \WP_REST_Server $server, string $method, array $params = array(), string $session = '' ): array {
-		$request = new \WP_REST_Request( 'POST', '/mcp-ai-agent/mcp' );
+		$request = new \WP_REST_Request( 'POST', '/harbormaster/mcp' );
 		$request->set_header( 'Content-Type', 'application/json' );
 		$request->set_header( 'MCP-Protocol-Version', '2025-06-18' );
 		if ( '' !== $session ) {
@@ -141,14 +141,14 @@ abstract class TestCase extends \WP_UnitTestCase {
 	 * Gate hold that write abilities start with.
 	 */
 	protected function trust_third_party_abilities(): void {
-		$names = array_values( array_filter( array_keys( wp_get_abilities() ), array( \RebelCode\McpAiAgent\ToolGate\Gate::class, 'is_third_party' ) ) );
-		\RebelCode\McpAiAgent\Settings::update(
+		$names = array_values( array_filter( array_keys( wp_get_abilities() ), array( \RebelCode\Harbormaster\ToolGate\Gate::class, 'is_third_party' ) ) );
+		\RebelCode\Harbormaster\Settings::update(
 			array(
 				'abilities_baselined' => true,
 				'known_abilities'     => $names,
 				'held_abilities'      => array(),
 			)
 		);
-		\RebelCode\McpAiAgent\ToolGate\Gate::reset();
+		\RebelCode\Harbormaster\ToolGate\Gate::reset();
 	}
 }

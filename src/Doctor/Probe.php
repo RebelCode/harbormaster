@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Doctor;
+namespace RebelCode\Harbormaster\Doctor;
 
-use RebelCode\McpAiAgent\Server;
+use RebelCode\Harbormaster\Server;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -42,7 +42,7 @@ final class Probe {
 	}
 
 	public static function test_value( string $seed ): string {
-		return 'Bearer mcpaa-' . $seed;
+		return 'Bearer harbormaster-' . $seed;
 	}
 
 	/**
@@ -71,12 +71,12 @@ final class Probe {
 	public static function respond( \WP_REST_Request $request ) {
 		$hash = sanitize_key( (string) $request->get_param( 'h' ) );
 		if ( 1 !== preg_match( '/^[a-f0-9]{64}$/', $hash ) ) {
-			return new \WP_Error( 'rest_no_route', __( 'No route was found matching the URL and request method.', 'mcp-ai-agent' ), array( 'status' => 404 ) );
+			return new \WP_Error( 'rest_no_route', __( 'No route was found matching the URL and request method.', 'harbormaster' ), array( 'status' => 404 ) );
 		}
 		$found = self::inspect( $_SERVER, $hash ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 		return new \WP_REST_Response(
 			array(
-				'plugin'        => 'mcp-ai-agent',
+				'plugin'        => 'harbormaster',
 				'authorization' => $found['state'],
 				'via'           => $found['via'],
 			)
@@ -98,7 +98,7 @@ final class Probe {
 			if ( ! defined( 'DONOTCACHEPAGE' ) ) {
 				define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- the cache-bypass constant that page-cache plugins read; a prefixed name would do nothing.
 			}
-			do_action( 'litespeed_control_set_nocache', 'mcp-ai-agent' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- LiteSpeed Cache's own hook; only that name makes it skip caching.
+			do_action( 'litespeed_control_set_nocache', 'harbormaster' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- LiteSpeed Cache's own hook; only that name makes it skip caching.
 		}
 		return $result;
 	}

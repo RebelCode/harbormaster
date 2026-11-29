@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Migration;
+namespace RebelCode\Harbormaster\Migration;
 
-use RebelCode\McpAiAgent\Schema;
+use RebelCode\Harbormaster\Schema;
 
 defined( 'ABSPATH' ) || exit;
 

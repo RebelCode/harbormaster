@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Admin\Screens;
+namespace RebelCode\Harbormaster\Admin\Screens;
 
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -20,35 +20,35 @@ final class AuditScreen {
 		$total = AuditQuery::count( $filters );
 		$rows  = AuditQuery::rows( $filters, self::PER_PAGE, ( $paged - 1 ) * self::PER_PAGE );
 
-		Screens::header( __( 'Audit log', 'mcp-ai-agent' ) );
+		Screens::header( __( 'Audit log', 'harbormaster' ) );
 		$days = (int) Settings::get( 'audit_retention_days' );
 		echo '<p class="description">' . esc_html(
 			$days > 0
 				/* translators: %d: number of days */
-				? sprintf( __( 'Everything agents did or were refused. Entries older than %d days are deleted automatically.', 'mcp-ai-agent' ), $days )
-				: __( 'Everything agents did or were refused. Entries are kept until you change the retention setting.', 'mcp-ai-agent' )
+				? sprintf( __( 'Everything agents did or were refused. Entries older than %d days are deleted automatically.', 'harbormaster' ), $days )
+				: __( 'Everything agents did or were refused. Entries are kept until you change the retention setting.', 'harbormaster' )
 		) . '</p>';
 
 		self::filter_form( $filters );
 
 		if ( ! $rows ) {
-			echo '<div class="mcpaa-empty"><p>' . esc_html__( 'No entries match.', 'mcp-ai-agent' ) . '</p></div>';
+			echo '<div class="harbormaster-empty"><p>' . esc_html__( 'No entries match.', 'harbormaster' ) . '</p></div>';
 			Screens::footer();
 			return;
 		}
 
-		echo '<table class="widefat striped mcpaa-table mcpaa-stack"><thead><tr>';
-		foreach ( array( __( 'Time', 'mcp-ai-agent' ), __( 'Event', 'mcp-ai-agent' ), __( 'Client', 'mcp-ai-agent' ), __( 'User', 'mcp-ai-agent' ), __( 'Details', 'mcp-ai-agent' ) ) as $heading ) {
+		echo '<table class="widefat striped harbormaster-table harbormaster-stack"><thead><tr>';
+		foreach ( array( __( 'Time', 'harbormaster' ), __( 'Event', 'harbormaster' ), __( 'Client', 'harbormaster' ), __( 'User', 'harbormaster' ), __( 'Details', 'harbormaster' ) ) as $heading ) {
 			echo '<th scope="col">' . esc_html( $heading ) . '</th>';
 		}
 		echo '</tr></thead><tbody>';
 		foreach ( $rows as $row ) {
 			echo '<tr>';
-			echo '<td data-label="' . esc_attr__( 'Time', 'mcp-ai-agent' ) . '">' . wp_kses_post( Screens::time_html( (string) $row['created_at'] ) ) . '</td>';
-			echo '<td data-label="' . esc_attr__( 'Event', 'mcp-ai-agent' ) . '"><code>' . esc_html( (string) $row['event'] ) . '</code></td>';
-			echo '<td data-label="' . esc_attr__( 'Client', 'mcp-ai-agent' ) . '">' . esc_html( Screens::client_label( (string) $row['client_id'], (int) $row['user_id'] ) ) . '</td>';
-			echo '<td data-label="' . esc_attr__( 'User', 'mcp-ai-agent' ) . '">' . esc_html( Screens::user_label( (int) $row['user_id'] ) ) . '</td>';
-			echo '<td data-label="' . esc_attr__( 'Details', 'mcp-ai-agent' ) . '" class="mcpaa-details">' . esc_html( Screens::summarize( (string) $row['data'], 50, 5 ) ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Time', 'harbormaster' ) . '">' . wp_kses_post( Screens::time_html( (string) $row['created_at'] ) ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Event', 'harbormaster' ) . '"><code>' . esc_html( (string) $row['event'] ) . '</code></td>';
+			echo '<td data-label="' . esc_attr__( 'Client', 'harbormaster' ) . '">' . esc_html( Screens::client_label( (string) $row['client_id'], (int) $row['user_id'] ) ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'User', 'harbormaster' ) . '">' . esc_html( Screens::user_label( (int) $row['user_id'] ) ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Details', 'harbormaster' ) . '" class="harbormaster-details">' . esc_html( Screens::summarize( (string) $row['data'], 50, 5 ) ) . '</td>';
 			echo '</tr>';
 		}
 		echo '</tbody></table>';
@@ -56,7 +56,7 @@ final class AuditScreen {
 		$pages = (int) ceil( $total / self::PER_PAGE );
 		echo '<div class="tablenav bottom"><div class="displaying-num">';
 		/* translators: %s: number of entries */
-		echo esc_html( sprintf( _n( '%s entry', '%s entries', $total, 'mcp-ai-agent' ), number_format_i18n( $total ) ) );
+		echo esc_html( sprintf( _n( '%s entry', '%s entries', $total, 'harbormaster' ), number_format_i18n( $total ) ) );
 		echo '</div>';
 		if ( $pages > 1 ) {
 			echo '<div class="tablenav-pages">' . wp_kses_post( (string) paginate_links( array( 'base' => add_query_arg( 'paged', '%#%' ), 'format' => '', 'current' => $paged, 'total' => $pages ) ) ) . '</div>';
@@ -69,22 +69,22 @@ final class AuditScreen {
 	 * @param array{event:string,client:string,user:int,from:string,to:string} $filters
 	 */
 	private static function filter_form( array $filters ): void {
-		echo '<form method="get" class="mcpaa-filters">';
+		echo '<form method="get" class="harbormaster-filters">';
 		echo '<input type="hidden" name="page" value="' . esc_attr( Screens::slug( 'audit' ) ) . '">';
 
-		echo '<label><span>' . esc_html__( 'Event', 'mcp-ai-agent' ) . '</span><select name="event"><option value="">' . esc_html__( 'All events', 'mcp-ai-agent' ) . '</option>';
+		echo '<label><span>' . esc_html__( 'Event', 'harbormaster' ) . '</span><select name="event"><option value="">' . esc_html__( 'All events', 'harbormaster' ) . '</option>';
 		foreach ( AuditQuery::distinct( 'event' ) as $event ) {
 			echo '<option value="' . esc_attr( $event ) . '"' . selected( $filters['event'], $event, false ) . '>' . esc_html( $event ) . '</option>';
 		}
 		echo '</select></label>';
 
-		echo '<label><span>' . esc_html__( 'Client', 'mcp-ai-agent' ) . '</span><select name="client"><option value="">' . esc_html__( 'All clients', 'mcp-ai-agent' ) . '</option>';
+		echo '<label><span>' . esc_html__( 'Client', 'harbormaster' ) . '</span><select name="client"><option value="">' . esc_html__( 'All clients', 'harbormaster' ) . '</option>';
 		foreach ( AuditQuery::distinct( 'client_id' ) as $client ) {
 			echo '<option value="' . esc_attr( $client ) . '"' . selected( $filters['client'], $client, false ) . '>' . esc_html( Screens::client_label( $client ) ) . '</option>';
 		}
 		echo '</select></label>';
 
-		echo '<label><span>' . esc_html__( 'User', 'mcp-ai-agent' ) . '</span><select name="user"><option value="0">' . esc_html__( 'All users', 'mcp-ai-agent' ) . '</option>';
+		echo '<label><span>' . esc_html__( 'User', 'harbormaster' ) . '</span><select name="user"><option value="0">' . esc_html__( 'All users', 'harbormaster' ) . '</option>';
 		foreach ( AuditQuery::distinct( 'user_id' ) as $user_id ) {
 			if ( (int) $user_id > 0 ) {
 				echo '<option value="' . (int) $user_id . '"' . selected( $filters['user'], (int) $user_id, false ) . '>' . esc_html( Screens::user_label( (int) $user_id ) ) . '</option>';
@@ -92,10 +92,10 @@ final class AuditScreen {
 		}
 		echo '</select></label>';
 
-		echo '<label><span>' . esc_html__( 'From', 'mcp-ai-agent' ) . '</span><input type="date" name="from" value="' . esc_attr( $filters['from'] ) . '"></label>';
-		echo '<label><span>' . esc_html__( 'To', 'mcp-ai-agent' ) . '</span><input type="date" name="to" value="' . esc_attr( $filters['to'] ) . '"></label>';
+		echo '<label><span>' . esc_html__( 'From', 'harbormaster' ) . '</span><input type="date" name="from" value="' . esc_attr( $filters['from'] ) . '"></label>';
+		echo '<label><span>' . esc_html__( 'To', 'harbormaster' ) . '</span><input type="date" name="to" value="' . esc_attr( $filters['to'] ) . '"></label>';
 
-		echo '<span class="mcpaa-filter-actions"><button type="submit" class="button">' . esc_html__( 'Filter', 'mcp-ai-agent' ) . '</button> ';
+		echo '<span class="harbormaster-filter-actions"><button type="submit" class="button">' . esc_html__( 'Filter', 'harbormaster' ) . '</button> ';
 		$export = wp_nonce_url(
 			add_query_arg(
 				array_filter(
@@ -112,7 +112,7 @@ final class AuditScreen {
 			),
 			Actions::EXPORT_AUDIT
 		);
-		echo '<a class="button" href="' . esc_url( $export ) . '">' . esc_html__( 'Export CSV', 'mcp-ai-agent' ) . '</a></span>';
+		echo '<a class="button" href="' . esc_url( $export ) . '">' . esc_html__( 'Export CSV', 'harbormaster' ) . '</a></span>';
 		echo '</form>';
 	}
 }

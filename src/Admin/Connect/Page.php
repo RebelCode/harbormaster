@@ -2,27 +2,27 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Admin\Connect;
+namespace RebelCode\Harbormaster\Admin\Connect;
 
-use RebelCode\McpAiAgent\Admin\Menu;
-use RebelCode\McpAiAgent\Doctor\AppPassword;
-use RebelCode\McpAiAgent\Doctor\Doctor;
-use RebelCode\McpAiAgent\Doctor\Fixes;
-use RebelCode\McpAiAgent\Doctor\WellKnownConflicts;
-use RebelCode\McpAiAgent\Profiles\Presets;
-use RebelCode\McpAiAgent\Profiles\Profiles;
-use RebelCode\McpAiAgent\Server;
-use RebelCode\McpAiAgent\ToolGate\Notice;
+use RebelCode\Harbormaster\Admin\Menu;
+use RebelCode\Harbormaster\Doctor\AppPassword;
+use RebelCode\Harbormaster\Doctor\Doctor;
+use RebelCode\Harbormaster\Doctor\Fixes;
+use RebelCode\Harbormaster\Doctor\WellKnownConflicts;
+use RebelCode\Harbormaster\Profiles\Presets;
+use RebelCode\Harbormaster\Profiles\Profiles;
+use RebelCode\Harbormaster\Server;
+use RebelCode\Harbormaster\ToolGate\Notice;
 
 defined( 'ABSPATH' ) || exit;
 
 final class Page {
 
 	public static function boot(): void {
-		add_action( 'mcpaa_admin_page_' . Menu::SLUG, array( __CLASS__, 'render' ) );
+		add_action( 'harbormaster_admin_page_' . Menu::SLUG, array( __CLASS__, 'render' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue' ) );
-		add_action( 'admin_post_mcpaa_doctor', array( __CLASS__, 'handle_fix' ) );
-		add_action( 'wp_ajax_mcpaa_app_password', array( __CLASS__, 'handle_app_password' ) );
+		add_action( 'admin_post_harbormaster_doctor', array( __CLASS__, 'handle_fix' ) );
+		add_action( 'wp_ajax_harbormaster_app_password', array( __CLASS__, 'handle_app_password' ) );
 	}
 
 	public static function url( array $args = array() ): string {
@@ -34,25 +34,25 @@ final class Page {
 		if ( ! isset( $_GET['page'] ) || Menu::SLUG !== sanitize_key( wp_unslash( $_GET['page'] ) ) ) {
 			return;
 		}
-		wp_enqueue_style( 'mcpaa-connect', MCPAA_URL . 'assets/connect.css', array(), MCPAA_VERSION );
-		wp_enqueue_script( 'mcpaa-connect', MCPAA_URL . 'assets/connect.js', array(), MCPAA_VERSION, true );
+		wp_enqueue_style( 'harbormaster-connect', HARBORMASTER_URL . 'assets/connect.css', array(), HARBORMASTER_VERSION );
+		wp_enqueue_script( 'harbormaster-connect', HARBORMASTER_URL . 'assets/connect.js', array(), HARBORMASTER_VERSION, true );
 		wp_localize_script(
-			'mcpaa-connect',
-			'mcpaaConnect',
+			'harbormaster-connect',
+			'harbormasterConnect',
 			array(
 				'ajaxUrl'     => admin_url( 'admin-ajax.php' ),
 				'nonce'       => wp_create_nonce( AppPassword::NONCE ),
 				'placeholder' => Clients::BASIC_PLACEHOLDER,
-				'copied'      => __( 'Copied', 'mcp-ai-agent' ),
-				'copy'        => __( 'Copy', 'mcp-ai-agent' ),
-				'failed'      => __( 'Could not create a password.', 'mcp-ai-agent' ),
+				'copied'      => __( 'Copied', 'harbormaster' ),
+				'copy'        => __( 'Copy', 'harbormaster' ),
+				'failed'      => __( 'Could not create a password.', 'harbormaster' ),
 			)
 		);
 	}
 
 	public static function handle_fix(): void {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Fixes::process() verifies the nonce passed in and the capability before acting.
-		$action = isset( $_POST['mcpaa_action'] ) ? sanitize_key( wp_unslash( $_POST['mcpaa_action'] ) ) : '';
+		$action = isset( $_POST['harbormaster_action'] ) ? sanitize_key( wp_unslash( $_POST['harbormaster_action'] ) ) : '';
 		$nonce  = isset( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 
@@ -64,10 +64,10 @@ final class Page {
 		wp_safe_redirect(
 			self::url(
 				array(
-					'mcpaa_done' => $action,
-					'mcpaa_ok'   => $result['ok'] ? '1' : '0',
+					'harbormaster_done' => $action,
+					'harbormaster_ok'   => $result['ok'] ? '1' : '0',
 				)
-			) . '#mcpaa-doctor'
+			) . '#harbormaster-doctor'
 		);
 		exit;
 	}
@@ -89,22 +89,22 @@ final class Page {
 
 		$url = Server::endpoint_url();
 
-		echo '<div class="wrap mcpaa-connect">';
-		echo '<h1>' . esc_html__( 'Connect an AI client', 'mcp-ai-agent' ) . '</h1>';
+		echo '<div class="wrap harbormaster-connect">';
+		echo '<h1>' . esc_html__( 'Connect an AI client', 'harbormaster' ) . '</h1>';
 
 		self::render_notice();
 		Notice::render_stale();
 		WellKnownConflicts::render_notice( false );
 
-		echo '<section class="mcpaa-card mcpaa-endpoint">';
-		echo '<h2>' . esc_html__( 'Endpoint URL', 'mcp-ai-agent' ) . '</h2>';
-		echo '<div class="mcpaa-copyrow"><code id="mcpaa-endpoint">' . esc_html( $url ) . '</code>';
-		echo '<button type="button" class="button" data-mcpaa-copy="' . esc_attr( $url ) . '">' . esc_html__( 'Copy', 'mcp-ai-agent' ) . '</button></div>';
-		echo '<p class="description">' . esc_html__( 'Every client below connects to this address. Run the checks further down if one of them fails to connect.', 'mcp-ai-agent' ) . '</p>';
+		echo '<section class="harbormaster-card harbormaster-endpoint">';
+		echo '<h2>' . esc_html__( 'Endpoint URL', 'harbormaster' ) . '</h2>';
+		echo '<div class="harbormaster-copyrow"><code id="harbormaster-endpoint">' . esc_html( $url ) . '</code>';
+		echo '<button type="button" class="button" data-harbormaster-copy="' . esc_attr( $url ) . '">' . esc_html__( 'Copy', 'harbormaster' ) . '</button></div>';
+		echo '<p class="description">' . esc_html__( 'Every client below connects to this address. Run the checks further down if one of them fails to connect.', 'harbormaster' ) . '</p>';
 		echo '</section>';
 
-		echo '<section class="mcpaa-card">';
-		echo '<h2>' . esc_html__( 'Set up your client', 'mcp-ai-agent' ) . '</h2>';
+		echo '<section class="harbormaster-card">';
+		echo '<h2>' . esc_html__( 'Set up your client', 'harbormaster' ) . '</h2>';
 		foreach ( Clients::all( $url ) as $i => $client ) {
 			self::render_client( $client, 0 === $i );
 		}
@@ -118,11 +118,11 @@ final class Page {
 
 	private static function render_notice(): void {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended
-		if ( ! isset( $_GET['mcpaa_done'], $_GET['mcpaa_ok'] ) ) {
+		if ( ! isset( $_GET['harbormaster_done'], $_GET['harbormaster_ok'] ) ) {
 			return;
 		}
-		$action = sanitize_key( wp_unslash( $_GET['mcpaa_done'] ) );
-		$ok     = '1' === sanitize_text_field( wp_unslash( $_GET['mcpaa_ok'] ) );
+		$action = sanitize_key( wp_unslash( $_GET['harbormaster_done'] ) );
+		$ok     = '1' === sanitize_text_field( wp_unslash( $_GET['harbormaster_ok'] ) );
 		// phpcs:enable
 		$labels = Fixes::labels();
 		if ( ! isset( $labels[ $action ] ) ) {
@@ -132,7 +132,7 @@ final class Page {
 			'<div class="notice %1$s is-dismissible"><p>%2$s: %3$s</p></div>',
 			esc_attr( $ok ? 'notice-success' : 'notice-error' ),
 			esc_html( $labels[ $action ] ),
-			esc_html( $ok ? __( 'done.', 'mcp-ai-agent' ) : __( 'could not be completed.', 'mcp-ai-agent' ) )
+			esc_html( $ok ? __( 'done.', 'harbormaster' ) : __( 'could not be completed.', 'harbormaster' ) )
 		);
 	}
 
@@ -140,9 +140,9 @@ final class Page {
 	 * @param array<string,mixed> $client
 	 */
 	private static function render_client( array $client, bool $open ): void {
-		echo '<details class="mcpaa-client"' . ( $open ? ' open' : '' ) . ' id="mcpaa-client-' . esc_attr( $client['id'] ) . '">';
+		echo '<details class="harbormaster-client"' . ( $open ? ' open' : '' ) . ' id="harbormaster-client-' . esc_attr( $client['id'] ) . '">';
 		echo '<summary>' . esc_html( $client['label'] ) . '</summary>';
-		echo '<div class="mcpaa-client-body"><ol>';
+		echo '<div class="harbormaster-client-body"><ol>';
 		foreach ( $client['steps'] as $step ) {
 			echo '<li>' . esc_html( $step ) . '</li>';
 		}
@@ -155,32 +155,32 @@ final class Page {
 			echo '<p class="description">' . esc_html( $note ) . '</p>';
 		}
 		if ( '' !== $client['basic'] ) {
-			echo '<h4>' . esc_html__( 'Application Password', 'mcp-ai-agent' ) . '</h4>';
+			echo '<h4>' . esc_html__( 'Application Password', 'harbormaster' ) . '</h4>';
 			self::code_block( $client['basic'], true );
 		}
-		echo '<p class="mcpaa-source"><a href="' . esc_url( $client['source'] ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Official documentation', 'mcp-ai-agent' ) . '</a></p>';
+		echo '<p class="harbormaster-source"><a href="' . esc_url( $client['source'] ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Official documentation', 'harbormaster' ) . '</a></p>';
 		echo '</div></details>';
 	}
 
 	private static function code_block( string $code, bool $with_basic = false ): void {
-		echo '<div class="mcpaa-code"><pre' . ( $with_basic ? ' data-mcpaa-basic' : '' ) . '>' . esc_html( $code ) . '</pre>';
-		echo '<button type="button" class="button button-small" data-mcpaa-copy-sibling>' . esc_html__( 'Copy', 'mcp-ai-agent' ) . '</button></div>';
+		echo '<div class="harbormaster-code"><pre' . ( $with_basic ? ' data-harbormaster-basic' : '' ) . '>' . esc_html( $code ) . '</pre>';
+		echo '<button type="button" class="button button-small" data-harbormaster-copy-sibling>' . esc_html__( 'Copy', 'harbormaster' ) . '</button></div>';
 	}
 
 	private static function render_app_password(): void {
-		echo '<section class="mcpaa-card" id="mcpaa-apppass">';
-		echo '<h2>' . esc_html__( 'Application Password', 'mcp-ai-agent' ) . '</h2>';
-		echo '<p>' . esc_html__( 'Clients that cannot sign in with OAuth use a username and an Application Password instead. Create one here, and the snippets above fill in the Authorization header for you.', 'mcp-ai-agent' ) . '</p>';
-		echo '<p>' . esc_html__( 'It works only on the MCP endpoint. The agent acts as you, with the tools, role ceiling and limits of the profile you pick.', 'mcp-ai-agent' ) . '</p>';
+		echo '<section class="harbormaster-card" id="harbormaster-apppass">';
+		echo '<h2>' . esc_html__( 'Application Password', 'harbormaster' ) . '</h2>';
+		echo '<p>' . esc_html__( 'Clients that cannot sign in with OAuth use a username and an Application Password instead. Create one here, and the snippets above fill in the Authorization header for you.', 'harbormaster' ) . '</p>';
+		echo '<p>' . esc_html__( 'It works only on the MCP endpoint. The agent acts as you, with the tools, role ceiling and limits of the profile you pick.', 'harbormaster' ) . '</p>';
 		self::render_profile_picker();
-		echo '<p><button type="button" class="button button-primary" id="mcpaa-create-apppass">' . esc_html__( 'Create one for me', 'mcp-ai-agent' ) . '</button></p>';
-		echo '<div id="mcpaa-apppass-result" hidden>';
-		echo '<p>' . esc_html__( 'Shown once. Copy it now; WordPress cannot show it again.', 'mcp-ai-agent' ) . '</p>';
-		echo '<dl class="mcpaa-kv"><dt>' . esc_html__( 'Username', 'mcp-ai-agent' ) . '</dt><dd><code id="mcpaa-apppass-user"></code></dd>';
-		echo '<dt>' . esc_html__( 'Password', 'mcp-ai-agent' ) . '</dt><dd><code id="mcpaa-apppass-pass"></code></dd>';
-		echo '<dt>' . esc_html__( 'Authorization header', 'mcp-ai-agent' ) . '</dt><dd><code id="mcpaa-apppass-header"></code></dd></dl>';
-		echo '</div><p class="description" id="mcpaa-apppass-error" hidden></p>';
-		echo '<p class="description">' . esc_html__( 'You can revoke it any time under Users, then Profile, in the Application Passwords list.', 'mcp-ai-agent' ) . '</p>';
+		echo '<p><button type="button" class="button button-primary" id="harbormaster-create-apppass">' . esc_html__( 'Create one for me', 'harbormaster' ) . '</button></p>';
+		echo '<div id="harbormaster-apppass-result" hidden>';
+		echo '<p>' . esc_html__( 'Shown once. Copy it now; WordPress cannot show it again.', 'harbormaster' ) . '</p>';
+		echo '<dl class="harbormaster-kv"><dt>' . esc_html__( 'Username', 'harbormaster' ) . '</dt><dd><code id="harbormaster-apppass-user"></code></dd>';
+		echo '<dt>' . esc_html__( 'Password', 'harbormaster' ) . '</dt><dd><code id="harbormaster-apppass-pass"></code></dd>';
+		echo '<dt>' . esc_html__( 'Authorization header', 'harbormaster' ) . '</dt><dd><code id="harbormaster-apppass-header"></code></dd></dl>';
+		echo '</div><p class="description" id="harbormaster-apppass-error" hidden></p>';
+		echo '<p class="description">' . esc_html__( 'You can revoke it any time under Users, then Profile, in the Application Passwords list.', 'harbormaster' ) . '</p>';
 		echo '</section>';
 	}
 
@@ -197,13 +197,13 @@ final class Page {
 				$presets .= $option;
 			}
 		}
-		echo '<p class="mcpaa-profile-pick"><label for="mcpaa-apppass-profile"><strong>' . esc_html__( 'Profile', 'mcp-ai-agent' ) . '</strong></label> ';
-		echo '<select id="mcpaa-apppass-profile">';
+		echo '<p class="harbormaster-profile-pick"><label for="harbormaster-apppass-profile"><strong>' . esc_html__( 'Profile', 'harbormaster' ) . '</strong></label> ';
+		echo '<select id="harbormaster-apppass-profile">';
 		if ( '' !== $presets ) {
-			echo '<optgroup label="' . esc_attr__( 'New profile from a preset', 'mcp-ai-agent' ) . '">' . wp_kses( $presets, array( 'option' => array( 'value' => true, 'selected' => true ) ) ) . '</optgroup>';
+			echo '<optgroup label="' . esc_attr__( 'New profile from a preset', 'harbormaster' ) . '">' . wp_kses( $presets, array( 'option' => array( 'value' => true, 'selected' => true ) ) ) . '</optgroup>';
 		}
 		if ( '' !== $existing ) {
-			echo '<optgroup label="' . esc_attr__( 'Existing profile', 'mcp-ai-agent' ) . '">' . wp_kses( $existing, array( 'option' => array( 'value' => true, 'selected' => true ) ) ) . '</optgroup>';
+			echo '<optgroup label="' . esc_attr__( 'Existing profile', 'harbormaster' ) . '">' . wp_kses( $existing, array( 'option' => array( 'value' => true, 'selected' => true ) ) ) . '</optgroup>';
 		}
 		echo '</select></p>';
 	}
@@ -211,25 +211,25 @@ final class Page {
 	private static function render_doctor(): void {
 		$last = Doctor::last();
 
-		echo '<section class="mcpaa-card" id="mcpaa-doctor">';
-		echo '<h2>' . esc_html__( 'Connection doctor', 'mcp-ai-agent' ) . '</h2>';
-		echo '<p>' . esc_html__( 'Sends test requests from this server to its own address and tells you what would stop an AI client from connecting.', 'mcp-ai-agent' ) . '</p>';
+		echo '<section class="harbormaster-card" id="harbormaster-doctor">';
+		echo '<h2>' . esc_html__( 'Connection doctor', 'harbormaster' ) . '</h2>';
+		echo '<p>' . esc_html__( 'Sends test requests from this server to its own address and tells you what would stop an AI client from connecting.', 'harbormaster' ) . '</p>';
 		self::fix_form( Fixes::RUN, true );
 
 		if ( null === $last ) {
-			echo '<p class="description">' . esc_html__( 'No checks have been run yet.', 'mcp-ai-agent' ) . '</p></section>';
+			echo '<p class="description">' . esc_html__( 'No checks have been run yet.', 'harbormaster' ) . '</p></section>';
 			return;
 		}
 
 		$counts = Doctor::counts( $last['results'] );
-		echo '<p class="mcpaa-summary">';
+		echo '<p class="harbormaster-summary">';
 		/* translators: %s: time difference such as "5 minutes" */
-		echo esc_html( sprintf( __( 'Last run %s ago.', 'mcp-ai-agent' ), human_time_diff( (int) $last['time'] ) ) ) . ' ';
+		echo esc_html( sprintf( __( 'Last run %s ago.', 'harbormaster' ), human_time_diff( (int) $last['time'] ) ) ) . ' ';
 		/* translators: 1: passed count, 2: warning count, 3: failed count */
-		echo esc_html( sprintf( __( '%1$d passed, %2$d warnings, %3$d failed.', 'mcp-ai-agent' ), $counts['pass'], $counts['warn'], $counts['fail'] ) );
+		echo esc_html( sprintf( __( '%1$d passed, %2$d warnings, %3$d failed.', 'harbormaster' ), $counts['pass'], $counts['warn'], $counts['fail'] ) );
 		echo '</p>';
 
-		echo '<ul class="mcpaa-results">';
+		echo '<ul class="harbormaster-results">';
 		foreach ( $last['results'] as $result ) {
 			self::render_result( $result );
 		}
@@ -242,18 +242,18 @@ final class Page {
 	private static function render_result( array $result ): void {
 		$status = in_array( $result['status'], array( 'pass', 'warn', 'fail' ), true ) ? $result['status'] : 'warn';
 		$names  = array(
-			'pass' => __( 'Pass', 'mcp-ai-agent' ),
-			'warn' => __( 'Warning', 'mcp-ai-agent' ),
-			'fail' => __( 'Fail', 'mcp-ai-agent' ),
+			'pass' => __( 'Pass', 'harbormaster' ),
+			'warn' => __( 'Warning', 'harbormaster' ),
+			'fail' => __( 'Fail', 'harbormaster' ),
 		);
 
-		echo '<li class="mcpaa-result mcpaa-' . esc_attr( $status ) . '" data-check="' . esc_attr( $result['id'] ) . '">';
-		echo '<div class="mcpaa-result-head"><span class="mcpaa-badge">' . esc_html( $names[ $status ] ) . '</span><strong>' . esc_html( $result['label'] ) . '</strong></div>';
+		echo '<li class="harbormaster-result harbormaster-' . esc_attr( $status ) . '" data-check="' . esc_attr( $result['id'] ) . '">';
+		echo '<div class="harbormaster-result-head"><span class="harbormaster-badge">' . esc_html( $names[ $status ] ) . '</span><strong>' . esc_html( $result['label'] ) . '</strong></div>';
 		echo '<p>' . esc_html( $result['message'] ) . '</p>';
 
 		if ( 'pass' !== $status ) {
 			if ( $result['steps'] ) {
-				echo '<ul class="mcpaa-steps">';
+				echo '<ul class="harbormaster-steps">';
 				foreach ( $result['steps'] as $step ) {
 					echo '<li>' . esc_html( $step ) . '</li>';
 				}
@@ -264,14 +264,14 @@ final class Page {
 			}
 			$buttons = array_filter( (array) $result['fixes'], array( Fixes::class, 'applicable' ) );
 			if ( $buttons ) {
-				echo '<div class="mcpaa-fixes">';
+				echo '<div class="harbormaster-fixes">';
 				foreach ( $buttons as $action ) {
 					self::fix_form( (string) $action, false );
 				}
 				echo '</div>';
 			}
 			if ( $result['docs'] ) {
-				echo '<p class="mcpaa-source">';
+				echo '<p class="harbormaster-source">';
 				$links = array();
 				foreach ( $result['docs'] as $doc ) {
 					$links[] = '<a href="' . esc_url( $doc[1] ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $doc[0] ) . '</a>';
@@ -294,9 +294,9 @@ final class Page {
 
 	private static function fix_form( string $action, bool $primary ): void {
 		$labels = Fixes::labels();
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="mcpaa-inline">';
-		echo '<input type="hidden" name="action" value="mcpaa_doctor" />';
-		echo '<input type="hidden" name="mcpaa_action" value="' . esc_attr( $action ) . '" />';
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="harbormaster-inline">';
+		echo '<input type="hidden" name="action" value="harbormaster_doctor" />';
+		echo '<input type="hidden" name="harbormaster_action" value="' . esc_attr( $action ) . '" />';
 		wp_nonce_field( Fixes::NONCE );
 		echo '<button type="submit" class="button' . ( $primary ? ' button-primary' : '' ) . '">' . esc_html( $labels[ $action ] ) . '</button>';
 		echo '</form>';

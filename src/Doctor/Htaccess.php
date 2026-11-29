@@ -2,13 +2,13 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Doctor;
+namespace RebelCode\Harbormaster\Doctor;
 
 defined( 'ABSPATH' ) || exit;
 
 final class Htaccess {
 
-	public const MARKER = 'MCP AI Agent';
+	public const MARKER = 'Harbormaster';
 
 	public static function path(): string {
 		if ( ! function_exists( 'get_home_path' ) ) {
@@ -19,7 +19,7 @@ final class Htaccess {
 		 *
 		 * @param string $path
 		 */
-		return (string) apply_filters( 'mcpaa_htaccess_path', get_home_path() . '.htaccess' );
+		return (string) apply_filters( 'harbormaster_htaccess_path', get_home_path() . '.htaccess' );
 	}
 
 	/**

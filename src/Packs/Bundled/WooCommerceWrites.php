@@ -2,15 +2,15 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Packs\Bundled;
+namespace RebelCode\Harbormaster\Packs\Bundled;
 
-use RebelCode\McpAiAgent\Abilities\Posts;
-use RebelCode\McpAiAgent\Abilities\Redact;
-use RebelCode\McpAiAgent\Abilities\Registry;
-use RebelCode\McpAiAgent\Abilities\Support;
-use RebelCode\McpAiAgent\Abilities\Write;
-use RebelCode\McpAiAgent\Safety\ApprovalMode;
-use RebelCode\McpAiAgent\Safety\Journal;
+use RebelCode\Harbormaster\Abilities\Posts;
+use RebelCode\Harbormaster\Abilities\Redact;
+use RebelCode\Harbormaster\Abilities\Registry;
+use RebelCode\Harbormaster\Abilities\Support;
+use RebelCode\Harbormaster\Abilities\Write;
+use RebelCode\Harbormaster\Safety\ApprovalMode;
+use RebelCode\Harbormaster\Safety\Journal;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -51,7 +51,7 @@ final class WooCommerceWrites {
 	);
 
 	public static function skill(): string {
-		return __( 'Changing products: update-woo-product edits name, descriptions, SKU, prices, sale dates, categories, tags and images (attachment IDs; categories, tags and gallery take add, remove or set, and a set that drops items needs confirm_replace). create-woo-product makes a simple draft; publishing it, or changing the price, sale dates or stock of a live product or variation, always waits for approval, and other edits to a live product wait when the connection asks for approval of published edits. update-woo-product-variation changes one variation. Orders and money: update-woo-order-status and create-woo-refund always wait for the site owner, whatever the session; a refund only records the refund in WooCommerce unless api_refund and confirm_api_refund are both true, and it cannot be undone. Coupons: create-woo-coupon starts as a draft; a published coupon is live to shoppers, so publishing it, or changing its code, discount, expiry, usage limits or restrictions while it is published, waits for approval. Many products at once: bulk-update-prices and bulk-update-stock first return a preview of every old and new value and a token; repeat the call with confirm true and that token to apply it, and show the user the preview before you do. find-stuck-orders lists orders that have sat in processing, on-hold or pending for days. Pass expected (the version from the read tool) on every single-product change. Nothing here deletes.', 'mcp-ai-agent' );
+		return __( 'Changing products: update-woo-product edits name, descriptions, SKU, prices, sale dates, categories, tags and images (attachment IDs; categories, tags and gallery take add, remove or set, and a set that drops items needs confirm_replace). create-woo-product makes a simple draft; publishing it, or changing the price, sale dates or stock of a live product or variation, always waits for approval, and other edits to a live product wait when the connection asks for approval of published edits. update-woo-product-variation changes one variation. Orders and money: update-woo-order-status and create-woo-refund always wait for the site owner, whatever the session; a refund only records the refund in WooCommerce unless api_refund and confirm_api_refund are both true, and it cannot be undone. Coupons: create-woo-coupon starts as a draft; a published coupon is live to shoppers, so publishing it, or changing its code, discount, expiry, usage limits or restrictions while it is published, waits for approval. Many products at once: bulk-update-prices and bulk-update-stock first return a preview of every old and new value and a token; repeat the call with confirm true and that token to apply it, and show the user the preview before you do. find-stuck-orders lists orders that have sat in processing, on-hold or pending for days. Pass expected (the version from the read tool) on every single-product change. Nothing here deletes.', 'harbormaster' );
 	}
 
 	/**
@@ -77,7 +77,7 @@ final class WooCommerceWrites {
 		$emails   = array(
 			'type'        => 'array',
 			'items'       => array( 'type' => 'string' ),
-			'description' => __( 'Email addresses. Pass customer:ID to use a customer\'s address without reading it, or a masked address exactly as a read returned it to refer to that entry.', 'mcp-ai-agent' ),
+			'description' => __( 'Email addresses. Pass customer:ID to use a customer\'s address without reading it, or a masked address exactly as a read returned it to refer to that entry.', 'harbormaster' ),
 		);
 		$mail_set = array(
 			'type'       => 'object',
@@ -90,7 +90,7 @@ final class WooCommerceWrites {
 		$price    = array( 'type' => 'string' );
 		$date     = array(
 			'type'        => 'string',
-			'description' => __( 'YYYY-MM-DD or a full date and time in the site timezone. Empty clears it.', 'mcp-ai-agent' ),
+			'description' => __( 'YYYY-MM-DD or a full date and time in the site timezone. Empty clears it.', 'harbormaster' ),
 		);
 		$stock    = array(
 			'manage_stock'   => array( 'type' => 'boolean' ),
@@ -149,8 +149,8 @@ final class WooCommerceWrites {
 
 		return array(
 			'update-woo-product'           => array(
-				'label'       => __( 'Update a WooCommerce product', 'mcp-ai-agent' ),
-				'description' => __( 'Change a product\'s name, description, short_description, sku, regular_price, sale_price, sale_from, sale_to, categories, tags (term IDs), image_id (attachment ID, 0 removes the image), gallery (attachment IDs) and status. categories, tags and gallery take {add, remove, set}; a set that drops items needs confirm_replace. Pass only what changes. Changing the price or sale dates of a live product, publishing or unpublishing it, and a set that drops items wait for the site owner\'s approval; other edits to a live product wait when the connection asks for approval of published edits. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it, field by field.', 'mcp-ai-agent' ),
+				'label'       => __( 'Update a WooCommerce product', 'harbormaster' ),
+				'description' => __( 'Change a product\'s name, description, short_description, sku, regular_price, sale_price, sale_from, sale_to, categories, tags (term IDs), image_id (attachment ID, 0 removes the image), gallery (attachment IDs) and status. categories, tags and gallery take {add, remove, set}; a set that drops items needs confirm_replace. Pass only what changes. Changing the price or sale dates of a live product, publishing or unpublishing it, and a set that drops items wait for the site owner\'s approval; other edits to a live product wait when the connection asks for approval of published edits. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it, field by field.', 'harbormaster' ),
 				'input'       => array(
 					'product_id'        => $id,
 					'name'              => $create_product['name'],
@@ -182,8 +182,8 @@ final class WooCommerceWrites {
 				'versioned'   => true,
 			),
 			'create-woo-product'           => array(
-				'label'        => __( 'Create a WooCommerce product', 'mcp-ai-agent' ),
-				'description'  => __( 'Create a simple product. It starts as a draft; publishing it waits for the site owner\'s approval. Prices are decimal strings in the store currency. Stock is set afterwards with update-woo-product-stock. The change is recorded and undoing it moves the product to the trash.', 'mcp-ai-agent' ),
+				'label'        => __( 'Create a WooCommerce product', 'harbormaster' ),
+				'description'  => __( 'Create a simple product. It starts as a draft; publishing it waits for the site owner\'s approval. Prices are decimal strings in the store currency. Stock is set afterwards with update-woo-product-stock. The change is recorded and undoing it moves the product to the trash.', 'harbormaster' ),
 				'input'        => $create_product,
 				'required'     => array( 'name' ),
 				'execute'      => array( __CLASS__, 'create_product' ),
@@ -193,8 +193,8 @@ final class WooCommerceWrites {
 				'self_guarded' => true,
 			),
 			'update-woo-product-variation' => array(
-				'label'       => __( 'Update a WooCommerce product variation', 'mcp-ai-agent' ),
-				'description' => __( 'Change one variation: regular_price, sale_price, manage_stock, stock_quantity, stock_status, backorders, sku and status (private disables it). Prices are decimal strings; an empty sale_price ends the sale. Changing the price, stock or status of a variation of a live product waits for the site owner\'s approval; its SKU waits when the connection asks for approval of published edits. Pass expected (the version from get-woo-product-variation). The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+				'label'       => __( 'Update a WooCommerce product variation', 'harbormaster' ),
+				'description' => __( 'Change one variation: regular_price, sale_price, manage_stock, stock_quantity, stock_status, backorders, sku and status (private disables it). Prices are decimal strings; an empty sale_price ends the sale. Changing the price, stock or status of a variation of a live product waits for the site owner\'s approval; its SKU waits when the connection asks for approval of published edits. Pass expected (the version from get-woo-product-variation). The change is recorded and the site owner can undo it.', 'harbormaster' ),
 				'input'       => array_merge(
 					array(
 						'variation_id'  => $id,
@@ -219,8 +219,8 @@ final class WooCommerceWrites {
 				'versioned'   => true,
 			),
 			'update-woo-order-status'      => array(
-				'label'          => __( 'Update a WooCommerce order status', 'mcp-ai-agent' ),
-				'description'    => __( 'Move an order to another status, such as processing, completed, on-hold or cancelled (without the wc- prefix). WooCommerce sends its emails for the new status, so this always waits for the site owner\'s approval, in every approval mode. To refund, use create-woo-refund. Pass expected (the version from get-woo-order). The change is recorded. Undoing it puts the previous status back without sending WooCommerce emails; emails already sent cannot be recalled.', 'mcp-ai-agent' ),
+				'label'          => __( 'Update a WooCommerce order status', 'harbormaster' ),
+				'description'    => __( 'Move an order to another status, such as processing, completed, on-hold or cancelled (without the wc- prefix). WooCommerce sends its emails for the new status, so this always waits for the site owner\'s approval, in every approval mode. To refund, use create-woo-refund. Pass expected (the version from get-woo-order). The change is recorded. Undoing it puts the previous status back without sending WooCommerce emails; emails already sent cannot be recalled.', 'harbormaster' ),
 				'input'          => array(
 					'order_id' => array(
 						'type'    => 'integer',
@@ -243,8 +243,8 @@ final class WooCommerceWrites {
 				'versioned'      => true,
 			),
 			'create-woo-refund'            => array(
-				'label'          => __( 'Create a WooCommerce refund', 'mcp-ai-agent' ),
-				'description'    => __( 'Refund part or all of an order\'s remaining refundable total (amount, a decimal string; reason is optional). Always waits for the site owner\'s approval, in every approval mode. The refund is recorded in WooCommerce only; to also send the money back through the payment gateway set api_refund and confirm_api_refund to true. Refunding the full remaining total sets the order to Refunded and WooCommerce emails the customer. A refund cannot be undone. It is recorded in the change history. Pass expected (the version from get-woo-order).', 'mcp-ai-agent' ),
+				'label'          => __( 'Create a WooCommerce refund', 'harbormaster' ),
+				'description'    => __( 'Refund part or all of an order\'s remaining refundable total (amount, a decimal string; reason is optional). Always waits for the site owner\'s approval, in every approval mode. The refund is recorded in WooCommerce only; to also send the money back through the payment gateway set api_refund and confirm_api_refund to true. Refunding the full remaining total sets the order to Refunded and WooCommerce emails the customer. A refund cannot be undone. It is recorded in the change history. Pass expected (the version from get-woo-order).', 'harbormaster' ),
 				'input'          => array(
 					'order_id'           => array(
 						'type'    => 'integer',
@@ -269,8 +269,8 @@ final class WooCommerceWrites {
 				'versioned'      => true,
 			),
 			'create-woo-coupon'            => array(
-				'label'        => __( 'Create a WooCommerce coupon', 'mcp-ai-agent' ),
-				'description'  => __( 'Create a coupon with a code, discount_type (percent, fixed_cart or fixed_product) and amount, and optionally expires, usage limits (0 means unlimited), product_ids, excluded_product_ids, product_categories, excluded_product_categories (term IDs) and email_restrictions (personal data). It starts as a draft; publishing it makes it usable by shoppers and waits for the site owner\'s approval. The change is recorded and undoing it moves the coupon to the trash.', 'mcp-ai-agent' ),
+				'label'        => __( 'Create a WooCommerce coupon', 'harbormaster' ),
+				'description'  => __( 'Create a coupon with a code, discount_type (percent, fixed_cart or fixed_product) and amount, and optionally expires, usage limits (0 means unlimited), product_ids, excluded_product_ids, product_categories, excluded_product_categories (term IDs) and email_restrictions (personal data). It starts as a draft; publishing it makes it usable by shoppers and waits for the site owner\'s approval. The change is recorded and undoing it moves the coupon to the trash.', 'harbormaster' ),
 				'input'        => array_merge(
 					array(
 						'code'   => array(
@@ -301,8 +301,8 @@ final class WooCommerceWrites {
 				'self_guarded' => true,
 			),
 			'update-woo-coupon'            => array(
-				'label'       => __( 'Update a WooCommerce coupon', 'mcp-ai-agent' ),
-				'description' => __( 'Change a coupon\'s code, discount_type, amount, expires, usage limits, status (draft or publish) and its restrictions: product_ids, excluded_product_ids, product_categories, excluded_product_categories and email_restrictions (personal data), each {add, remove, set}. A set that drops items needs confirm_replace. Publishing or unpublishing a coupon, a set that drops items, and changing the discount_type, amount, expiry, usage limits or restrictions of a published coupon wait for the site owner\'s approval; changing only its code waits when the connection asks for approval of published edits. Pass expected (the version from get-woo-coupon). The change is recorded and the site owner can undo it, field by field.', 'mcp-ai-agent' ),
+				'label'       => __( 'Update a WooCommerce coupon', 'harbormaster' ),
+				'description' => __( 'Change a coupon\'s code, discount_type, amount, expires, usage limits, status (draft or publish) and its restrictions: product_ids, excluded_product_ids, product_categories, excluded_product_categories and email_restrictions (personal data), each {add, remove, set}. A set that drops items needs confirm_replace. Publishing or unpublishing a coupon, a set that drops items, and changing the discount_type, amount, expiry, usage limits or restrictions of a published coupon wait for the site owner\'s approval; changing only its code waits when the connection asks for approval of published edits. Pass expected (the version from get-woo-coupon). The change is recorded and the site owner can undo it, field by field.', 'harbormaster' ),
 				'input'       => array_merge(
 					array(
 						'coupon_id' => $id,
@@ -590,7 +590,7 @@ final class WooCommerceWrites {
 		}
 		if ( ! preg_match( '/' . self::DATE_PATTERN . '/', $value ) || false === strtotime( $value ) ) {
 			/* translators: %s: field name */
-			return Support::error( 'bad_date', sprintf( __( '%s needs a date such as 2026-12-31.', 'mcp-ai-agent' ), $name ) );
+			return Support::error( 'bad_date', sprintf( __( '%s needs a date such as 2026-12-31.', 'harbormaster' ), $name ) );
 		}
 		return 10 === strlen( $value ) ? $value . ' ' . $time : $value;
 	}
@@ -624,7 +624,7 @@ final class WooCommerceWrites {
 			}
 			$value = 'name' === $key ? sanitize_text_field( (string) $input[ $key ] ) : wp_kses_post( (string) $input[ $key ] );
 			if ( 'name' === $key && '' === $value ) {
-				return Support::error( 'bad_value', __( 'The name cannot be empty.', 'mcp-ai-agent' ) );
+				return Support::error( 'bad_value', __( 'The name cannot be empty.', 'harbormaster' ) );
 			}
 			$apply[] = static function ( \WC_Product $product ) use ( $setter, $value ): void {
 				$product->$setter( self::slash( $value ) );
@@ -634,7 +634,7 @@ final class WooCommerceWrites {
 		if ( array_key_exists( 'sku', $input ) ) {
 			$sku = sanitize_text_field( (string) $input['sku'] );
 			if ( '' !== $sku && ! wc_product_has_unique_sku( $id, $sku ) ) {
-				return Support::error( 'duplicate_sku', __( 'Another product already uses this SKU.', 'mcp-ai-agent' ), 409 );
+				return Support::error( 'duplicate_sku', __( 'Another product already uses this SKU.', 'harbormaster' ), 409 );
 			}
 			$apply[] = static function ( \WC_Product $product ) use ( $sku ): void {
 				$product->set_sku( $sku );
@@ -651,7 +651,7 @@ final class WooCommerceWrites {
 
 		if ( array_key_exists( 'sale_from', $input ) || array_key_exists( 'sale_to', $input ) ) {
 			if ( ! $simple ) {
-				return Support::error( 'price_on_variations', __( 'This product takes its price from its variations or children. Change the sale dates on those.', 'mcp-ai-agent' ), 409 );
+				return Support::error( 'price_on_variations', __( 'This product takes its price from its variations or children. Change the sale dates on those.', 'harbormaster' ), 409 );
 			}
 			$from = $product->get_date_on_sale_from( 'edit' ) ? $product->get_date_on_sale_from( 'edit' )->date( 'c' ) : null;
 			$to   = $product->get_date_on_sale_to( 'edit' ) ? $product->get_date_on_sale_to( 'edit' )->date( 'c' ) : null;
@@ -668,7 +668,7 @@ final class WooCommerceWrites {
 				}
 			}
 			if ( null !== $from && null !== $to && strtotime( $to ) < strtotime( $from ) ) {
-				return Support::error( 'bad_date', __( 'sale_to is before sale_from.', 'mcp-ai-agent' ) );
+				return Support::error( 'bad_date', __( 'sale_to is before sale_from.', 'harbormaster' ) );
 			}
 			$apply[] = static function ( \WC_Product $product ) use ( $input, $from, $to ): void {
 				if ( array_key_exists( 'sale_from', $input ) ) {
@@ -697,7 +697,7 @@ final class WooCommerceWrites {
 				$term = get_term( $term_id, $def[0] );
 				if ( ! $term || is_wp_error( $term ) ) {
 					/* translators: 1: term ID, 2: field name */
-					return Support::error( 'bad_term', sprintf( __( 'Term %1$d does not exist in %2$s.', 'mcp-ai-agent' ), $term_id, $key ) );
+					return Support::error( 'bad_term', sprintf( __( 'Term %1$d does not exist in %2$s.', 'harbormaster' ), $term_id, $key ) );
 				}
 			}
 			$drops   = $drops || $result['drops'];
@@ -712,7 +712,7 @@ final class WooCommerceWrites {
 			$image = (int) $input['image_id'];
 			if ( $image > 0 && ! self::is_attachment( $image ) ) {
 				/* translators: %d: attachment ID */
-				return Support::error( 'bad_attachment', sprintf( __( 'Attachment %d does not exist.', 'mcp-ai-agent' ), $image ) );
+				return Support::error( 'bad_attachment', sprintf( __( 'Attachment %d does not exist.', 'harbormaster' ), $image ) );
 			}
 			$drops   = $drops || ( 0 === $image && $product->get_image_id( 'edit' ) );
 			$apply[] = static function ( \WC_Product $product ) use ( $image ): void {
@@ -730,7 +730,7 @@ final class WooCommerceWrites {
 			foreach ( array_diff( $list, $current ) as $attachment ) {
 				if ( ! self::is_attachment( $attachment ) ) {
 					/* translators: %d: attachment ID */
-					return Support::error( 'bad_attachment', sprintf( __( 'Attachment %d does not exist.', 'mcp-ai-agent' ), $attachment ) );
+					return Support::error( 'bad_attachment', sprintf( __( 'Attachment %d does not exist.', 'harbormaster' ), $attachment ) );
 				}
 			}
 			$drops   = $drops || $result['drops'];
@@ -742,7 +742,7 @@ final class WooCommerceWrites {
 		if ( array_key_exists( 'status', $input ) ) {
 			$new = (string) $input['status'];
 			if ( ! in_array( $new, self::PRODUCT_STATUSES, true ) ) {
-				return Support::error( 'bad_value', __( 'status must be publish, draft, pending or private.', 'mcp-ai-agent' ) );
+				return Support::error( 'bad_value', __( 'status must be publish, draft, pending or private.', 'harbormaster' ) );
 			}
 			$status  = $new;
 			$apply[] = static function ( \WC_Product $product ) use ( $new ): void {
@@ -751,7 +751,7 @@ final class WooCommerceWrites {
 		}
 
 		if ( ! $apply ) {
-			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'mcp-ai-agent' ) );
+			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'harbormaster' ) );
 		}
 
 		$run = static function ( \WC_Product $product ) use ( $apply ): bool {
@@ -783,7 +783,7 @@ final class WooCommerceWrites {
 			return Support::not_found( 'product' );
 		}
 		if ( $product->is_type( 'variation' ) ) {
-			return Support::error( 'is_variation', __( 'This is a variation. Use update-woo-product-variation.', 'mcp-ai-agent' ), 409 );
+			return Support::error( 'is_variation', __( 'This is a variation. Use update-woo-product-variation.', 'harbormaster' ), 409 );
 		}
 		$changes = self::product_changes( $product, $input );
 		if ( is_wp_error( $changes ) ) {
@@ -804,7 +804,7 @@ final class WooCommerceWrites {
 		$input  = Support::arr( $input );
 		$status = (string) ( $input['status'] ?? 'draft' );
 		if ( ! in_array( $status, self::PRODUCT_STATUSES, true ) ) {
-			return Support::error( 'bad_value', __( 'status must be publish, draft, pending or private.', 'mcp-ai-agent' ) );
+			return Support::error( 'bad_value', __( 'status must be publish, draft, pending or private.', 'harbormaster' ) );
 		}
 		$fields = array_intersect_key( $input, array_flip( array( 'name', 'description', 'short_description', 'sku', 'regular_price', 'sale_price', 'image_id', 'status' ) ) );
 		foreach ( array(
@@ -816,7 +816,7 @@ final class WooCommerceWrites {
 			}
 		}
 		if ( empty( $fields['name'] ) ) {
-			return Support::error( 'bad_value', __( 'A product needs a name.', 'mcp-ai-agent' ) );
+			return Support::error( 'bad_value', __( 'A product needs a name.', 'harbormaster' ) );
 		}
 		$fields['status'] = $status;
 
@@ -838,7 +838,7 @@ final class WooCommerceWrites {
 		}
 		$id = $product->get_id();
 		if ( $id <= 0 ) {
-			return Support::error( 'create_failed', __( 'WooCommerce did not save the product.', 'mcp-ai-agent' ), 500 );
+			return Support::error( 'create_failed', __( 'WooCommerce did not save the product.', 'harbormaster' ), 500 );
 		}
 		$change_id = Write::record( Registry::PREFIX . 'create-woo-product', 'woo_product', (string) $id, null, WooCommerce::product_snapshot( $id ) );
 		return array_merge( WooCommerce::product_row( WooCommerce::product( $id ), true ), array( 'change_id' => $change_id ) );
@@ -891,7 +891,7 @@ final class WooCommerceWrites {
 		if ( array_key_exists( 'sku', $input ) ) {
 			$sku = sanitize_text_field( (string) $input['sku'] );
 			if ( '' !== $sku && ! wc_product_has_unique_sku( $variation->get_id(), $sku ) ) {
-				return Support::error( 'duplicate_sku', __( 'Another product already uses this SKU.', 'mcp-ai-agent' ), 409 );
+				return Support::error( 'duplicate_sku', __( 'Another product already uses this SKU.', 'harbormaster' ), 409 );
 			}
 			$steps[] = static function ( \WC_Product $variation ) use ( $sku ): void {
 				$variation->set_sku( $sku );
@@ -901,7 +901,7 @@ final class WooCommerceWrites {
 		if ( array_key_exists( 'status', $input ) ) {
 			$new = (string) $input['status'];
 			if ( ! in_array( $new, array( 'publish', 'private' ), true ) ) {
-				return Support::error( 'bad_value', __( 'status must be publish or private.', 'mcp-ai-agent' ) );
+				return Support::error( 'bad_value', __( 'status must be publish or private.', 'harbormaster' ) );
 			}
 			$status_change = $new !== $variation->get_status( 'edit' );
 			$steps[]       = static function ( \WC_Product $variation ) use ( $new ): void {
@@ -909,7 +909,7 @@ final class WooCommerceWrites {
 			};
 		}
 		if ( ! $steps ) {
-			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'mcp-ai-agent' ) );
+			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'harbormaster' ) );
 		}
 
 		$run = static function ( \WC_Product $variation ) use ( $steps ) {
@@ -948,16 +948,16 @@ final class WooCommerceWrites {
 				'bad_status',
 				sprintf(
 				/* translators: %s: comma-separated order statuses */
-					__( 'Unknown order status. Use one of: %s.', 'mcp-ai-agent' ),
+					__( 'Unknown order status. Use one of: %s.', 'harbormaster' ),
 					implode( ', ', $statuses )
 				)
 			);
 		}
 		if ( 'refunded' === $status ) {
-			return Support::error( 'use_refund', __( 'Refunded is set by creating a refund. Use create-woo-refund.', 'mcp-ai-agent' ) );
+			return Support::error( 'use_refund', __( 'Refunded is set by creating a refund. Use create-woo-refund.', 'harbormaster' ) );
 		}
 		if ( $status === $order->get_status( 'edit' ) ) {
-			return Support::error( 'nothing_to_change', __( 'The order already has this status.', 'mcp-ai-agent' ) );
+			return Support::error( 'nothing_to_change', __( 'The order already has this status.', 'harbormaster' ) );
 		}
 
 		return array(
@@ -977,7 +977,7 @@ final class WooCommerceWrites {
 			'mutate'         => static function () use ( $id, $status ) {
 				$order = WooCommerce::order( $id );
 				if ( ! $order || ! $order->update_status( $status, '', true ) ) {
-					return Support::error( 'status_failed', __( 'WooCommerce did not change the status.', 'mcp-ai-agent' ), 500 );
+					return Support::error( 'status_failed', __( 'WooCommerce did not change the status.', 'harbormaster' ), 500 );
 				}
 				return WooCommerce::order_row( WooCommerce::order( $id ) );
 			},
@@ -1017,7 +1017,7 @@ final class WooCommerceWrites {
 		}
 		$raw      = (string) ( $input['amount'] ?? '' );
 		$decimals = wc_get_price_decimals();
-		$bad      = Support::error( 'bad_amount', __( 'amount must be a positive decimal such as 10.00, with no more decimal places than the store uses.', 'mcp-ai-agent' ) );
+		$bad      = Support::error( 'bad_amount', __( 'amount must be a positive decimal such as 10.00, with no more decimal places than the store uses.', 'harbormaster' ) );
 		if ( ! WooCommerce::is_plain_decimal( $raw ) ) {
 			return $bad;
 		}
@@ -1035,7 +1035,7 @@ final class WooCommerceWrites {
 				'refund_too_large',
 				sprintf(
 					/* translators: 1: requested amount, 2: remaining refundable amount */
-					__( 'The refund of %1$s is more than the %2$s still refundable on this order.', 'mcp-ai-agent' ),
+					__( 'The refund of %1$s is more than the %2$s still refundable on this order.', 'harbormaster' ),
 					$amount,
 					(string) wc_format_decimal( $remaining, wc_get_price_decimals() )
 				),
@@ -1045,12 +1045,12 @@ final class WooCommerceWrites {
 		$api = ! empty( $input['api_refund'] );
 		if ( $api ) {
 			if ( empty( $input['confirm_api_refund'] ) ) {
-				return Support::error( 'confirm_api_refund', __( 'api_refund sends the money back through the payment gateway. Repeat the call with confirm_api_refund set to true to do that.', 'mcp-ai-agent' ) );
+				return Support::error( 'confirm_api_refund', __( 'api_refund sends the money back through the payment gateway. Repeat the call with confirm_api_refund set to true to do that.', 'harbormaster' ) );
 			}
 			$gateways = WC()->payment_gateways()->payment_gateways();
 			$gateway  = $gateways[ $order->get_payment_method() ] ?? null;
 			if ( ! $gateway || ! $gateway->supports( 'refunds' ) ) {
-				return Support::error( 'gateway_cannot_refund', __( 'The payment gateway of this order does not support refunds through its API.', 'mcp-ai-agent' ), 409 );
+				return Support::error( 'gateway_cannot_refund', __( 'The payment gateway of this order does not support refunds through its API.', 'harbormaster' ), 409 );
 			}
 		}
 		$reason = sanitize_text_field( (string) ( $input['reason'] ?? '' ) );
@@ -1109,19 +1109,19 @@ final class WooCommerceWrites {
 			'kind'  => 'woo_order_status',
 			'title' => sprintf(
 				/* translators: 1: order number, 2: current status, 3: new status */
-				__( 'Order #%1$s: %2$s → %3$s', 'mcp-ai-agent' ),
+				__( 'Order #%1$s: %2$s → %3$s', 'harbormaster' ),
 				$order->get_order_number(),
 				wc_get_order_status_name( $from ),
 				wc_get_order_status_name( $to )
 			),
 			'facts' => array(
-				array( __( 'Order', 'mcp-ai-agent' ), '#' . $order->get_order_number() ),
-				array( __( 'Customer', 'mcp-ai-agent' ), self::preview_customer( $order ) ),
-				array( __( 'Total', 'mcp-ai-agent' ), $order->get_total( 'edit' ) . ' ' . $order->get_currency( 'edit' ) ),
-				array( __( 'Status', 'mcp-ai-agent' ), wc_get_order_status_name( $from ) . ' → ' . wc_get_order_status_name( $to ) ),
+				array( __( 'Order', 'harbormaster' ), '#' . $order->get_order_number() ),
+				array( __( 'Customer', 'harbormaster' ), self::preview_customer( $order ) ),
+				array( __( 'Total', 'harbormaster' ), $order->get_total( 'edit' ) . ' ' . $order->get_currency( 'edit' ) ),
+				array( __( 'Status', 'harbormaster' ), wc_get_order_status_name( $from ) . ' → ' . wc_get_order_status_name( $to ) ),
 			),
 			'lists' => array(
-				array( __( 'Emails WooCommerce sends', 'mcp-ai-agent' ), self::preview_emails( array( 'woocommerce_order_status_' . $to, 'woocommerce_order_status_' . $from . '_to_' . $to ) ) ),
+				array( __( 'Emails WooCommerce sends', 'harbormaster' ), self::preview_emails( array( 'woocommerce_order_status_' . $to, 'woocommerce_order_status_' . $from . '_to_' . $to ) ) ),
 			),
 		);
 	}
@@ -1155,9 +1155,9 @@ final class WooCommerceWrites {
 			$gateway  = $gateways[ $order->get_payment_method() ] ?? null;
 			$title    = $gateway ? (string) $gateway->get_title() : (string) $order->get_payment_method_title();
 			/* translators: %s: payment gateway name */
-			$money = sprintf( __( 'Sent back to the customer through %s', 'mcp-ai-agent' ), '' !== $title ? $title : $order->get_payment_method() );
+			$money = sprintf( __( 'Sent back to the customer through %s', 'harbormaster' ), '' !== $title ? $title : $order->get_payment_method() );
 		} else {
-			$money = __( 'Manual: recorded in WooCommerce only, no money is sent through the payment gateway', 'mcp-ai-agent' );
+			$money = __( 'Manual: recorded in WooCommerce only, no money is sent through the payment gateway', 'harbormaster' );
 		}
 
 		$status  = wc_get_order_status_name( $from );
@@ -1178,32 +1178,32 @@ final class WooCommerceWrites {
 		}
 
 		$facts = array(
-			array( __( 'Order', 'mcp-ai-agent' ), '#' . $order->get_order_number() ),
-			array( __( 'Customer', 'mcp-ai-agent' ), self::preview_customer( $order ) ),
-			array( __( 'Amount', 'mcp-ai-agent' ), $amount . ' ' . $currency ),
-			array( __( 'Refund', 'mcp-ai-agent' ), $full ? __( 'Full: nothing stays refundable', 'mcp-ai-agent' ) : sprintf( /* translators: %s: amount with currency */ __( 'Partial: %s stays refundable', 'mcp-ai-agent' ), wc_format_decimal( $left, $decimals ) . ' ' . $currency ) ),
-			array( __( 'Money', 'mcp-ai-agent' ), $money ),
-			array( __( 'Line items', 'mcp-ai-agent' ), __( 'None refunded by item, this refunds an amount', 'mcp-ai-agent' ) ),
-			array( __( 'Restock', 'mcp-ai-agent' ), __( 'No, stock levels stay as they are', 'mcp-ai-agent' ) ),
-			array( __( 'Order status', 'mcp-ai-agent' ), $status ),
+			array( __( 'Order', 'harbormaster' ), '#' . $order->get_order_number() ),
+			array( __( 'Customer', 'harbormaster' ), self::preview_customer( $order ) ),
+			array( __( 'Amount', 'harbormaster' ), $amount . ' ' . $currency ),
+			array( __( 'Refund', 'harbormaster' ), $full ? __( 'Full: nothing stays refundable', 'harbormaster' ) : sprintf( /* translators: %s: amount with currency */ __( 'Partial: %s stays refundable', 'harbormaster' ), wc_format_decimal( $left, $decimals ) . ' ' . $currency ) ),
+			array( __( 'Money', 'harbormaster' ), $money ),
+			array( __( 'Line items', 'harbormaster' ), __( 'None refunded by item, this refunds an amount', 'harbormaster' ) ),
+			array( __( 'Restock', 'harbormaster' ), __( 'No, stock levels stay as they are', 'harbormaster' ) ),
+			array( __( 'Order status', 'harbormaster' ), $status ),
 		);
 		if ( '' !== $reason ) {
-			$facts[] = array( __( 'Reason', 'mcp-ai-agent' ), $reason );
+			$facts[] = array( __( 'Reason', 'harbormaster' ), $reason );
 		}
 
 		return array(
 			'kind'  => 'woo_refund',
 			'title' => sprintf(
 				/* translators: 1: amount, 2: currency, 3: order number */
-				__( 'Refund %1$s %2$s on order #%3$s', 'mcp-ai-agent' ),
+				__( 'Refund %1$s %2$s on order #%3$s', 'harbormaster' ),
 				$amount,
 				$currency,
 				$order->get_order_number()
 			),
 			'facts' => $facts,
 			'lists' => array(
-				array( __( 'Items on the order', 'mcp-ai-agent' ), $items ),
-				array( __( 'Emails WooCommerce sends', 'mcp-ai-agent' ), self::preview_emails( $actions ) ),
+				array( __( 'Items on the order', 'harbormaster' ), $items ),
+				array( __( 'Emails WooCommerce sends', 'harbormaster' ), self::preview_emails( $actions ) ),
 			),
 		);
 	}
@@ -1218,7 +1218,7 @@ final class WooCommerceWrites {
 		$name = (string) $row['billing_name'];
 		$mail = (string) $row['billing_email'];
 		if ( '' === $name && '' === $mail ) {
-			return __( 'No name or email on the order', 'mcp-ai-agent' );
+			return __( 'No name or email on the order', 'harbormaster' );
 		}
 		return trim( $name . ( '' !== $mail ? ' <' . $mail . '>' : '' ) );
 	}
@@ -1261,9 +1261,9 @@ final class WooCommerceWrites {
 					$seen[ $email->id ] = true;
 					$out[]              = sprintf(
 						/* translators: 1: email name, 2: who receives it, such as "to the customer" */
-						__( '%1$s, %2$s', 'mcp-ai-agent' ),
+						__( '%1$s, %2$s', 'harbormaster' ),
 						$email->get_title(),
-						$email->is_customer_email() ? __( 'to the customer', 'mcp-ai-agent' ) : __( 'to the store', 'mcp-ai-agent' )
+						$email->is_customer_email() ? __( 'to the customer', 'harbormaster' ) : __( 'to the store', 'harbormaster' )
 					);
 				}
 			}
@@ -1393,10 +1393,10 @@ final class WooCommerceWrites {
 		if ( array_key_exists( 'code', $input ) ) {
 			$code = wc_format_coupon_code( sanitize_text_field( (string) $input['code'] ) );
 			if ( '' === $code ) {
-				return Support::error( 'bad_value', __( 'The code cannot be empty.', 'mcp-ai-agent' ) );
+				return Support::error( 'bad_value', __( 'The code cannot be empty.', 'harbormaster' ) );
 			}
 			if ( wc_get_coupon_id_by_code( $code, $coupon->get_id() ) ) {
-				return Support::error( 'duplicate_code', __( 'Another coupon already uses this code.', 'mcp-ai-agent' ), 409 );
+				return Support::error( 'duplicate_code', __( 'Another coupon already uses this code.', 'harbormaster' ), 409 );
 			}
 			$apply[] = static function ( \WC_Coupon $coupon ) use ( $code ): void {
 				$coupon->set_code( $code );
@@ -1406,13 +1406,13 @@ final class WooCommerceWrites {
 		if ( array_key_exists( 'discount_type', $input ) ) {
 			$type = (string) $input['discount_type'];
 			if ( ! array_key_exists( $type, wc_get_coupon_types() ) ) {
-				return Support::error( 'bad_value', __( 'Unknown discount_type.', 'mcp-ai-agent' ) );
+				return Support::error( 'bad_value', __( 'Unknown discount_type.', 'harbormaster' ) );
 			}
 		}
 		$amount = array_key_exists( 'amount', $input ) ? trim( (string) $input['amount'] ) : (string) $coupon->get_amount( 'edit' );
 		if ( array_key_exists( 'discount_type', $input ) || array_key_exists( 'amount', $input ) ) {
 			if ( ! WooCommerce::is_plain_decimal( $amount ) || ( 'percent' === $type && (float) $amount > 100 ) ) {
-				return Support::error( 'bad_amount', __( 'amount must be a number of 0 or more, and 100 or less for a percentage.', 'mcp-ai-agent' ) );
+				return Support::error( 'bad_amount', __( 'amount must be a number of 0 or more, and 100 or less for a percentage.', 'harbormaster' ) );
 			}
 			$apply[] = static function ( \WC_Coupon $coupon ) use ( $type, $amount ): void {
 				$coupon->set_discount_type( $type );
@@ -1462,7 +1462,7 @@ final class WooCommerceWrites {
 				$exists = null === $def[2] ? in_array( get_post_type( $item ), array( 'product', 'product_variation' ), true ) : ( get_term( $item, $def[2] ) && ! is_wp_error( get_term( $item, $def[2] ) ) );
 				if ( ! $exists ) {
 					/* translators: 1: ID, 2: field name */
-					return Support::error( 'bad_id', sprintf( __( '%1$d is not a valid entry for %2$s.', 'mcp-ai-agent' ), $item, $key ) );
+					return Support::error( 'bad_id', sprintf( __( '%1$d is not a valid entry for %2$s.', 'harbormaster' ), $item, $key ) );
 				}
 			}
 			$drops   = $drops || $result['drops'];
@@ -1485,7 +1485,7 @@ final class WooCommerceWrites {
 						$spec[ $op ] = array_map( 'strtolower', $items );
 						foreach ( $spec[ $op ] as $email ) {
 							if ( ! is_email( $email ) ) {
-								return Support::error( 'bad_email', __( 'email_restrictions holds an address that is not valid.', 'mcp-ai-agent' ) );
+								return Support::error( 'bad_email', __( 'email_restrictions holds an address that is not valid.', 'harbormaster' ) );
 							}
 						}
 					}
@@ -1505,7 +1505,7 @@ final class WooCommerceWrites {
 		if ( array_key_exists( 'status', $input ) ) {
 			$new = (string) $input['status'];
 			if ( ! in_array( $new, self::COUPON_STATUSES, true ) ) {
-				return Support::error( 'bad_value', __( 'status must be publish or draft.', 'mcp-ai-agent' ) );
+				return Support::error( 'bad_value', __( 'status must be publish or draft.', 'harbormaster' ) );
 			}
 			$status  = $new;
 			$apply[] = static function ( \WC_Coupon $coupon ) use ( $new ): void {
@@ -1514,7 +1514,7 @@ final class WooCommerceWrites {
 		}
 
 		if ( ! $apply ) {
-			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'mcp-ai-agent' ) );
+			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'harbormaster' ) );
 		}
 
 		$run = static function ( \WC_Coupon $coupon ) use ( $apply ): void {
@@ -1531,7 +1531,7 @@ final class WooCommerceWrites {
 	}
 
 	private static function coupons_off(): \WP_Error {
-		return Support::error( 'coupons_disabled', __( 'Coupons are turned off in the WooCommerce settings, so they cannot be created or changed here.', 'mcp-ai-agent' ), 409 );
+		return Support::error( 'coupons_disabled', __( 'Coupons are turned off in the WooCommerce settings, so they cannot be created or changed here.', 'harbormaster' ), 409 );
 	}
 
 	/**
@@ -1629,7 +1629,7 @@ final class WooCommerceWrites {
 		}
 		$id = $coupon->get_id();
 		if ( $id <= 0 ) {
-			return Support::error( 'create_failed', __( 'WooCommerce did not save the coupon.', 'mcp-ai-agent' ), 500 );
+			return Support::error( 'create_failed', __( 'WooCommerce did not save the coupon.', 'harbormaster' ), 500 );
 		}
 		$change_id = Write::record( Registry::PREFIX . 'create-woo-coupon', 'woo_coupon', (string) $id, null, self::coupon_snapshot( $id ) );
 		return array_merge( self::coupon_row( $id ), array( 'change_id' => $change_id ) );
@@ -1656,15 +1656,15 @@ final class WooCommerceWrites {
 			'kind'  => 'woo_product',
 			'title' => sprintf(
 				/* translators: %s: product name */
-				__( 'Change product %s', 'mcp-ai-agent' ),
+				__( 'Change product %s', 'harbormaster' ),
 				Support::text( (string) $after->get_name( 'edit' ) )
 			),
 			'facts' => array_merge(
-				array( array( __( 'Product', 'mcp-ai-agent' ), self::arrow( self::item_label( $product ), self::item_label( $after ) ) ) ),
+				array( array( __( 'Product', 'harbormaster' ), self::arrow( self::item_label( $product ), self::item_label( $after ) ) ) ),
 				self::product_facts( $product, $after )
 			),
 			'lists' => array(
-				array( __( 'Fields changed', 'mcp-ai-agent' ), self::fields_in( $input, array( 'product_id', 'confirm_replace' ) ) ),
+				array( __( 'Fields changed', 'harbormaster' ), self::fields_in( $input, array( 'product_id', 'confirm_replace' ) ) ),
 			),
 		);
 	}
@@ -1687,20 +1687,20 @@ final class WooCommerceWrites {
 			return null;
 		}
 		$parent = WooCommerce::product( (int) $variation->get_parent_id() );
-		$facts  = array( array( __( 'Variation', 'mcp-ai-agent' ), self::item_label( $variation ) ) );
+		$facts  = array( array( __( 'Variation', 'harbormaster' ), self::item_label( $variation ) ) );
 		if ( null !== $parent ) {
-			$facts[] = array( __( 'Product', 'mcp-ai-agent' ), self::item_label( $parent ) . ', ' . self::status_name( (string) $parent->get_status( 'edit' ) ) );
+			$facts[] = array( __( 'Product', 'harbormaster' ), self::item_label( $parent ) . ', ' . self::status_name( (string) $parent->get_status( 'edit' ) ) );
 		}
 		return array(
 			'kind'  => 'woo_product',
 			'title' => sprintf(
 				/* translators: %s: variation name */
-				__( 'Change variation %s', 'mcp-ai-agent' ),
+				__( 'Change variation %s', 'harbormaster' ),
 				Support::text( (string) $variation->get_name( 'edit' ) )
 			),
 			'facts' => array_merge( $facts, self::product_facts( $variation, $after ) ),
 			'lists' => array(
-				array( __( 'Fields changed', 'mcp-ai-agent' ), self::fields_in( $input, array( 'variation_id' ) ) ),
+				array( __( 'Fields changed', 'harbormaster' ), self::fields_in( $input, array( 'variation_id' ) ) ),
 			),
 		);
 	}
@@ -1722,7 +1722,7 @@ final class WooCommerceWrites {
 		return self::coupon_preview(
 			sprintf(
 				/* translators: %s: coupon code */
-				__( 'Create coupon %s', 'mcp-ai-agent' ),
+				__( 'Create coupon %s', 'harbormaster' ),
 				(string) $after->get_code( 'edit' )
 			),
 			null,
@@ -1751,7 +1751,7 @@ final class WooCommerceWrites {
 		return self::coupon_preview(
 			sprintf(
 				/* translators: %s: coupon code */
-				__( 'Change coupon %s', 'mcp-ai-agent' ),
+				__( 'Change coupon %s', 'harbormaster' ),
 				(string) $after->get_code( 'edit' )
 			),
 			$coupon,
@@ -1769,7 +1769,7 @@ final class WooCommerceWrites {
 		$types = wc_get_coupon_types();
 		$facts = array(
 			array(
-				__( 'Code', 'mcp-ai-agent' ),
+				__( 'Code', 'harbormaster' ),
 				$show(
 					static function ( \WC_Coupon $coupon ): string {
 						return (string) $coupon->get_code( 'edit' );
@@ -1777,7 +1777,7 @@ final class WooCommerceWrites {
 				),
 			),
 			array(
-				__( 'Status', 'mcp-ai-agent' ),
+				__( 'Status', 'harbormaster' ),
 				$show(
 					static function ( \WC_Coupon $coupon ): string {
 						return self::status_name( (string) $coupon->get_status( 'edit' ) );
@@ -1785,7 +1785,7 @@ final class WooCommerceWrites {
 				),
 			),
 			array(
-				__( 'Discount type', 'mcp-ai-agent' ),
+				__( 'Discount type', 'harbormaster' ),
 				$show(
 					static function ( \WC_Coupon $coupon ) use ( $types ): string {
 						$type = (string) $coupon->get_discount_type( 'edit' );
@@ -1794,7 +1794,7 @@ final class WooCommerceWrites {
 				),
 			),
 			array(
-				__( 'Amount', 'mcp-ai-agent' ),
+				__( 'Amount', 'harbormaster' ),
 				$show(
 					static function ( \WC_Coupon $coupon ): string {
 						$amount = (string) $coupon->get_amount( 'edit' );
@@ -1803,7 +1803,7 @@ final class WooCommerceWrites {
 				),
 			),
 			array(
-				__( 'Usage limit', 'mcp-ai-agent' ),
+				__( 'Usage limit', 'harbormaster' ),
 				$show(
 					static function ( \WC_Coupon $coupon ): string {
 						return self::limit_text( (int) $coupon->get_usage_limit( 'edit' ) );
@@ -1811,7 +1811,7 @@ final class WooCommerceWrites {
 				),
 			),
 			array(
-				__( 'Usage limit per customer', 'mcp-ai-agent' ),
+				__( 'Usage limit per customer', 'harbormaster' ),
 				$show(
 					static function ( \WC_Coupon $coupon ): string {
 						return self::limit_text( (int) $coupon->get_usage_limit_per_user( 'edit' ) );
@@ -1819,19 +1819,19 @@ final class WooCommerceWrites {
 				),
 			),
 			array(
-				__( 'Expires', 'mcp-ai-agent' ),
+				__( 'Expires', 'harbormaster' ),
 				$show(
 					static function ( \WC_Coupon $coupon ): string {
 						$date = $coupon->get_date_expires( 'edit' );
-						return $date ? $date->date_i18n( 'Y-m-d H:i' ) : __( 'Never', 'mcp-ai-agent' );
+						return $date ? $date->date_i18n( 'Y-m-d H:i' ) : __( 'Never', 'harbormaster' );
 					}
 				),
 			),
 			array(
-				__( 'Free shipping', 'mcp-ai-agent' ),
+				__( 'Free shipping', 'harbormaster' ),
 				$show(
 					static function ( \WC_Coupon $coupon ): string {
-						return $coupon->get_free_shipping( 'edit' ) ? __( 'Yes', 'mcp-ai-agent' ) : __( 'No', 'mcp-ai-agent' );
+						return $coupon->get_free_shipping( 'edit' ) ? __( 'Yes', 'harbormaster' ) : __( 'No', 'harbormaster' );
 					}
 				),
 			),
@@ -1839,11 +1839,11 @@ final class WooCommerceWrites {
 
 		$lists = array();
 		foreach ( array(
-			'product_ids'                 => __( 'Products', 'mcp-ai-agent' ),
-			'excluded_product_ids'        => __( 'Excluded products', 'mcp-ai-agent' ),
-			'product_categories'          => __( 'Categories', 'mcp-ai-agent' ),
-			'excluded_product_categories' => __( 'Excluded categories', 'mcp-ai-agent' ),
-			'email_restrictions'          => __( 'Allowed emails', 'mcp-ai-agent' ),
+			'product_ids'                 => __( 'Products', 'harbormaster' ),
+			'excluded_product_ids'        => __( 'Excluded products', 'harbormaster' ),
+			'product_categories'          => __( 'Categories', 'harbormaster' ),
+			'excluded_product_categories' => __( 'Excluded categories', 'harbormaster' ),
+			'email_restrictions'          => __( 'Allowed emails', 'harbormaster' ),
 		) as $key => $label ) {
 			$now     = self::restriction_items( $after, $key );
 			$changed = null !== $before && self::restriction_items( $before, $key ) !== $now;
@@ -1851,10 +1851,10 @@ final class WooCommerceWrites {
 				continue;
 			}
 			/* translators: %s: name of a coupon restriction, such as Products */
-			$lists[] = array( $changed ? sprintf( __( '%s (changed)', 'mcp-ai-agent' ), $label ) : $label, $now );
+			$lists[] = array( $changed ? sprintf( __( '%s (changed)', 'harbormaster' ), $label ) : $label, $now );
 		}
 		if ( ! $lists ) {
-			$lists[] = array( __( 'Restrictions', 'mcp-ai-agent' ), array() );
+			$lists[] = array( __( 'Restrictions', 'harbormaster' ), array() );
 		}
 
 		return array(
@@ -1897,15 +1897,15 @@ final class WooCommerceWrites {
 	 */
 	private static function product_facts( \WC_Product $before, \WC_Product $after ): array {
 		$facts = array(
-			array( __( 'Regular price', 'mcp-ai-agent' ), self::arrow( self::price_text( (string) $before->get_regular_price( 'edit' ) ), self::price_text( (string) $after->get_regular_price( 'edit' ) ) ) ),
-			array( __( 'Sale price', 'mcp-ai-agent' ), self::arrow( self::price_text( (string) $before->get_sale_price( 'edit' ) ), self::price_text( (string) $after->get_sale_price( 'edit' ) ) ) ),
+			array( __( 'Regular price', 'harbormaster' ), self::arrow( self::price_text( (string) $before->get_regular_price( 'edit' ) ), self::price_text( (string) $after->get_regular_price( 'edit' ) ) ) ),
+			array( __( 'Sale price', 'harbormaster' ), self::arrow( self::price_text( (string) $before->get_sale_price( 'edit' ) ), self::price_text( (string) $after->get_sale_price( 'edit' ) ) ) ),
 		);
 		$dates = self::arrow( self::sale_dates( $before ), self::sale_dates( $after ) );
-		if ( __( 'none', 'mcp-ai-agent' ) !== $dates ) {
-			$facts[] = array( __( 'Sale dates', 'mcp-ai-agent' ), $dates );
+		if ( __( 'none', 'harbormaster' ) !== $dates ) {
+			$facts[] = array( __( 'Sale dates', 'harbormaster' ), $dates );
 		}
-		$facts[] = array( __( 'Stock', 'mcp-ai-agent' ), self::arrow( self::stock_text( $before ), self::stock_text( $after ) ) );
-		$facts[] = array( __( 'Status', 'mcp-ai-agent' ), self::arrow( self::status_name( (string) $before->get_status( 'edit' ) ), self::status_name( (string) $after->get_status( 'edit' ) ) ) );
+		$facts[] = array( __( 'Stock', 'harbormaster' ), self::arrow( self::stock_text( $before ), self::stock_text( $after ) ) );
+		$facts[] = array( __( 'Status', 'harbormaster' ), self::arrow( self::status_name( (string) $before->get_status( 'edit' ) ), self::status_name( (string) $after->get_status( 'edit' ) ) ) );
 		return $facts;
 	}
 
@@ -1918,18 +1918,18 @@ final class WooCommerceWrites {
 	}
 
 	private static function price_text( string $price ): string {
-		return '' === $price ? __( 'none', 'mcp-ai-agent' ) : $price . ' ' . get_woocommerce_currency();
+		return '' === $price ? __( 'none', 'harbormaster' ) : $price . ' ' . get_woocommerce_currency();
 	}
 
 	private static function limit_text( int $limit ): string {
-		return $limit > 0 ? (string) $limit : __( 'Unlimited', 'mcp-ai-agent' );
+		return $limit > 0 ? (string) $limit : __( 'Unlimited', 'harbormaster' );
 	}
 
 	private static function sale_dates( \WC_Product $product ): string {
 		$from = $product->get_date_on_sale_from( 'edit' );
 		$to   = $product->get_date_on_sale_to( 'edit' );
 		if ( ! $from && ! $to ) {
-			return __( 'none', 'mcp-ai-agent' );
+			return __( 'none', 'harbormaster' );
 		}
 		return ( $from ? $from->date_i18n( 'Y-m-d H:i' ) : '…' ) . ' – ' . ( $to ? $to->date_i18n( 'Y-m-d H:i' ) : '…' );
 	}
@@ -1937,7 +1937,7 @@ final class WooCommerceWrites {
 	private static function stock_text( \WC_Product $product ): string {
 		$manage = $product->get_manage_stock( 'edit' );
 		if ( 'parent' === $manage ) {
-			return __( 'Follows the parent product', 'mcp-ai-agent' );
+			return __( 'Follows the parent product', 'harbormaster' );
 		}
 		$status  = (string) $product->get_stock_status( 'edit' );
 		$options = wc_get_product_stock_status_options();
@@ -1946,7 +1946,7 @@ final class WooCommerceWrites {
 			return $label;
 		}
 		/* translators: 1: stock status such as In stock, 2: quantity */
-		return sprintf( __( '%1$s, quantity %2$s', 'mcp-ai-agent' ), $label, (string) $product->get_stock_quantity( 'edit' ) );
+		return sprintf( __( '%1$s, quantity %2$s', 'harbormaster' ), $label, (string) $product->get_stock_quantity( 'edit' ) );
 	}
 
 	private static function status_name( string $status ): string {

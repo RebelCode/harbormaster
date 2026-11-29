@@ -1,10 +1,10 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Migration\Sources\WspMcpAiAgentsConnector;
-use RebelCode\McpAiAgent\Schema;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Migration\Sources\WspMcpAiAgentsConnector;
+use RebelCode\Harbormaster\Schema;
+use RebelCode\Harbormaster\Settings;
 
 require_once __DIR__ . '/class-migration-source-testcase.php';
 
@@ -155,20 +155,20 @@ class Test_Migration_Wsp extends Migration_Source_Testcase {
 		);
 		$plan = $this->source->plan();
 
-		$this->assertContains( 'mcp-ai-agent/trash-post', $plan->data['disable'], 'both tools behind it are off' );
-		$this->assertNotContains( 'mcp-ai-agent/list-posts', $plan->data['disable'], 'get-pages is still on' );
-		$this->assertNotContains( 'mcp-ai-agent/get-post', $plan->data['disable'] );
+		$this->assertContains( 'harbormaster/trash-post', $plan->data['disable'], 'both tools behind it are off' );
+		$this->assertNotContains( 'harbormaster/list-posts', $plan->data['disable'], 'get-pages is still on' );
+		$this->assertNotContains( 'harbormaster/get-post', $plan->data['disable'] );
 
 		$this->source->run( $plan );
-		$this->assertContains( 'mcp-ai-agent/trash-post', Settings::get( 'disabled_abilities' ) );
+		$this->assertContains( 'harbormaster/trash-post', Settings::get( 'disabled_abilities' ) );
 	}
 
 	public function test_a_tool_the_plugin_never_saved_a_switch_for_is_no_evidence(): void {
 		update_option( 'wsp_mcp_abilities', array( 'wsp/delete-post' => false ) );
 		$plan = $this->source->plan();
 
-		$this->assertSame( array( 'mcp-ai-agent/trash-post' ), $plan->data['disable'], 'the only stored switch behind trash-post says off; nothing else has a stored switch' );
-		$this->assertNotContains( 'mcp-ai-agent/get-post', $plan->data['disable'] );
+		$this->assertSame( array( 'harbormaster/trash-post' ), $plan->data['disable'], 'the only stored switch behind trash-post says off; nothing else has a stored switch' );
+		$this->assertNotContains( 'harbormaster/get-post', $plan->data['disable'] );
 	}
 
 	public function test_a_site_that_never_saved_its_switches_changes_nothing(): void {

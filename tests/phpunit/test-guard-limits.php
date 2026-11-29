@@ -1,13 +1,13 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Abilities\GetSiteInfo;
-use RebelCode\McpAiAgent\Abilities\UpdatePost;
-use RebelCode\McpAiAgent\Safety\Context;
-use RebelCode\McpAiAgent\Safety\Guard;
-use RebelCode\McpAiAgent\Safety\GuardException;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Abilities\GetSiteInfo;
+use RebelCode\Harbormaster\Abilities\UpdatePost;
+use RebelCode\Harbormaster\Safety\Context;
+use RebelCode\Harbormaster\Safety\Guard;
+use RebelCode\Harbormaster\Safety\GuardException;
+use RebelCode\Harbormaster\Settings;
 
 class Test_Guard_Limits extends AbilitiesTestCase {
 
@@ -51,7 +51,7 @@ class Test_Guard_Limits extends AbilitiesTestCase {
 		Context::set( new Context( 'second', 'client-a', $this->admin_id ) );
 		$result = UpdatePost::execute( array( 'post_id' => $post_id, 'title' => 'three' ) );
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_rate_limited', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_rate_limited', $result->get_error_code() );
 
 		Context::set( new Context( 'third', 'client-b', $this->admin_id ) );
 		$this->agent_edit( $post_id, 'other client' );

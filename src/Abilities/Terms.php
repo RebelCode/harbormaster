@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Abilities;
+namespace RebelCode\Harbormaster\Abilities;
 
-use RebelCode\McpAiAgent\Safety\ApprovalMode;
+use RebelCode\Harbormaster\Safety\ApprovalMode;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -15,7 +15,7 @@ final class Terms {
 	public static function register(): void {
 		$tax  = array(
 			'type'        => 'string',
-			'description' => __( 'Taxonomy slug, for example category or post_tag.', 'mcp-ai-agent' ),
+			'description' => __( 'Taxonomy slug, for example category or post_tag.', 'harbormaster' ),
 		);
 		$edit = array(
 			'name'        => array( 'type' => 'string' ),
@@ -27,8 +27,8 @@ final class Terms {
 		Support::register(
 			'list-terms',
 			array(
-				'label'       => __( 'List terms', 'mcp-ai-agent' ),
-				'description' => __( 'List categories, tags or terms of any public taxonomy. Returns id, name, slug, taxonomy and count by default; pass fields for description and parent.', 'mcp-ai-agent' ),
+				'label'       => __( 'List terms', 'harbormaster' ),
+				'description' => __( 'List categories, tags or terms of any public taxonomy. Returns id, name, slug, taxonomy and count by default; pass fields for description and parent.', 'harbormaster' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => Support::with_list_props(
 					array(
@@ -48,8 +48,8 @@ final class Terms {
 		Support::register(
 			'create-term',
 			array(
-				'label'       => __( 'Create term', 'mcp-ai-agent' ),
-				'description' => __( 'Create a category, tag or other term.', 'mcp-ai-agent' ),
+				'label'       => __( 'Create term', 'harbormaster' ),
+				'description' => __( 'Create a category, tag or other term.', 'harbormaster' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array_merge( array( 'taxonomy' => $tax ), $edit ),
 				'required'    => array( 'taxonomy', 'name' ),
@@ -61,8 +61,8 @@ final class Terms {
 		Support::register(
 			'update-term',
 			array(
-				'label'       => __( 'Update term', 'mcp-ai-agent' ),
-				'description' => __( 'Change the name, slug, description or parent of a term; fields you leave out stay as they are. Pass expected (the version from list-terms with fields including version) to refuse the change if the term was edited since you read it.', 'mcp-ai-agent' ),
+				'label'       => __( 'Update term', 'harbormaster' ),
+				'description' => __( 'Change the name, slug, description or parent of a term; fields you leave out stay as they are. Pass expected (the version from list-terms with fields including version) to refuse the change if the term was edited since you read it.', 'harbormaster' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array_merge(
 					array(
@@ -180,7 +180,7 @@ final class Terms {
 		$input = Support::arr( $input );
 		$tax   = self::taxonomy( $input );
 		if ( ! $tax ) {
-			return Support::error( 'bad_taxonomy', __( 'That taxonomy is not available.', 'mcp-ai-agent' ) );
+			return Support::error( 'bad_taxonomy', __( 'That taxonomy is not available.', 'harbormaster' ) );
 		}
 		list( $limit, $page ) = Support::paging( $input );
 		$args                 = array(
@@ -221,7 +221,7 @@ final class Terms {
 		$input = Support::arr( $input );
 		$tax   = self::taxonomy( $input );
 		if ( ! $tax ) {
-			return Support::error( 'bad_taxonomy', __( 'That taxonomy is not available.', 'mcp-ai-agent' ) );
+			return Support::error( 'bad_taxonomy', __( 'That taxonomy is not available.', 'harbormaster' ) );
 		}
 		$denied = Write::guard( Registry::PREFIX . 'create-term', $input, ApprovalMode::published_edits_need_approval() );
 		if ( $denied ) {
@@ -260,7 +260,7 @@ final class Terms {
 			}
 		}
 		if ( ! $args ) {
-			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'mcp-ai-agent' ) );
+			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'harbormaster' ) );
 		}
 		return Write::run(
 			array(

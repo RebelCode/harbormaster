@@ -2,11 +2,11 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Safety;
+namespace RebelCode\Harbormaster\Safety;
 
-use RebelCode\McpAiAgent\Packs\Packs;
-use RebelCode\McpAiAgent\Profiles\Profiles;
-use RebelCode\McpAiAgent\Schema;
+use RebelCode\Harbormaster\Packs\Packs;
+use RebelCode\Harbormaster\Profiles\Profiles;
+use RebelCode\Harbormaster\Schema;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -42,6 +42,6 @@ final class Audit {
 		 * @param array<string,mixed> $data
 		 * @param Context|null        $context
 		 */
-		do_action( 'mcpaa_audit_logged', $event, $data, $context );
+		do_action( 'harbormaster_audit_logged', $event, $data, $context );
 	}
 }

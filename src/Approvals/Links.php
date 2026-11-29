@@ -2,10 +2,10 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Approvals;
+namespace RebelCode\Harbormaster\Approvals;
 
-use RebelCode\McpAiAgent\Safety\Retention;
-use RebelCode\McpAiAgent\Schema;
+use RebelCode\Harbormaster\Safety\Retention;
+use RebelCode\Harbormaster\Schema;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -103,6 +103,6 @@ final class Links {
 	}
 
 	private static function sign( string $secret, int $approval_id, string $action, string $recipient, string $expires ): string {
-		return hash_hmac( 'sha256', implode( '|', array( 'mcpaa-approval-link', $approval_id, $action, strtolower( $recipient ), $expires, $secret ) ), wp_salt( 'auth' ) );
+		return hash_hmac( 'sha256', implode( '|', array( 'harbormaster-approval-link', $approval_id, $action, strtolower( $recipient ), $expires, $secret ) ), wp_salt( 'auth' ) );
 	}
 }

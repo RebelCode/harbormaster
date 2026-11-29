@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Abilities;
+namespace RebelCode\Harbormaster\Abilities;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -76,13 +76,13 @@ final class Support {
 			'fields' => array(
 				'type'        => 'array',
 				'items'       => array( 'type' => 'string' ),
-				'description' => __( 'Fields to return. Leave out for the compact default.', 'mcp-ai-agent' ),
+				'description' => __( 'Fields to return. Leave out for the compact default.', 'harbormaster' ),
 			),
 			'limit'  => array(
 				'type'        => 'integer',
 				'minimum'     => 1,
 				'maximum'     => 100,
-				'description' => __( 'Items per page. Default 20.', 'mcp-ai-agent' ),
+				'description' => __( 'Items per page. Default 20.', 'harbormaster' ),
 			),
 			'page'   => array(
 				'type'    => 'integer',
@@ -142,12 +142,12 @@ final class Support {
 	}
 
 	public static function error( string $code, string $message, int $status = 400 ): \WP_Error {
-		return new \WP_Error( 'mcpaa_' . $code, $message, array( 'status' => $status ) );
+		return new \WP_Error( 'harbormaster_' . $code, $message, array( 'status' => $status ) );
 	}
 
 	public static function not_found( string $what ): \WP_Error {
 		/* translators: %s: kind of object, e.g. post */
-		return self::error( 'not_found', sprintf( __( 'No %s with that ID.', 'mcp-ai-agent' ), $what ), 404 );
+		return self::error( 'not_found', sprintf( __( 'No %s with that ID.', 'harbormaster' ), $what ), 404 );
 	}
 
 	public static function text( string $value ): string {

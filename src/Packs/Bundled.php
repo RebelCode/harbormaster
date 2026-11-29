@@ -2,13 +2,13 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Packs;
+namespace RebelCode\Harbormaster\Packs;
 
-use RebelCode\McpAiAgent\Abilities\CustomFieldGroups;
-use RebelCode\McpAiAgent\Abilities\Redirects;
-use RebelCode\McpAiAgent\Abilities\SearchReplace;
-use RebelCode\McpAiAgent\Abilities\Seo;
-use RebelCode\McpAiAgent\Packs\Bundled\WooCommerce;
+use RebelCode\Harbormaster\Abilities\CustomFieldGroups;
+use RebelCode\Harbormaster\Abilities\Redirects;
+use RebelCode\Harbormaster\Abilities\SearchReplace;
+use RebelCode\Harbormaster\Abilities\Seo;
+use RebelCode\Harbormaster\Packs\Bundled\WooCommerce;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -19,10 +19,10 @@ final class Bundled {
 	 * function a third party uses.
 	 */
 	public static function register(): void {
-		mcpaa_register_pack( 'acf', CustomFieldGroups::pack() );
-		mcpaa_register_pack( 'yoast', Seo::pack() );
-		mcpaa_register_pack( 'yoast-premium', Redirects::pack() );
-		mcpaa_register_pack( 'swapline', SearchReplace::pack() );
-		mcpaa_register_pack( 'woocommerce', WooCommerce::pack() );
+		harbormaster_register_pack( 'acf', CustomFieldGroups::pack() );
+		harbormaster_register_pack( 'yoast', Seo::pack() );
+		harbormaster_register_pack( 'yoast-premium', Redirects::pack() );
+		harbormaster_register_pack( 'swapline', SearchReplace::pack() );
+		harbormaster_register_pack( 'woocommerce', WooCommerce::pack() );
 	}
 }
