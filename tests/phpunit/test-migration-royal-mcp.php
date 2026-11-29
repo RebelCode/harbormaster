@@ -1,12 +1,12 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Migration\Sources\Shared\LegacySource;
-use RebelCode\McpAiAgent\Migration\Sources\RoyalMcp;
-use RebelCode\McpAiAgent\Migration\State;
-use RebelCode\McpAiAgent\Schema;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Migration\Sources\Shared\LegacySource;
+use RebelCode\Harbormaster\Migration\Sources\RoyalMcp;
+use RebelCode\Harbormaster\Migration\State;
+use RebelCode\Harbormaster\Schema;
+use RebelCode\Harbormaster\Settings;
 
 require_once __DIR__ . '/class-legacy-source-testcase.php';
 
@@ -223,17 +223,17 @@ class Test_Migration_Royal_Mcp extends Legacy_Source_TestCase {
 
 	public function test_option_writes_off_switches_off_update_settings(): void {
 		$this->source->run( $this->source->plan() );
-		$this->assertNotContains( 'mcp-ai-agent/update-settings', Settings::get( 'disabled_abilities' ), 'no saved settings, nothing to read' );
+		$this->assertNotContains( 'harbormaster/update-settings', Settings::get( 'disabled_abilities' ), 'no saved settings, nothing to read' );
 
 		update_option( 'royal_mcp_settings', array( 'allow_option_writes' => true ) );
 		$this->source->run( $this->source->plan() );
-		$this->assertNotContains( 'mcp-ai-agent/update-settings', Settings::get( 'disabled_abilities' ) );
+		$this->assertNotContains( 'harbormaster/update-settings', Settings::get( 'disabled_abilities' ) );
 
 		update_option( 'royal_mcp_settings', array( 'enabled' => true ) );
 		$plan = $this->source->plan();
 		$this->assertSame( 1, $plan->sections['tools']['counts']['to_switch_off'] );
 		$this->source->run( $plan );
-		$this->assertSame( array( 'mcp-ai-agent/update-settings' ), Settings::get( 'disabled_abilities' ) );
+		$this->assertSame( array( 'harbormaster/update-settings' ), Settings::get( 'disabled_abilities' ) );
 	}
 
 	public function test_only_tool_calls_are_imported_with_original_time_and_no_ip(): void {
@@ -264,7 +264,7 @@ class Test_Migration_Royal_Mcp extends Legacy_Source_TestCase {
 		$this->assertSame( $this->a_day_ago, $row['created_at'] );
 		$data = json_decode( $row['data'], true );
 		$this->assertSame( 'wp_replace_in_post', $data['tool'] );
-		$this->assertSame( 'mcp-ai-agent/replace-in-post', $data['ability'] );
+		$this->assertSame( 'harbormaster/replace-in-post', $data['ability'] );
 		$this->assertSame( 'error', $data['status'] );
 		$this->assertSame( 'No match', $data['error'] );
 		$this->assertSame( $id, $data['source_id'] );
@@ -329,14 +329,14 @@ class Test_Migration_Royal_Mcp extends Legacy_Source_TestCase {
 
 	public function test_what_wp_mayor_calls_most_has_an_equivalent(): void {
 		$map = RoyalMcp::tool_map();
-		$this->assertSame( 'mcp-ai-agent/replace-in-post', $map['wp_replace_in_post']['ability'] );
-		$this->assertSame( 'mcp-ai-agent/get-acf-fields', $map['acf_get_fields']['ability'] );
-		$this->assertSame( 'mcp-ai-agent/update-acf-fields', $map['acf_update_field']['ability'] );
-		$this->assertSame( 'mcp-ai-agent/update-post-seo', $map['yoast_update_meta']['ability'] );
-		$this->assertSame( 'mcp-ai-agent/get-post-meta', $map['wp_get_post_meta']['ability'] );
-		$this->assertSame( 'mcp-ai-agent/get-post-blocks', $map['wp_get_block_outline']['ability'] );
-		$this->assertSame( 'mcp-ai-agent/update-post-blocks', $map['wp_insert_blocks']['ability'] );
-		$this->assertSame( 'mcp-ai-agent/list-posts', $map['wp_get_posts']['ability'] );
-		$this->assertSame( 'mcp-ai-agent/get-post', $map['wp_get_post']['ability'] );
+		$this->assertSame( 'harbormaster/replace-in-post', $map['wp_replace_in_post']['ability'] );
+		$this->assertSame( 'harbormaster/get-acf-fields', $map['acf_get_fields']['ability'] );
+		$this->assertSame( 'harbormaster/update-acf-fields', $map['acf_update_field']['ability'] );
+		$this->assertSame( 'harbormaster/update-post-seo', $map['yoast_update_meta']['ability'] );
+		$this->assertSame( 'harbormaster/get-post-meta', $map['wp_get_post_meta']['ability'] );
+		$this->assertSame( 'harbormaster/get-post-blocks', $map['wp_get_block_outline']['ability'] );
+		$this->assertSame( 'harbormaster/update-post-blocks', $map['wp_insert_blocks']['ability'] );
+		$this->assertSame( 'harbormaster/list-posts', $map['wp_get_posts']['ability'] );
+		$this->assertSame( 'harbormaster/get-post', $map['wp_get_post']['ability'] );
 	}
 }

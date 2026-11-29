@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Doctor;
+namespace RebelCode\Harbormaster\Doctor;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -22,7 +22,7 @@ final class Http {
 				'timeout'             => 10,
 				'redirection'         => 0,
 				'headers'             => array(),
-				'user-agent'          => 'MCP-AI-Agent-Doctor/' . MCPAA_VERSION,
+				'user-agent'          => 'Harbormaster-Doctor/' . HARBORMASTER_VERSION,
 				'limit_response_size' => 262144,
 			)
 		);

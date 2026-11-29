@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Abilities;
+namespace RebelCode\Harbormaster\Abilities;
 
 defined( 'ABSPATH' ) || exit;
 

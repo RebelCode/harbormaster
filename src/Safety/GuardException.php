@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Safety;
+namespace RebelCode\Harbormaster\Safety;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -76,7 +76,7 @@ final class GuardException extends \RuntimeException {
 		if ( null !== $this->approval_id ) {
 			$data['approval_id']   = $this->approval_id;
 			$data['approval_mode'] = $this->mode;
-			$data['approvals_url'] = admin_url( 'admin.php?page=mcp-ai-agent-approvals' );
+			$data['approvals_url'] = admin_url( 'admin.php?page=harbormaster-approvals' );
 			if ( '' !== $this->tier ) {
 				$data['approval_tier']    = $this->tier;
 				$data['approval_options'] = $this->options;
@@ -85,6 +85,6 @@ final class GuardException extends \RuntimeException {
 				$data['preview'] = $this->preview;
 			}
 		}
-		return new \WP_Error( 'mcpaa_' . $this->reason, $this->getMessage(), $data );
+		return new \WP_Error( 'harbormaster_' . $this->reason, $this->getMessage(), $data );
 	}
 }

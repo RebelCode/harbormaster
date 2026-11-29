@@ -2,12 +2,12 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Migration;
+namespace RebelCode\Harbormaster\Migration;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Manage MCP AI Agent.
+ * Manage Harbormaster.
  */
 final class Cli {
 
@@ -36,8 +36,8 @@ final class Cli {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp mcp-ai-agent migrate easy-mcp-ai --dry-run
-	 *     wp mcp-ai-agent migrate easy-mcp-ai --only=settings,tools
+	 *     wp harbormaster migrate easy-mcp-ai --dry-run
+	 *     wp harbormaster migrate easy-mcp-ai --only=settings,tools
 	 *
 	 * @param array<int,string>   $args
 	 * @param array<string,mixed> $assoc

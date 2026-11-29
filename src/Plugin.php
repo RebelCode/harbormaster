@@ -2,26 +2,26 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent;
+namespace RebelCode\Harbormaster;
 
-use RebelCode\McpAiAgent\Abilities\Registry;
-use RebelCode\McpAiAgent\Admin\Connect\Page;
-use RebelCode\McpAiAgent\Approvals\Endpoint;
-use RebelCode\McpAiAgent\Approvals\Links;
-use RebelCode\McpAiAgent\Approvals\Mailer;
-use RebelCode\McpAiAgent\Admin\Menu;
-use RebelCode\McpAiAgent\Admin\Screens\Screens;
-use RebelCode\McpAiAgent\Auth\DiscoveryProbe;
-use RebelCode\McpAiAgent\Auth\OAuth;
-use RebelCode\McpAiAgent\Digest\Digest;
-use RebelCode\McpAiAgent\Doctor\Doctor;
-use RebelCode\McpAiAgent\Profiles\Profiles;
-use RebelCode\McpAiAgent\Safety\Audit;
-use RebelCode\McpAiAgent\Safety\Context;
-use RebelCode\McpAiAgent\Safety\ExecutionGate;
-use RebelCode\McpAiAgent\Safety\Privacy;
-use RebelCode\McpAiAgent\Safety\Retention;
-use RebelCode\McpAiAgent\ToolGate\Gate;
+use RebelCode\Harbormaster\Abilities\Registry;
+use RebelCode\Harbormaster\Admin\Connect\Page;
+use RebelCode\Harbormaster\Approvals\Endpoint;
+use RebelCode\Harbormaster\Approvals\Links;
+use RebelCode\Harbormaster\Approvals\Mailer;
+use RebelCode\Harbormaster\Admin\Menu;
+use RebelCode\Harbormaster\Admin\Screens\Screens;
+use RebelCode\Harbormaster\Auth\DiscoveryProbe;
+use RebelCode\Harbormaster\Auth\OAuth;
+use RebelCode\Harbormaster\Digest\Digest;
+use RebelCode\Harbormaster\Doctor\Doctor;
+use RebelCode\Harbormaster\Profiles\Profiles;
+use RebelCode\Harbormaster\Safety\Audit;
+use RebelCode\Harbormaster\Safety\Context;
+use RebelCode\Harbormaster\Safety\ExecutionGate;
+use RebelCode\Harbormaster\Safety\Privacy;
+use RebelCode\Harbormaster\Safety\Retention;
+use RebelCode\Harbormaster\ToolGate\Gate;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -39,7 +39,7 @@ final class Plugin {
 		add_action( 'plugins_loaded', array( Server::class, 'boot' ) );
 
 		Profiles::boot();
-		require_once MCPAA_DIR . 'src/Packs/api.php';
+		require_once HARBORMASTER_DIR . 'src/Packs/api.php';
 
 		Context::boot();
 		Registry::boot();
@@ -59,7 +59,7 @@ final class Plugin {
 		add_action( 'wp_before_execute_ability', array( __CLASS__, 'audit_tool_call' ), 10, 1 );
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
-			\WP_CLI::add_command( 'mcp-ai-agent', Migration\Cli::class );
+			\WP_CLI::add_command( 'harbormaster', Migration\Cli::class );
 		}
 
 		if ( is_admin() ) {

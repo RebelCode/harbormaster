@@ -2,10 +2,10 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Safety;
+namespace RebelCode\Harbormaster\Safety;
 
-use RebelCode\McpAiAgent\Abilities\Catalog;
-use RebelCode\McpAiAgent\Packs\Packs;
+use RebelCode\Harbormaster\Abilities\Catalog;
+use RebelCode\Harbormaster\Packs\Packs;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -73,10 +73,10 @@ final class Tier {
 
 	public static function label( string $tier ): string {
 		$labels = array(
-			self::LOW         => __( 'Low-risk edit', 'mcp-ai-agent' ),
-			self::DESTRUCTIVE => __( 'Destructive change', 'mcp-ai-agent' ),
-			self::ALWAYS      => __( 'Always asks', 'mcp-ai-agent' ),
-			self::BRIDGED     => __( 'Another plugin\'s change', 'mcp-ai-agent' ),
+			self::LOW         => __( 'Low-risk edit', 'harbormaster' ),
+			self::DESTRUCTIVE => __( 'Destructive change', 'harbormaster' ),
+			self::ALWAYS      => __( 'Always asks', 'harbormaster' ),
+			self::BRIDGED     => __( 'Another plugin\'s change', 'harbormaster' ),
 		);
 		return $labels[ $tier ] ?? '';
 	}

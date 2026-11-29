@@ -2,21 +2,21 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Safety;
+namespace RebelCode\Harbormaster\Safety;
 
-use RebelCode\McpAiAgent\Schema;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Schema;
+use RebelCode\Harbormaster\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
 final class Retention {
 
-	public const HOOK = 'mcpaa_prune_audit';
+	public const HOOK = 'harbormaster_prune_audit';
 
 	public static function boot(): void {
 		add_action( self::HOOK, array( __CLASS__, 'prune' ) );
 		add_action( self::HOOK, array( Guard::class, 'prune_counters' ) );
-		add_action( self::HOOK, array( \RebelCode\McpAiAgent\Abilities\Media::class, 'prune_upload_tokens' ) );
+		add_action( self::HOOK, array( \RebelCode\Harbormaster\Abilities\Media::class, 'prune_upload_tokens' ) );
 		add_action( 'init', array( __CLASS__, 'schedule' ) );
 	}
 

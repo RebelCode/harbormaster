@@ -1,8 +1,8 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Safety\Journal;
+use RebelCode\Harbormaster\Safety\Journal;
 
 class Test_Seo_Primary_Term extends AbilitiesTestCase {
 
@@ -53,11 +53,11 @@ class Test_Seo_Primary_Term extends AbilitiesTestCase {
 
 		$unassigned = $this->run_ability( 'update-post-seo', array( 'post_id' => $id, 'primary_term' => array( 'taxonomy' => 'category', 'term_id' => $c ) ) );
 		$this->assertWPError( $unassigned );
-		$this->assertSame( 'mcpaa_term_not_assigned', $unassigned->get_error_code() );
+		$this->assertSame( 'harbormaster_term_not_assigned', $unassigned->get_error_code() );
 
 		$missing = $this->run_ability( 'update-post-seo', array( 'post_id' => $id, 'primary_term' => array( 'taxonomy' => 'category', 'term_id' => 999999 ) ) );
 		$this->assertWPError( $missing );
-		$this->assertSame( 'mcpaa_term_not_found', $missing->get_error_code() );
+		$this->assertSame( 'harbormaster_term_not_found', $missing->get_error_code() );
 
 		$tag = self::factory()->tag->create();
 		wp_set_object_terms( $id, array( $tag ), 'post_tag' );
@@ -66,7 +66,7 @@ class Test_Seo_Primary_Term extends AbilitiesTestCase {
 
 		$bad_tax = $this->run_ability( 'update-post-seo', array( 'post_id' => $id, 'primary_term' => array( 'taxonomy' => 'nope', 'term_id' => $c ) ) );
 		$this->assertWPError( $bad_tax );
-		$this->assertSame( 'mcpaa_bad_taxonomy', $bad_tax->get_error_code() );
+		$this->assertSame( 'harbormaster_bad_taxonomy', $bad_tax->get_error_code() );
 
 		$this->assertFalse( metadata_exists( 'post', $id, '_yoast_wpseo_primary_category' ) );
 	}

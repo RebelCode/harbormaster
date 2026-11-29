@@ -6,7 +6,7 @@
 	beStrictAboutTestsThatDoNotTestAnything="true"
 	>
 	<testsuites>
-		<testsuite name="mcp-ai-agent">
+		<testsuite name="harbormaster">
 			<directory prefix="test-" suffix=".php">./tests/phpunit/</directory>
 		</testsuite>
 	</testsuites>

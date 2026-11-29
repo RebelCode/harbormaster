@@ -2,11 +2,11 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Safety;
+namespace RebelCode\Harbormaster\Safety;
 
-use RebelCode\McpAiAgent\Profiles\Profiles;
-use RebelCode\McpAiAgent\Schema;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Profiles\Profiles;
+use RebelCode\Harbormaster\Schema;
+use RebelCode\Harbormaster\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -45,7 +45,7 @@ final class Guard {
 		self::$call_counted = true;
 		$per_minute         = Profiles::limit( 'calls_per_minute' );
 		if ( $per_minute > 0 && ! self::take_minute( $context->user_id(), $context->client_id(), $per_minute ) ) {
-			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'Too many calls in the last minute. Wait a minute and try again.', 'mcp-ai-agent' ) );
+			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'Too many calls in the last minute. Wait a minute and try again.', 'harbormaster' ) );
 		}
 	}
 
@@ -94,16 +94,16 @@ final class Guard {
 		$session_id = $context ? $context->session_id() : '';
 
 		if ( Settings::get( 'kill_switch' ) ) {
-			self::refuse( $ability, GuardException::KILL_SWITCH, __( 'The site owner has paused all AI agent changes.', 'mcp-ai-agent' ) );
+			self::refuse( $ability, GuardException::KILL_SWITCH, __( 'The site owner has paused all AI agent changes.', 'harbormaster' ) );
 		}
 		if ( in_array( $ability, (array) Settings::get( 'disabled_abilities' ), true ) ) {
-			self::refuse( $ability, GuardException::FORBIDDEN, __( 'This tool is turned off on this site.', 'mcp-ai-agent' ) );
+			self::refuse( $ability, GuardException::FORBIDDEN, __( 'This tool is turned off on this site.', 'harbormaster' ) );
 		}
 		if ( ! Profiles::allows( $ability ) ) {
-			self::refuse( $ability, GuardException::FORBIDDEN, __( 'This connection is not allowed to use this tool.', 'mcp-ai-agent' ) );
+			self::refuse( $ability, GuardException::FORBIDDEN, __( 'This connection is not allowed to use this tool.', 'harbormaster' ) );
 		}
 		if ( Settings::get( 'read_only_mode' ) ) {
-			self::refuse( $ability, GuardException::FORBIDDEN, __( 'The site is in read-only mode. AI agents can read but not change anything.', 'mcp-ai-agent' ) );
+			self::refuse( $ability, GuardException::FORBIDDEN, __( 'The site is in read-only mode. AI agents can read but not change anything.', 'harbormaster' ) );
 		}
 
 		$per_minute = Profiles::limit( 'calls_per_minute' );
@@ -111,15 +111,15 @@ final class Guard {
 			$bucket = 'm:' . md5( $user_id . '|' . $client_id . '|' . Profiles::active_id() ) . ':' . (int) floor( time() / MINUTE_IN_SECONDS );
 			$seen   = self::limit( $bucket, $per_minute, 0, 2 * MINUTE_IN_SECONDS )['used'];
 			if ( $seen >= $per_minute ) {
-				self::refuse( $ability, GuardException::RATE_LIMITED, __( 'Too many changes in the last minute. Wait a minute and try again.', 'mcp-ai-agent' ) );
+				self::refuse( $ability, GuardException::RATE_LIMITED, __( 'Too many changes in the last minute. Wait a minute and try again.', 'harbormaster' ) );
 			}
 		}
 		$per_session = Profiles::limit( 'writes_per_session' );
 		if ( $per_session > 0 && '' !== $session_id && self::session_limit( $session_id, $per_session )['used'] >= $per_session ) {
-			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'This session has reached its limit of changes. Start a new session to continue.', 'mcp-ai-agent' ) );
+			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'This session has reached its limit of changes. Start a new session to continue.', 'harbormaster' ) );
 		}
 		if ( $per_session > 0 && null !== $context && self::hour_limit( $user_id, $client_id, $per_session )['used'] >= $per_session ) {
-			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'This connection has reached its limit of changes for the last hour. Try again later.', 'mcp-ai-agent' ) );
+			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'This connection has reached its limit of changes for the last hour. Try again later.', 'harbormaster' ) );
 		}
 	}
 
@@ -135,31 +135,31 @@ final class Guard {
 		$session_id = $context ? $context->session_id() : '';
 
 		if ( Settings::get( 'kill_switch' ) ) {
-			self::refuse( $ability, GuardException::KILL_SWITCH, __( 'The site owner has paused all AI agent changes.', 'mcp-ai-agent' ) );
+			self::refuse( $ability, GuardException::KILL_SWITCH, __( 'The site owner has paused all AI agent changes.', 'harbormaster' ) );
 		}
 
 		if ( in_array( $ability, (array) Settings::get( 'disabled_abilities' ), true ) ) {
-			self::refuse( $ability, GuardException::FORBIDDEN, __( 'This tool is turned off on this site.', 'mcp-ai-agent' ) );
+			self::refuse( $ability, GuardException::FORBIDDEN, __( 'This tool is turned off on this site.', 'harbormaster' ) );
 		}
 
 		if ( ! Profiles::allows( $ability ) ) {
-			self::refuse( $ability, GuardException::FORBIDDEN, __( 'This connection is not allowed to use this tool.', 'mcp-ai-agent' ) );
+			self::refuse( $ability, GuardException::FORBIDDEN, __( 'This connection is not allowed to use this tool.', 'harbormaster' ) );
 		}
 
 		if ( Settings::get( 'read_only_mode' ) ) {
-			self::refuse( $ability, GuardException::FORBIDDEN, __( 'The site is in read-only mode. AI agents can read but not change anything.', 'mcp-ai-agent' ) );
+			self::refuse( $ability, GuardException::FORBIDDEN, __( 'The site is in read-only mode. AI agents can read but not change anything.', 'harbormaster' ) );
 		}
 
 		$per_minute = Profiles::limit( 'calls_per_minute' );
 		if ( ! ( self::$call_counted && null !== $context ) && $per_minute > 0 && ! self::take_minute( $user_id, $client_id, $per_minute ) ) {
-			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'Too many changes in the last minute. Wait a minute and try again.', 'mcp-ai-agent' ) );
+			self::refuse( $ability, GuardException::RATE_LIMITED, __( 'Too many changes in the last minute. Wait a minute and try again.', 'harbormaster' ) );
 		}
 
 		$per_session = Profiles::limit( 'writes_per_session' );
 		$room        = PHP_INT_MAX;
 		$limits      = array();
-		$session_out = __( 'This session has reached its limit of changes. Start a new session to continue.', 'mcp-ai-agent' );
-		$hour_out    = __( 'This connection has reached its limit of changes for the last hour. Try again later.', 'mcp-ai-agent' );
+		$session_out = __( 'This session has reached its limit of changes. Start a new session to continue.', 'harbormaster' );
+		$hour_out    = __( 'This connection has reached its limit of changes for the last hour. Try again later.', 'harbormaster' );
 		if ( $per_session > 0 && '' !== $session_id ) {
 			$limit = self::session_limit( $session_id, $per_session );
 			if ( $limit['used'] >= $per_session ) {
@@ -278,11 +278,11 @@ final class Guard {
 			)
 		);
 
-		$url = admin_url( 'admin.php?page=mcp-ai-agent-approvals' );
+		$url = admin_url( 'admin.php?page=harbormaster-approvals' );
 		if ( $grantable ) {
 			$message = sprintf(
 				/* translators: 1: approval request id, 2: approval mode name, 3: Approvals screen URL, 4: number of changes, 5: time span such as "2 hours" */
-				__( 'This change needs the site owner\'s approval (request #%1$d, mode: %2$s). Ask a site administrator to open MCP AI Agent > Approvals (%3$s) and either approve this one, or approve all low-risk edits for this session (up to %4$d changes within %5$s), then repeat the same call.', 'mcp-ai-agent' ),
+				__( 'This change needs the site owner\'s approval (request #%1$d, mode: %2$s). Ask a site administrator to open Harbormaster > Approvals (%3$s) and either approve this one, or approve all low-risk edits for this session (up to %4$d changes within %5$s), then repeat the same call.', 'harbormaster' ),
 				$approval_id,
 				ApprovalMode::label( $mode ),
 				$url,
@@ -292,7 +292,7 @@ final class Guard {
 		} else {
 			$message = sprintf(
 				/* translators: 1: approval request id, 2: approval mode name, 3: Approvals screen URL */
-				__( 'This change needs the site owner\'s approval (request #%1$d, mode: %2$s). Changes like this are approved one at a time: ask a site administrator to approve this one under MCP AI Agent > Approvals (%3$s), then repeat the same call.', 'mcp-ai-agent' ),
+				__( 'This change needs the site owner\'s approval (request #%1$d, mode: %2$s). Changes like this are approved one at a time: ask a site administrator to approve this one under Harbormaster > Approvals (%3$s), then repeat the same call.', 'harbormaster' ),
 				$approval_id,
 				ApprovalMode::label( $mode ),
 				$url
@@ -301,19 +301,19 @@ final class Guard {
 		if ( $batch ) {
 			$message = sprintf(
 				/* translators: %d: number of changes the call makes */
-				__( 'This call makes %d changes, more than this session has left, so it needs its own approval.', 'mcp-ai-agent' ),
+				__( 'This call makes %d changes, more than this session has left, so it needs its own approval.', 'harbormaster' ),
 				$writes
 			) . ' ' . $message;
 		} elseif ( $exhausted ) {
-			$message = __( 'The session approval for low-risk edits has used all its changes.', 'mcp-ai-agent' ) . ' ' . $message;
+			$message = __( 'The session approval for low-risk edits has used all its changes.', 'harbormaster' ) . ' ' . $message;
 		}
 		if ( $stale ) {
-			$message = __( 'The earlier approval for this call no longer applies: what it changes is different from when it was approved, or the call now carries more risk.', 'mcp-ai-agent' ) . ' ' . $message;
+			$message = __( 'The earlier approval for this call no longer applies: what it changes is different from when it was approved, or the call now carries more risk.', 'harbormaster' ) . ' ' . $message;
 		}
 		$preview = Preview::text( $request['preview'] );
 		if ( '' !== $preview ) {
 			/* translators: %s: what the change will do, several lines */
-			$message .= "\n\n" . sprintf( __( 'What it will do, to show the user:%s', 'mcp-ai-agent' ), "\n" . $preview );
+			$message .= "\n\n" . sprintf( __( 'What it will do, to show the user:%s', 'harbormaster' ), "\n" . $preview );
 		}
 		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- the message is returned to the MCP client as a JSON error, never printed as HTML; escaping would encode apostrophes in it.
 		$refusal = new GuardException( GuardException::APPROVAL_REQUIRED, $message, $approval_id );
@@ -680,7 +680,7 @@ final class Guard {
 			 *
 			 * @param int $id The approval id.
 			 */
-			do_action( 'mcpaa_approval_created', $id );
+			do_action( 'harbormaster_approval_created', $id );
 		}
 		return array(
 			'id'      => $id,

@@ -2,13 +2,13 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Admin\Screens;
+namespace RebelCode\Harbormaster\Admin\Screens;
 
-use RebelCode\McpAiAgent\Admin\Menu;
-use RebelCode\McpAiAgent\Migration\Importer;
-use RebelCode\McpAiAgent\Migration\Registry as MigrationRegistry;
-use RebelCode\McpAiAgent\Safety\Audit;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Admin\Menu;
+use RebelCode\Harbormaster\Migration\Importer;
+use RebelCode\Harbormaster\Migration\Registry as MigrationRegistry;
+use RebelCode\Harbormaster\Safety\Audit;
+use RebelCode\Harbormaster\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -18,7 +18,7 @@ final class Screens {
 
 	public static function boot(): void {
 		foreach ( self::PAGES as $page ) {
-			add_action( 'mcpaa_admin_page_' . self::slug( $page ), array( __CLASS__, 'render_' . $page ) );
+			add_action( 'harbormaster_admin_page_' . self::slug( $page ), array( __CLASS__, 'render_' . $page ) );
 		}
 		add_action( 'admin_menu', array( __CLASS__, 'add_pending_badge' ), 99 );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue' ) );
@@ -89,22 +89,22 @@ final class Screens {
 			return;
 		}
 		wp_enqueue_style( 'revisions' );
-		wp_enqueue_style( 'mcpaa-admin', MCPAA_URL . 'assets/admin/admin.css', array(), MCPAA_VERSION . '.' . filemtime( MCPAA_DIR . 'assets/admin/admin.css' ) );
-		wp_enqueue_script( 'mcpaa-admin', MCPAA_URL . 'assets/admin/admin.js', array(), MCPAA_VERSION . '.' . filemtime( MCPAA_DIR . 'assets/admin/admin.js' ), true );
-		wp_localize_script( 'mcpaa-admin', 'mcpaaAdmin', array( 'confirmLabel' => __( 'Click again to confirm', 'mcp-ai-agent' ) ) );
+		wp_enqueue_style( 'harbormaster-admin', HARBORMASTER_URL . 'assets/admin/admin.css', array(), HARBORMASTER_VERSION . '.' . filemtime( HARBORMASTER_DIR . 'assets/admin/admin.css' ) );
+		wp_enqueue_script( 'harbormaster-admin', HARBORMASTER_URL . 'assets/admin/admin.js', array(), HARBORMASTER_VERSION . '.' . filemtime( HARBORMASTER_DIR . 'assets/admin/admin.js' ), true );
+		wp_localize_script( 'harbormaster-admin', 'harbormasterAdmin', array( 'confirmLabel' => __( 'Click again to confirm', 'harbormaster' ) ) );
 	}
 
 	public static function header( string $title ): void {
-		echo '<div class="wrap mcpaa-wrap">';
+		echo '<div class="wrap harbormaster-wrap">';
 		echo '<h1 class="wp-heading-inline">' . esc_html( $title ) . '</h1><hr class="wp-header-end">';
 		self::notice();
 		if ( Settings::get( 'kill_switch' ) ) {
-			echo '<div class="notice notice-error inline mcpaa-kill-banner"><p><strong>' . esc_html__( 'Kill switch is on.', 'mcp-ai-agent' ) . '</strong> '
-				. esc_html__( 'Every change by AI agents is refused until you turn it off under Settings.', 'mcp-ai-agent' ) . '</p></div>';
+			echo '<div class="notice notice-error inline harbormaster-kill-banner"><p><strong>' . esc_html__( 'Kill switch is on.', 'harbormaster' ) . '</strong> '
+				. esc_html__( 'Every change by AI agents is refused until you turn it off under Settings.', 'harbormaster' ) . '</p></div>';
 		}
 		if ( Settings::get( 'read_only_mode' ) ) {
-			echo '<div class="notice notice-warning inline"><p><strong>' . esc_html__( 'Read-only mode is on.', 'mcp-ai-agent' ) . '</strong> '
-				. esc_html__( 'AI agents can read the site, and every tool that changes something is off.', 'mcp-ai-agent' ) . '</p></div>';
+			echo '<div class="notice notice-warning inline"><p><strong>' . esc_html__( 'Read-only mode is on.', 'harbormaster' ) . '</strong> '
+				. esc_html__( 'AI agents can read the site, and every tool that changes something is off.', 'harbormaster' ) . '</p></div>';
 		}
 	}
 
@@ -120,46 +120,46 @@ final class Screens {
 
 	public static function notice(): void {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$code = isset( $_GET['mcpaa_notice'] ) ? sanitize_key( wp_unslash( $_GET['mcpaa_notice'] ) ) : '';
+		$code = isset( $_GET['harbormaster_notice'] ) ? sanitize_key( wp_unslash( $_GET['harbormaster_notice'] ) ) : '';
 		if ( '' === $code ) {
 			return;
 		}
 		$messages = array(
-			'undone'          => array( 'success', __( 'Change undone.', 'mcp-ai-agent' ) ),
-			'undo_failed'     => array( 'error', __( 'That change could not be undone.', 'mcp-ai-agent' ) ),
-			'undo_code_in_use' => array( 'error', __( 'That change could not be undone: another coupon now uses the code it would restore. Change or remove that coupon first.', 'mcp-ai-agent' ) ),
-			'session_undone'  => array( 'success', __( 'Session undone.', 'mcp-ai-agent' ) ),
-			'session_nothing' => array( 'warning', __( 'Nothing in that session could be undone.', 'mcp-ai-agent' ) ),
-			'undo_conflict'   => array( 'warning', __( 'Not undone: this was changed again after the agent\'s edit, and undoing it would overwrite the newer version. Check the change below and use Force undo if you still want it.', 'mcp-ai-agent' ) ),
-			'session_partial' => array( 'warning', __( 'Some changes were undone. The ones listed below were left alone, newest first, each with the reason. Newer edits were kept.', 'mcp-ai-agent' ) ),
-			'session_conflict' => array( 'warning', __( 'Nothing was undone. The changes listed below were left alone, each with the reason. Newer edits were kept.', 'mcp-ai-agent' ) ),
-			'approved'        => array( 'success', __( 'Approved. The agent can now repeat the call.', 'mcp-ai-agent' ) ),
-			'approved_session' => array( 'success', __( 'Approved, with all low-risk edits for this session. The agent can repeat the call, and its later low-risk edits in the same session go through until the session approval runs out.', 'mcp-ai-agent' ) ),
-			'run_started'     => array( 'success', __( 'Unattended run started. It ends by itself when the time is up, or sooner with End now.', 'mcp-ai-agent' ) ),
-			'run_ended'       => array( 'success', __( 'Unattended run ended.', 'mcp-ai-agent' ) ),
-			'run_failed'      => array( 'error', __( 'The run could not start. Check that the profile is set to Trusted session and, for a production profile, tick the confirmation.', 'mcp-ai-agent' ) ),
-			'run_no_abilities' => array( 'error', __( 'Tick at least one tool, or choose everything the profile may use.', 'mcp-ai-agent' ) ),
-			'rejected'        => array( 'success', __( 'Rejected.', 'mcp-ai-agent' ) ),
-			'decide_failed'   => array( 'error', __( 'That request is no longer pending.', 'mcp-ai-agent' ) ),
-			'tools_saved'     => array( 'success', __( 'Tools saved.', 'mcp-ai-agent' ) ),
-			'readonly_on'     => array( 'success', __( 'Read-only mode is on.', 'mcp-ai-agent' ) ),
-			'readonly_off'    => array( 'success', __( 'Read-only mode is off.', 'mcp-ai-agent' ) ),
-			'settings_saved'  => array( 'success', __( 'Settings saved.', 'mcp-ai-agent' ) ),
-			'digest_saved'    => array( 'success', __( 'Weekly digest settings saved.', 'mcp-ai-agent' ) ),
-			'digest_invalid'  => array( 'warning', __( 'Weekly digest settings saved. Some recipients weren\'t valid email addresses and were left out.', 'mcp-ai-agent' ) ),
-			'digest_test_sent' => array( 'success', __( 'Test digest sent to your email address.', 'mcp-ai-agent' ) ),
-			'digest_test_failed' => array( 'error', __( 'The test digest could not be sent. Check that your site can send email.', 'mcp-ai-agent' ) ),
-			'kill_on'         => array( 'success', __( 'Kill switch is on. All AI changes are refused.', 'mcp-ai-agent' ) ),
-			'kill_off'        => array( 'success', __( 'Kill switch is off.', 'mcp-ai-agent' ) ),
-			'migrated'        => array( 'success', __( 'Import finished. The report is below.', 'mcp-ai-agent' ) ),
-			'migrate_partial' => array( 'warning', __( 'Import stopped at the time limit. Run it again to continue where it left off.', 'mcp-ai-agent' ) ),
-			'migrate_failed'  => array( 'error', __( 'That plugin was not found, so nothing was imported.', 'mcp-ai-agent' ) ),
-			'migrate_nothing' => array( 'warning', __( 'Pick at least one thing to import.', 'mcp-ai-agent' ) ),
-			'migrate_changed' => array( 'warning', __( 'What the import would do changed since this page loaded, so nothing was imported. Review the plan below again before importing.', 'mcp-ai-agent' ) ),
-			'source_off'      => array( 'success', __( 'The plugin is deactivated. Its data is still in the database.', 'mcp-ai-agent' ) ),
-			'source_off_fail' => array( 'error', __( 'The plugin could not be deactivated.', 'mcp-ai-agent' ) ),
-			'approval_mail_saved'   => array( 'success', __( 'Approval email settings saved.', 'mcp-ai-agent' ) ),
-			'approval_mail_invalid' => array( 'warning', __( 'Approval email settings saved. Some addresses weren\'t valid and were left out.', 'mcp-ai-agent' ) ),
+			'undone'          => array( 'success', __( 'Change undone.', 'harbormaster' ) ),
+			'undo_failed'     => array( 'error', __( 'That change could not be undone.', 'harbormaster' ) ),
+			'undo_code_in_use' => array( 'error', __( 'That change could not be undone: another coupon now uses the code it would restore. Change or remove that coupon first.', 'harbormaster' ) ),
+			'session_undone'  => array( 'success', __( 'Session undone.', 'harbormaster' ) ),
+			'session_nothing' => array( 'warning', __( 'Nothing in that session could be undone.', 'harbormaster' ) ),
+			'undo_conflict'   => array( 'warning', __( 'Not undone: this was changed again after the agent\'s edit, and undoing it would overwrite the newer version. Check the change below and use Force undo if you still want it.', 'harbormaster' ) ),
+			'session_partial' => array( 'warning', __( 'Some changes were undone. The ones listed below were left alone, newest first, each with the reason. Newer edits were kept.', 'harbormaster' ) ),
+			'session_conflict' => array( 'warning', __( 'Nothing was undone. The changes listed below were left alone, each with the reason. Newer edits were kept.', 'harbormaster' ) ),
+			'approved'        => array( 'success', __( 'Approved. The agent can now repeat the call.', 'harbormaster' ) ),
+			'approved_session' => array( 'success', __( 'Approved, with all low-risk edits for this session. The agent can repeat the call, and its later low-risk edits in the same session go through until the session approval runs out.', 'harbormaster' ) ),
+			'run_started'     => array( 'success', __( 'Unattended run started. It ends by itself when the time is up, or sooner with End now.', 'harbormaster' ) ),
+			'run_ended'       => array( 'success', __( 'Unattended run ended.', 'harbormaster' ) ),
+			'run_failed'      => array( 'error', __( 'The run could not start. Check that the profile is set to Trusted session and, for a production profile, tick the confirmation.', 'harbormaster' ) ),
+			'run_no_abilities' => array( 'error', __( 'Tick at least one tool, or choose everything the profile may use.', 'harbormaster' ) ),
+			'rejected'        => array( 'success', __( 'Rejected.', 'harbormaster' ) ),
+			'decide_failed'   => array( 'error', __( 'That request is no longer pending.', 'harbormaster' ) ),
+			'tools_saved'     => array( 'success', __( 'Tools saved.', 'harbormaster' ) ),
+			'readonly_on'     => array( 'success', __( 'Read-only mode is on.', 'harbormaster' ) ),
+			'readonly_off'    => array( 'success', __( 'Read-only mode is off.', 'harbormaster' ) ),
+			'settings_saved'  => array( 'success', __( 'Settings saved.', 'harbormaster' ) ),
+			'digest_saved'    => array( 'success', __( 'Weekly digest settings saved.', 'harbormaster' ) ),
+			'digest_invalid'  => array( 'warning', __( 'Weekly digest settings saved. Some recipients weren\'t valid email addresses and were left out.', 'harbormaster' ) ),
+			'digest_test_sent' => array( 'success', __( 'Test digest sent to your email address.', 'harbormaster' ) ),
+			'digest_test_failed' => array( 'error', __( 'The test digest could not be sent. Check that your site can send email.', 'harbormaster' ) ),
+			'kill_on'         => array( 'success', __( 'Kill switch is on. All AI changes are refused.', 'harbormaster' ) ),
+			'kill_off'        => array( 'success', __( 'Kill switch is off.', 'harbormaster' ) ),
+			'migrated'        => array( 'success', __( 'Import finished. The report is below.', 'harbormaster' ) ),
+			'migrate_partial' => array( 'warning', __( 'Import stopped at the time limit. Run it again to continue where it left off.', 'harbormaster' ) ),
+			'migrate_failed'  => array( 'error', __( 'That plugin was not found, so nothing was imported.', 'harbormaster' ) ),
+			'migrate_nothing' => array( 'warning', __( 'Pick at least one thing to import.', 'harbormaster' ) ),
+			'migrate_changed' => array( 'warning', __( 'What the import would do changed since this page loaded, so nothing was imported. Review the plan below again before importing.', 'harbormaster' ) ),
+			'source_off'      => array( 'success', __( 'The plugin is deactivated. Its data is still in the database.', 'harbormaster' ) ),
+			'source_off_fail' => array( 'error', __( 'The plugin could not be deactivated.', 'harbormaster' ) ),
+			'approval_mail_saved'   => array( 'success', __( 'Approval email settings saved.', 'harbormaster' ) ),
+			'approval_mail_invalid' => array( 'warning', __( 'Approval email settings saved. Some addresses weren\'t valid and were left out.', 'harbormaster' ) ),
 		);
 		if ( ! isset( $messages[ $code ] ) ) {
 			return;
@@ -190,7 +190,7 @@ final class Screens {
 	public static function age( ?string $mysql_gmt ): string {
 		$ts = self::timestamp( $mysql_gmt );
 		/* translators: %s: time span such as "5 mins" */
-		return $ts ? sprintf( __( '%s ago', 'mcp-ai-agent' ), human_time_diff( $ts ) ) : '';
+		return $ts ? sprintf( __( '%s ago', 'harbormaster' ), human_time_diff( $ts ) ) : '';
 	}
 
 	public static function tool_label( string $ability ): string {
@@ -201,29 +201,29 @@ final class Screens {
 
 	public static function tool_html( string $ability ): string {
 		$label = self::tool_label( $ability );
-		return esc_html( $label ) . ( $label === $ability ? '' : ' <code class="mcpaa-muted">' . esc_html( $ability ) . '</code>' );
+		return esc_html( $label ) . ( $label === $ability ? '' : ' <code class="harbormaster-muted">' . esc_html( $ability ) . '</code>' );
 	}
 
 	public static function client_label( string $client_id, int $user_id = 0 ): string {
 		if ( 'app-password' === $client_id ) {
-			return __( 'Application Password', 'mcp-ai-agent' );
+			return __( 'Application Password', 'harbormaster' );
 		}
 		if ( 0 === strpos( $client_id, 'app-password:' ) ) {
 			$uuid     = substr( $client_id, strlen( 'app-password:' ) );
 			$password = $user_id > 0 ? \WP_Application_Passwords::get_user_application_password( $user_id, $uuid ) : null;
 			if ( is_array( $password ) && '' !== (string) $password['name'] ) {
 				/* translators: %s: the name given to the Application Password */
-				return sprintf( __( 'Application Password: %s', 'mcp-ai-agent' ), $password['name'] );
+				return sprintf( __( 'Application Password: %s', 'harbormaster' ), $password['name'] );
 			}
 			/* translators: %s: first characters of the Application Password id */
-			return sprintf( __( 'Application Password (%s)', 'mcp-ai-agent' ), substr( $uuid, 0, 8 ) );
+			return sprintf( __( 'Application Password (%s)', 'harbormaster' ), substr( $uuid, 0, 8 ) );
 		}
 		if ( 'local' === $client_id || '' === $client_id ) {
-			return __( 'Local', 'mcp-ai-agent' );
+			return __( 'Local', 'harbormaster' );
 		}
 		if ( Importer::is_imported_client( $client_id ) ) {
 			/* translators: %s: name of the plugin the entry was imported from */
-			return sprintf( __( 'Imported from %s', 'mcp-ai-agent' ), MigrationRegistry::label_for( Importer::source_of_client( $client_id ) ) );
+			return sprintf( __( 'Imported from %s', 'harbormaster' ), MigrationRegistry::label_for( Importer::source_of_client( $client_id ) ) );
 		}
 		return $client_id;
 	}

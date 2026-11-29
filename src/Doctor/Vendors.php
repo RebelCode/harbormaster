@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Doctor;
+namespace RebelCode\Harbormaster\Doctor;
 
-use RebelCode\McpAiAgent\Server;
+use RebelCode\Harbormaster\Server;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -118,11 +118,11 @@ final class Vendors {
 		switch ( $vendor ) {
 			case 'cloudflare':
 				return array(
-					'message' => __( 'Cloudflare is in front of this site. Its bot features can answer AI clients with a challenge or a block page, and an MCP client cannot solve either.', 'mcp-ai-agent' ),
+					'message' => __( 'Cloudflare is in front of this site. Its bot features can answer AI clients with a challenge or a block page, and an MCP client cannot solve either.', 'harbormaster' ),
 					'steps'   => array(
-						__( 'In the Cloudflare dashboard open Security, then Settings, filter by Bot traffic and open AI Crawler and Agent access policies. Set Search, Agent and Training to "Allow (do not block)" and save.', 'mcp-ai-agent' ),
-						__( 'Add a WAF custom rule with the action Skip and the expression below, and skip the security features that were challenging the request.', 'mcp-ai-agent' ),
-						__( 'Add a Cache Rule with the same expression and set Cache eligibility to Bypass cache.', 'mcp-ai-agent' ),
+						__( 'In the Cloudflare dashboard open Security, then Settings, filter by Bot traffic and open AI Crawler and Agent access policies. Set Search, Agent and Training to "Allow (do not block)" and save.', 'harbormaster' ),
+						__( 'Add a WAF custom rule with the action Skip and the expression below, and skip the security features that were challenging the request.', 'harbormaster' ),
+						__( 'Add a Cache Rule with the same expression and set Cache eligibility to Bypass cache.', 'harbormaster' ),
 					),
 					'snippet' => '(starts_with(http.request.uri.path, "/wp-json/' . $ns . '/")) or (starts_with(http.request.uri.path, "/.well-known/oauth-"))',
 					// phpcs:disable PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- hyperlinks to Cloudflare's documentation that the user opens by clicking; nothing is loaded from them.
@@ -134,13 +134,13 @@ final class Vendors {
 				);
 			case 'siteground':
 				return array(
-					'message' => __( 'SiteGround is present. Its anti-bot screen can show a captcha to AI clients, and its nginx layer answers /.well-known paths before WordPress runs, so .htaccess rules cannot fix those.', 'mcp-ai-agent' ),
+					'message' => __( 'SiteGround is present. Its anti-bot screen can show a captcha to AI clients, and its nginx layer answers /.well-known paths before WordPress runs, so .htaccess rules cannot fix those.', 'harbormaster' ),
 					'steps'   => array(
-						__( 'Switch to the REST-route metadata fallback. Clients are then pointed at a URL under /wp-json instead of /.well-known.', 'mcp-ai-agent' ),
+						__( 'Switch to the REST-route metadata fallback. Clients are then pointed at a URL under /wp-json instead of /.well-known.', 'harbormaster' ),
 						/* translators: %s: REST namespace */
-						sprintf( __( 'Ask SiteGround support to exempt /wp-json/%s/ and /.well-known/oauth-* from the anti-bot screen. Allowlisting IP addresses alone does not help, because the block is per path.', 'mcp-ai-agent' ), $ns ),
+						sprintf( __( 'Ask SiteGround support to exempt /wp-json/%s/ and /.well-known/oauth-* from the anti-bot screen. Allowlisting IP addresses alone does not help, because the block is per path.', 'harbormaster' ), $ns ),
 						/* translators: %s: REST namespace */
-						sprintf( __( 'In SG Optimizer, under Caching, add /wp-json/%s/* to the dynamic cache exclusions.', 'mcp-ai-agent' ), $ns ),
+						sprintf( __( 'In SG Optimizer, under Caching, add /wp-json/%s/* to the dynamic cache exclusions.', 'harbormaster' ), $ns ),
 					),
 					'snippet' => '',
 					'docs'    => array(
@@ -149,12 +149,12 @@ final class Vendors {
 				);
 			case 'wordfence':
 				return array(
-					'message' => __( 'Wordfence is active. Its firewall and rate limiting can block or throttle API requests from AI clients.', 'mcp-ai-agent' ),
+					'message' => __( 'Wordfence is active. Its firewall and rate limiting can block or throttle API requests from AI clients.', 'harbormaster' ),
 					'steps'   => array(
-						__( 'Open Wordfence, then Firewall, then All Firewall Options. If a request was blocked, add its URL under Allowlisted URLs, or allowlist your own IP while you connect.', 'mcp-ai-agent' ),
+						__( 'Open Wordfence, then Firewall, then All Firewall Options. If a request was blocked, add its URL under Allowlisted URLs, or allowlist your own IP while you connect.', 'harbormaster' ),
 						/* translators: %s: REST namespace */
-						sprintf( __( 'Under Rate Limiting, raise the limits for crawlers and unknown clients if requests to /wp-json/%s/ get throttled.', 'mcp-ai-agent' ), $ns ),
-						__( 'Check Tools, then Live Traffic, for blocked requests to the path below and allowlist what you find.', 'mcp-ai-agent' ),
+						sprintf( __( 'Under Rate Limiting, raise the limits for crawlers and unknown clients if requests to /wp-json/%s/ get throttled.', 'harbormaster' ), $ns ),
+						__( 'Check Tools, then Live Traffic, for blocked requests to the path below and allowlist what you find.', 'harbormaster' ),
 					),
 					'snippet' => '/wp-json/' . $ns . '/mcp',
 					'docs'    => array(
@@ -163,11 +163,11 @@ final class Vendors {
 				);
 			case 'litespeed':
 				return array(
-					'message' => __( 'LiteSpeed is present. Its page cache can serve stored copies of API responses, and its .htaccess rewrite rules are a common place where the Authorization header gets dropped.', 'mcp-ai-agent' ),
+					'message' => __( 'LiteSpeed is present. Its page cache can serve stored copies of API responses, and its .htaccess rewrite rules are a common place where the Authorization header gets dropped.', 'harbormaster' ),
 					'steps'   => array(
-						__( 'This plugin already tells LiteSpeed Cache not to cache its own routes.', 'mcp-ai-agent' ),
-						__( 'To be certain, open LiteSpeed Cache, then Cache, then Excludes, and add the two paths below to Do Not Cache URIs.', 'mcp-ai-agent' ),
-						__( 'If the Authorization header check failed, use the .htaccess fix on this page.', 'mcp-ai-agent' ),
+						__( 'This plugin already tells LiteSpeed Cache not to cache its own routes.', 'harbormaster' ),
+						__( 'To be certain, open LiteSpeed Cache, then Cache, then Excludes, and add the two paths below to Do Not Cache URIs.', 'harbormaster' ),
+						__( 'If the Authorization header check failed, use the .htaccess fix on this page.', 'harbormaster' ),
 					),
 					'snippet' => "/wp-json/{$ns}/\n/.well-known/",
 					'docs'    => array(
@@ -177,10 +177,10 @@ final class Vendors {
 				);
 			case 'sucuri':
 				return array(
-					'message' => __( 'Sucuri is present. Its firewall can block or cache requests from AI clients before they reach WordPress.', 'mcp-ai-agent' ),
+					'message' => __( 'Sucuri is present. Its firewall can block or cache requests from AI clients before they reach WordPress.', 'harbormaster' ),
 					'steps'   => array(
-						__( 'In the Sucuri firewall dashboard, allowlist the two paths below and exclude them from caching.', 'mcp-ai-agent' ),
-						__( 'If requests are still blocked, contact Sucuri support with the blocked URL from the firewall logs.', 'mcp-ai-agent' ),
+						__( 'In the Sucuri firewall dashboard, allowlist the two paths below and exclude them from caching.', 'harbormaster' ),
+						__( 'If requests are still blocked, contact Sucuri support with the blocked URL from the firewall logs.', 'harbormaster' ),
 					),
 					'snippet' => "/wp-json/{$ns}/\n/.well-known/",
 					'docs'    => array(
@@ -189,10 +189,10 @@ final class Vendors {
 				);
 			case 'solid':
 				return array(
-					'message' => __( 'Solid Security is active. Its REST API and Application Password restrictions can lock out MCP clients.', 'mcp-ai-agent' ),
+					'message' => __( 'Solid Security is active. Its REST API and Application Password restrictions can lock out MCP clients.', 'harbormaster' ),
 					'steps'   => array(
-						__( 'In Solid Security settings, look for the WordPress Tweaks section and make sure REST API access is not restricted and Application Passwords are not disabled.', 'mcp-ai-agent' ),
-						__( 'If a lockout or ban is listed for your server IP, release it.', 'mcp-ai-agent' ),
+						__( 'In Solid Security settings, look for the WordPress Tweaks section and make sure REST API access is not restricted and Application Passwords are not disabled.', 'harbormaster' ),
+						__( 'If a lockout or ban is listed for your server IP, release it.', 'harbormaster' ),
 					),
 					'snippet' => '',
 					'docs'    => array(),

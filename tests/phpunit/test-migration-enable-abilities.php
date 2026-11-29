@@ -1,12 +1,12 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Migration\Sources\EnableAbilitiesForMcp;
-use RebelCode\McpAiAgent\Migration\Sources\Shared\LegacySource;
-use RebelCode\McpAiAgent\Migration\State;
-use RebelCode\McpAiAgent\Schema;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Migration\Sources\EnableAbilitiesForMcp;
+use RebelCode\Harbormaster\Migration\Sources\Shared\LegacySource;
+use RebelCode\Harbormaster\Migration\State;
+use RebelCode\Harbormaster\Schema;
+use RebelCode\Harbormaster\Settings;
 
 require_once __DIR__ . '/class-legacy-source-testcase.php';
 
@@ -95,38 +95,38 @@ class Test_Migration_Enable_Abilities extends Legacy_Source_TestCase {
 		$this->source->run( $plan );
 		$off = $this->off();
 
-		$this->assertContains( 'mcp-ai-agent/trash-post', $off, 'ewpa/delete-post is not enabled' );
-		$this->assertContains( 'mcp-ai-agent/update-post', $off );
-		$this->assertContains( 'mcp-ai-agent/replace-in-post', $off );
-		$this->assertContains( 'mcp-ai-agent/list-plugins', $off );
-		$this->assertNotContains( 'mcp-ai-agent/get-post', $off );
-		$this->assertNotContains( 'mcp-ai-agent/list-posts', $off, 'get-posts is on even though get-pages is not' );
-		$this->assertNotContains( 'mcp-ai-agent/create-post', $off );
-		$this->assertNotContains( 'mcp-ai-agent/list-comments', $off );
-		$this->assertNotContains( 'mcp-ai-agent/get-site-info', $off, 'core/get-site-info is on although ewpa/site-stats is not' );
+		$this->assertContains( 'harbormaster/trash-post', $off, 'ewpa/delete-post is not enabled' );
+		$this->assertContains( 'harbormaster/update-post', $off );
+		$this->assertContains( 'harbormaster/replace-in-post', $off );
+		$this->assertContains( 'harbormaster/list-plugins', $off );
+		$this->assertNotContains( 'harbormaster/get-post', $off );
+		$this->assertNotContains( 'harbormaster/list-posts', $off, 'get-posts is on even though get-pages is not' );
+		$this->assertNotContains( 'harbormaster/create-post', $off );
+		$this->assertNotContains( 'harbormaster/list-comments', $off );
+		$this->assertNotContains( 'harbormaster/get-site-info', $off, 'core/get-site-info is on although ewpa/site-stats is not' );
 	}
 
 	public function test_an_ability_is_off_only_when_every_ability_behind_it_is_off(): void {
 		$this->enabled( array( 'ewpa/get-pages' ) );
 		$this->source->run( $this->source->plan() );
-		$this->assertNotContains( 'mcp-ai-agent/list-posts', $this->off() );
-		$this->assertContains( 'mcp-ai-agent/get-post', $this->off(), 'neither get-post nor get-page is enabled' );
+		$this->assertNotContains( 'harbormaster/list-posts', $this->off() );
+		$this->assertContains( 'harbormaster/get-post', $this->off(), 'neither get-post nor get-page is enabled' );
 
 		Settings::update( array( 'disabled_abilities' => array() ) );
 		$this->enabled( array( 'ewpa/get-post' ) );
 		$this->source->run( $this->source->plan() );
-		$this->assertContains( 'mcp-ai-agent/list-posts', $this->off() );
-		$this->assertNotContains( 'mcp-ai-agent/get-post', $this->off() );
+		$this->assertContains( 'harbormaster/list-posts', $this->off() );
+		$this->assertNotContains( 'harbormaster/get-post', $this->off() );
 	}
 
 	public function test_spanish_names_count_as_their_english_ones(): void {
 		$this->enabled( array( 'ewpa/obtener-posts', 'ewpa/crear-post', 'ewpa/actualizar-post' ) );
 		$this->source->run( $this->source->plan() );
 		$off = $this->off();
-		$this->assertNotContains( 'mcp-ai-agent/list-posts', $off );
-		$this->assertNotContains( 'mcp-ai-agent/create-post', $off );
-		$this->assertNotContains( 'mcp-ai-agent/update-post', $off );
-		$this->assertContains( 'mcp-ai-agent/trash-post', $off );
+		$this->assertNotContains( 'harbormaster/list-posts', $off );
+		$this->assertNotContains( 'harbormaster/create-post', $off );
+		$this->assertNotContains( 'harbormaster/update-post', $off );
+		$this->assertContains( 'harbormaster/trash-post', $off );
 	}
 
 	public function test_no_saved_list_means_defaults_and_nothing_is_switched_off(): void {
@@ -139,12 +139,12 @@ class Test_Migration_Enable_Abilities extends Legacy_Source_TestCase {
 	}
 
 	public function test_switching_off_merges_with_what_is_already_off(): void {
-		Settings::update( array( 'disabled_abilities' => array( 'mcp-ai-agent/restore-post' ) ) );
+		Settings::update( array( 'disabled_abilities' => array( 'harbormaster/restore-post' ) ) );
 		$this->enabled( array( 'ewpa/get-post', 'ewpa/get-posts' ) );
 		$plan = $this->source->plan();
 		$this->source->run( $plan );
-		$this->assertContains( 'mcp-ai-agent/restore-post', $this->off() );
-		$this->assertContains( 'mcp-ai-agent/trash-post', $this->off() );
+		$this->assertContains( 'harbormaster/restore-post', $this->off() );
+		$this->assertContains( 'harbormaster/trash-post', $this->off() );
 
 		$again = $this->source->plan();
 		$this->assertSame( 0, $again->sections['tools']['counts']['to_switch_off'] );
@@ -152,13 +152,13 @@ class Test_Migration_Enable_Abilities extends Legacy_Source_TestCase {
 	}
 
 	public function test_blocked_abilities_from_other_plugins_are_switched_off_here_too(): void {
-		update_option( 'ewpa_thirdparty_disabled', array( 'fluent-forms/get-forms', 'not a name', 'mcp-ai-agent/get-post', 'cf7/list-forms' ) );
+		update_option( 'ewpa_thirdparty_disabled', array( 'fluent-forms/get-forms', 'not a name', 'harbormaster/get-post', 'cf7/list-forms' ) );
 		$this->source->run( $this->source->plan() );
 		$off = $this->off();
 		$this->assertContains( 'fluent-forms/get-forms', $off );
 		$this->assertContains( 'cf7/list-forms', $off );
 		$this->assertNotContains( 'not a name', $off );
-		$this->assertNotContains( 'mcp-ai-agent/get-post', $off, 'never switches off our own abilities by a foreign name' );
+		$this->assertNotContains( 'harbormaster/get-post', $off, 'never switches off our own abilities by a foreign name' );
 	}
 
 	public function test_history_is_imported_with_original_time_converted_to_utc(): void {
@@ -185,7 +185,7 @@ class Test_Migration_Enable_Abilities extends Legacy_Source_TestCase {
 		$this->assertSame( $this->a_day_ago, $row['created_at'] );
 		$data = json_decode( $row['data'], true );
 		$this->assertSame( 'ewpa/get-posts', $data['tool'] );
-		$this->assertSame( 'mcp-ai-agent/list-posts', $data['ability'] );
+		$this->assertSame( 'harbormaster/list-posts', $data['ability'] );
 		$this->assertSame( 'error', $data['status'] );
 		$this->assertSame( $id, $data['source_id'] );
 	}

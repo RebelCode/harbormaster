@@ -1,14 +1,14 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Profiles\Presets;
-use RebelCode\McpAiAgent\Profiles\Profiles;
-use RebelCode\McpAiAgent\Profiles\Repository;
-use RebelCode\McpAiAgent\Safety\Context;
-use RebelCode\McpAiAgent\Safety\Guard;
-use RebelCode\McpAiAgent\Safety\GuardException;
-use RebelCode\McpAiAgent\Schema;
+use RebelCode\Harbormaster\Profiles\Presets;
+use RebelCode\Harbormaster\Profiles\Profiles;
+use RebelCode\Harbormaster\Profiles\Repository;
+use RebelCode\Harbormaster\Safety\Context;
+use RebelCode\Harbormaster\Safety\Guard;
+use RebelCode\Harbormaster\Safety\GuardException;
+use RebelCode\Harbormaster\Schema;
 
 class Test_Schema_Upgrade extends TestCase {
 
@@ -76,7 +76,7 @@ class Test_Schema_Upgrade extends TestCase {
 		$wpdb->insert(
 			$approvals,
 			array(
-				'ability'    => 'mcp-ai-agent/update-post',
+				'ability'    => 'harbormaster/update-post',
 				'input'      => '{}',
 				'status'     => 'pending',
 				'created_at' => gmdate( 'Y-m-d H:i:s' ),
@@ -157,7 +157,7 @@ class Test_Schema_Upgrade extends TestCase {
 			$wpdb->insert(
 				$approvals,
 				array(
-					'ability'    => 'mcp-ai-agent/update-post',
+					'ability'    => 'harbormaster/update-post',
 					'input'      => $input,
 					'status'     => 'approved',
 					'writes'     => 3,
@@ -223,7 +223,7 @@ class Test_Schema_Upgrade extends TestCase {
 				'client_id'  => $context->client_id(),
 				'user_id'    => $this->admin_id,
 				'profile_id' => (int) $profile['id'],
-				'ability'    => 'mcp-ai-agent/update-post',
+				'ability'    => 'harbormaster/update-post',
 				'input'      => (string) wp_json_encode( $input ),
 				'status'     => 'approved',
 				'writes'     => 1,
@@ -260,7 +260,7 @@ class Test_Schema_Upgrade extends TestCase {
 	private function held( array $input ): ?GuardException {
 		Guard::end_call();
 		try {
-			Guard::check( 'mcp-ai-agent/update-post', $input, false );
+			Guard::check( 'harbormaster/update-post', $input, false );
 		} catch ( GuardException $e ) {
 			return $e;
 		} finally {

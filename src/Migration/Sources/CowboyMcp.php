@@ -2,11 +2,11 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Migration\Sources;
+namespace RebelCode\Harbormaster\Migration\Sources;
 
-use RebelCode\McpAiAgent\Migration\Importer;
-use RebelCode\McpAiAgent\Migration\Scrub;
-use RebelCode\McpAiAgent\Migration\Sources\Shared\LegacySource;
+use RebelCode\Harbormaster\Migration\Importer;
+use RebelCode\Harbormaster\Migration\Scrub;
+use RebelCode\Harbormaster\Migration\Sources\Shared\LegacySource;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -44,7 +44,7 @@ final class CowboyMcp extends LegacySource {
 		 *
 		 * @param array<string,array{ability:string,group:?string,provisional:bool}> $map
 		 */
-		return (array) apply_filters( 'mcpaa_migration_cowboy_mcp_tool_map', self::load_map( __DIR__ . '/../data/cowboy-mcp-tools.php', self::$map_cache ) );
+		return (array) apply_filters( 'harbormaster_migration_cowboy_mcp_tool_map', self::load_map( __DIR__ . '/../data/cowboy-mcp-tools.php', self::$map_cache ) );
 	}
 
 	protected function plugin_dir(): string {
@@ -78,7 +78,7 @@ final class CowboyMcp extends LegacySource {
 
 		$rate = $settings['rate_limit'] ?? null;
 		if ( is_numeric( $rate ) && (int) $rate >= 1 && (int) $rate <= 1000 ) {
-			$this->add_setting( $state, __( 'Calls per minute', 'mcp-ai-agent' ), 'calls_per_minute', (int) $rate, $state['current']['calls_per_minute'], (int) $rate );
+			$this->add_setting( $state, __( 'Calls per minute', 'harbormaster' ), 'calls_per_minute', (int) $rate, $state['current']['calls_per_minute'], (int) $rate );
 		}
 
 		if ( array_key_exists( 'safe_mode', $settings ) && ! self::truthy( $settings['safe_mode'] ) ) {
@@ -91,7 +91,7 @@ final class CowboyMcp extends LegacySource {
 			$left[] = 'per-key tool scopes';
 		}
 		if ( array_key_exists( 'enabled', $settings ) && ! self::truthy( $settings['enabled'] ) ) {
-			$state['notes'][] = __( 'Cowboy MCP\'s server was switched off. That is not carried over, so this plugin\'s server stays on.', 'mcp-ai-agent' );
+			$state['notes'][] = __( 'Cowboy MCP\'s server was switched off. That is not carried over, so this plugin\'s server stays on.', 'harbormaster' );
 		}
 
 		return $this->finish_settings( $state, $left );
@@ -139,15 +139,15 @@ final class CowboyMcp extends LegacySource {
 	protected function tool_notes(): array {
 		$settings = $this->settings();
 		if ( null !== $settings && is_array( $settings['allowed_tools'] ?? null ) && $this->allowed_tools() !== null ) {
-			return array( __( 'Cowboy MCP\'s tool allow-list is carried over: tools outside it are switched off here when they have an equivalent.', 'mcp-ai-agent' ) );
+			return array( __( 'Cowboy MCP\'s tool allow-list is carried over: tools outside it are switched off here when they have an equivalent.', 'harbormaster' ) );
 		}
 		return array();
 	}
 
 	protected function history_notes(): array {
 		return array(
-			__( 'Imported entries keep their original time and show as imported. IP addresses and tool arguments that look like credentials are not copied. Cowboy MCP only logs calls when its request logging is on.', 'mcp-ai-agent' ),
-			__( 'Imported changes are history only. Cowboy MCP kept a copy of each object before it changed but not the result, so they cannot be undone from here.', 'mcp-ai-agent' ),
+			__( 'Imported entries keep their original time and show as imported. IP addresses and tool arguments that look like credentials are not copied. Cowboy MCP only logs calls when its request logging is on.', 'harbormaster' ),
+			__( 'Imported changes are history only. Cowboy MCP kept a copy of each object before it changed but not the result, so they cannot be undone from here.', 'harbormaster' ),
 		);
 	}
 

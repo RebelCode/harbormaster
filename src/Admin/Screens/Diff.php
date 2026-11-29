@@ -2,11 +2,11 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Admin\Screens;
+namespace RebelCode\Harbormaster\Admin\Screens;
 
-use RebelCode\McpAiAgent\Migration\Importer;
-use RebelCode\McpAiAgent\Packs\Packs;
-use RebelCode\McpAiAgent\Safety\Journal;
+use RebelCode\Harbormaster\Migration\Importer;
+use RebelCode\Harbormaster\Packs\Packs;
+use RebelCode\Harbormaster\Safety\Journal;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -35,7 +35,7 @@ final class Diff {
 			case 'search_replace':
 				return self::search_replace( $after );
 			default:
-				return self::field_row( __( 'Data', 'mcp-ai-agent' ), self::pretty( $before ), self::pretty( $after ) );
+				return self::field_row( __( 'Data', 'harbormaster' ), self::pretty( $before ), self::pretty( $after ) );
 		}
 	}
 
@@ -46,17 +46,17 @@ final class Diff {
 	private static function post( $before, $after ): string {
 		if ( ! is_array( $before ) && is_array( $after ) ) {
 			$fields = (array) ( $after['fields'] ?? array() );
-			return self::note( __( 'Created', 'mcp-ai-agent' ) )
+			return self::note( __( 'Created', 'harbormaster' ) )
 				. self::field_row( self::label( 'post_title' ), '', (string) ( $fields['post_title'] ?? '' ) )
 				. self::field_row( self::label( 'post_status' ), '', (string) ( $fields['post_status'] ?? '' ) );
 		}
 		if ( is_array( $before ) && ! is_array( $after ) ) {
 			$fields = (array) ( $before['fields'] ?? array() );
-			return self::note( __( 'Removed', 'mcp-ai-agent' ) )
+			return self::note( __( 'Removed', 'harbormaster' ) )
 				. self::field_row( self::label( 'post_title' ), (string) ( $fields['post_title'] ?? '' ), '' );
 		}
 		if ( ! is_array( $before ) || ! is_array( $after ) ) {
-			return self::field_row( __( 'Data', 'mcp-ai-agent' ), self::pretty( $before ), self::pretty( $after ) );
+			return self::field_row( __( 'Data', 'harbormaster' ), self::pretty( $before ), self::pretty( $after ) );
 		}
 
 		$old_fields = (array) ( $before['fields'] ?? array() );
@@ -71,15 +71,15 @@ final class Diff {
 				continue;
 			}
 			if ( 'post_password' === $key ) {
-				$html .= self::field_row( __( 'Password', 'mcp-ai-agent' ), '', '' === $old ? __( 'set', 'mcp-ai-agent' ) : ( '' === $new ? __( 'removed', 'mcp-ai-agent' ) : __( 'changed', 'mcp-ai-agent' ) ) );
+				$html .= self::field_row( __( 'Password', 'harbormaster' ), '', '' === $old ? __( 'set', 'harbormaster' ) : ( '' === $new ? __( 'removed', 'harbormaster' ) : __( 'changed', 'harbormaster' ) ) );
 				continue;
 			}
 			$html .= self::field_row( self::label( (string) $key ), self::flat( $old ), self::flat( $new ) );
 		}
 
 		$parts = array(
-			'meta'  => __( 'Custom fields', 'mcp-ai-agent' ),
-			'terms' => __( 'Terms', 'mcp-ai-agent' ),
+			'meta'  => __( 'Custom fields', 'harbormaster' ),
+			'terms' => __( 'Terms', 'harbormaster' ),
 		);
 		foreach ( $parts as $part => $label ) {
 			$old = array_diff_key( (array) ( $before[ $part ] ?? array() ), array_flip( array( '_pingme', '_encloseme' ) ) );
@@ -92,7 +92,7 @@ final class Diff {
 			}
 		}
 
-		return '' !== $html ? $html : self::note( __( 'No visible difference.', 'mcp-ai-agent' ) );
+		return '' !== $html ? $html : self::note( __( 'No visible difference.', 'harbormaster' ) );
 	}
 
 	/**
@@ -110,10 +110,10 @@ final class Diff {
 				continue;
 			}
 			if ( null !== $was ) {
-				$before[ $key ] = __( '(hidden)', 'mcp-ai-agent' );
+				$before[ $key ] = __( '(hidden)', 'harbormaster' );
 			}
 			if ( null !== $now ) {
-				$after[ $key ] = $was === $now ? __( '(hidden)', 'mcp-ai-agent' ) : __( '(hidden, changed)', 'mcp-ai-agent' );
+				$after[ $key ] = $was === $now ? __( '(hidden)', 'harbormaster' ) : __( '(hidden, changed)', 'harbormaster' );
 			}
 		}
 		return array( $before, $after );
@@ -128,7 +128,7 @@ final class Diff {
 		$new  = is_array( $after ) && ! empty( $after['exists'] ) ? self::pretty( $after['value'] ?? null ) : '';
 		$html = '';
 		if ( is_array( $before ) && empty( $before['exists'] ) ) {
-			$html .= self::note( __( 'Option did not exist before.', 'mcp-ai-agent' ) );
+			$html .= self::note( __( 'Option did not exist before.', 'harbormaster' ) );
 		}
 		return $html . self::field_row( $name, $old, $new );
 	}
@@ -138,7 +138,7 @@ final class Diff {
 	 * @param mixed $after
 	 */
 	private static function imported( $before, $after ): string {
-		$html = self::note( __( 'History imported from another plugin. Kept for reference; it cannot be undone from here.', 'mcp-ai-agent' ) );
+		$html = self::note( __( 'History imported from another plugin. Kept for reference; it cannot be undone from here.', 'harbormaster' ) );
 		if ( is_array( $before ) && is_array( $after ) ) {
 			foreach ( array_unique( array_merge( array_keys( $before ), array_keys( $after ) ) ) as $key ) {
 				$old = $before[ $key ] ?? '';
@@ -149,7 +149,7 @@ final class Diff {
 			}
 			return $html;
 		}
-		return $html . self::field_row( __( 'Data', 'mcp-ai-agent' ), self::pretty( $before ), self::pretty( $after ) );
+		return $html . self::field_row( __( 'Data', 'harbormaster' ), self::pretty( $before ), self::pretty( $after ) );
 	}
 
 	/**
@@ -157,29 +157,29 @@ final class Diff {
 	 */
 	private static function bridged( $after ): string {
 		$after = is_array( $after ) ? $after : array();
-		return self::note( __( 'Run by another plugin\'s tool. Recorded for reference; it cannot be undone from here.', 'mcp-ai-agent' ) )
-			. self::field_row( __( 'Input', 'mcp-ai-agent' ), '', self::pretty( $after['input'] ?? null ) )
-			. ( ! empty( $after['failed'] ) ? self::field_row( __( 'Failed with', 'mcp-ai-agent' ), '', self::pretty( $after['error'] ?? null ) ) : self::field_row( __( 'Result', 'mcp-ai-agent' ), '', self::pretty( $after['result'] ?? null ) ) );
+		return self::note( __( 'Run by another plugin\'s tool. Recorded for reference; it cannot be undone from here.', 'harbormaster' ) )
+			. self::field_row( __( 'Input', 'harbormaster' ), '', self::pretty( $after['input'] ?? null ) )
+			. ( ! empty( $after['failed'] ) ? self::field_row( __( 'Failed with', 'harbormaster' ), '', self::pretty( $after['error'] ?? null ) ) : self::field_row( __( 'Result', 'harbormaster' ), '', self::pretty( $after['result'] ?? null ) ) );
 	}
 
 	private static function field_row( string $label, string $old, string $new ): string {
-		$html = '<div class="mcpaa-field"><div class="mcpaa-field-label">' . esc_html( $label ) . '</div>';
+		$html = '<div class="harbormaster-field"><div class="harbormaster-field-label">' . esc_html( $label ) . '</div>';
 		if ( '' === $old && '' === $new ) {
-			$html .= '<div class="mcpaa-field-value">' . esc_html__( '(empty)', 'mcp-ai-agent' ) . '</div>';
+			$html .= '<div class="harbormaster-field-value">' . esc_html__( '(empty)', 'harbormaster' ) . '</div>';
 		} elseif ( '' === $old || '' === $new ) {
-			$html .= '<div class="mcpaa-field-value">' . ( '' === $old ? '<ins>' . esc_html( self::clip( $new ) ) . '</ins>' : '<del>' . esc_html( self::clip( $old ) ) . '</del>' ) . '</div>';
+			$html .= '<div class="harbormaster-field-value">' . ( '' === $old ? '<ins>' . esc_html( self::clip( $new ) ) . '</ins>' : '<del>' . esc_html( self::clip( $old ) ) . '</del>' ) . '</div>';
 		} elseif ( mb_strlen( $old ) < 50 && mb_strlen( $new ) < 50 && false === strpos( $old . $new, "\n" ) ) {
-			$html .= '<div class="mcpaa-field-value"><del>' . esc_html( $old ) . '</del> <span aria-hidden="true">&rarr;</span> <ins>' . esc_html( $new ) . '</ins></div>';
+			$html .= '<div class="harbormaster-field-value"><del>' . esc_html( $old ) . '</del> <span aria-hidden="true">&rarr;</span> <ins>' . esc_html( $new ) . '</ins></div>';
 		} else {
 			$diff  = wp_text_diff(
 				$old,
 				$new,
 				array(
-					'title_left'  => __( 'Before', 'mcp-ai-agent' ),
-					'title_right' => __( 'After', 'mcp-ai-agent' ),
+					'title_left'  => __( 'Before', 'harbormaster' ),
+					'title_right' => __( 'After', 'harbormaster' ),
 				)
 			);
-			$html .= '<div class="mcpaa-field-value">' . ( '' !== $diff ? $diff : esc_html__( 'No visible difference.', 'mcp-ai-agent' ) ) . '</div>';
+			$html .= '<div class="harbormaster-field-value">' . ( '' !== $diff ? $diff : esc_html__( 'No visible difference.', 'harbormaster' ) ) . '</div>';
 		}
 		return $html . '</div>';
 	}
@@ -189,28 +189,28 @@ final class Diff {
 	 */
 	private static function search_replace( $after ): string {
 		if ( ! is_array( $after ) ) {
-			return self::field_row( __( 'Data', 'mcp-ai-agent' ), '', self::pretty( $after ) );
+			return self::field_row( __( 'Data', 'harbormaster' ), '', self::pretty( $after ) );
 		}
 		$tables = implode( ', ', array_map( 'strval', (array) ( $after['tables'] ?? array() ) ) );
 		/* translators: 1: number of rows, 2: table names */
-		$html = self::note( sprintf( __( '%1$d rows changed in %2$s.', 'mcp-ai-agent' ), (int) ( $after['rows'] ?? 0 ), $tables ) );
+		$html = self::note( sprintf( __( '%1$d rows changed in %2$s.', 'harbormaster' ), (int) ( $after['rows'] ?? 0 ), $tables ) );
 		if ( isset( $after['cells'] ) ) {
-			return $html . self::note( __( 'Undo puts back exactly the values this run changed.', 'mcp-ai-agent' ) );
+			return $html . self::note( __( 'Undo puts back exactly the values this run changed.', 'harbormaster' ) );
 		}
-		return $html . self::note( __( 'Undo restores these tables from the backup taken before the run.', 'mcp-ai-agent' ) );
+		return $html . self::note( __( 'Undo restores these tables from the backup taken before the run.', 'harbormaster' ) );
 	}
 
 	private static function note( string $text ): string {
-		return '<p class="mcpaa-note">' . esc_html( $text ) . '</p>';
+		return '<p class="harbormaster-note">' . esc_html( $text ) . '</p>';
 	}
 
 	private static function label( string $key ): string {
 		$labels = array(
-			'post_title'   => __( 'Title', 'mcp-ai-agent' ),
-			'post_content' => __( 'Content', 'mcp-ai-agent' ),
-			'post_excerpt' => __( 'Excerpt', 'mcp-ai-agent' ),
-			'post_status'  => __( 'Status', 'mcp-ai-agent' ),
-			'post_name'    => __( 'Slug', 'mcp-ai-agent' ),
+			'post_title'   => __( 'Title', 'harbormaster' ),
+			'post_content' => __( 'Content', 'harbormaster' ),
+			'post_excerpt' => __( 'Excerpt', 'harbormaster' ),
+			'post_status'  => __( 'Status', 'harbormaster' ),
+			'post_name'    => __( 'Slug', 'harbormaster' ),
 		);
 		return $labels[ $key ] ?? $key;
 	}

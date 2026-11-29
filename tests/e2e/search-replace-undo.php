@@ -2,15 +2,15 @@
 /**
  * End-to-end check of search-replace-run and its undo on a real site (not the PHPUnit tables).
  *
- *   wp eval-file wp-content/plugins/mcp-ai-agent/tests/e2e/search-replace-undo.php
+ *   wp eval-file wp-content/plugins/harbormaster/tests/e2e/search-replace-undo.php
  *
- * Set MCPAA_E2E_STUB_RESTORE=1 to replace the restore step with a stub; the script must then fail.
- * Set MCPAA_E2E_TABLE_MODE=1 to undo by restoring whole tables from the backup instead of the changed cells.
+ * Set HARBORMASTER_E2E_STUB_RESTORE=1 to replace the restore step with a stub; the script must then fail.
+ * Set HARBORMASTER_E2E_TABLE_MODE=1 to undo by restoring whole tables from the backup instead of the changed cells.
  */
 
-use RebelCode\McpAiAgent\Safety\Guard;
-use RebelCode\McpAiAgent\Safety\Journal;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Safety\Guard;
+use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\Harbormaster\Settings;
 
 if ( ! class_exists( '\Swapline\Api' ) ) {
 	WP_CLI::error( 'Swapline is not active.' );
@@ -28,18 +28,18 @@ $content_of = static function ( int $id ) use ( $wpdb ): string {
 	return (string) $wpdb->get_var( $wpdb->prepare( 'SELECT post_content FROM %i WHERE ID = %d', $wpdb->posts, $id ) );
 };
 
-if ( getenv( 'MCPAA_E2E_TABLE_MODE' ) ) {
-	add_filter( 'mcpaa_search_replace_row_undo_bytes', '__return_zero' );
+if ( getenv( 'HARBORMASTER_E2E_TABLE_MODE' ) ) {
+	add_filter( 'harbormaster_search_replace_row_undo_bytes', '__return_zero' );
 	WP_CLI::log( 'undo restores whole tables' );
 }
 
 $admins = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );
 wp_set_current_user( (int) $admins[0] );
 
-if ( getenv( 'MCPAA_E2E_STUB_RESTORE' ) ) {
-	wp_get_ability( 'mcp-ai-agent/search-replace-run' );
-	remove_all_filters( 'mcpaa_journal_restore_search_replace' );
-	add_filter( 'mcpaa_journal_restore_search_replace', '__return_true' );
+if ( getenv( 'HARBORMASTER_E2E_STUB_RESTORE' ) ) {
+	wp_get_ability( 'harbormaster/search-replace-run' );
+	remove_all_filters( 'harbormaster_journal_restore_search_replace' );
+	add_filter( 'harbormaster_journal_restore_search_replace', '__return_true' );
 	WP_CLI::log( 'restore is stubbed out' );
 }
 
@@ -59,7 +59,7 @@ $input  = array(
 	'replace' => $new,
 );
 $run    = static function ( string $name, array $input ) {
-	return wp_get_ability( 'mcp-ai-agent/' . $name )->execute( $input );
+	return wp_get_ability( 'harbormaster/' . $name )->execute( $input );
 };
 
 $cleanup = static function () use ( $post ): void {
@@ -71,7 +71,7 @@ $check( ! is_wp_error( $preview ) && $preview['rows'] >= 1, 'preview finds the m
 $check( $content_of( $post ) === $body, 'preview changed nothing' );
 
 $first = $run( 'search-replace-run', $input );
-$check( is_wp_error( $first ) && 'mcpaa_approval_required' === $first->get_error_code(), 'run waits for approval although the approval setting is off' );
+$check( is_wp_error( $first ) && 'harbormaster_approval_required' === $first->get_error_code(), 'run waits for approval although the approval setting is off' );
 $check( $content_of( $post ) === $body, 'nothing changed before approval' );
 $check( Guard::decide( (int) $first->get_error_data()['approval_id'], 'approved', get_current_user_id() ), 'approved through the approval flow' );
 
@@ -84,7 +84,7 @@ $entry = Journal::get_change( $result['change_id'] );
 $check( 'search_replace' === $entry['object_type'], 'one journal entry holds the backup' );
 
 $after = json_decode( (string) $entry['after'], true );
-$check( isset( $after[ getenv( 'MCPAA_E2E_TABLE_MODE' ) ? 'checksums' : 'cells' ] ), 'the entry holds what undo needs to check for later edits' );
+$check( isset( $after[ getenv( 'HARBORMASTER_E2E_TABLE_MODE' ) ? 'checksums' : 'cells' ] ), 'the entry holds what undo needs to check for later edits' );
 $check( in_array( $wpdb->posts, (array) $result['searched_tables'], true ) && $result['searched_tables'] === $preview['searched_tables'], 'preview and run searched the same tables' );
 
 $undone = Journal::undo_change( $result['change_id'] );
@@ -95,7 +95,7 @@ $check( (bool) get_userdata( get_current_user_id() ), 'the admin user still exis
 $check( '' !== (string) $wpdb->get_var( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name = %s', $wpdb->options, 'siteurl' ) ), 'siteurl is still set' );
 
 WP_CLI::log( 'front-end URL after undo: ' . get_permalink( $post ) );
-if ( ! getenv( 'MCPAA_E2E_KEEP' ) ) {
+if ( ! getenv( 'HARBORMASTER_E2E_KEEP' ) ) {
 	$cleanup();
 }
 WP_CLI::success( 'search-replace-run and its undo work end to end.' );

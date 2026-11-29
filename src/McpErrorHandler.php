@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent;
+namespace RebelCode\Harbormaster;
 
 use WP\MCP\Infrastructure\ErrorHandling\ErrorLogMcpErrorHandler;
 
@@ -17,7 +17,7 @@ final class McpErrorHandler extends ErrorLogMcpErrorHandler {
 
 	private const REFUSAL_MESSAGES = array( 'Tool execution returned WP_Error', 'Tool permission check failed', 'Ability returned WP_Error object' );
 
-	private const REFUSAL_CODES = array( 'mcpaa_approval_required', 'mcpaa_conflict', 'mcpaa_kill_switch', 'mcpaa_rate_limited', 'mcpaa_forbidden', 'mcpaa_unknown_argument' );
+	private const REFUSAL_CODES = array( 'harbormaster_approval_required', 'harbormaster_conflict', 'harbormaster_kill_switch', 'harbormaster_rate_limited', 'harbormaster_forbidden', 'harbormaster_unknown_argument' );
 
 	public function log( string $message, array $context = array(), string $type = 'error' ): void {
 		if ( self::is_expected_refusal( $message, $context ) ) {
@@ -38,7 +38,7 @@ final class McpErrorHandler extends ErrorLogMcpErrorHandler {
 			return false;
 		}
 		$code = (string) ( $context['error_code'] ?? '' );
-		if ( 0 !== strpos( $code, 'mcpaa_' ) ) {
+		if ( 0 !== strpos( $code, 'harbormaster_' ) ) {
 			return false;
 		}
 		if ( in_array( $code, self::REFUSAL_CODES, true ) ) {

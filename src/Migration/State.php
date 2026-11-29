@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Migration;
+namespace RebelCode\Harbormaster\Migration;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -12,7 +12,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class State {
 
-	public const OPTION = 'mcpaa_migration_state';
+	public const OPTION = 'harbormaster_migration_state';
 
 	/**
 	 * @return array<string,mixed>
@@ -43,12 +43,12 @@ final class State {
 	}
 
 	public static function is_dismissed( int $user_id ): bool {
-		return $user_id > 0 && '' !== (string) get_user_meta( $user_id, 'mcpaa_migrate_dismissed', true );
+		return $user_id > 0 && '' !== (string) get_user_meta( $user_id, 'harbormaster_migrate_dismissed', true );
 	}
 
 	public static function dismiss( int $user_id ): void {
 		if ( $user_id > 0 ) {
-			update_user_meta( $user_id, 'mcpaa_migrate_dismissed', (string) time() );
+			update_user_meta( $user_id, 'harbormaster_migrate_dismissed', (string) time() );
 		}
 	}
 

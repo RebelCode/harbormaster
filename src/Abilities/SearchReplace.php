@@ -2,16 +2,16 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Abilities;
+namespace RebelCode\Harbormaster\Abilities;
 
-use RebelCode\McpAiAgent\Safety\Context;
-use RebelCode\McpAiAgent\Schema;
+use RebelCode\Harbormaster\Safety\Context;
+use RebelCode\Harbormaster\Schema;
 
 defined( 'ABSPATH' ) || exit;
 
 final class SearchReplace {
 
-	public const RUN = 'mcp-ai-agent/search-replace-run';
+	public const RUN = 'harbormaster/search-replace-run';
 
 	private const SNIPPET = 160;
 
@@ -32,21 +32,21 @@ final class SearchReplace {
 		$properties = array(
 			'search'           => array(
 				'type'        => 'string',
-				'description' => __( 'Text to find.', 'mcp-ai-agent' ),
+				'description' => __( 'Text to find.', 'harbormaster' ),
 			),
 			'replace'          => array(
 				'type'        => 'string',
-				'description' => __( 'Replacement text.', 'mcp-ai-agent' ),
+				'description' => __( 'Replacement text.', 'harbormaster' ),
 			),
 			'tables'           => array(
 				'type'        => 'array',
 				'items'       => array( 'type' => 'string' ),
-				'description' => __( 'Table names to search. Leave out to search the content tables (posts, comments, terms and links). Naming tables, such as the postmeta or options table, needs the site owner\'s approval.', 'mcp-ai-agent' ),
+				'description' => __( 'Table names to search. Leave out to search the content tables (posts, comments, terms and links). Naming tables, such as the postmeta or options table, needs the site owner\'s approval.', 'harbormaster' ),
 			),
 			'case_insensitive' => array( 'type' => 'boolean' ),
 			'regex'            => array(
 				'type'        => 'boolean',
-				'description' => __( 'Treat search as a regular expression.', 'mcp-ai-agent' ),
+				'description' => __( 'Treat search as a regular expression.', 'harbormaster' ),
 			),
 			'skip_guid'        => array(
 				'type'    => 'boolean',
@@ -56,9 +56,9 @@ final class SearchReplace {
 
 		return array(
 			'api_version' => 1,
-			'label'       => __( 'Swapline search and replace', 'mcp-ai-agent' ),
-			'version'     => MCPAA_VERSION,
-			'description' => __( 'Preview and run a database-wide find and replace with Swapline.', 'mcp-ai-agent' ),
+			'label'       => __( 'Swapline search and replace', 'harbormaster' ),
+			'version'     => HARBORMASTER_VERSION,
+			'description' => __( 'Preview and run a database-wide find and replace with Swapline.', 'harbormaster' ),
 			'requires'    => array(
 				'plugin' => array( 'swapline/swapline.php', 'swapline-api/swapline.php' ),
 				'name'   => 'Swapline',
@@ -66,7 +66,7 @@ final class SearchReplace {
 			),
 			'tags'        => array( 'admin' ),
 			'skills'      => array(
-				__( 'Run search-replace-preview first and show the user the matches. search-replace-run always waits for the site owner\'s approval.', 'mcp-ai-agent' ),
+				__( 'Run search-replace-preview first and show the user the matches. search-replace-run always waits for the site owner\'s approval.', 'harbormaster' ),
 			),
 			'restore'     => array(
 				'search_replace' => array(
@@ -80,8 +80,8 @@ final class SearchReplace {
 			),
 			'abilities'   => array(
 				'search-replace-preview' => array(
-					'label'       => __( 'Preview a site-wide search and replace', 'mcp-ai-agent' ),
-					'description' => __( 'Dry run of a find and replace, run by Swapline, which rebuilds serialized data and JSON correctly. Searches the same tables search-replace-run would and lists them in searched_tables. Reports the matching rows and replacements per table and a few before/after samples. Nothing is changed.', 'mcp-ai-agent' ),
+					'label'       => __( 'Preview a site-wide search and replace', 'harbormaster' ),
+					'description' => __( 'Dry run of a find and replace, run by Swapline, which rebuilds serialized data and JSON correctly. Searches the same tables search-replace-run would and lists them in searched_tables. Reports the matching rows and replacements per table and a few before/after samples. Nothing is changed.', 'harbormaster' ),
 					'category'    => Registry::CATEGORY_SITE,
 					'input'       => array_merge(
 						$properties,
@@ -101,8 +101,8 @@ final class SearchReplace {
 					'idempotent'  => true,
 				),
 				'search-replace-run'     => array(
-					'label'        => __( 'Run a site-wide search and replace', 'mcp-ai-agent' ),
-					'description'  => __( 'Find and replace with Swapline, in the same tables as search-replace-preview, listed in searched_tables. Always waits for the site owner\'s approval. The tables that contain a match are backed up first, and nothing changes if the backup fails. Undo puts back exactly the values the run changed, and is refused when any of them changed again since. Use search-replace-preview first.', 'mcp-ai-agent' ),
+					'label'        => __( 'Run a site-wide search and replace', 'harbormaster' ),
+					'description'  => __( 'Find and replace with Swapline, in the same tables as search-replace-preview, listed in searched_tables. Always waits for the site owner\'s approval. The tables that contain a match are backed up first, and nothing changes if the backup fails. Undo puts back exactly the values the run changed, and is refused when any of them changed again since. Use search-replace-preview first.', 'harbormaster' ),
 					'category'     => Registry::CATEGORY_SITE,
 					'input'        => $properties,
 					'required'     => array( 'search', 'replace' ),
@@ -188,7 +188,7 @@ final class SearchReplace {
 	 */
 	private static function previews_used_up(): bool {
 		$context = Context::current();
-		$key     = 'mcpaa_sr_prev_' . md5( get_current_user_id() . '|' . ( $context ? $context->client_id() : '' ) );
+		$key     = 'harbormaster_sr_prev_' . md5( get_current_user_id() . '|' . ( $context ? $context->client_id() : '' ) );
 		$count   = (int) get_transient( $key ) + 1;
 		set_transient( $key, $count, HOUR_IN_SECONDS );
 		return $count > self::PREVIEWS_PER_HOUR;
@@ -205,7 +205,7 @@ final class SearchReplace {
 		$like = $wpdb->esc_like( $wpdb->base_prefix ) . '%';
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		foreach ( (array) $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $like ) ) as $name ) {
-			if ( 1 === preg_match( '/^' . preg_quote( $wpdb->base_prefix, '/' ) . '(\d+_)?mcpaa_/', (string) $name ) ) {
+			if ( 1 === preg_match( '/^' . preg_quote( $wpdb->base_prefix, '/' ) . '(\d+_)?harbormaster_/', (string) $name ) ) {
 				$tables[] = (string) $name;
 			}
 		}
@@ -249,7 +249,7 @@ final class SearchReplace {
 		$masked_after  = Redact::mask( $after );
 		if ( $masked_before !== $before || $masked_after !== $after ) {
 			$at = strpos( $masked_before, '[redacted]' );
-			return array( mb_substr( self::window( $masked_before, false === $at ? 0 : $at ), 0, self::SNIPPET ), __( '[hidden: the text contains credential-like values]', 'mcp-ai-agent' ) );
+			return array( mb_substr( self::window( $masked_before, false === $at ? 0 : $at ), 0, self::SNIPPET ), __( '[hidden: the text contains credential-like values]', 'harbormaster' ) );
 		}
 		$at = strspn( $before ^ $after, "\0" );
 		return array( mb_substr( self::window( $before, $at ), 0, self::SNIPPET ), mb_substr( self::window( $after, $at ), 0, self::SNIPPET ) );
@@ -277,7 +277,7 @@ final class SearchReplace {
 		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$name = $wpdb->get_var( $wpdb->prepare( 'SELECT %i FROM %i WHERE %i = %s', $columns[0], $table, $columns[1], (string) $id ) );
-		return null === $name || PostMeta::looks_secret( (string) $name ) || 0 === strpos( (string) $name, 'mcpaa_' ) || 'session_tokens' === $name
+		return null === $name || PostMeta::looks_secret( (string) $name ) || 0 === strpos( (string) $name, 'harbormaster_' ) || 'session_tokens' === $name
 			|| ( $masking && 'options' !== $kind && Redact::is_contact_meta_key( (string) $name ) );
 	}
 
@@ -319,7 +319,7 @@ final class SearchReplace {
 	 * @return array<string,string>
 	 */
 	private static function hidden_note(): array {
-		return Redact::shares_contact_details() ? array() : array( 'matches_hidden' => __( 'Matches in comments, users, meta and plugin tables are hidden while contact sharing is off.', 'mcp-ai-agent' ) );
+		return Redact::shares_contact_details() ? array() : array( 'matches_hidden' => __( 'Matches in comments, users, meta and plugin tables are hidden while contact sharing is off.', 'harbormaster' ) );
 	}
 
 	/**
@@ -344,7 +344,7 @@ final class SearchReplace {
 	public static function preview( $input = null ) {
 		$input = Support::arr( $input );
 		if ( self::looks_like_probe( $input ) ) {
-			return Support::error( 'credential_search', __( 'Searching for text shaped like a credential is not allowed.', 'mcp-ai-agent' ), 403 );
+			return Support::error( 'credential_search', __( 'Searching for text shaped like a credential is not allowed.', 'harbormaster' ), 403 );
 		}
 		if ( Redact::refuses_search( (string) ( $input['search'] ?? '' ) ) ) {
 			return Redact::search_refused_error();
@@ -353,7 +353,7 @@ final class SearchReplace {
 			return Redact::regex_refused_error();
 		}
 		if ( self::needs_approval( $input ) || self::previews_used_up() ) {
-			$denied = Write::guard( 'mcp-ai-agent/search-replace-preview', $input, true, true );
+			$denied = Write::guard( 'harbormaster/search-replace-preview', $input, true, true );
 			if ( $denied ) {
 				return $denied;
 			}
@@ -499,7 +499,7 @@ final class SearchReplace {
 		 *
 		 * @param int $bytes
 		 */
-		$limit = (int) apply_filters( 'mcpaa_search_replace_row_undo_bytes', self::ROW_UNDO_BYTES );
+		$limit = (int) apply_filters( 'harbormaster_search_replace_row_undo_bytes', self::ROW_UNDO_BYTES );
 		$size  = 0;
 		foreach ( $changes['cells'] as $cell ) {
 			$size += strlen( (string) $cell['before'] );

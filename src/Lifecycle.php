@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent;
+namespace RebelCode\Harbormaster;
 
-use RebelCode\McpAiAgent\Auth\AppPasswordAuth;
+use RebelCode\Harbormaster\Auth\AppPasswordAuth;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Lifecycle {
 
-	public const SWEPT_OPTION = 'mcpaa_app_passwords_swept';
+	public const SWEPT_OPTION = 'harbormaster_app_passwords_swept';
 
 	/**
 	 * @param bool $network_wide
@@ -86,7 +86,7 @@ final class Lifecycle {
 	}
 
 	public static function maybe_sweep(): void {
-		if ( MCPAA_VERSION !== get_option( self::SWEPT_OPTION ) ) {
+		if ( HARBORMASTER_VERSION !== get_option( self::SWEPT_OPTION ) ) {
 			self::sweep();
 		}
 	}
@@ -104,7 +104,7 @@ final class Lifecycle {
 		if ( is_multisite() && ! self::network_active() ) {
 			// Passwords only sign in while the plugin is network-active, and each one works on every site its user belongs to.
 			$deleted = self::revoke_app_passwords();
-			update_option( self::SWEPT_OPTION, MCPAA_VERSION, true );
+			update_option( self::SWEPT_OPTION, HARBORMASTER_VERSION, true );
 			return $deleted;
 		}
 		$orphans = self::orphaned_passwords();
@@ -121,7 +121,7 @@ final class Lifecycle {
 				}
 			}
 		}
-		update_option( self::SWEPT_OPTION, MCPAA_VERSION, true );
+		update_option( self::SWEPT_OPTION, HARBORMASTER_VERSION, true );
 		return $deleted;
 	}
 
@@ -180,7 +180,7 @@ final class Lifecycle {
 		if ( ! function_exists( 'is_plugin_active_for_network' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		}
-		return is_plugin_active_for_network( plugin_basename( MCPAA_FILE ) );
+		return is_plugin_active_for_network( plugin_basename( HARBORMASTER_FILE ) );
 	}
 
 	/**
@@ -189,8 +189,8 @@ final class Lifecycle {
 	 */
 	public static function register_health_test( $tests ) {
 		if ( is_array( $tests ) ) {
-			$tests['direct']['mcpaa_app_passwords'] = array(
-				'label' => __( 'MCP AI Agent Application Passwords', 'mcp-ai-agent' ),
+			$tests['direct']['harbormaster_app_passwords'] = array(
+				'label' => __( 'Harbormaster Application Passwords', 'harbormaster' ),
 				'test'  => array( __CLASS__, 'health_test' ),
 			);
 		}
@@ -202,15 +202,15 @@ final class Lifecycle {
 	 */
 	public static function health_test(): array {
 		$result = array(
-			'label'       => __( 'Application Passwords from MCP AI Agent are limited to the MCP endpoint', 'mcp-ai-agent' ),
+			'label'       => __( 'Application Passwords from Harbormaster are limited to the MCP endpoint', 'harbormaster' ),
 			'status'      => 'good',
 			'badge'       => array(
-				'label' => __( 'MCP AI Agent', 'mcp-ai-agent' ),
+				'label' => __( 'Harbormaster', 'harbormaster' ),
 				'color' => 'blue',
 			),
-			'description' => '<p>' . esc_html__( 'Each one works only on the MCP endpoint, as its profile. Deactivate the plugin before deleting it, so they are revoked with it.', 'mcp-ai-agent' ) . '</p>',
+			'description' => '<p>' . esc_html__( 'Each one works only on the MCP endpoint, as its profile. Deactivate the plugin before deleting it, so they are revoked with it.', 'harbormaster' ) . '</p>',
 			'actions'     => '',
-			'test'        => 'mcpaa_app_passwords',
+			'test'        => 'harbormaster_app_passwords',
 		);
 
 		$problems = array();
@@ -218,23 +218,23 @@ final class Lifecycle {
 		if ( is_multisite() && ! self::network_active() ) {
 			$listed = self::password_labels( self::users_with_passwords( get_current_blog_id() ) );
 			if ( $listed ) {
-				$problems[] = __( 'On a multisite network an Application Password works on every site its user belongs to, including sites where MCP AI Agent is not active to limit it. Revoke these from each user\'s profile and connect with OAuth instead, or network-activate the plugin:', 'mcp-ai-agent' );
+				$problems[] = __( 'On a multisite network an Application Password works on every site its user belongs to, including sites where Harbormaster is not active to limit it. Revoke these from each user\'s profile and connect with OAuth instead, or network-activate the plugin:', 'harbormaster' );
 			}
 		}
 		$unclaimed = self::unclaimed_passwords();
 		if ( $unclaimed ) {
-			$problems[] = __( 'Reissue needed: these were issued before passwords recorded their site, and the site could not be worked out, so they no longer sign in. Revoke them from each user\'s profile and issue new ones:', 'mcp-ai-agent' );
+			$problems[] = __( 'Reissue needed: these were issued before passwords recorded their site, and the site could not be worked out, so they no longer sign in. Revoke them from each user\'s profile and issue new ones:', 'harbormaster' );
 			$listed     = array_merge( $listed, self::password_labels( array_keys( $unclaimed ), $unclaimed ) );
 		}
 		$orphans = self::orphaned_passwords();
 		if ( $orphans ) {
-			$problems[] = __( 'Some belong to a profile that no longer exists or was revoked. They are deleted the next time the plugin is activated or updated:', 'mcp-ai-agent' );
+			$problems[] = __( 'Some belong to a profile that no longer exists or was revoked. They are deleted the next time the plugin is activated or updated:', 'harbormaster' );
 			$listed     = array_merge( $listed, self::password_labels( array_keys( $orphans ), $orphans ) );
 		}
 
 		if ( $problems ) {
 			$result['status']      = 'recommended';
-			$result['label']       = __( 'Application Passwords from MCP AI Agent need attention', 'mcp-ai-agent' );
+			$result['label']       = __( 'Application Passwords from Harbormaster need attention', 'harbormaster' );
 			$result['description'] = '<p>' . implode( '</p><p>', array_map( 'esc_html', $problems ) ) . '</p><ul><li>' . implode( '</li><li>', array_map( 'esc_html', array_unique( $listed ) ) ) . '</li></ul>';
 		}
 		return $result;
@@ -316,7 +316,7 @@ final class Lifecycle {
 		if ( ! is_multisite() ) {
 			return false;
 		}
-		$plugin = plugin_basename( MCPAA_FILE );
+		$plugin = plugin_basename( HARBORMASTER_FILE );
 		foreach ( get_sites(
 			array(
 				'fields'       => 'ids',

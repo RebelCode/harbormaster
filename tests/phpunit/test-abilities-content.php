@@ -1,9 +1,9 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Safety\Journal;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\Harbormaster\Settings;
 
 class Test_Abilities_Content extends AbilitiesTestCase {
 
@@ -78,9 +78,9 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 
 		$blocked = $this->run_ability( 'create-post', array( 'title' => 'Live', 'status' => 'publish' ) );
 		$this->assertWPError( $blocked );
-		$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
-		$this->assertSame( 0, $this->count_rows( 'changes', "ability = 'mcp-ai-agent/create-post' AND object_id <> '{$draft['id']}'" ) );
-		$this->assertTrue( wp_get_ability( 'mcp-ai-agent/create-post' )->get_meta()['annotations']['destructive'] );
+		$this->assertSame( 'harbormaster_approval_required', $blocked->get_error_code() );
+		$this->assertSame( 0, $this->count_rows( 'changes', "ability = 'harbormaster/create-post' AND object_id <> '{$draft['id']}'" ) );
+		$this->assertTrue( wp_get_ability( 'harbormaster/create-post' )->get_meta()['annotations']['destructive'] );
 	}
 
 	public function test_create_post_denied(): void {
@@ -147,12 +147,12 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		$this->require_approval();
 		$blocked = $this->run_ability( 'trash-post', array( 'post_id' => $id ) );
 		$this->assertWPError( $blocked );
-		$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $blocked->get_error_code() );
 		$this->assertSame( 'publish', get_post_status( $id ) );
 
 		$this->assertDeniedFor( 'subscriber', 'trash-post', array( 'post_id' => $id ) );
 		$this->assertDeniedFor( 'subscriber', 'restore-post', array( 'post_id' => $id ) );
-		$this->assertTrue( wp_get_ability( 'mcp-ai-agent/trash-post' )->get_meta()['annotations']['destructive'] );
+		$this->assertTrue( wp_get_ability( 'harbormaster/trash-post' )->get_meta()['annotations']['destructive'] );
 	}
 
 	public function test_terms_list_create_update_undo(): void {
@@ -243,7 +243,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 
 		$this->require_approval();
 		$blocked = $this->run_ability( 'delete-menu-item', array( 'menu_item_id' => $item ) );
-		$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $blocked->get_error_code() );
 		$this->assertNotNull( get_post( $item ) );
 		$this->trust_all();
 
@@ -297,12 +297,12 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 
 		$this->require_approval();
 		$blocked = $this->run_ability( 'moderate-comment', array( 'comment_id' => $comment, 'action' => 'spam' ) );
-		$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $blocked->get_error_code() );
 		$this->assertSame( '1', get_comment( $comment )->comment_approved );
 		$this->assertOk( $this->run_ability( 'moderate-comment', array( 'comment_id' => $comment, 'action' => 'hold' ) ) );
 
 		$this->assertDeniedFor( 'subscriber', 'moderate-comment', array( 'comment_id' => $comment, 'action' => 'approve' ) );
-		$this->assertTrue( wp_get_ability( 'mcp-ai-agent/moderate-comment' )->get_meta()['annotations']['destructive'] );
+		$this->assertTrue( wp_get_ability( 'harbormaster/moderate-comment' )->get_meta()['annotations']['destructive'] );
 	}
 
 	public function test_update_comment_edits_content_author_and_status_with_undo(): void {
@@ -354,7 +354,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 
 		wp_update_comment( array( 'comment_ID' => $comment, 'comment_content' => 'Changed meanwhile' ) );
 		$stale = $this->run_ability( 'update-comment', array( 'comment_id' => $comment, 'content' => 'Mine', 'expected' => $version ) );
-		$this->assertSame( 'mcpaa_conflict', $stale->get_error_code() );
+		$this->assertSame( 'harbormaster_conflict', $stale->get_error_code() );
 		$this->assertSame( 'Changed meanwhile', get_comment( $comment )->comment_content );
 
 		$this->assertWPError( $this->run_ability( 'update-comment', array( 'comment_id' => $comment ) ), 'nothing to change' );
@@ -372,7 +372,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		$this->assertNotNull( $edit['change_id'] );
 
 		$blocked = $this->run_ability( 'update-comment', array( 'comment_id' => $comment, 'status' => 'spam' ) );
-		$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $blocked->get_error_code() );
 		$this->assertSame( '1', get_comment( $comment )->comment_approved );
 
 		$this->assertDeniedFor( 'subscriber', 'update-comment', array( 'comment_id' => $comment, 'content' => 'Nope' ) );
@@ -415,9 +415,9 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		wp_set_current_user( $this->admin_id );
 		$this->require_approval();
 		$created = $this->run_ability( 'create-post', array( 'title' => 'p', 'status' => 'private' ) );
-		$this->assertSame( 'mcpaa_approval_required', $created->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $created->get_error_code() );
 		$updated = $this->run_ability( 'update-post', array( 'post_id' => $own, 'status' => 'private' ) );
-		$this->assertSame( 'mcpaa_approval_required', $updated->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $updated->get_error_code() );
 		$this->assertSame( 'draft', get_post_status( $own ) );
 	}
 
@@ -502,7 +502,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		foreach ( $attempts as $label => $input ) {
 			$result = $this->run_ability( 'replace-in-post', array_merge( array( 'post_id' => $id ), $input ) );
 			$this->assertWPError( $result, $label );
-			$this->assertSame( 'mcpaa_breaks_blocks', $result->get_error_code(), $label );
+			$this->assertSame( 'harbormaster_breaks_blocks', $result->get_error_code(), $label );
 		}
 		$this->assertSame( $content, get_post( $id )->post_content );
 		$this->assertSame( $changes, $this->count_rows( 'changes' ) );
@@ -519,7 +519,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		$result = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '(?:a|a){15}c|', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) );
 		$this->assertLessThan( 1.0, microtime( true ) - $start );
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_unsafe_pattern', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_unsafe_pattern', $result->get_error_code() );
 		$this->assertSame( str_repeat( 'a', 20 * 1024 ), get_post( $id )->post_content );
 
 		$refused = array(
@@ -536,7 +536,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		foreach ( $refused as $pattern => $why ) {
 			$out = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => (string) $pattern, 'replace' => 'x', 'regex' => true, 'dry_run' => true ) );
 			$this->assertWPError( $out, $why );
-			$this->assertSame( 'mcpaa_unsafe_pattern', $out->get_error_code(), $why );
+			$this->assertSame( 'harbormaster_unsafe_pattern', $out->get_error_code(), $why );
 		}
 
 		$ok = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '(aa){5}', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) ) );
@@ -553,7 +553,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		$result = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '\w{0,30}\w{0,30}\w{0,30}\w{0,30}!|\w', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) );
 		$this->assertLessThan( 1.0, microtime( true ) - $start );
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_unsafe_pattern', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_unsafe_pattern', $result->get_error_code() );
 
 		$refused = array(
 			'\w{0,30}\w{0,30}!'  => 'ranges multiplying past 100 choices',
@@ -566,7 +566,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		foreach ( $refused as $pattern => $why ) {
 			$out = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => (string) $pattern, 'replace' => 'x', 'regex' => true, 'dry_run' => true ) );
 			$this->assertWPError( $out, $why );
-			$this->assertSame( 'mcpaa_unsafe_pattern', $out->get_error_code(), $why );
+			$this->assertSame( 'harbormaster_unsafe_pattern', $out->get_error_code(), $why );
 		}
 		foreach ( array( 'colou?r', '\d{4}-\d{2}-\d{2}', 'w(or)ld|planet', '\x{61}{2}b', 'a{1,9}b{1,9}' ) as $pattern ) {
 			$this->assertNotWPError( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => $pattern, 'replace' => 'x', 'regex' => true, 'dry_run' => true ) ), 'control: ' . $pattern );
@@ -574,7 +574,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 
 		$over = self::factory()->post->create( array( 'post_content' => $text . 'a' ) );
 		$out  = $this->run_ability( 'replace-in-post', array( 'post_id' => $over, 'find' => 'a', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) );
-		$this->assertSame( 'mcpaa_text_too_large', $out->get_error_code(), 'regex mode stops at 20 KB a field' );
+		$this->assertSame( 'harbormaster_text_too_large', $out->get_error_code(), 'regex mode stops at 20 KB a field' );
 		$this->assertSame( 20 * 1024, $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'a', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) ) )['replaced'], 'control: 20 KB runs' );
 	}
 
@@ -583,7 +583,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		$id  = self::factory()->post->create( array( 'post_content' => str_repeat( 'ab', 10 * 1024 ) ) );
 		$out = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '\\w*\\w*[!?]', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) );
 		$this->assertWPError( $out );
-		$this->assertSame( 'mcpaa_unsafe_pattern', $out->get_error_code() );
+		$this->assertSame( 'harbormaster_unsafe_pattern', $out->get_error_code() );
 	}
 
 	public function test_replace_in_post_cannot_probe_hidden_contact_details(): void {
@@ -591,10 +591,10 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		$id      = self::factory()->post->create( array( 'post_status' => 'draft', 'post_content' => $content ) );
 
 		$refused = array(
-			'mcpaa_search_refused' => array( 'find' => '@' ),
-			'mcpaa_regex_refused'  => array( 'find' => 'j\w*\x40example\.com', 'regex' => true ),
+			'harbormaster_search_refused' => array( 'find' => '@' ),
+			'harbormaster_regex_refused'  => array( 'find' => 'j\w*\x40example\.com', 'regex' => true ),
 		);
-		$refused['mcpaa_search_refused '] = array( 'find' => 'Write', 'replace' => 'a@b.co' );
+		$refused['harbormaster_search_refused '] = array( 'find' => 'Write', 'replace' => 'a@b.co' );
 		foreach ( $refused as $code => $input ) {
 			$out = $this->run_ability( 'replace-in-post', array_merge( array( 'post_id' => $id, 'replace' => 'x', 'dry_run' => true ), $input ) );
 			$this->assertWPError( $out, $code );
@@ -648,7 +648,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 
 		$next = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'there', 'replace' => 'world' ) );
 		$this->assertWPError( $next, 'control: the allowance is used up' );
-		$this->assertSame( 'mcpaa_rate_limited', $next->get_error_code() );
+		$this->assertSame( 'harbormaster_rate_limited', $next->get_error_code() );
 	}
 
 	public function test_replace_in_post_caps_the_text_a_regex_runs_on(): void {
@@ -656,7 +656,7 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		$big = self::factory()->post->create( array( 'post_content' => str_repeat( 'word ', 41000 ) ) );
 		$out = $this->run_ability( 'replace-in-post', array( 'post_id' => $big, 'find' => 'wor+d', 'replace' => 'x', 'regex' => true, 'dry_run' => true ) );
 		$this->assertWPError( $out );
-		$this->assertSame( 'mcpaa_text_too_large', $out->get_error_code() );
+		$this->assertSame( 'harbormaster_text_too_large', $out->get_error_code() );
 		$plain = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $big, 'find' => 'word', 'replace' => 'x', 'dry_run' => true ) ) );
 		$this->assertSame( 41000, $plain['replaced'], 'control: a plain find still runs on long text' );
 	}
@@ -670,70 +670,70 @@ class Test_Abilities_Content extends AbilitiesTestCase {
 		foreach ( array( false, true ) as $regex ) {
 			$out = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => $regex ? 'w(or)ld' : 'world', 'replace' => 'x', 'regex' => $regex, 'dry_run' => true ) );
 			$this->assertWPError( $out );
-			$this->assertSame( 'mcpaa_kill_switch', $out->get_error_code() );
+			$this->assertSame( 'harbormaster_kill_switch', $out->get_error_code() );
 		}
 
-		Settings::update( array( 'kill_switch' => false, 'disabled_abilities' => array( 'mcp-ai-agent/replace-in-post' ) ) );
+		Settings::update( array( 'kill_switch' => false, 'disabled_abilities' => array( 'harbormaster/replace-in-post' ) ) );
 		$out = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'world', 'replace' => 'x', 'dry_run' => true ) );
 		$this->assertWPError( $out );
 		$this->assertSame( 'Hello world', get_post( $id )->post_content );
 	}
 
 	public function test_posts_do_not_expose_or_assign_private_taxonomy_terms(): void {
-		register_taxonomy( 'mcpaa_visibility', 'post', array( 'public' => false, 'show_ui' => false, 'query_var' => false, 'rewrite' => false, 'show_in_nav_menus' => false ) );
-		$hidden = self::factory()->term->create( array( 'taxonomy' => 'mcpaa_visibility', 'name' => 'exclude-from-catalog' ) );
-		$other  = self::factory()->term->create( array( 'taxonomy' => 'mcpaa_visibility', 'name' => 'featured' ) );
+		register_taxonomy( 'harbormaster_visibility', 'post', array( 'public' => false, 'show_ui' => false, 'query_var' => false, 'rewrite' => false, 'show_in_nav_menus' => false ) );
+		$hidden = self::factory()->term->create( array( 'taxonomy' => 'harbormaster_visibility', 'name' => 'exclude-from-catalog' ) );
+		$other  = self::factory()->term->create( array( 'taxonomy' => 'harbormaster_visibility', 'name' => 'featured' ) );
 		$cat    = self::factory()->category->create( array( 'name' => 'Visible' ) );
 		$id     = self::factory()->post->create( array( 'post_status' => 'draft' ) );
-		wp_set_object_terms( $id, array( $hidden ), 'mcpaa_visibility' );
+		wp_set_object_terms( $id, array( $hidden ), 'harbormaster_visibility' );
 		wp_set_object_terms( $id, array( $cat ), 'category' );
 
 		try {
 			$read  = $this->assertOk( $this->run_ability( 'get-post', array( 'post_id' => $id, 'fields' => array( 'terms' ) ) ) );
 			$terms = (array) $read['terms'];
 			$this->assertSame( array( $cat ), $terms['category'], 'control: a public taxonomy is listed' );
-			$this->assertArrayNotHasKey( 'mcpaa_visibility', $terms );
+			$this->assertArrayNotHasKey( 'harbormaster_visibility', $terms );
 
-			foreach ( array( array( 'terms' => array( 'mcpaa_visibility' => array( $other ) ) ), array( 'term_changes' => array( 'mcpaa_visibility' => array( 'add' => array( $other ) ) ) ) ) as $change ) {
+			foreach ( array( array( 'terms' => array( 'harbormaster_visibility' => array( $other ) ) ), array( 'term_changes' => array( 'harbormaster_visibility' => array( 'add' => array( $other ) ) ) ) ) as $change ) {
 				$out = $this->run_ability( 'update-post', array_merge( array( 'post_id' => $id ), $change ) );
 				$this->assertWPError( $out, (string) wp_json_encode( $change ) );
-				$this->assertSame( 'mcpaa_terms_forbidden', $out->get_error_code() );
+				$this->assertSame( 'harbormaster_terms_forbidden', $out->get_error_code() );
 			}
-			$this->assertSame( array( $hidden ), wp_get_object_terms( $id, 'mcpaa_visibility', array( 'fields' => 'ids' ) ) );
+			$this->assertSame( array( $hidden ), wp_get_object_terms( $id, 'harbormaster_visibility', array( 'fields' => 'ids' ) ) );
 
 			$this->assertOk( $this->run_ability( 'update-post', array( 'post_id' => $id, 'terms' => array( 'category' => array( $cat ) ) ) ) );
 		} finally {
-			unregister_taxonomy( 'mcpaa_visibility' );
+			unregister_taxonomy( 'harbormaster_visibility' );
 		}
 	}
 
 	public function test_update_term_stays_inside_the_taxonomies_agents_may_use(): void {
-		register_taxonomy( 'mcpaa_secret_tax', 'post', array( 'public' => false, 'show_ui' => false ) );
-		register_taxonomy( 'mcpaa_admin_tax', 'post', array( 'public' => false, 'show_ui' => true, 'show_in_rest' => true ) );
-		$hidden = self::factory()->term->create( array( 'taxonomy' => 'mcpaa_secret_tax', 'name' => 'Hidden' ) );
-		$admin  = self::factory()->term->create( array( 'taxonomy' => 'mcpaa_admin_tax', 'name' => 'Admin only' ) );
+		register_taxonomy( 'harbormaster_secret_tax', 'post', array( 'public' => false, 'show_ui' => false ) );
+		register_taxonomy( 'harbormaster_admin_tax', 'post', array( 'public' => false, 'show_ui' => true, 'show_in_rest' => true ) );
+		$hidden = self::factory()->term->create( array( 'taxonomy' => 'harbormaster_secret_tax', 'name' => 'Hidden' ) );
+		$admin  = self::factory()->term->create( array( 'taxonomy' => 'harbormaster_admin_tax', 'name' => 'Admin only' ) );
 		$menu   = wp_create_nav_menu( 'Main' );
 		$cat    = self::factory()->category->create( array( 'name' => 'News' ) );
 
-		foreach ( array( array( $hidden, 'mcpaa_secret_tax' ), array( $menu, 'nav_menu' ) ) as $case ) {
+		foreach ( array( array( $hidden, 'harbormaster_secret_tax' ), array( $menu, 'nav_menu' ) ) as $case ) {
 			$out = $this->run_ability( 'update-term', array( 'term_id' => $case[0], 'taxonomy' => $case[1], 'name' => 'Pwned' ) );
 			$this->assertWPError( $out, $case[1] );
 			$this->assertNotSame( 'Pwned', get_term( $case[0] )->name, $case[1] );
 		}
-		$this->assertFalse( \RebelCode\McpAiAgent\Abilities\Terms::can_edit( array( 'term_id' => $hidden, 'taxonomy' => 'mcpaa_secret_tax' ) ) );
-		$this->assertFalse( \RebelCode\McpAiAgent\Abilities\Terms::can_edit( array( 'term_id' => $hidden, 'taxonomy' => 'category' ) ), 'the taxonomy in the input is not what is checked' );
+		$this->assertFalse( \RebelCode\Harbormaster\Abilities\Terms::can_edit( array( 'term_id' => $hidden, 'taxonomy' => 'harbormaster_secret_tax' ) ) );
+		$this->assertFalse( \RebelCode\Harbormaster\Abilities\Terms::can_edit( array( 'term_id' => $hidden, 'taxonomy' => 'category' ) ), 'the taxonomy in the input is not what is checked' );
 
 		$wrong = $this->run_ability( 'update-term', array( 'term_id' => $hidden, 'taxonomy' => 'category', 'name' => 'Pwned' ) );
 		$this->assertWPError( $wrong );
 		$this->assertSame( 'Hidden', get_term( $hidden )->name );
 
-		$this->assertOk( $this->run_ability( 'update-term', array( 'term_id' => $admin, 'taxonomy' => 'mcpaa_admin_tax', 'name' => 'Renamed' ) ) );
+		$this->assertOk( $this->run_ability( 'update-term', array( 'term_id' => $admin, 'taxonomy' => 'harbormaster_admin_tax', 'name' => 'Renamed' ) ) );
 		$this->assertSame( 'Renamed', get_term( $admin )->name, 'control: a dashboard and REST taxonomy is editable' );
 		$this->assertOk( $this->run_ability( 'update-term', array( 'term_id' => $cat, 'taxonomy' => 'category', 'name' => 'Updates' ) ) );
 		$this->assertSame( 'Updates', get_term( $cat )->name, 'control: a public taxonomy is editable' );
 
-		unregister_taxonomy( 'mcpaa_secret_tax' );
-		unregister_taxonomy( 'mcpaa_admin_tax' );
+		unregister_taxonomy( 'harbormaster_secret_tax' );
+		unregister_taxonomy( 'harbormaster_admin_tax' );
 	}
 
 	public function test_list_and_search_totals_count_only_posts_the_user_can_edit(): void {

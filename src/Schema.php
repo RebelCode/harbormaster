@@ -2,18 +2,18 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent;
+namespace RebelCode\Harbormaster;
 
 defined( 'ABSPATH' ) || exit;
 
 final class Schema {
 
 	public const VERSION        = 10;
-	public const VERSION_OPTION = 'mcpaa_db_version';
+	public const VERSION_OPTION = 'harbormaster_db_version';
 
 	public static function table( string $name ): string {
 		global $wpdb;
-		return $wpdb->prefix . 'mcpaa_' . $name;
+		return $wpdb->prefix . 'harbormaster_' . $name;
 	}
 
 	public static function maybe_upgrade(): void {
@@ -159,7 +159,7 @@ final class Schema {
 			) {$charset};"
 		);
 
-		do_action( 'mcpaa_schema_install', self::VERSION );
+		do_action( 'harbormaster_schema_install', self::VERSION );
 
 		if ( $previous > 0 && $previous < 6 ) {
 			self::keep_bridging();

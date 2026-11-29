@@ -2,10 +2,10 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Packs\Bundled;
+namespace RebelCode\Harbormaster\Packs\Bundled;
 
-use RebelCode\McpAiAgent\Abilities\Redact;
-use RebelCode\McpAiAgent\Abilities\Support;
+use RebelCode\Harbormaster\Abilities\Redact;
+use RebelCode\Harbormaster\Abilities\Support;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -44,8 +44,8 @@ final class WooCommerceReads {
 		return array(
 			'list-woo-product-variations' => array_merge(
 				array(
-					'label'       => __( 'List WooCommerce product variations', 'mcp-ai-agent' ),
-					'description' => __( 'List the variations of a variable product with their attributes, SKU, prices, stock and status. A variation with status private is disabled in the store. Prices are strings in the store currency.', 'mcp-ai-agent' ),
+					'label'       => __( 'List WooCommerce product variations', 'harbormaster' ),
+					'description' => __( 'List the variations of a variable product with their attributes, SKU, prices, stock and status. A variation with status private is disabled in the store. Prices are strings in the store currency.', 'harbormaster' ),
 					'input'       => self::list_props( array( 'product_id' => $id ) ),
 					'required'    => array( 'product_id' ),
 					'execute'     => array( __CLASS__, 'list_variations' ),
@@ -55,8 +55,8 @@ final class WooCommerceReads {
 			),
 			'get-woo-product-variation'   => array_merge(
 				array(
-					'label'       => __( 'Get a WooCommerce product variation', 'mcp-ai-agent' ),
-					'description' => __( 'One variation with its attributes, SKU, prices, sale dates, stock, weight and dimensions. An empty attribute option means the variation matches any value of that attribute.', 'mcp-ai-agent' ),
+					'label'       => __( 'Get a WooCommerce product variation', 'harbormaster' ),
+					'description' => __( 'One variation with its attributes, SKU, prices, sale dates, stock, weight and dimensions. An empty attribute option means the variation matches any value of that attribute.', 'harbormaster' ),
 					'input'       => array( 'variation_id' => $id ),
 					'required'    => array( 'variation_id' ),
 					'execute'     => array( __CLASS__, 'get_variation' ),
@@ -66,8 +66,8 @@ final class WooCommerceReads {
 			),
 			'list-woo-product-categories' => array_merge(
 				array(
-					'label'       => __( 'List WooCommerce product categories', 'mcp-ai-agent' ),
-					'description' => __( 'List product categories with slug, parent and the number of products in each. Filter by a search term or by parent category ID (0 for top-level categories).', 'mcp-ai-agent' ),
+					'label'       => __( 'List WooCommerce product categories', 'harbormaster' ),
+					'description' => __( 'List product categories with slug, parent and the number of products in each. Filter by a search term or by parent category ID (0 for top-level categories).', 'harbormaster' ),
 					'input'       => self::list_props(
 						array(
 							'search' => array( 'type' => 'string' ),
@@ -84,8 +84,8 @@ final class WooCommerceReads {
 			),
 			'list-woo-product-attributes' => array_merge(
 				array(
-					'label'       => __( 'List WooCommerce product attributes', 'mcp-ai-agent' ),
-					'description' => __( 'List the global product attributes (such as Color or Size) with their type and number of terms. Pass attribute_id to get one attribute together with a page of its terms.', 'mcp-ai-agent' ),
+					'label'       => __( 'List WooCommerce product attributes', 'harbormaster' ),
+					'description' => __( 'List the global product attributes (such as Color or Size) with their type and number of terms. Pass attribute_id to get one attribute together with a page of its terms.', 'harbormaster' ),
 					'input'       => self::list_props( array( 'attribute_id' => $id ) ),
 					'execute'     => array( __CLASS__, 'list_attributes' ),
 					'permission'  => array( __CLASS__, 'can_read_terms' ),
@@ -94,8 +94,8 @@ final class WooCommerceReads {
 			),
 			'list-woo-customers'          => array_merge(
 				array(
-					'label'       => __( 'List WooCommerce customers', 'mcp-ai-agent' ),
-					'description' => __( 'List registered customers, newest first, with name, email, order count and total spent. The results are personal data. Filter by a search term matched against display name and username slug (and, when the site shares contact details, login and email).', 'mcp-ai-agent' ),
+					'label'       => __( 'List WooCommerce customers', 'harbormaster' ),
+					'description' => __( 'List registered customers, newest first, with name, email, order count and total spent. The results are personal data. Filter by a search term matched against display name and username slug (and, when the site shares contact details, login and email).', 'harbormaster' ),
 					'input'       => self::list_props( array( 'search' => array( 'type' => 'string' ) ) ),
 					'execute'     => array( __CLASS__, 'list_customers' ),
 					'permission'  => array( __CLASS__, 'can_read_customers' ),
@@ -104,8 +104,8 @@ final class WooCommerceReads {
 			),
 			'get-woo-customer'            => array_merge(
 				array(
-					'label'       => __( 'Get a WooCommerce customer', 'mcp-ai-agent' ),
-					'description' => __( 'One registered customer with contact details, billing and shipping addresses, order count and total spent. The result is personal data.', 'mcp-ai-agent' ),
+					'label'       => __( 'Get a WooCommerce customer', 'harbormaster' ),
+					'description' => __( 'One registered customer with contact details, billing and shipping addresses, order count and total spent. The result is personal data.', 'harbormaster' ),
 					'input'       => array( 'customer_id' => $id ),
 					'required'    => array( 'customer_id' ),
 					'execute'     => array( __CLASS__, 'get_customer' ),
@@ -115,8 +115,8 @@ final class WooCommerceReads {
 			),
 			'list-woo-coupons'            => array_merge(
 				array(
-					'label'       => __( 'List WooCommerce coupons', 'mcp-ai-agent' ),
-					'description' => __( 'List coupons, newest first, with code, discount type, amount, expiry and usage. Filter by status or by a search term matched against the code.', 'mcp-ai-agent' ),
+					'label'       => __( 'List WooCommerce coupons', 'harbormaster' ),
+					'description' => __( 'List coupons, newest first, with code, discount type, amount, expiry and usage. Filter by status or by a search term matched against the code.', 'harbormaster' ),
 					'input'       => self::list_props(
 						array(
 							'status' => array(
@@ -133,8 +133,8 @@ final class WooCommerceReads {
 			),
 			'get-woo-coupon'              => array_merge(
 				array(
-					'label'       => __( 'Get a WooCommerce coupon', 'mcp-ai-agent' ),
-					'description' => __( 'One coupon by coupon_id or by code, with its discount rules, product and category restrictions, limits and usage count. Pass one of the two.', 'mcp-ai-agent' ),
+					'label'       => __( 'Get a WooCommerce coupon', 'harbormaster' ),
+					'description' => __( 'One coupon by coupon_id or by code, with its discount rules, product and category restrictions, limits and usage count. Pass one of the two.', 'harbormaster' ),
 					'input'       => array(
 						'coupon_id' => $id,
 						'code'      => array(
@@ -149,8 +149,8 @@ final class WooCommerceReads {
 			),
 			'list-woo-order-refunds'      => array_merge(
 				array(
-					'label'       => __( 'List the refunds of a WooCommerce order', 'mcp-ai-agent' ),
-					'description' => __( 'List the refunds recorded on one order, newest first, with amount, reason, date and the refunded line items. This only reads refunds; it cannot create one.', 'mcp-ai-agent' ),
+					'label'       => __( 'List the refunds of a WooCommerce order', 'harbormaster' ),
+					'description' => __( 'List the refunds recorded on one order, newest first, with amount, reason, date and the refunded line items. This only reads refunds; it cannot create one.', 'harbormaster' ),
 					'input'       => self::list_props( array( 'order_id' => $id ) ),
 					'required'    => array( 'order_id' ),
 					'execute'     => array( __CLASS__, 'list_refunds' ),
@@ -160,19 +160,19 @@ final class WooCommerceReads {
 			),
 			'get-woo-sales-report'        => array_merge(
 				array(
-					'label'       => __( 'Get a WooCommerce sales report', 'mcp-ai-agent' ),
-					'description' => __( 'Sales totals for a date range in the site time zone, grouped by day, week (starting Monday) or month: order count, gross sales, shipping, tax, refunds and net (gross minus refunds), plus the top products by revenue. The range is at most 366 days. At most 2000 orders and 2000 refunds are read; when there are more of either, truncated is true (orders_truncated and refunds_truncated say which) and the figures cover the earliest ones only, so narrow the range. Defaults to the statuses processing, completed, on-hold and refunded. Refunds are counted on the day they were made. Results are paginated by period with limit and page.', 'mcp-ai-agent' ),
+					'label'       => __( 'Get a WooCommerce sales report', 'harbormaster' ),
+					'description' => __( 'Sales totals for a date range in the site time zone, grouped by day, week (starting Monday) or month: order count, gross sales, shipping, tax, refunds and net (gross minus refunds), plus the top products by revenue. The range is at most 366 days. At most 2000 orders and 2000 refunds are read; when there are more of either, truncated is true (orders_truncated and refunds_truncated say which) and the figures cover the earliest ones only, so narrow the range. Defaults to the statuses processing, completed, on-hold and refunded. Refunds are counted on the day they were made. Results are paginated by period with limit and page.', 'harbormaster' ),
 					'input'       => self::list_props(
 						array(
 							'from'         => array(
 								'type'        => 'string',
 								'pattern'     => self::DATE_PATTERN,
-								'description' => __( 'First day, YYYY-MM-DD.', 'mcp-ai-agent' ),
+								'description' => __( 'First day, YYYY-MM-DD.', 'harbormaster' ),
 							),
 							'to'           => array(
 								'type'        => 'string',
 								'pattern'     => self::DATE_PATTERN,
-								'description' => __( 'Last day, YYYY-MM-DD, included.', 'mcp-ai-agent' ),
+								'description' => __( 'Last day, YYYY-MM-DD, included.', 'harbormaster' ),
 							),
 							'interval'     => array(
 								'type' => 'string',
@@ -182,13 +182,13 @@ final class WooCommerceReads {
 								'type'        => 'array',
 								'items'       => array( 'type' => 'string' ),
 								'maxItems'    => 12,
-								'description' => __( 'Order statuses to include, without the wc- prefix.', 'mcp-ai-agent' ),
+								'description' => __( 'Order statuses to include, without the wc- prefix.', 'harbormaster' ),
 							),
 							'top_products' => array(
 								'type'        => 'integer',
 								'minimum'     => 0,
 								'maximum'     => 20,
-								'description' => __( 'How many top products to return. Default 5; 0 skips them and makes the report faster.', 'mcp-ai-agent' ),
+								'description' => __( 'How many top products to return. Default 5; 0 skips them and makes the report faster.', 'harbormaster' ),
 							),
 						)
 					),
@@ -200,8 +200,8 @@ final class WooCommerceReads {
 			),
 			'get-woo-store-settings'      => array_merge(
 				array(
-					'label'       => __( 'Get WooCommerce store settings', 'mcp-ai-agent' ),
-					'description' => __( 'The store basics: currency and price format, base country, weight and dimension units, whether taxes, shipping, coupons and stock management are on, and the order statuses. Payment gateway, shipping and tax details have their own tools.', 'mcp-ai-agent' ),
+					'label'       => __( 'Get WooCommerce store settings', 'harbormaster' ),
+					'description' => __( 'The store basics: currency and price format, base country, weight and dimension units, whether taxes, shipping, coupons and stock management are on, and the order statuses. Payment gateway, shipping and tax details have their own tools.', 'harbormaster' ),
 					'input'       => array(),
 					'execute'     => array( __CLASS__, 'store_settings' ),
 					'permission'  => array( __CLASS__, 'can_manage_store' ),
@@ -210,8 +210,8 @@ final class WooCommerceReads {
 			),
 			'list-woo-shipping-zones'     => array_merge(
 				array(
-					'label'       => __( 'List WooCommerce shipping zones', 'mcp-ai-agent' ),
-					'description' => __( 'List the shipping zones in matching order, including the Rest of the world zone, with their regions and their shipping methods (type, title, enabled). Method options and rates are not returned.', 'mcp-ai-agent' ),
+					'label'       => __( 'List WooCommerce shipping zones', 'harbormaster' ),
+					'description' => __( 'List the shipping zones in matching order, including the Rest of the world zone, with their regions and their shipping methods (type, title, enabled). Method options and rates are not returned.', 'harbormaster' ),
 					'input'       => self::list_props(),
 					'execute'     => array( __CLASS__, 'list_shipping_zones' ),
 					'permission'  => array( __CLASS__, 'can_manage_store' ),
@@ -220,8 +220,8 @@ final class WooCommerceReads {
 			),
 			'list-woo-tax-rates'          => array_merge(
 				array(
-					'label'       => __( 'List WooCommerce tax classes and rates', 'mcp-ai-agent' ),
-					'description' => __( 'List the tax classes (the first page also carries them all in classes) and the tax rates of one class, by priority and order. tax_class is a class slug; leave it out for the Standard class. Rates are percentages.', 'mcp-ai-agent' ),
+					'label'       => __( 'List WooCommerce tax classes and rates', 'harbormaster' ),
+					'description' => __( 'List the tax classes (the first page also carries them all in classes) and the tax rates of one class, by priority and order. tax_class is a class slug; leave it out for the Standard class. Rates are percentages.', 'harbormaster' ),
 					'input'       => self::list_props( array( 'tax_class' => array( 'type' => 'string' ) ) ),
 					'execute'     => array( __CLASS__, 'list_tax_rates' ),
 					'permission'  => array( __CLASS__, 'can_manage_store' ),
@@ -230,8 +230,8 @@ final class WooCommerceReads {
 			),
 			'list-woo-payment-gateways'   => array_merge(
 				array(
-					'label'       => __( 'List WooCommerce payment gateways', 'mcp-ai-agent' ),
-					'description' => __( 'List the payment gateways with their ID, title and whether they are enabled. Gateway settings, which can hold API keys, are never returned.', 'mcp-ai-agent' ),
+					'label'       => __( 'List WooCommerce payment gateways', 'harbormaster' ),
+					'description' => __( 'List the payment gateways with their ID, title and whether they are enabled. Gateway settings, which can hold API keys, are never returned.', 'harbormaster' ),
 					'input'       => self::list_props(),
 					'execute'     => array( __CLASS__, 'list_gateways' ),
 					'permission'  => array( __CLASS__, 'can_manage_store' ),
@@ -374,7 +374,7 @@ final class WooCommerceReads {
 			return Support::not_found( 'product' );
 		}
 		if ( ! $parent->is_type( 'variable' ) ) {
-			return Support::error( 'not_variable', __( 'This product has no variations because it is not a variable product.', 'mcp-ai-agent' ) );
+			return Support::error( 'not_variable', __( 'This product has no variations because it is not a variable product.', 'harbormaster' ) );
 		}
 		$result = wc_get_products(
 			array(
@@ -677,7 +677,7 @@ final class WooCommerceReads {
 		}
 		if ( $id <= 0 ) {
 			return empty( $input['coupon_id'] ) && empty( $input['code'] )
-				? Support::error( 'missing_argument', __( 'Pass coupon_id or code.', 'mcp-ai-agent' ) )
+				? Support::error( 'missing_argument', __( 'Pass coupon_id or code.', 'harbormaster' ) )
 				: Support::not_found( 'coupon' );
 		}
 		$coupon = new \WC_Coupon( $id );
@@ -744,7 +744,7 @@ final class WooCommerceReads {
 		$value = isset( $input[ $key ] ) ? (string) $input[ $key ] : '';
 		if ( ! preg_match( '/' . self::DATE_PATTERN . '/', $value ) || ! checkdate( (int) substr( $value, 5, 2 ), (int) substr( $value, 8, 2 ), (int) substr( $value, 0, 4 ) ) ) {
 			/* translators: %s: argument name */
-			return Support::error( 'bad_date', sprintf( __( '%s must be a real date written YYYY-MM-DD.', 'mcp-ai-agent' ), $key ) );
+			return Support::error( 'bad_date', sprintf( __( '%s must be a real date written YYYY-MM-DD.', 'harbormaster' ), $key ) );
 		}
 		return $value;
 	}
@@ -800,11 +800,11 @@ final class WooCommerceReads {
 		}
 		$days = (int) ( ( strtotime( $to . ' UTC' ) - strtotime( $from . ' UTC' ) ) / DAY_IN_SECONDS ) + 1;
 		if ( $days < 1 ) {
-			return Support::error( 'bad_range', __( 'to must not be before from.', 'mcp-ai-agent' ) );
+			return Support::error( 'bad_range', __( 'to must not be before from.', 'harbormaster' ) );
 		}
 		if ( $days > self::SALES_MAX_DAYS ) {
 			/* translators: %d: number of days */
-			return Support::error( 'range_too_long', sprintf( __( 'The range can cover at most %d days.', 'mcp-ai-agent' ), self::SALES_MAX_DAYS ) );
+			return Support::error( 'range_too_long', sprintf( __( 'The range can cover at most %d days.', 'harbormaster' ), self::SALES_MAX_DAYS ) );
 		}
 		$interval = isset( $input['interval'] ) && in_array( $input['interval'], self::INTERVALS, true ) ? (string) $input['interval'] : 'day';
 		$top      = isset( $input['top_products'] ) ? max( 0, min( 20, (int) $input['top_products'] ) ) : 5;
@@ -818,7 +818,7 @@ final class WooCommerceReads {
 		if ( ! empty( $input['status'] ) && is_array( $input['status'] ) ) {
 			$statuses = array_values( array_intersect( $known, array_map( 'sanitize_key', array_map( 'strval', $input['status'] ) ) ) );
 			if ( ! $statuses ) {
-				return Support::error( 'bad_status', __( 'None of the statuses is an order status of this store.', 'mcp-ai-agent' ) );
+				return Support::error( 'bad_status', __( 'None of the statuses is an order status of this store.', 'harbormaster' ) );
 			}
 		} else {
 			$statuses = array_values( array_intersect( $known, array( 'processing', 'completed', 'on-hold', 'refunded' ) ) );
@@ -1049,7 +1049,7 @@ final class WooCommerceReads {
 			}
 			$items[] = array(
 				'id'        => (int) $zone->get_id(),
-				'name'      => Support::text( 0 === (int) $zone->get_id() ? __( 'Rest of the world', 'mcp-ai-agent' ) : (string) $zone->get_zone_name( 'edit' ) ),
+				'name'      => Support::text( 0 === (int) $zone->get_id() ? __( 'Rest of the world', 'harbormaster' ) : (string) $zone->get_zone_name( 'edit' ) ),
 				'order'     => (int) $zone->get_zone_order( 'edit' ),
 				'locations' => $locations,
 				'methods'   => $methods,
@@ -1070,7 +1070,7 @@ final class WooCommerceReads {
 		$classes = array(
 			array(
 				'slug' => 'standard',
-				'name' => __( 'Standard', 'mcp-ai-agent' ),
+				'name' => __( 'Standard', 'harbormaster' ),
 			),
 		);
 		foreach ( \WC_Tax::get_tax_rate_classes() as $class ) {

@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Safety;
+namespace RebelCode\Harbormaster\Safety;
 
-use RebelCode\McpAiAgent\Profiles\Profiles;
+use RebelCode\Harbormaster\Profiles\Profiles;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -39,10 +39,10 @@ final class ApprovalMode {
 
 	public static function label( string $mode ): string {
 		$labels = array(
-			'default'            => __( 'Site setting', 'mcp-ai-agent' ),
-			self::ASK            => __( 'Ask before destructive changes', 'mcp-ai-agent' ),
-			self::ASK_ALL_WRITES => __( 'Ask before every change', 'mcp-ai-agent' ),
-			self::TRUSTED_SESSION => __( 'Trusted session', 'mcp-ai-agent' ),
+			'default'            => __( 'Site setting', 'harbormaster' ),
+			self::ASK            => __( 'Ask before destructive changes', 'harbormaster' ),
+			self::ASK_ALL_WRITES => __( 'Ask before every change', 'harbormaster' ),
+			self::TRUSTED_SESSION => __( 'Trusted session', 'harbormaster' ),
 		);
 		return $labels[ $mode ] ?? $mode;
 	}

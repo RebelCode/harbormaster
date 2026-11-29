@@ -1,13 +1,13 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
 require_once __DIR__ . '/stubs/aioseo.php';
 
 use AIOSEO\Plugin\Common\Models\Post as AioseoPost;
-use RebelCode\McpAiAgent\Safety\Journal;
-use RebelCode\McpAiAgent\Safety\StateVersion;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\Harbormaster\Safety\StateVersion;
+use RebelCode\Harbormaster\Settings;
 
 class Test_Seo_Adapters extends AbilitiesTestCase {
 
@@ -23,7 +23,7 @@ class Test_Seo_Adapters extends AbilitiesTestCase {
 	}
 
 	private function use_plugin( string $id ): void {
-		add_filter( 'mcpaa_seo_plugin', static fn() => $id );
+		add_filter( 'harbormaster_seo_plugin', static fn() => $id );
 		if ( 'seopress' === $id ) {
 			$this->register_seopress_meta();
 		}
@@ -131,7 +131,7 @@ class Test_Seo_Adapters extends AbilitiesTestCase {
 		$id     = self::factory()->post->create();
 		$result = $this->run_ability( 'update-post-seo', array( 'post_id' => $id, 'noindex' => 'index' ) );
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_bad_value', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_bad_value', $result->get_error_code() );
 	}
 
 	public function test_seopress_primary_term_only_for_hierarchical_taxonomies(): void {
@@ -161,7 +161,7 @@ class Test_Seo_Adapters extends AbilitiesTestCase {
 		foreach ( array( array( 'noindex' => 'noindex' ), array( 'nofollow' => true ), array( 'canonical' => 'https://example.com/c/' ), array( 'og_title' => 'OG' ) ) as $fields ) {
 			$result = $this->run_ability( 'update-post-seo', array_merge( array( 'post_id' => $id ), $fields ) );
 			$this->assertWPError( $result, key( $fields ) . ' needs its own Rank Math capability' );
-			$this->assertSame( 'mcpaa_seo_advanced_forbidden', $result->get_error_code() );
+			$this->assertSame( 'harbormaster_seo_advanced_forbidden', $result->get_error_code() );
 		}
 		$this->assertFalse( metadata_exists( 'post', $id, 'rank_math_robots' ) );
 
@@ -180,7 +180,7 @@ class Test_Seo_Adapters extends AbilitiesTestCase {
 		$this->as_role( 'editor' );
 		$result = $this->run_ability( 'update-post-seo', array( 'post_id' => $id, 'title' => 'T' ) );
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_meta_forbidden', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_meta_forbidden', $result->get_error_code() );
 		$this->assertFalse( metadata_exists( 'post', $id, '_seopress_titles_title' ) );
 	}
 
@@ -283,7 +283,7 @@ class Test_Seo_Adapters extends AbilitiesTestCase {
 		$this->assertSame( 'Before', AioseoPost::$rows[ $id ]['title'] );
 		$this->assertTrue( AioseoPost::$rows[ $id ]['robots_default'] );
 		$this->assertEmpty( AioseoPost::$rows[ $id ]['primary_term'] );
-		$this->assertFalse( metadata_exists( 'post', $id, 'mcpaa:aioseo' ) );
+		$this->assertFalse( metadata_exists( 'post', $id, 'harbormaster:aioseo' ) );
 	}
 
 	public function test_aioseo_uses_its_own_capability_for_each_group(): void {
@@ -297,7 +297,7 @@ class Test_Seo_Adapters extends AbilitiesTestCase {
 		foreach ( array( array( 'noindex' => 'noindex' ), array( 'canonical' => 'https://example.com/c/' ), array( 'og_title' => 'OG' ) ) as $fields ) {
 			$denied = $this->run_ability( 'update-post-seo', array_merge( array( 'post_id' => $id ), $fields ) );
 			$this->assertWPError( $denied, key( $fields ) );
-			$this->assertSame( 'mcpaa_seo_advanced_forbidden', $denied->get_error_code() );
+			$this->assertSame( 'harbormaster_seo_advanced_forbidden', $denied->get_error_code() );
 		}
 		$this->assertCount( 1, AioseoPost::$saves[ $id ], 'nothing was saved by the refused calls' );
 	}
@@ -371,7 +371,7 @@ class Test_Seo_Adapters extends AbilitiesTestCase {
 
 		$denied = $this->run_ability( 'update-post-seo', array( 'post_id' => $post_id, 'title' => $read['title'] . '!' ) );
 		$this->assertWPError( $denied, 'writing back the masked value is refused' );
-		$this->assertSame( 'mcpaa_masked_value', $denied->get_error_code() );
+		$this->assertSame( 'harbormaster_masked_value', $denied->get_error_code() );
 
 		Settings::update( array( 'share_customer_contact' => true ) );
 		$shared = $this->assertOk( $this->run_ability( 'get-post-seo', array( 'post_id' => $post_id ) ) );
@@ -384,7 +384,7 @@ class Test_Seo_Adapters extends AbilitiesTestCase {
 	public function test_primary_terms_in_private_taxonomies_are_neither_read_nor_set( string $id ): void {
 		$this->use_any_plugin( $id );
 		register_taxonomy(
-			'mcpaa_internal',
+			'harbormaster_internal',
 			'post',
 			array(
 				'public'       => false,
@@ -392,22 +392,22 @@ class Test_Seo_Adapters extends AbilitiesTestCase {
 				'hierarchical' => true,
 			)
 		);
-		$hidden  = self::factory()->term->create( array( 'taxonomy' => 'mcpaa_internal' ) );
+		$hidden  = self::factory()->term->create( array( 'taxonomy' => 'harbormaster_internal' ) );
 		$visible = self::factory()->category->create();
 		$post_id = self::factory()->post->create( array( 'post_category' => array( $visible ) ) );
-		wp_set_object_terms( $post_id, array( $hidden ), 'mcpaa_internal' );
-		$this->store_primary( $id, $post_id, 'mcpaa_internal', $hidden );
+		wp_set_object_terms( $post_id, array( $hidden ), 'harbormaster_internal' );
+		$this->store_primary( $id, $post_id, 'harbormaster_internal', $hidden );
 		$this->store_primary( $id, $post_id, 'category', $visible );
 
 		$read    = $this->assertOk( $this->run_ability( 'get-post-seo', array( 'post_id' => $post_id ) ) );
 		$primary = (array) $read['primary_terms'];
 		$this->assertSame( $visible, $primary['category'] ?? null, 'control: the public primary term is listed' );
-		$this->assertArrayNotHasKey( 'mcpaa_internal', $primary );
+		$this->assertArrayNotHasKey( 'harbormaster_internal', $primary );
 
-		$denied = $this->run_ability( 'update-post-seo', array( 'post_id' => $post_id, 'primary_term' => array( 'taxonomy' => 'mcpaa_internal', 'term_id' => $hidden ) ) );
+		$denied = $this->run_ability( 'update-post-seo', array( 'post_id' => $post_id, 'primary_term' => array( 'taxonomy' => 'harbormaster_internal', 'term_id' => $hidden ) ) );
 		$this->assertWPError( $denied );
-		$this->assertSame( 'mcpaa_bad_taxonomy', $denied->get_error_code() );
-		unregister_taxonomy( 'mcpaa_internal' );
+		$this->assertSame( 'harbormaster_bad_taxonomy', $denied->get_error_code() );
+		unregister_taxonomy( 'harbormaster_internal' );
 	}
 
 	/**
@@ -417,16 +417,16 @@ class Test_Seo_Adapters extends AbilitiesTestCase {
 		$this->use_any_plugin( $id );
 		$post_id = self::factory()->post->create();
 		$this->store_title( $id, $post_id, 'First' );
-		$this->assertNotNull( wp_get_ability( 'mcp-ai-agent/update-post-seo' ) );
+		$this->assertNotNull( wp_get_ability( 'harbormaster/update-post-seo' ) );
 		$input = array(
 			'post_id'     => $post_id,
 			'description' => 'New',
 		);
 
-		$before = StateVersion::of( 'mcp-ai-agent/update-post-seo', $input );
+		$before = StateVersion::of( 'harbormaster/update-post-seo', $input );
 		$this->assertNotSame( '', $before );
-		$this->assertSame( $before, StateVersion::of( 'mcp-ai-agent/update-post-seo', $input ), 'stable while nothing changes' );
+		$this->assertSame( $before, StateVersion::of( 'harbormaster/update-post-seo', $input ), 'stable while nothing changes' );
 		$this->store_title( $id, $post_id, 'Second' );
-		$this->assertNotSame( $before, StateVersion::of( 'mcp-ai-agent/update-post-seo', $input ), 'an edited SEO field needs a new approval' );
+		$this->assertNotSame( $before, StateVersion::of( 'harbormaster/update-post-seo', $input ), 'an edited SEO field needs a new approval' );
 	}
 }

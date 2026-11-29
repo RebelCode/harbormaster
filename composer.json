@@ -1,5 +1,5 @@
 {
-    "name": "rebelcode/mcp-ai-agent",
+    "name": "rebelcode/harbormaster",
     "description": "MCP server for WordPress with approvals, limits and undo.",
     "type": "wordpress-plugin",
     "license": "GPL-2.0-or-later",
@@ -20,7 +20,7 @@
     },
     "autoload": {
         "psr-4": {
-            "RebelCode\\McpAiAgent\\": "src/"
+            "RebelCode\\Harbormaster\\": "src/"
         }
     },
     "config": {

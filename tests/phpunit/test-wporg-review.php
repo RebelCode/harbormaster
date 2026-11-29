@@ -1,8 +1,8 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Approvals\Endpoint;
+use RebelCode\Harbormaster\Approvals\Endpoint;
 
 class Test_Wporg_Review extends TestCase {
 
@@ -19,13 +19,13 @@ class Test_Wporg_Review extends TestCase {
 		);
 		$first = Endpoint::render( $page );
 		$this->assertStringNotContainsString( '<style', $first );
-		$this->assertMatchesRegularExpression( "#<link rel='stylesheet' id='mcpaa-approval-css' href='[^']+/assets/approval\.css#", $first );
+		$this->assertMatchesRegularExpression( "#<link rel='stylesheet' id='harbormaster-approval-css' href='[^']+/assets/approval\.css#", $first );
 		$this->assertSame( $first, Endpoint::render( $page ), 'a second render prints the stylesheet again' );
-		$this->assertFileExists( MCPAA_DIR . 'assets/approval.css' );
+		$this->assertFileExists( HARBORMASTER_DIR . 'assets/approval.css' );
 	}
 
 	public function test_shipped_php_prints_no_style_or_script_tags(): void {
-		$files = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( MCPAA_DIR . 'src', \FilesystemIterator::SKIP_DOTS ) );
+		$files = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( HARBORMASTER_DIR . 'src', \FilesystemIterator::SKIP_DOTS ) );
 		$found = array();
 		$count = 0;
 		foreach ( $files as $file ) {
@@ -43,13 +43,13 @@ class Test_Wporg_Review extends TestCase {
 
 	public function test_upload_route_has_a_real_permission_check(): void {
 		$routes = rest_get_server()->get_routes();
-		$route  = $routes['/mcp-ai-agent/v1/upload/(?P<token>[A-Za-z0-9]{40})'][0] ?? array();
+		$route  = $routes['/harbormaster/v1/upload/(?P<token>[A-Za-z0-9]{40})'][0] ?? array();
 		$this->assertNotEmpty( $route );
 		$this->assertNotSame( '__return_true', $route['permission_callback'] );
-		$request = new \WP_REST_Request( 'POST', '/mcp-ai-agent/v1/upload/' . str_repeat( 'a', 40 ) );
+		$request = new \WP_REST_Request( 'POST', '/harbormaster/v1/upload/' . str_repeat( 'a', 40 ) );
 		$request->set_url_params( array( 'token' => str_repeat( 'a', 40 ) ) );
 		$result = call_user_func( $route['permission_callback'], $request );
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_upload_url_invalid', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_upload_url_invalid', $result->get_error_code() );
 	}
 }

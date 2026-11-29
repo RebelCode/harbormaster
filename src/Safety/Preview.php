@@ -2,10 +2,10 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Safety;
+namespace RebelCode\Harbormaster\Safety;
 
-use RebelCode\McpAiAgent\Abilities\Catalog;
-use RebelCode\McpAiAgent\Packs\Packs;
+use RebelCode\Harbormaster\Abilities\Catalog;
+use RebelCode\Harbormaster\Packs\Packs;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -61,20 +61,20 @@ final class Preview {
 		$truncated = false;
 		$clean     = Journal::scrub( $input, $truncated );
 		$facts     = array(
-			array( __( 'Tool', 'mcp-ai-agent' ), $ability ),
-			array( __( 'Plugin', 'mcp-ai-agent' ), (string) strtok( $ability, '/' ) ),
-			array( __( 'Description', 'mcp-ai-agent' ), (string) $object->get_description() ),
-			array( __( 'Kind', 'mcp-ai-agent' ), Catalog::ability_is_destructive( $object ) ? __( 'Destructive, or does not say otherwise', 'mcp-ai-agent' ) : __( 'Changes data, not marked destructive', 'mcp-ai-agent' ) ),
-			array( __( 'Undo', 'mcp-ai-agent' ), __( 'Another plugin makes this change, so it is outside the change history.', 'mcp-ai-agent' ) ),
+			array( __( 'Tool', 'harbormaster' ), $ability ),
+			array( __( 'Plugin', 'harbormaster' ), (string) strtok( $ability, '/' ) ),
+			array( __( 'Description', 'harbormaster' ), (string) $object->get_description() ),
+			array( __( 'Kind', 'harbormaster' ), Catalog::ability_is_destructive( $object ) ? __( 'Destructive, or does not say otherwise', 'harbormaster' ) : __( 'Changes data, not marked destructive', 'harbormaster' ) ),
+			array( __( 'Undo', 'harbormaster' ), __( 'Another plugin makes this change, so it is outside the change history.', 'harbormaster' ) ),
 		);
 		if ( $truncated ) {
-			$facts[] = array( __( 'Input', 'mcp-ai-agent' ), __( 'Long values are shortened below.', 'mcp-ai-agent' ) );
+			$facts[] = array( __( 'Input', 'harbormaster' ), __( 'Long values are shortened below.', 'harbormaster' ) );
 		}
 		return array(
 			'kind'  => 'bridged',
 			'title' => (string) $object->get_label(),
 			'facts' => $facts,
-			'lists' => array( array( __( 'Annotations', 'mcp-ai-agent' ), $flags ? $flags : array( __( 'None', 'mcp-ai-agent' ) ) ) ),
+			'lists' => array( array( __( 'Annotations', 'harbormaster' ), $flags ? $flags : array( __( 'None', 'harbormaster' ) ) ) ),
 			'code'  => (string) wp_json_encode( $clean, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ),
 		);
 	}
@@ -89,29 +89,29 @@ final class Preview {
 	public static function with_batch( ?array $preview, int $writes, int $left ): array {
 		$preview          = $preview ?? array(
 			'kind'  => 'batch',
-			'title' => __( 'Changes many items in one call', 'mcp-ai-agent' ),
+			'title' => __( 'Changes many items in one call', 'harbormaster' ),
 		);
 		$preview['facts'] = (array) ( $preview['facts'] ?? array() );
 		array_unshift(
 			$preview['facts'],
 			array(
-				__( 'Items', 'mcp-ai-agent' ),
+				__( 'Items', 'harbormaster' ),
 				sprintf(
 					/* translators: %d: number of items the call changes */
-					_n( '%d item', '%d items', max( 1, $writes - 1 ), 'mcp-ai-agent' ),
+					_n( '%d item', '%d items', max( 1, $writes - 1 ), 'harbormaster' ),
 					max( 1, $writes - 1 )
 				),
 			),
 			array(
-				__( 'Allowance', 'mcp-ai-agent' ),
+				__( 'Allowance', 'harbormaster' ),
 				$left < PHP_INT_MAX
 					? sprintf(
 						/* translators: 1: number of changes the call makes, 2: changes the session has left */
-						__( 'Exceeds the remaining allowance: %1$d changes, %2$d left in this session. Needs a one-off approval.', 'mcp-ai-agent' ),
+						__( 'Exceeds the remaining allowance: %1$d changes, %2$d left in this session. Needs a one-off approval.', 'harbormaster' ),
 						$writes,
 						$left
 					)
-					: __( 'Exceeds what is left of the low-risk session approval. Needs a one-off approval.', 'mcp-ai-agent' ),
+					: __( 'Exceeds what is left of the low-risk session approval. Needs a one-off approval.', 'harbormaster' ),
 			)
 		);
 		return self::normalize( $preview ) ?? $preview;
@@ -191,7 +191,7 @@ final class Preview {
 			$lines[] = $fact['label'] . ': ' . $fact['value'];
 		}
 		foreach ( $preview['lists'] as $list ) {
-			$lines[] = $list['label'] . ': ' . ( $list['items'] ? implode( '; ', $list['items'] ) : __( 'none', 'mcp-ai-agent' ) );
+			$lines[] = $list['label'] . ': ' . ( $list['items'] ? implode( '; ', $list['items'] ) : __( 'none', 'harbormaster' ) );
 		}
 		$text = implode( "\n", $lines );
 		return $max > 0 && mb_strlen( $text ) > $max ? mb_substr( $text, 0, $max ) . '…' : $text;

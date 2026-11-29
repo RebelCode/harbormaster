@@ -1,11 +1,11 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Abilities\GetSiteInfo;
-use RebelCode\McpAiAgent\Abilities\UpdatePost;
-use RebelCode\McpAiAgent\Safety\Journal;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Abilities\GetSiteInfo;
+use RebelCode\Harbormaster\Abilities\UpdatePost;
+use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\Harbormaster\Settings;
 
 class Test_Abilities extends TestCase {
 
@@ -15,11 +15,11 @@ class Test_Abilities extends TestCase {
 
 		$this->assertNotNull( $read );
 		$this->assertNotNull( $write );
-		$this->assertSame( 'mcp-ai-agent-site', $read->get_category() );
-		$this->assertSame( 'mcp-ai-agent-content', $write->get_category() );
+		$this->assertSame( 'harbormaster-site', $read->get_category() );
+		$this->assertSame( 'harbormaster-content', $write->get_category() );
 		$this->assertTrue( $read->get_meta()['annotations']['readonly'] );
 		$this->assertFalse( $write->get_meta()['annotations']['readonly'] );
-		$this->assertTrue( wp_has_ability_category( 'mcp-ai-agent-safety' ) );
+		$this->assertTrue( wp_has_ability_category( 'harbormaster-safety' ) );
 	}
 
 	public function test_get_site_info_returns_site_facts_and_writes_no_journal(): void {
@@ -28,7 +28,7 @@ class Test_Abilities extends TestCase {
 
 		$this->assertIsArray( $result );
 		$this->assertSame( 'Test Site', $result['name'] );
-		$this->assertSame( MCPAA_VERSION, $result['plugin_version'] );
+		$this->assertSame( HARBORMASTER_VERSION, $result['plugin_version'] );
 		$this->assertSame( 0, $this->count_rows( 'changes' ) );
 	}
 
@@ -67,7 +67,7 @@ class Test_Abilities extends TestCase {
 		);
 
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_kill_switch', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_kill_switch', $result->get_error_code() );
 		$this->assertSame( 'Before', get_post( $post_id )->post_title );
 		$this->assertSame( 0, $this->count_rows( 'changes' ) );
 	}

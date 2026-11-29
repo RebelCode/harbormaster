@@ -2,12 +2,12 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Packs;
+namespace RebelCode\Harbormaster\Packs;
 
-use RebelCode\McpAiAgent\Abilities\Registry;
-use RebelCode\McpAiAgent\Abilities\Support;
-use RebelCode\McpAiAgent\Abilities\Write;
-use RebelCode\McpAiAgent\Migration\Importer;
+use RebelCode\Harbormaster\Abilities\Registry;
+use RebelCode\Harbormaster\Abilities\Support;
+use RebelCode\Harbormaster\Abilities\Write;
+use RebelCode\Harbormaster\Migration\Importer;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -62,11 +62,11 @@ final class Packs {
 		self::$bundled = false;
 
 		/**
-		 * Register ability packs here, with mcpaa_register_pack(). Fires once,
+		 * Register ability packs here, with harbormaster_register_pack(). Fires once,
 		 * on init at priority 5 or when abilities are first registered,
 		 * whichever comes first.
 		 */
-		do_action( 'mcpaa_packs_init' );
+		do_action( 'harbormaster_packs_init' );
 	}
 
 	/**
@@ -76,7 +76,7 @@ final class Packs {
 	public static function register( string $id, array $args ) {
 		$pack = self::build( $id, $args );
 		if ( is_wp_error( $pack ) ) {
-			_doing_it_wrong( 'mcpaa_register_pack', esc_html( $pack->get_error_message() ), esc_html( MCPAA_VERSION ) );
+			_doing_it_wrong( 'harbormaster_register_pack', esc_html( $pack->get_error_message() ), esc_html( HARBORMASTER_VERSION ) );
 			return $pack;
 		}
 
@@ -84,9 +84,9 @@ final class Packs {
 		self::$pii_keys     = null;
 		foreach ( $pack->restore as $type => $handlers ) {
 			self::$types[ $type ] = $id;
-			add_filter( 'mcpaa_journal_restore_' . $type, self::restore_filter( $handlers['restore'] ), 10, 5 );
+			add_filter( 'harbormaster_journal_restore_' . $type, self::restore_filter( $handlers['restore'] ), 10, 5 );
 			if ( null !== $handlers['snapshot'] ) {
-				add_filter( 'mcpaa_journal_snapshot_' . $type, self::snapshot_filter( $handlers['snapshot'] ), 10, 3 );
+				add_filter( 'harbormaster_journal_snapshot_' . $type, self::snapshot_filter( $handlers['snapshot'] ), 10, 3 );
 			}
 		}
 		return true;
@@ -216,7 +216,7 @@ final class Packs {
 		 *
 		 * @param array<string,array<int,string>> $map
 		 */
-		return (array) apply_filters( 'mcpaa_pack_ability_tags', $map );
+		return (array) apply_filters( 'harbormaster_pack_ability_tags', $map );
 	}
 
 	/**
@@ -280,7 +280,7 @@ final class Packs {
 	 * Does a change of this object type have a restore handler?
 	 */
 	public static function can_undo( string $object_type ): bool {
-		return in_array( $object_type, array( 'post', 'option' ), true ) || false !== has_filter( 'mcpaa_journal_restore_' . $object_type );
+		return in_array( $object_type, array( 'post', 'option' ), true ) || false !== has_filter( 'harbormaster_journal_restore_' . $object_type );
 	}
 
 	/**
@@ -350,22 +350,22 @@ final class Packs {
 	 */
 	private static function build( string $id, array $args ) {
 		if ( ! preg_match( '/^[a-z0-9]+(-[a-z0-9]+)*$/', $id ) ) {
-			return self::invalid( $id, __( 'the pack id may use lowercase letters, numbers and hyphens only', 'mcp-ai-agent' ) );
+			return self::invalid( $id, __( 'the pack id may use lowercase letters, numbers and hyphens only', 'harbormaster' ) );
 		}
 		if ( isset( self::$packs[ $id ] ) ) {
-			return self::invalid( $id, __( 'a pack with this id is already registered', 'mcp-ai-agent' ) );
+			return self::invalid( $id, __( 'a pack with this id is already registered', 'harbormaster' ) );
 		}
 		if ( ! self::$bundled && in_array( $id, self::RESERVED_IDS, true ) ) {
-			return self::invalid( $id, __( 'this id is reserved for a pack that ships with the plugin', 'mcp-ai-agent' ) );
+			return self::invalid( $id, __( 'this id is reserved for a pack that ships with the plugin', 'harbormaster' ) );
 		}
 		$api = isset( $args['api_version'] ) ? (int) $args['api_version'] : self::API_VERSION;
 		if ( ! in_array( $api, self::SUPPORTED_API_VERSIONS, true ) ) {
 			/* translators: %d: api version */
-			return self::invalid( $id, sprintf( __( 'api_version %d is not supported', 'mcp-ai-agent' ), $api ) );
+			return self::invalid( $id, sprintf( __( 'api_version %d is not supported', 'harbormaster' ), $api ) );
 		}
 		$label = isset( $args['label'] ) ? trim( (string) $args['label'] ) : '';
 		if ( '' === $label ) {
-			return self::invalid( $id, __( 'label is required', 'mcp-ai-agent' ) );
+			return self::invalid( $id, __( 'label is required', 'harbormaster' ) );
 		}
 
 		$restore = self::normalise_restore( $id, isset( $args['restore'] ) && is_array( $args['restore'] ) ? $args['restore'] : array() );
@@ -384,7 +384,7 @@ final class Packs {
 			$abilities[ $ability['name'] ] = $ability;
 		}
 		if ( ! $abilities ) {
-			return self::invalid( $id, __( 'a pack needs at least one ability', 'mcp-ai-agent' ) );
+			return self::invalid( $id, __( 'a pack needs at least one ability', 'harbormaster' ) );
 		}
 
 		$requires = isset( $args['requires'] ) && is_array( $args['requires'] ) ? $args['requires'] : array();
@@ -428,67 +428,67 @@ final class Packs {
 	private static function normalise_ability( string $pack, string $name, array $def, array $pack_tags, array $types ) {
 		$fail = static function ( string $why ) use ( $pack, $name ) {
 			/* translators: 1: ability name, 2: reason */
-			return self::invalid( $pack, sprintf( __( 'ability "%1$s": %2$s', 'mcp-ai-agent' ), $name, $why ) );
+			return self::invalid( $pack, sprintf( __( 'ability "%1$s": %2$s', 'harbormaster' ), $name, $why ) );
 		};
 
 		if ( ! preg_match( '/^[a-z0-9]+(-[a-z0-9]+)*$/', $name ) ) {
-			return $fail( __( 'the name may use lowercase letters, numbers and hyphens only', 'mcp-ai-agent' ) );
+			return $fail( __( 'the name may use lowercase letters, numbers and hyphens only', 'harbormaster' ) );
 		}
 		if ( ! self::$bundled && 0 !== strpos( $name, $pack . '-' ) ) {
 			/* translators: %s: pack id */
-			return $fail( sprintf( __( 'names must start with "%s-" so they cannot collide with other packs', 'mcp-ai-agent' ), $pack ) );
+			return $fail( sprintf( __( 'names must start with "%s-" so they cannot collide with other packs', 'harbormaster' ), $pack ) );
 		}
 		foreach ( self::$packs as $other ) {
 			if ( isset( $other->abilities[ $name ] ) ) {
-				return $fail( __( 'another pack already registers this name', 'mcp-ai-agent' ) );
+				return $fail( __( 'another pack already registers this name', 'harbormaster' ) );
 			}
 		}
 		if ( self::name_taken( $pack, $name ) ) {
-			return $fail( __( 'an ability with this name already exists', 'mcp-ai-agent' ) );
+			return $fail( __( 'an ability with this name already exists', 'harbormaster' ) );
 		}
 		foreach ( array( 'label', 'description' ) as $required ) {
 			if ( empty( $def[ $required ] ) || ! is_string( $def[ $required ] ) ) {
 				/* translators: %s: argument name */
-				return $fail( sprintf( __( '%s is required', 'mcp-ai-agent' ), $required ) );
+				return $fail( sprintf( __( '%s is required', 'harbormaster' ), $required ) );
 			}
 		}
 		if ( empty( $def['permission'] ) || ! is_callable( $def['permission'] ) ) {
-			return $fail( __( 'permission must be a callable', 'mcp-ai-agent' ) );
+			return $fail( __( 'permission must be a callable', 'harbormaster' ) );
 		}
 
 		$risk = isset( $def['risk'] ) ? (string) $def['risk'] : self::RISK_WRITE;
 		if ( ! in_array( $risk, self::RISKS, true ) ) {
-			return $fail( __( 'risk must be read, write or destructive', 'mcp-ai-agent' ) );
+			return $fail( __( 'risk must be read, write or destructive', 'harbormaster' ) );
 		}
 
 		$write   = $def['write'] ?? null;
 		$execute = $def['execute'] ?? null;
 		if ( ( null === $write ) === ( null === $execute ) ) {
-			return $fail( __( 'give either execute or write', 'mcp-ai-agent' ) );
+			return $fail( __( 'give either execute or write', 'harbormaster' ) );
 		}
 		if ( null !== $write && ( ! is_callable( $write ) || self::RISK_READ === $risk ) ) {
-			return $fail( __( 'write must be a callable and the risk must be write or destructive', 'mcp-ai-agent' ) );
+			return $fail( __( 'write must be a callable and the risk must be write or destructive', 'harbormaster' ) );
 		}
 		$always = $def['always_approve'] ?? false;
 		if ( ! is_bool( $always ) && ! is_callable( $always ) ) {
-			return $fail( __( 'always_approve must be true, false or a callable', 'mcp-ai-agent' ) );
+			return $fail( __( 'always_approve must be true, false or a callable', 'harbormaster' ) );
 		}
 		if ( null !== $execute && ! is_callable( $execute ) ) {
-			return $fail( __( 'execute must be a callable', 'mcp-ai-agent' ) );
+			return $fail( __( 'execute must be a callable', 'harbormaster' ) );
 		}
 		$preview = $def['preview'] ?? null;
 		if ( null !== $preview && ( ! is_callable( $preview ) || self::RISK_READ === $risk ) ) {
-			return $fail( __( 'preview must be a callable and the risk must be write or destructive', 'mcp-ai-agent' ) );
+			return $fail( __( 'preview must be a callable and the risk must be write or destructive', 'harbormaster' ) );
 		}
 		$state = $def['state_version'] ?? null;
 		if ( null !== $state && ( ! is_callable( $state ) || self::RISK_READ === $risk ) ) {
-			return $fail( __( 'state_version must be a callable and the risk must be write or destructive', 'mcp-ai-agent' ) );
+			return $fail( __( 'state_version must be a callable and the risk must be write or destructive', 'harbormaster' ) );
 		}
 
 		$properties = isset( $def['input'] ) && is_array( $def['input'] ) ? $def['input'] : array();
 		$versioned  = self::RISK_READ !== $risk && ! empty( $def['versioned'] );
 		if ( $versioned && isset( $properties['expected'] ) ) {
-			return $fail( __( 'expected is added for versioned abilities, so input must not define it', 'mcp-ai-agent' ) );
+			return $fail( __( 'expected is added for versioned abilities, so input must not define it', 'harbormaster' ) );
 		}
 
 		$type = isset( $def['object_type'] ) ? sanitize_key( (string) $def['object_type'] ) : '';
@@ -537,15 +537,15 @@ final class Packs {
 		foreach ( $restore as $type => $handlers ) {
 			$key = sanitize_key( (string) $type );
 			if ( '' === $key || $key !== (string) $type ) {
-				return self::invalid( $pack, __( 'a restore object type may use lowercase letters, numbers, hyphens and underscores only', 'mcp-ai-agent' ) );
+				return self::invalid( $pack, __( 'a restore object type may use lowercase letters, numbers, hyphens and underscores only', 'harbormaster' ) );
 			}
 			if ( in_array( $key, self::OWN_TYPES, true ) || isset( self::$types[ $key ] ) ) {
 				/* translators: %s: object type */
-				return self::invalid( $pack, sprintf( __( 'the object type "%s" already has a restore handler', 'mcp-ai-agent' ), $key ) );
+				return self::invalid( $pack, sprintf( __( 'the object type "%s" already has a restore handler', 'harbormaster' ), $key ) );
 			}
 			if ( ! is_array( $handlers ) || empty( $handlers['restore'] ) || ! is_callable( $handlers['restore'] ) ) {
 				/* translators: %s: object type */
-				return self::invalid( $pack, sprintf( __( 'the restore handler for "%s" must be a callable', 'mcp-ai-agent' ), $key ) );
+				return self::invalid( $pack, sprintf( __( 'the restore handler for "%s" must be a callable', 'harbormaster' ), $key ) );
 			}
 			$out[ $key ] = array(
 				'restore'  => $handlers['restore'],
@@ -573,7 +573,7 @@ final class Packs {
 
 	private static function invalid( string $pack, string $why ): \WP_Error {
 		/* translators: 1: pack id, 2: reason */
-		return new \WP_Error( 'mcpaa_invalid_pack', sprintf( __( 'Ability pack "%1$s" was not registered: %2$s.', 'mcp-ai-agent' ), $pack, $why ) );
+		return new \WP_Error( 'harbormaster_invalid_pack', sprintf( __( 'Ability pack "%1$s" was not registered: %2$s.', 'harbormaster' ), $pack, $why ) );
 	}
 
 	private static function restore_filter( callable $handler ): callable {
@@ -643,7 +643,7 @@ final class Packs {
 				return $plan;
 			}
 			if ( ! is_array( $plan ) || ! isset( $plan['id'], $plan['snapshot'], $plan['mutate'] ) ) {
-				return Support::error( 'bad_pack_write', __( 'This pack returned an incomplete change description, so nothing was changed.', 'mcp-ai-agent' ), 500 );
+				return Support::error( 'bad_pack_write', __( 'This pack returned an incomplete change description, so nothing was changed.', 'harbormaster' ), 500 );
 			}
 			$plan['ability']     = $short;
 			$plan['input']       = $input;

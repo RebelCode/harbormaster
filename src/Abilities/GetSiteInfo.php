@@ -2,23 +2,23 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Abilities;
+namespace RebelCode\Harbormaster\Abilities;
 
-use RebelCode\McpAiAgent\Packs\Packs;
-use RebelCode\McpAiAgent\ToolGate\Gate;
+use RebelCode\Harbormaster\Packs\Packs;
+use RebelCode\Harbormaster\ToolGate\Gate;
 
 defined( 'ABSPATH' ) || exit;
 
 final class GetSiteInfo {
 
-	public const NAME = 'mcp-ai-agent/get-site-info';
+	public const NAME = 'harbormaster/get-site-info';
 
 	public static function register(): void {
 		wp_register_ability(
 			self::NAME,
 			array(
-				'label'               => __( 'Get site info', 'mcp-ai-agent' ),
-				'description'         => __( 'Basic facts about this WordPress site: name, address, language, timezone, WordPress and PHP versions (for administrators), active theme and permalink structure. Call this first to orient yourself.', 'mcp-ai-agent' ),
+				'label'               => __( 'Get site info', 'harbormaster' ),
+				'description'         => __( 'Basic facts about this WordPress site: name, address, language, timezone, WordPress and PHP versions (for administrators), active theme and permalink structure. Call this first to orient yourself.', 'harbormaster' ),
 				'category'            => Registry::CATEGORY_SITE,
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -94,7 +94,7 @@ final class GetSiteInfo {
 			'theme'               => (string) $theme->get( 'Name' ),
 			'permalink_structure' => (string) get_option( 'permalink_structure' ),
 			'multisite'           => is_multisite(),
-			'plugin_version'      => MCPAA_VERSION,
+			'plugin_version'      => HARBORMASTER_VERSION,
 		);
 		if ( ! current_user_can( 'manage_options' ) ) {
 			unset( $info['wordpress_version'], $info['php_version'] );
@@ -104,7 +104,7 @@ final class GetSiteInfo {
 			$info['pack_skills'] = $skills;
 		}
 		if ( Gate::session_is_stale() ) {
-			$info['tool_list_notice'] = __( 'The tools on this site have changed since your client last loaded its tool list. Your client needs to refresh its tool list (reconnect the server or start a new conversation) to see the current tools.', 'mcp-ai-agent' );
+			$info['tool_list_notice'] = __( 'The tools on this site have changed since your client last loaded its tool list. Your client needs to refresh its tool list (reconnect the server or start a new conversation) to see the current tools.', 'harbormaster' );
 		}
 		return $info;
 	}

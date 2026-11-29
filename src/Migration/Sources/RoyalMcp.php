@@ -2,11 +2,11 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Migration\Sources;
+namespace RebelCode\Harbormaster\Migration\Sources;
 
-use RebelCode\McpAiAgent\Migration\Importer;
-use RebelCode\McpAiAgent\Migration\Scrub;
-use RebelCode\McpAiAgent\Migration\Sources\Shared\LegacySource;
+use RebelCode\Harbormaster\Migration\Importer;
+use RebelCode\Harbormaster\Migration\Scrub;
+use RebelCode\Harbormaster\Migration\Sources\Shared\LegacySource;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -43,7 +43,7 @@ final class RoyalMcp extends LegacySource {
 		 *
 		 * @param array<string,array{ability:string,group:?string,provisional:bool}> $map
 		 */
-		return (array) apply_filters( 'mcpaa_migration_royal_mcp_tool_map', self::load_map( __DIR__ . '/../data/royal-mcp-tools.php', self::$map_cache ) );
+		return (array) apply_filters( 'harbormaster_migration_royal_mcp_tool_map', self::load_map( __DIR__ . '/../data/royal-mcp-tools.php', self::$map_cache ) );
 	}
 
 	protected function plugin_dir(): string {
@@ -76,7 +76,7 @@ final class RoyalMcp extends LegacySource {
 		$left     = array();
 
 		if ( ! empty( $settings['read_only_mode'] ) ) {
-			$this->add_setting( $state, __( 'Read-only mode', 'mcp-ai-agent' ), 'read_only_mode', true, self::onoff( $state['current']['read_only_mode'] ), self::onoff( true ) );
+			$this->add_setting( $state, __( 'Read-only mode', 'harbormaster' ), 'read_only_mode', true, self::onoff( $state['current']['read_only_mode'] ), self::onoff( true ) );
 		}
 
 		$roles = array(
@@ -85,8 +85,8 @@ final class RoyalMcp extends LegacySource {
 		);
 		$connect = isset( $settings['connect_role'] ) && is_string( $settings['connect_role'] ) ? $settings['connect_role'] : '';
 		if ( isset( $roles[ $connect ] ) && get_role( $roles[ $connect ] ) ) {
-			$this->add_setting( $state, __( 'Default role ceiling', 'mcp-ai-agent' ), 'role_ceiling_default', $roles[ $connect ], $state['current']['role_ceiling_default'], $roles[ $connect ] );
-			$state['notes'][] = __( 'Royal MCP\'s setting for who may connect AI clients is mapped to the nearest role ceiling. Review it under Settings.', 'mcp-ai-agent' );
+			$this->add_setting( $state, __( 'Default role ceiling', 'harbormaster' ), 'role_ceiling_default', $roles[ $connect ], $state['current']['role_ceiling_default'], $roles[ $connect ] );
+			$state['notes'][] = __( 'Royal MCP\'s setting for who may connect AI clients is mapped to the nearest role ceiling. Review it under Settings.', 'harbormaster' );
 		} elseif ( 'any' === $connect ) {
 			$left[] = 'connect_role';
 		}
@@ -112,7 +112,7 @@ final class RoyalMcp extends LegacySource {
 			$left[] = 'royal_mcp_client_access';
 		}
 		if ( array_key_exists( 'enabled', $settings ) && ! self::truthy( $settings['enabled'] ) ) {
-			$state['notes'][] = __( 'Royal MCP\'s server was switched off. That is not carried over, so this plugin\'s server stays on.', 'mcp-ai-agent' );
+			$state['notes'][] = __( 'Royal MCP\'s server was switched off. That is not carried over, so this plugin\'s server stays on.', 'harbormaster' );
 		}
 
 		return $this->finish_settings( $state, $left );
@@ -130,15 +130,15 @@ final class RoyalMcp extends LegacySource {
 	protected function tool_notes(): array {
 		$settings = $this->settings();
 		if ( null !== $settings && empty( $settings['allow_option_writes'] ) ) {
-			return array( __( 'Royal MCP only changes site options when "allow option writes" is on, and it was off, so the update-settings ability is switched off here.', 'mcp-ai-agent' ) );
+			return array( __( 'Royal MCP only changes site options when "allow option writes" is on, and it was off, so the update-settings ability is switched off here.', 'harbormaster' ) );
 		}
 		return array();
 	}
 
 	protected function history_notes(): array {
 		return array(
-			__( 'Imported entries keep their original time and show as imported. Royal MCP logged the names of each call\'s arguments but never their values, and its OAuth events and IP addresses are not copied.', 'mcp-ai-agent' ),
-			__( 'Royal MCP kept no change history that outlasts a few days, so only tool calls are imported.', 'mcp-ai-agent' ),
+			__( 'Imported entries keep their original time and show as imported. Royal MCP logged the names of each call\'s arguments but never their values, and its OAuth events and IP addresses are not copied.', 'harbormaster' ),
+			__( 'Royal MCP kept no change history that outlasts a few days, so only tool calls are imported.', 'harbormaster' ),
 		);
 	}
 
@@ -221,7 +221,7 @@ final class RoyalMcp extends LegacySource {
 	protected function reconnect_keys(): array {
 		$settings = $this->settings();
 		if ( null !== $settings && ( ! empty( $settings['api_key_hash'] ) || ! empty( $settings['api_key'] ) ) ) {
-			return array( __( 'API key', 'mcp-ai-agent' ) );
+			return array( __( 'API key', 'harbormaster' ) );
 		}
 		return array();
 	}

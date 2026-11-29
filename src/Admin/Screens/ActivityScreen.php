@@ -2,12 +2,12 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Admin\Screens;
+namespace RebelCode\Harbormaster\Admin\Screens;
 
-use RebelCode\McpAiAgent\Migration\Importer;
-use RebelCode\McpAiAgent\Packs\Packs;
-use RebelCode\McpAiAgent\Safety\Journal;
-use RebelCode\McpAiAgent\Schema;
+use RebelCode\Harbormaster\Migration\Importer;
+use RebelCode\Harbormaster\Packs\Packs;
+use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\Harbormaster\Schema;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -15,7 +15,7 @@ final class ActivityScreen {
 
 	private const PER_PAGE = 10;
 
-	public const REPORT_TRANSIENT = 'mcpaa_undo_report_';
+	public const REPORT_TRANSIENT = 'harbormaster_undo_report_';
 
 	/** @var array<int,array<string,mixed>>|null */
 	private static ?array $report = null;
@@ -26,13 +26,13 @@ final class ActivityScreen {
 		$total    = self::session_count();
 		$sessions = self::sessions( $paged );
 
-		Screens::header( __( 'Activity', 'mcp-ai-agent' ) );
-		echo '<p class="description">' . esc_html__( 'Every change an AI agent made, grouped by session. Undo one change or a whole session.', 'mcp-ai-agent' ) . '</p>';
+		Screens::header( __( 'Activity', 'harbormaster' ) );
+		echo '<p class="description">' . esc_html__( 'Every change an AI agent made, grouped by session. Undo one change or a whole session.', 'harbormaster' ) . '</p>';
 		self::$report = null;
 		self::skipped_report();
 
 		if ( ! $sessions ) {
-			echo '<div class="mcpaa-empty"><p>' . esc_html__( 'No changes yet. When an AI agent changes something on this site, it shows up here.', 'mcp-ai-agent' ) . '</p></div>';
+			echo '<div class="harbormaster-empty"><p>' . esc_html__( 'No changes yet. When an AI agent changes something on this site, it shows up here.', 'harbormaster' ) . '</p></div>';
 			Screens::footer();
 			return;
 		}
@@ -72,35 +72,35 @@ final class ActivityScreen {
 		$locked = (int) $session['locked_rows'];
 		$sid    = (string) $session['session_id'];
 
-		echo '<details class="mcpaa-session"' . ( $open ? ' open' : '' ) . '>';
-		echo '<summary><span class="mcpaa-session-main">';
+		echo '<details class="harbormaster-session"' . ( $open ? ' open' : '' ) . '>';
+		echo '<summary><span class="harbormaster-session-main">';
 		echo '<strong>' . esc_html( Screens::client_label( (string) $session['client_id'], (int) $session['user_id'] ) ) . '</strong>';
 		$user = Screens::user_label( (int) $session['user_id'] );
 		if ( '' !== $user ) {
-			echo ' <span class="mcpaa-muted">' . esc_html( $user ) . '</span>';
+			echo ' <span class="harbormaster-muted">' . esc_html( $user ) . '</span>';
 		}
-		echo '</span><span class="mcpaa-session-meta">';
+		echo '</span><span class="harbormaster-session-meta">';
 		echo wp_kses_post( Screens::time_html( (string) $session['started'] ) );
 		if ( $session['started'] !== $session['ended'] ) {
 			echo ' &ndash; ' . wp_kses_post( Screens::time_html( (string) $session['ended'] ) );
 		}
-		echo '</span><span class="mcpaa-session-count">';
+		echo '</span><span class="harbormaster-session-count">';
 		/* translators: %d: number of changes */
-		echo esc_html( sprintf( _n( '%d change', '%d changes', $total, 'mcp-ai-agent' ), $total ) );
+		echo esc_html( sprintf( _n( '%d change', '%d changes', $total, 'harbormaster' ), $total ) );
 		if ( $undone > 0 ) {
 			/* translators: %d: number of undone changes */
-			echo ' <span class="mcpaa-badge mcpaa-badge-muted">' . esc_html( sprintf( __( '%d undone', 'mcp-ai-agent' ), $undone ) ) . '</span>';
+			echo ' <span class="harbormaster-badge harbormaster-badge-muted">' . esc_html( sprintf( __( '%d undone', 'harbormaster' ), $undone ) ) . '</span>';
 		}
 		echo '</span></summary>';
 
-		echo '<div class="mcpaa-session-body">';
+		echo '<div class="harbormaster-session-body">';
 		if ( '' !== $sid ) {
-			echo '<div class="mcpaa-session-actions">';
-			echo '<code class="mcpaa-session-id" title="' . esc_attr__( 'Session id', 'mcp-ai-agent' ) . '">' . esc_html( Screens::shorten( $sid, 40 ) ) . '</code>';
+			echo '<div class="harbormaster-session-actions">';
+			echo '<code class="harbormaster-session-id" title="' . esc_attr__( 'Session id', 'harbormaster' ) . '">' . esc_html( Screens::shorten( $sid, 40 ) ) . '</code>';
 			if ( $undone + $locked < $total ) {
-				Screens::form_open( Actions::UNDO_SESSION, 'mcpaa-inline' );
+				Screens::form_open( Actions::UNDO_SESSION, 'harbormaster-inline' );
 				echo '<input type="hidden" name="session_id" value="' . esc_attr( $sid ) . '">';
-				echo '<button type="submit" class="button" data-mcpaa-confirm="' . esc_attr__( 'Undo every change in this session? Newest changes are undone first.', 'mcp-ai-agent' ) . '">' . esc_html__( 'Undo whole session', 'mcp-ai-agent' ) . '</button>';
+				echo '<button type="submit" class="button" data-harbormaster-confirm="' . esc_attr__( 'Undo every change in this session? Newest changes are undone first.', 'harbormaster' ) . '">' . esc_html__( 'Undo whole session', 'harbormaster' ) . '</button>';
 				echo '</form>';
 			}
 			echo '</div>';
@@ -118,47 +118,47 @@ final class ActivityScreen {
 	private static function change( array $change ): void {
 		$undone   = ! empty( $change['undone_at'] );
 		$imported = Importer::is_imported_client( (string) $change['client_id'] );
-		echo '<div class="mcpaa-change' . ( $undone ? ' is-undone' : '' ) . '">';
-		echo '<div class="mcpaa-change-head"><span class="mcpaa-change-title">';
+		echo '<div class="harbormaster-change' . ( $undone ? ' is-undone' : '' ) . '">';
+		echo '<div class="harbormaster-change-head"><span class="harbormaster-change-title">';
 		echo '<code>' . esc_html( (string) $change['ability'] ) . '</code> ';
 		echo esc_html( self::object_label( $change ) );
 		if ( $imported ) {
-			echo ' <span class="mcpaa-badge mcpaa-badge-muted">' . esc_html__( 'Imported', 'mcp-ai-agent' ) . '</span>';
+			echo ' <span class="harbormaster-badge harbormaster-badge-muted">' . esc_html__( 'Imported', 'harbormaster' ) . '</span>';
 		}
 		if ( Journal::BRIDGED === $change['object_type'] && ! empty( ( (array) json_decode( (string) $change['after'], true ) )['failed'] ) ) {
-			echo ' <span class="mcpaa-badge mcpaa-badge-muted">' . esc_html__( 'Failed', 'mcp-ai-agent' ) . '</span>';
+			echo ' <span class="harbormaster-badge harbormaster-badge-muted">' . esc_html__( 'Failed', 'harbormaster' ) . '</span>';
 		}
-		echo '</span><span class="mcpaa-muted">' . wp_kses_post( Screens::time_html( (string) $change['created_at'] ) ) . '</span></div>';
+		echo '</span><span class="harbormaster-muted">' . wp_kses_post( Screens::time_html( (string) $change['created_at'] ) ) . '</span></div>';
 
-		echo '<div class="mcpaa-diff">' . Diff::render( $change ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		echo '<div class="harbormaster-diff">' . Diff::render( $change ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 
-		echo '<div class="mcpaa-change-foot">';
+		echo '<div class="harbormaster-change-foot">';
 		if ( Importer::READ_ONLY === $change['object_type'] ) {
-			echo '<span class="mcpaa-badge mcpaa-badge-muted">' . esc_html__( 'Imported, not undoable', 'mcp-ai-agent' ) . '</span>';
+			echo '<span class="harbormaster-badge harbormaster-badge-muted">' . esc_html__( 'Imported, not undoable', 'harbormaster' ) . '</span>';
 		} elseif ( Journal::BRIDGED === $change['object_type'] ) {
-			echo '<span class="mcpaa-badge mcpaa-badge-muted">' . esc_html__( 'Another plugin\'s tool, not undoable', 'mcp-ai-agent' ) . '</span>';
+			echo '<span class="harbormaster-badge harbormaster-badge-muted">' . esc_html__( 'Another plugin\'s tool, not undoable', 'harbormaster' ) . '</span>';
 		} elseif ( ! $undone && ! Packs::can_undo( (string) $change['object_type'] ) ) {
-			echo '<span class="mcpaa-badge mcpaa-badge-muted">' . esc_html__( 'Recorded, not undoable', 'mcp-ai-agent' ) . '</span>';
+			echo '<span class="harbormaster-badge harbormaster-badge-muted">' . esc_html__( 'Recorded, not undoable', 'harbormaster' ) . '</span>';
 		} elseif ( $undone ) {
 			/* translators: %s: how long ago the change was undone */
-			echo '<span class="mcpaa-badge mcpaa-badge-muted">' . esc_html( sprintf( __( 'Undone %s', 'mcp-ai-agent' ), Screens::age( (string) $change['undone_at'] ) ) ) . '</span>';
+			echo '<span class="harbormaster-badge harbormaster-badge-muted">' . esc_html( sprintf( __( 'Undone %s', 'harbormaster' ), Screens::age( (string) $change['undone_at'] ) ) ) . '</span>';
 		} elseif ( self::is_conflict( (int) $change['id'] ) ) {
-			echo '<p class="mcpaa-conflict">' . esc_html__( 'This was changed again after the agent\'s edit, by a person or a later change. Undoing it puts back the version from before the agent\'s edit and overwrites the newer one.', 'mcp-ai-agent' ) . '</p>';
-			Screens::form_open( Actions::UNDO_CHANGE, 'mcpaa-inline' );
+			echo '<p class="harbormaster-conflict">' . esc_html__( 'This was changed again after the agent\'s edit, by a person or a later change. Undoing it puts back the version from before the agent\'s edit and overwrites the newer one.', 'harbormaster' ) . '</p>';
+			Screens::form_open( Actions::UNDO_CHANGE, 'harbormaster-inline' );
 			echo '<input type="hidden" name="change_id" value="' . (int) $change['id'] . '">';
 			echo '<input type="hidden" name="force" value="1">';
-			echo '<button type="submit" class="button button-secondary" data-mcpaa-confirm="' . esc_attr__( 'Overwrite the newer version with the one from before the agent\'s edit?', 'mcp-ai-agent' ) . '">' . esc_html__( 'Force undo', 'mcp-ai-agent' ) . '</button></form>';
+			echo '<button type="submit" class="button button-secondary" data-harbormaster-confirm="' . esc_attr__( 'Overwrite the newer version with the one from before the agent\'s edit?', 'harbormaster' ) . '">' . esc_html__( 'Force undo', 'harbormaster' ) . '</button></form>';
 		} else {
-			Screens::form_open( Actions::UNDO_CHANGE, 'mcpaa-inline' );
+			Screens::form_open( Actions::UNDO_CHANGE, 'harbormaster-inline' );
 			echo '<input type="hidden" name="change_id" value="' . (int) $change['id'] . '">';
-			echo '<button type="submit" class="button button-secondary">' . esc_html__( 'Undo this change', 'mcp-ai-agent' ) . '</button></form>';
+			echo '<button type="submit" class="button button-secondary">' . esc_html__( 'Undo this change', 'harbormaster' ) . '</button></form>';
 		}
 		echo '</div></div>';
 	}
 
 	private static function is_conflict( int $change_id ): bool {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only: picks which change shows the Force undo button, which posts its own nonce.
-		if ( isset( $_GET['mcpaa_conflict'] ) && absint( wp_unslash( $_GET['mcpaa_conflict'] ) ) === $change_id ) {
+		if ( isset( $_GET['harbormaster_conflict'] ) && absint( wp_unslash( $_GET['harbormaster_conflict'] ) ) === $change_id ) {
 			return true;
 		}
 		foreach ( self::report() as $item ) {
@@ -192,12 +192,12 @@ final class ActivityScreen {
 			return;
 		}
 		$reasons = array(
-			Journal::ERROR_CHANGED_SINCE  => __( 'changed again after the agent\'s edit, so undoing it would overwrite the newer version. Use Force undo on the change to overwrite it anyway.', 'mcp-ai-agent' ),
-			Journal::ERROR_RESTORE_FAILED => __( 'could not be put back.', 'mcp-ai-agent' ),
-			Journal::ERROR_CODE_IN_USE    => __( 'could not be put back because another coupon now uses its code.', 'mcp-ai-agent' ),
-			Journal::ERROR_NOT_REVERSIBLE => __( 'was made by another plugin\'s tool, which this plugin can record but not reverse. Undo it in that plugin if needed.', 'mcp-ai-agent' ),
+			Journal::ERROR_CHANGED_SINCE  => __( 'changed again after the agent\'s edit, so undoing it would overwrite the newer version. Use Force undo on the change to overwrite it anyway.', 'harbormaster' ),
+			Journal::ERROR_RESTORE_FAILED => __( 'could not be put back.', 'harbormaster' ),
+			Journal::ERROR_CODE_IN_USE    => __( 'could not be put back because another coupon now uses its code.', 'harbormaster' ),
+			Journal::ERROR_NOT_REVERSIBLE => __( 'was made by another plugin\'s tool, which this plugin can record but not reverse. Undo it in that plugin if needed.', 'harbormaster' ),
 		);
-		echo '<div class="mcpaa-undo-report"><p><strong>' . esc_html__( 'Left alone by the session undo:', 'mcp-ai-agent' ) . '</strong></p><ul>';
+		echo '<div class="harbormaster-undo-report"><p><strong>' . esc_html__( 'Left alone by the session undo:', 'harbormaster' ) . '</strong></p><ul>';
 		foreach ( $report as $item ) {
 			$reason = $reasons[ (string) ( $item['reason'] ?? '' ) ] ?? $reasons[ Journal::ERROR_RESTORE_FAILED ];
 			printf(
@@ -219,18 +219,18 @@ final class ActivityScreen {
 		if ( 'post' === $change['object_type'] ) {
 			$title = get_the_title( (int) $id );
 			/* translators: 1: post id, 2: post title */
-			return '' !== $title ? sprintf( __( 'on post #%1$s "%2$s"', 'mcp-ai-agent' ), $id, Screens::shorten( $title, 60 ) ) : sprintf( __( 'on post #%s', 'mcp-ai-agent' ), $id );
+			return '' !== $title ? sprintf( __( 'on post #%1$s "%2$s"', 'harbormaster' ), $id, Screens::shorten( $title, 60 ) ) : sprintf( __( 'on post #%s', 'harbormaster' ), $id );
 		}
 		if ( Journal::BRIDGED === $change['object_type'] ) {
 			/* translators: %s: slug of the plugin that registered the ability */
-			return sprintf( __( 'through %s', 'mcp-ai-agent' ), $id );
+			return sprintf( __( 'through %s', 'harbormaster' ), $id );
 		}
 		if ( Importer::READ_ONLY === $change['object_type'] ) {
 			/* translators: %s: object reference such as post:42 */
-			return sprintf( __( 'on %s', 'mcp-ai-agent' ), $id );
+			return sprintf( __( 'on %s', 'harbormaster' ), $id );
 		}
 		/* translators: 1: object type, 2: object id */
-		return sprintf( __( 'on %1$s %2$s', 'mcp-ai-agent' ), (string) $change['object_type'], $id );
+		return sprintf( __( 'on %1$s %2$s', 'harbormaster' ), (string) $change['object_type'], $id );
 	}
 
 	private static function session_count(): int {

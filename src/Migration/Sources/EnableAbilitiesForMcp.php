@@ -2,10 +2,10 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Migration\Sources;
+namespace RebelCode\Harbormaster\Migration\Sources;
 
-use RebelCode\McpAiAgent\Migration\Importer;
-use RebelCode\McpAiAgent\Migration\Sources\Shared\LegacySource;
+use RebelCode\Harbormaster\Migration\Importer;
+use RebelCode\Harbormaster\Migration\Sources\Shared\LegacySource;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -66,7 +66,7 @@ final class EnableAbilitiesForMcp extends LegacySource {
 		 *
 		 * @param array<string,array{ability:string,group:?string,provisional:bool}> $map
 		 */
-		return (array) apply_filters( 'mcpaa_migration_enable_abilities_tool_map', self::load_map( __DIR__ . '/../data/enable-abilities-tools.php', self::$map_cache ) );
+		return (array) apply_filters( 'harbormaster_migration_enable_abilities_tool_map', self::load_map( __DIR__ . '/../data/enable-abilities-tools.php', self::$map_cache ) );
 	}
 
 	protected function plugin_dir(): string {
@@ -111,7 +111,7 @@ final class EnableAbilitiesForMcp extends LegacySource {
 	protected function extra_disable(): array {
 		$denied = array();
 		foreach ( self::string_list( $this->option( self::DENIED_OPTION ) ) as $name ) {
-			if ( preg_match( '#^[a-z0-9_-]+/[a-z0-9_/-]+$#', $name ) && 0 !== strpos( $name, 'mcp-ai-agent/' ) ) {
+			if ( preg_match( '#^[a-z0-9_-]+/[a-z0-9_/-]+$#', $name ) && 0 !== strpos( $name, 'harbormaster/' ) ) {
 				$denied[] = $name;
 			}
 		}
@@ -120,14 +120,14 @@ final class EnableAbilitiesForMcp extends LegacySource {
 
 	protected function tool_notes(): array {
 		if ( null === $this->enabled() ) {
-			return array( __( 'Enable Abilities for MCP has no saved ability list, so it ran on its defaults and there is nothing to switch off here.', 'mcp-ai-agent' ) );
+			return array( __( 'Enable Abilities for MCP has no saved ability list, so it ran on its defaults and there is nothing to switch off here.', 'harbormaster' ) );
 		}
-		return array( __( 'Abilities that Enable Abilities for MCP had switched off are switched off here when they have an equivalent. Abilities from other plugins that it blocked stay blocked.', 'mcp-ai-agent' ) );
+		return array( __( 'Abilities that Enable Abilities for MCP had switched off are switched off here when they have an equivalent. Abilities from other plugins that it blocked stay blocked.', 'harbormaster' ) );
 	}
 
 	protected function history_notes(): array {
 		return array(
-			__( 'Imported entries keep their original time and show as imported. Enable Abilities for MCP logged only which ability ran, who ran it and whether it worked, so there are no arguments to copy.', 'mcp-ai-agent' ),
+			__( 'Imported entries keep their original time and show as imported. Enable Abilities for MCP logged only which ability ran, who ran it and whether it worked, so there are no arguments to copy.', 'harbormaster' ),
 		);
 	}
 
@@ -186,6 +186,6 @@ final class EnableAbilitiesForMcp extends LegacySource {
 	}
 
 	protected function reconnect_keys(): array {
-		return $this->option( self::API_KEY_OPTION ) ? array( __( 'API key', 'mcp-ai-agent' ) ) : array();
+		return $this->option( self::API_KEY_OPTION ) ? array( __( 'API key', 'harbormaster' ) ) : array();
 	}
 }

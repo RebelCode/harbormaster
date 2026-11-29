@@ -2,12 +2,12 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Auth;
+namespace RebelCode\Harbormaster\Auth;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * OAuth endpoints under `/wp-json/mcp-ai-agent/v1/oauth/`. They are public by
+ * OAuth endpoints under `/wp-json/harbormaster/v1/oauth/`. They are public by
  * design: OAuth clients call them before they hold any credential.
  */
 final class Rest {

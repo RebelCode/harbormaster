@@ -1,25 +1,25 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Abilities\UpdatePost;
-use RebelCode\McpAiAgent\Auth\AppPasswordAuth;
-use RebelCode\McpAiAgent\Auth\AuthorizationServer;
-use RebelCode\McpAiAgent\Auth\BearerAuth;
-use RebelCode\McpAiAgent\Auth\Endpoints;
-use RebelCode\McpAiAgent\Auth\Store;
-use RebelCode\McpAiAgent\Doctor\AppPassword;
-use RebelCode\McpAiAgent\Profiles\Admin;
-use RebelCode\McpAiAgent\Profiles\Presets;
-use RebelCode\McpAiAgent\Profiles\Profiles;
-use RebelCode\McpAiAgent\Profiles\Repository;
-use RebelCode\McpAiAgent\Profiles\Upgrade;
-use RebelCode\McpAiAgent\Safety\CallGuard;
-use RebelCode\McpAiAgent\Safety\Context;
-use RebelCode\McpAiAgent\Safety\Guard;
-use RebelCode\McpAiAgent\Safety\GuardException;
-use RebelCode\McpAiAgent\Server;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Abilities\UpdatePost;
+use RebelCode\Harbormaster\Auth\AppPasswordAuth;
+use RebelCode\Harbormaster\Auth\AuthorizationServer;
+use RebelCode\Harbormaster\Auth\BearerAuth;
+use RebelCode\Harbormaster\Auth\Endpoints;
+use RebelCode\Harbormaster\Auth\Store;
+use RebelCode\Harbormaster\Doctor\AppPassword;
+use RebelCode\Harbormaster\Profiles\Admin;
+use RebelCode\Harbormaster\Profiles\Presets;
+use RebelCode\Harbormaster\Profiles\Profiles;
+use RebelCode\Harbormaster\Profiles\Repository;
+use RebelCode\Harbormaster\Profiles\Upgrade;
+use RebelCode\Harbormaster\Safety\CallGuard;
+use RebelCode\Harbormaster\Safety\Context;
+use RebelCode\Harbormaster\Safety\Guard;
+use RebelCode\Harbormaster\Safety\GuardException;
+use RebelCode\Harbormaster\Server;
+use RebelCode\Harbormaster\Settings;
 
 class Test_Profiles extends AbilitiesTestCase {
 
@@ -35,11 +35,11 @@ class Test_Profiles extends AbilitiesTestCase {
 		$this->server_backup = $_SERVER;
 		if ( is_multisite() ) {
 			// On a network the plugin only issues Application Passwords while network-active.
-			update_site_option( 'active_sitewide_plugins', array( plugin_basename( MCPAA_FILE ) => time() ) );
+			update_site_option( 'active_sitewide_plugins', array( plugin_basename( HARBORMASTER_FILE ) => time() ) );
 		}
 		global $wpdb;
-		$wpdb->query( 'DELETE FROM `' . \RebelCode\McpAiAgent\Schema::table( 'oauth_grants' ) . '`' );
-		$wpdb->query( 'DELETE FROM `' . \RebelCode\McpAiAgent\Schema::table( 'oauth_tokens' ) . '`' );
+		$wpdb->query( 'DELETE FROM `' . \RebelCode\Harbormaster\Schema::table( 'oauth_grants' ) . '`' );
+		$wpdb->query( 'DELETE FROM `' . \RebelCode\Harbormaster\Schema::table( 'oauth_tokens' ) . '`' );
 		delete_option( Upgrade::VERSION_OPTION );
 	}
 
@@ -82,7 +82,7 @@ class Test_Profiles extends AbilitiesTestCase {
 	private function bearer( string $token ) {
 		BearerAuth::reset();
 		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer ' . $token;
-		$_SERVER['REQUEST_URI']        = '/wp-json/mcp-ai-agent/mcp';
+		$_SERVER['REQUEST_URI']        = '/wp-json/harbormaster/mcp';
 		unset( $_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW'] );
 		$user_id = BearerAuth::determine_current_user( false );
 		if ( $user_id ) {
@@ -96,7 +96,7 @@ class Test_Profiles extends AbilitiesTestCase {
 		$GLOBALS['wp_rest_application_password_uuid'] = null;
 		$_SERVER['PHP_AUTH_USER'] = get_userdata( $user_id )->user_login;
 		$_SERVER['PHP_AUTH_PW']   = $password;
-		$_SERVER['REQUEST_URI']   = '/wp-json/mcp-ai-agent/mcp';
+		$_SERVER['REQUEST_URI']   = '/wp-json/harbormaster/mcp';
 		unset( $_SERVER['HTTP_AUTHORIZATION'] );
 		$signed_in = (int) apply_filters( 'determine_current_user', false );
 		wp_set_current_user( $signed_in );
@@ -126,9 +126,9 @@ class Test_Profiles extends AbilitiesTestCase {
 		$this->assertSame( $profile['id'], Profiles::active_id() );
 
 		$tools = Server::tools();
-		$this->assertContains( 'mcp-ai-agent/get-post', $tools );
-		$this->assertNotContains( 'mcp-ai-agent/update-post', $tools, 'a write tool is hidden from a read-only profile' );
-		$this->assertNotContains( 'mcp-ai-agent/list-users', $tools, 'users are outside the preset' );
+		$this->assertContains( 'harbormaster/get-post', $tools );
+		$this->assertNotContains( 'harbormaster/update-post', $tools, 'a write tool is hidden from a read-only profile' );
+		$this->assertNotContains( 'harbormaster/list-users', $tools, 'users are outside the preset' );
 
 		Context::set( new Context( 's', 'c', $this->admin_id ) );
 		$post_id = self::factory()->post->create( array( 'post_title' => 'Before' ) );
@@ -136,9 +136,9 @@ class Test_Profiles extends AbilitiesTestCase {
 		$this->assertWPError( $result );
 		$this->assertSame( 'Before', get_post( $post_id )->post_title );
 
-		$refused = CallGuard::before_call( array(), 'mcp-ai-agent-list-users', $this->tool( 'mcp-ai-agent/list-users' ) );
+		$refused = CallGuard::before_call( array(), 'harbormaster-list-users', $this->tool( 'harbormaster/list-users' ) );
 		$this->assertWPError( $refused, 'a hidden tool is refused if a client calls it by name' );
-		$this->assertSame( array(), CallGuard::before_call( array(), 'mcp-ai-agent-get-post', $this->tool( 'mcp-ai-agent/get-post' ) ) );
+		$this->assertSame( array(), CallGuard::before_call( array(), 'harbormaster-get-post', $this->tool( 'harbormaster/get-post' ) ) );
 
 		$this->assertFalse( current_user_can( 'manage_options' ), 'the profile ceiling applies' );
 		$this->assertFalse( current_user_can( 'edit_others_posts' ), 'an author ceiling is narrower than the editor default' );
@@ -159,12 +159,12 @@ class Test_Profiles extends AbilitiesTestCase {
 		$this->assertSame( 100, Profiles::limit( 'calls_per_minute' ) );
 		$this->assertSame( 900, Profiles::limit( 'writes_per_session' ), 'a profile limit applies when the site sets none' );
 
-		Settings::update( array( 'disabled_abilities' => array( 'mcp-ai-agent/trash-post' ) ) );
-		$this->assertNotContains( 'mcp-ai-agent/trash-post', Server::tools(), 'a tool the site turned off stays off for a full profile' );
-		$this->assertContains( 'mcp-ai-agent/update-post', Server::tools() );
+		Settings::update( array( 'disabled_abilities' => array( 'harbormaster/trash-post' ) ) );
+		$this->assertNotContains( 'harbormaster/trash-post', Server::tools(), 'a tool the site turned off stays off for a full profile' );
+		$this->assertContains( 'harbormaster/update-post', Server::tools() );
 
 		Settings::update( array( 'read_only_mode' => true ) );
-		$this->assertNotContains( 'mcp-ai-agent/update-post', Server::tools() );
+		$this->assertNotContains( 'harbormaster/update-post', Server::tools() );
 		$post_id = self::factory()->post->create();
 		$this->assertWPError( UpdatePost::execute( array( 'post_id' => $post_id, 'title' => 'x' ) ) );
 
@@ -236,7 +236,7 @@ class Test_Profiles extends AbilitiesTestCase {
 		Upgrade::run();
 
 		global $wpdb;
-		$rows = $wpdb->get_results( 'SELECT ceiling_role, profile_id FROM `' . \RebelCode\McpAiAgent\Schema::table( 'oauth_grants' ) . '`', ARRAY_A );
+		$rows = $wpdb->get_results( 'SELECT ceiling_role, profile_id FROM `' . \RebelCode\Harbormaster\Schema::table( 'oauth_grants' ) . '`', ARRAY_A );
 		$this->assertCount( 2, $rows );
 		foreach ( $rows as $row ) {
 			$this->assertGreaterThan( 0, (int) $row['profile_id'] );
@@ -250,9 +250,9 @@ class Test_Profiles extends AbilitiesTestCase {
 
 		$all_tools = Server::tools();
 		$this->assertSame( $this->admin_id, $this->bearer( $token ) );
-		$listable = array_values( array_filter( $all_tools, static fn( $name ) => ! \RebelCode\McpAiAgent\Abilities\Catalog::is_ours( $name ) || \RebelCode\McpAiAgent\Abilities\Support::listable( $name ) ) );
+		$listable = array_values( array_filter( $all_tools, static fn( $name ) => ! \RebelCode\Harbormaster\Abilities\Catalog::is_ours( $name ) || \RebelCode\Harbormaster\Abilities\Support::listable( $name ) ) );
 		$this->assertSame( $listable, Server::tools(), 'an existing grant keeps every tool its role ceiling can run' );
-		$this->assertContains( 'mcp-ai-agent/update-post', Server::tools() );
+		$this->assertContains( 'harbormaster/update-post', Server::tools() );
 		$this->assertFalse( current_user_can( 'manage_options' ), 'and its role ceiling' );
 		$this->assertSame( $this->admin_id, $this->bearer( $admin ) );
 		$this->assertTrue( current_user_can( 'manage_options' ) );
@@ -286,8 +286,8 @@ class Test_Profiles extends AbilitiesTestCase {
 		$this->assertTrue( Server::transport_permission_check(), 'a non-administrator reaches the endpoint through a profile' );
 		$this->assertFalse( current_user_can( 'edit_others_posts' ), 'still an author' );
 		$this->assertTrue( current_user_can( 'publish_posts' ) );
-		$this->assertContains( 'mcp-ai-agent/create-post', Server::tools() );
-		$this->assertNotContains( 'mcp-ai-agent/update-settings', Server::tools() );
+		$this->assertContains( 'harbormaster/create-post', Server::tools() );
+		$this->assertNotContains( 'harbormaster/update-settings', Server::tools() );
 
 		$other = self::factory()->post->create( array( 'post_author' => $this->admin_id, 'post_title' => 'Not theirs' ) );
 		Context::set( new Context( 's', 'app-password', $author ) );
@@ -354,7 +354,7 @@ class Test_Profiles extends AbilitiesTestCase {
 		) as $posted => $expected ) {
 			$_POST = array(
 				'profile_id'              => (string) $id,
-				'_wpnonce'                => wp_create_nonce( 'mcpaa_profile_save_' . $id ),
+				'_wpnonce'                => wp_create_nonce( 'harbormaster_profile_save_' . $id ),
 				'name'                    => 'Form',
 				'preset'                  => Presets::DEFAULT_PRESET,
 				'approve_published_edits' => (string) $posted,
@@ -425,7 +425,7 @@ class Test_Profiles extends AbilitiesTestCase {
 		foreach ( array( 'profile:' . $theirs['id'], 'profile:' . $revoked['id'], 'profile:' . $legacy, 'profile:999999', 'preset:no-such-preset', 'profile:abc' ) as $choice ) {
 			$result = AppPassword::create( wp_create_nonce( AppPassword::NONCE ), $choice );
 			$this->assertWPError( $result, $choice );
-			$this->assertSame( 'mcpaa_forbidden', $result->get_error_code(), $choice );
+			$this->assertSame( 'harbormaster_forbidden', $result->get_error_code(), $choice );
 		}
 		$this->assertSame( array(), \WP_Application_Passwords::get_user_application_passwords( $this->admin_id ), 'nothing was issued' );
 
@@ -434,10 +434,10 @@ class Test_Profiles extends AbilitiesTestCase {
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 		$denied = AppPassword::create( wp_create_nonce( AppPassword::NONCE ), 'profile:' . $mine['id'] );
-		$this->assertSame( 'mcpaa_forbidden', $denied->get_error_code(), 'only an administrator can use the Connect page' );
+		$this->assertSame( 'harbormaster_forbidden', $denied->get_error_code(), 'only an administrator can use the Connect page' );
 
 		wp_set_current_user( $this->admin_id );
-		$this->assertSame( 'mcpaa_bad_nonce', AppPassword::create( 'nope', 'profile:' . $mine['id'] )->get_error_code() );
+		$this->assertSame( 'harbormaster_bad_nonce', AppPassword::create( 'nope', 'profile:' . $mine['id'] )->get_error_code() );
 	}
 
 	public function test_the_connect_page_offers_a_profile_picker(): void {
@@ -445,10 +445,10 @@ class Test_Profiles extends AbilitiesTestCase {
 		$other    = $this->profile( array( 'name' => 'Someone elses', 'user_id' => self::factory()->user->create( array( 'role' => 'editor' ) ) ) );
 
 		ob_start();
-		\RebelCode\McpAiAgent\Admin\Connect\Page::render();
+		\RebelCode\Harbormaster\Admin\Connect\Page::render();
 		$html = (string) ob_get_clean();
 
-		$this->assertStringContainsString( 'id="mcpaa-apppass-profile"', $html );
+		$this->assertStringContainsString( 'id="harbormaster-apppass-profile"', $html );
 		$this->assertStringContainsString( 'value="profile:' . $migrated . '"', $html );
 		$this->assertStringContainsString( 'Migrated from Easy MCP AI', $html );
 		$this->assertMatchesRegularExpression( '/<option value="preset:content-editor" selected/', $html, 'Content editor is preselected' );
@@ -459,7 +459,7 @@ class Test_Profiles extends AbilitiesTestCase {
 
 	public function test_admin_actions_need_a_capability_and_a_nonce(): void {
 		$_POST = array(
-			'action'     => 'mcpaa_profile_save',
+			'action'     => 'harbormaster_profile_save',
 			'profile_id' => '0',
 			'name'       => 'Nope',
 			'preset'     => Presets::FULL,
@@ -501,31 +501,31 @@ class Test_Profiles extends AbilitiesTestCase {
 		$this->assertSame( 'content-editor', Presets::DEFAULT_PRESET );
 
 		$seo = $this->profile( array( 'preset' => 'seo' ) );
-		$this->assertTrue( Profiles::allows_tool( $seo, 'mcp-ai-agent/get-post-seo' ) );
-		$this->assertTrue( Profiles::allows_tool( $seo, 'mcp-ai-agent/update-post-meta' ) );
-		$this->assertTrue( Profiles::allows_tool( $seo, 'mcp-ai-agent/update-acf-fields' ) );
-		$this->assertTrue( Profiles::allows_tool( $seo, 'mcp-ai-agent/get-post' ) );
-		$this->assertFalse( Profiles::allows_tool( $seo, 'mcp-ai-agent/update-post' ) );
-		$this->assertFalse( Profiles::allows_tool( $seo, 'mcp-ai-agent/upload-media' ) );
+		$this->assertTrue( Profiles::allows_tool( $seo, 'harbormaster/get-post-seo' ) );
+		$this->assertTrue( Profiles::allows_tool( $seo, 'harbormaster/update-post-meta' ) );
+		$this->assertTrue( Profiles::allows_tool( $seo, 'harbormaster/update-acf-fields' ) );
+		$this->assertTrue( Profiles::allows_tool( $seo, 'harbormaster/get-post' ) );
+		$this->assertFalse( Profiles::allows_tool( $seo, 'harbormaster/update-post' ) );
+		$this->assertFalse( Profiles::allows_tool( $seo, 'harbormaster/upload-media' ) );
 		$this->assertFalse( Profiles::allows_tool( $seo, 'vireo-analytics/report' ) );
 
 		$content = $this->profile();
-		$this->assertTrue( Profiles::allows_tool( $content, 'mcp-ai-agent/update-post' ) );
-		$this->assertFalse( Profiles::allows_tool( $content, 'mcp-ai-agent/update-settings' ) );
-		$this->assertFalse( Profiles::allows_tool( $content, 'mcp-ai-agent/list-plugins' ) );
-		$this->assertFalse( Profiles::allows_tool( $content, 'mcp-ai-agent/search-replace-run' ) );
+		$this->assertTrue( Profiles::allows_tool( $content, 'harbormaster/update-post' ) );
+		$this->assertFalse( Profiles::allows_tool( $content, 'harbormaster/update-settings' ) );
+		$this->assertFalse( Profiles::allows_tool( $content, 'harbormaster/list-plugins' ) );
+		$this->assertFalse( Profiles::allows_tool( $content, 'harbormaster/search-replace-run' ) );
 
-		$extra = $this->profile( array( 'deny' => array( 'mcp-ai-agent/trash-post' ) ) );
-		$this->assertFalse( Profiles::allows_tool( $extra, 'mcp-ai-agent/trash-post' ) );
-		$this->assertTrue( Profiles::allows_tool( $extra, 'mcp-ai-agent/create-post' ) );
+		$extra = $this->profile( array( 'deny' => array( 'harbormaster/trash-post' ) ) );
+		$this->assertFalse( Profiles::allows_tool( $extra, 'harbormaster/trash-post' ) );
+		$this->assertTrue( Profiles::allows_tool( $extra, 'harbormaster/create-post' ) );
 
 		add_filter(
-			'mcpaa_profile_presets',
+			'harbormaster_profile_presets',
 			static function ( $presets ) {
 				$presets['comments-only'] = array(
 					'label'       => 'Comments only',
 					'ceiling'     => 'editor',
-					'allow'       => array( 'mcp-ai-agent/*-comment*' ),
+					'allow'       => array( 'harbormaster/*-comment*' ),
 					'third_party' => 'none',
 				);
 				return $presets;
@@ -533,26 +533,26 @@ class Test_Profiles extends AbilitiesTestCase {
 		);
 		$custom = $this->profile( array( 'preset' => 'comments-only' ) );
 		$this->assertSame( 'comments-only', $custom['preset'] );
-		$this->assertTrue( Profiles::allows_tool( $custom, 'mcp-ai-agent/moderate-comment' ) );
-		$this->assertTrue( Profiles::allows_tool( $custom, 'mcp-ai-agent/list-comments' ) );
-		$this->assertFalse( Profiles::allows_tool( $custom, 'mcp-ai-agent/update-post' ) );
+		$this->assertTrue( Profiles::allows_tool( $custom, 'harbormaster/moderate-comment' ) );
+		$this->assertTrue( Profiles::allows_tool( $custom, 'harbormaster/list-comments' ) );
+		$this->assertFalse( Profiles::allows_tool( $custom, 'harbormaster/update-post' ) );
 
 		$vanished = $custom;
-		remove_all_filters( 'mcpaa_profile_presets' );
-		$this->assertFalse( Profiles::allows_tool( $vanished, 'mcp-ai-agent/update-post' ), 'a profile whose preset is gone falls back to read only' );
-		$this->assertTrue( Profiles::allows_tool( $vanished, 'mcp-ai-agent/get-post' ) );
+		remove_all_filters( 'harbormaster_profile_presets' );
+		$this->assertFalse( Profiles::allows_tool( $vanished, 'harbormaster/update-post' ), 'a profile whose preset is gone falls back to read only' );
+		$this->assertTrue( Profiles::allows_tool( $vanished, 'harbormaster/get-post' ) );
 	}
 
 	public function test_a_held_tool_stays_hidden_from_a_full_profile(): void {
 		$this->bearer( $this->token_for( $this->admin_id, $this->profile( array( 'preset' => Presets::FULL, 'ceiling_role' => 'administrator' ) )['id'], 'administrator' ) );
 		add_filter(
-			'mcpaa_server_tools',
+			'harbormaster_server_tools',
 			static function ( $names ) {
-				return array_diff( $names, array( 'mcp-ai-agent/get-error-log' ) );
+				return array_diff( $names, array( 'harbormaster/get-error-log' ) );
 			}
 		);
-		$this->assertNotContains( 'mcp-ai-agent/get-error-log', Server::tools() );
-		$this->assertContains( 'mcp-ai-agent/get-site-info', Server::tools() );
+		$this->assertNotContains( 'harbormaster/get-error-log', Server::tools() );
+		$this->assertContains( 'harbormaster/get-site-info', Server::tools() );
 	}
 
 	public function test_profile_fields_are_sanitized(): void {
@@ -579,7 +579,7 @@ class Test_Profiles extends AbilitiesTestCase {
 
 	public function test_audit_and_journal_rows_carry_the_profile(): void {
 		$profile = $this->profile( array( 'approval_mode' => 'trusted-session' ) );
-		\RebelCode\McpAiAgent\Safety\Grants::start_run( $profile['id'], HOUR_IN_SECONDS, array(), $this->admin_id );
+		\RebelCode\Harbormaster\Safety\Grants::start_run( $profile['id'], HOUR_IN_SECONDS, array(), $this->admin_id );
 		Profiles::activate( $profile );
 		Context::set( new Context( 's', 'c', $this->admin_id ) );
 		$post_id = self::factory()->post->create( array( 'post_title' => 'Old' ) );
@@ -602,7 +602,7 @@ class Test_Profiles extends AbilitiesTestCase {
 				'response_type'         => 'code',
 				'client_id'             => $client,
 				'redirect_uri'          => 'http://127.0.0.1:8080/cb',
-				'code_challenge'        => \RebelCode\McpAiAgent\Auth\Pkce::challenge_for( $verifier ),
+				'code_challenge'        => \RebelCode\Harbormaster\Auth\Pkce::challenge_for( $verifier ),
 				'code_challenge_method' => 'S256',
 				'state'                 => 'x',
 				'resource'              => Endpoints::resource(),
@@ -624,16 +624,16 @@ class Test_Profiles extends AbilitiesTestCase {
 	}
 
 	public function test_settings_migrated_from_another_plugin_land_in_one_profile(): void {
-		$id = Upgrade::migrated( 'easy-mcp-ai', 'Easy MCP AI', array( 'calls_per_minute' => 120, 'ceiling_role' => 'editor', 'deny' => array( 'mcp-ai-agent/update-settings' ) ) );
+		$id = Upgrade::migrated( 'easy-mcp-ai', 'Easy MCP AI', array( 'calls_per_minute' => 120, 'ceiling_role' => 'editor', 'deny' => array( 'harbormaster/update-settings' ) ) );
 		$this->assertGreaterThan( 0, $id );
 		$profile = Repository::get( $id );
 		$this->assertSame( 'Migrated from Easy MCP AI', $profile['name'] );
 		$this->assertSame( 120, $profile['calls_per_minute'] );
-		$this->assertFalse( Profiles::allows_tool( $profile, 'mcp-ai-agent/update-settings' ) );
+		$this->assertFalse( Profiles::allows_tool( $profile, 'harbormaster/update-settings' ) );
 
-		$again = Upgrade::migrated( 'easy-mcp-ai', 'Easy MCP AI', array( 'deny' => array( 'mcp-ai-agent/trash-post' ) ) );
+		$again = Upgrade::migrated( 'easy-mcp-ai', 'Easy MCP AI', array( 'deny' => array( 'harbormaster/trash-post' ) ) );
 		$this->assertSame( $id, $again, 'a second run updates the same profile' );
-		$this->assertSame( array( 'mcp-ai-agent/update-settings', 'mcp-ai-agent/trash-post' ), Repository::get( $id )['deny'] );
+		$this->assertSame( array( 'harbormaster/update-settings', 'harbormaster/trash-post' ), Repository::get( $id )['deny'] );
 		$this->assertSame( 120, Repository::get( $id )['calls_per_minute'] );
 		$this->assertSame( 0, Upgrade::migrated( 'easy-mcp-ai', 'Easy MCP AI', array() ) );
 	}
@@ -647,11 +647,11 @@ class Test_Profiles extends AbilitiesTestCase {
 		$profile = $this->profile( array( 'preset' => Presets::EDITORIAL ) );
 		$content = $this->profile();
 		foreach ( array( 'get-post', 'create-post', 'update-post', 'replace-in-post', 'upload-media', 'update-term', 'update-menu-item', 'moderate-comment', 'update-post-seo', 'get-acf-fields', 'update-acf-fields', 'get-post-meta', 'update-post-meta', 'list-revisions', 'restore-revision', 'list-redirects', 'create-redirect' ) as $tool ) {
-			$this->assertTrue( Profiles::allows_tool( $profile, 'mcp-ai-agent/' . $tool ), $tool );
-			$this->assertTrue( Profiles::allows_tool( $content, 'mcp-ai-agent/' . $tool ), $tool . ' is in Content editor too' );
+			$this->assertTrue( Profiles::allows_tool( $profile, 'harbormaster/' . $tool ), $tool );
+			$this->assertTrue( Profiles::allows_tool( $content, 'harbormaster/' . $tool ), $tool . ' is in Content editor too' );
 		}
 		foreach ( array( 'list-users', 'get-user', 'get-settings', 'update-settings', 'list-plugins', 'list-themes', 'get-site-health', 'rest-read', 'get-error-log', 'search-replace-run' ) as $tool ) {
-			$this->assertFalse( Profiles::allows_tool( $profile, 'mcp-ai-agent/' . $tool ), $tool );
+			$this->assertFalse( Profiles::allows_tool( $profile, 'harbormaster/' . $tool ), $tool );
 		}
 	}
 
@@ -670,13 +670,13 @@ class Test_Profiles extends AbilitiesTestCase {
 		wp_set_current_user( $plain );
 		Profiles::activate( Profiles::from_preset( Presets::EDITORIAL, get_userdata( $plain ), '' ) );
 		foreach ( array( 'list-redirects', 'create-redirect' ) as $name ) {
-			$this->assertWPError( wp_get_ability( 'mcp-ai-agent/' . $name )->execute( array( 'origin' => '/a', 'target' => '/b' ) ), $name . ' for a plain editor' );
+			$this->assertWPError( wp_get_ability( 'harbormaster/' . $name )->execute( array( 'origin' => '/a', 'target' => '/b' ) ), $name . ' for a plain editor' );
 		}
 
 		get_role( 'editor' )->add_cap( 'wpseo_manage_redirects' );
 		$manager = self::factory()->user->create( array( 'role' => 'editor' ) );
 		wp_set_current_user( $manager );
-		$result = wp_get_ability( 'mcp-ai-agent/list-redirects' )->execute( array() );
+		$result = wp_get_ability( 'harbormaster/list-redirects' )->execute( array() );
 		get_role( 'editor' )->remove_cap( 'wpseo_manage_redirects' );
 		$this->assertNotWPError( $result );
 	}
@@ -688,7 +688,7 @@ class Test_Profiles extends AbilitiesTestCase {
 			$this->assertFalse( Profiles::allows_tool( $profile, $tool ), $tool );
 		}
 		foreach ( array( 'list-woo-orders', 'get-woo-order', 'create-woo-refund', 'list-woo-order-refunds', 'get-woo-customer', 'search-replace-preview', 'list-rest-routes' ) as $tool ) {
-			$this->assertFalse( Profiles::allows_tool( $profile, 'mcp-ai-agent/' . $tool ), $tool );
+			$this->assertFalse( Profiles::allows_tool( $profile, 'harbormaster/' . $tool ), $tool );
 		}
 		$this->assertStringContainsString( 'Katina links', Presets::get( Presets::EDITORIAL )['description'] );
 	}
@@ -704,24 +704,24 @@ class Test_Profiles extends AbilitiesTestCase {
 		Context::set( new Context( 'editorial', 'app-password', $editor, 'cred-e' ) );
 
 		$link    = self::factory()->post->create( array( 'post_type' => 'katina_link', 'post_status' => 'draft', 'post_author' => $editor ) );
-		$updated = wp_get_ability( 'mcp-ai-agent/update-post-meta' )->execute( array( 'post_id' => $link, 'meta' => array( '_katina_destination_url' => 'https://example.com/go' ) ) );
+		$updated = wp_get_ability( 'harbormaster/update-post-meta' )->execute( array( 'post_id' => $link, 'meta' => array( '_katina_destination_url' => 'https://example.com/go' ) ) );
 		$this->assertNotWPError( $updated );
 		$this->assertSame( 'https://example.com/go', get_post_meta( $link, '_katina_destination_url', true ) );
 
 		$news = self::factory()->category->create( array( 'name' => 'News' ) );
 		$post = self::factory()->post->create( array( 'post_status' => 'draft', 'post_author' => $editor, 'post_category' => array( 1, $news ) ) );
-		$seo  = wp_get_ability( 'mcp-ai-agent/update-post-seo' )->execute( array( 'post_id' => $post, 'primary_term' => array( 'taxonomy' => 'category', 'term_id' => $news ) ) );
+		$seo  = wp_get_ability( 'harbormaster/update-post-seo' )->execute( array( 'post_id' => $post, 'primary_term' => array( 'taxonomy' => 'category', 'term_id' => $news ) ) );
 		$this->assertNotWPError( $seo );
 		$this->assertEquals( $news, get_post_meta( $post, '_yoast_wpseo_primary_category', true ) );
 
-		$denied = wp_get_ability( 'mcp-ai-agent/list-users' )->execute( array() );
+		$denied = wp_get_ability( 'harbormaster/list-users' )->execute( array() );
 		$this->assertWPError( $denied );
 		unregister_post_type( 'katina_link' );
 	}
 
 	public function test_the_connect_page_and_profile_form_offer_editorial(): void {
 		ob_start();
-		\RebelCode\McpAiAgent\Admin\Connect\Page::render();
+		\RebelCode\Harbormaster\Admin\Connect\Page::render();
 		$html = (string) ob_get_clean();
 		$this->assertStringContainsString( '<option value="preset:editorial">Editorial</option>', $html );
 

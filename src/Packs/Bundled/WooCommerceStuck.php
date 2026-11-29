@@ -2,10 +2,10 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Packs\Bundled;
+namespace RebelCode\Harbormaster\Packs\Bundled;
 
-use RebelCode\McpAiAgent\Abilities\Redact;
-use RebelCode\McpAiAgent\Abilities\Support;
+use RebelCode\Harbormaster\Abilities\Redact;
+use RebelCode\Harbormaster\Abilities\Support;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -32,8 +32,8 @@ final class WooCommerceStuck {
 
 		return array(
 			'find-stuck-orders' => array(
-				'label'       => __( 'Find stuck WooCommerce orders', 'mcp-ai-agent' ),
-				'description' => __( 'Find orders that have sat in a status for more than older_than_days (default 3), oldest first. statuses are processing and on-hold (both by default) and pending (pending payment, only when asked for). Each order has its number, status, age in days, total, payment method, whether payment was captured, the date of its latest order note and the customer name and email (masked unless the site shares customer contact details). The summary counts the matches per status and age band. since is created (default) or modified.', 'mcp-ai-agent' ),
+				'label'       => __( 'Find stuck WooCommerce orders', 'harbormaster' ),
+				'description' => __( 'Find orders that have sat in a status for more than older_than_days (default 3), oldest first. statuses are processing and on-hold (both by default) and pending (pending payment, only when asked for). Each order has its number, status, age in days, total, payment method, whether payment was captured, the date of its latest order note and the customer name and email (masked unless the site shares customer contact details). The summary counts the matches per status and age band. since is created (default) or modified.', 'harbormaster' ),
 				'input'       => array_merge(
 					$paging,
 					array(

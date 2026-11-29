@@ -2,11 +2,11 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Safety;
+namespace RebelCode\Harbormaster\Safety;
 
-use RebelCode\McpAiAgent\Abilities\Catalog;
-use RebelCode\McpAiAgent\Compat;
-use RebelCode\McpAiAgent\Profiles\Profiles;
+use RebelCode\Harbormaster\Abilities\Catalog;
+use RebelCode\Harbormaster\Compat;
+use RebelCode\Harbormaster\Profiles\Profiles;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -43,7 +43,7 @@ final class CallGuard {
 				Guard::count_call( $ability );
 			}
 			if ( '' !== $ability && ! Profiles::allows( $ability ) ) {
-				throw new GuardException( GuardException::FORBIDDEN, __( 'This connection is not allowed to use this tool.', 'mcp-ai-agent' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- returned to the MCP client as a JSON error, never printed as HTML.
+				throw new GuardException( GuardException::FORBIDDEN, __( 'This connection is not allowed to use this tool.', 'harbormaster' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- returned to the MCP client as a JSON error, never printed as HTML.
 			}
 			if ( '' !== $ability && ! Catalog::is_ours( $ability ) ) {
 				$object = Catalog::ability( $ability );

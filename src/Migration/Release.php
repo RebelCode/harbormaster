@@ -2,10 +2,10 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Migration;
+namespace RebelCode\Harbormaster\Migration;
 
-use RebelCode\McpAiAgent\Server;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Server;
+use RebelCode\Harbormaster\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -38,15 +38,15 @@ final class Release {
 		foreach ( $held as $name ) {
 			$items[] = array(
 				'label' => $name,
-				'from'  => __( 'held for review', 'mcp-ai-agent' ),
-				'to'    => __( 'released', 'mcp-ai-agent' ),
+				'from'  => __( 'held for review', 'harbormaster' ),
+				'to'    => __( 'released', 'harbormaster' ),
 				'state' => 'change',
 			);
 		}
 		return array(
 			'items' => $items,
 			/* translators: %s: comma-separated ability names */
-			'notes' => $held ? array( sprintf( __( 'Released from hold: %s. They are on the source\'s allowlist, so the Schema Gate stops holding them for your review.', 'mcp-ai-agent' ), implode( ', ', $held ) ) ) : array(),
+			'notes' => $held ? array( sprintf( __( 'Released from hold: %s. They are on the source\'s allowlist, so the Schema Gate stops holding them for your review.', 'harbormaster' ), implode( ', ', $held ) ) ) : array(),
 		);
 	}
 

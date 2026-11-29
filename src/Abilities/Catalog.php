@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Abilities;
+namespace RebelCode\Harbormaster\Abilities;
 
-use RebelCode\McpAiAgent\Packs\Packs;
+use RebelCode\Harbormaster\Packs\Packs;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -87,7 +87,7 @@ final class Catalog {
 				'label'       => (string) $ability->get_label(),
 				'description' => (string) $ability->get_description(),
 				'category'    => $category,
-				'category_label' => '' !== $label ? $label : __( 'Other', 'mcp-ai-agent' ),
+				'category_label' => '' !== $label ? $label : __( 'Other', 'harbormaster' ),
 				'readonly'    => self::ability_is_readonly( $ability ),
 				'destructive' => self::ability_is_destructive( $ability ),
 				'ours'        => self::is_ours( $name ),

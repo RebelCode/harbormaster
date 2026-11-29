@@ -2,13 +2,13 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent;
+namespace RebelCode\Harbormaster;
 
 defined( 'ABSPATH' ) || exit;
 
 final class Settings {
 
-	public const OPTION = 'mcpaa_settings';
+	public const OPTION = 'harbormaster_settings';
 
 	public const DIGEST_DAYS = array( 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday' );
 

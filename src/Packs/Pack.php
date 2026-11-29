@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Packs;
+namespace RebelCode\Harbormaster\Packs;
 
 defined( 'ABSPATH' ) || exit;
 

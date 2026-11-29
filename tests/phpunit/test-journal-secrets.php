@@ -1,9 +1,9 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Admin\Screens\Diff;
-use RebelCode\McpAiAgent\Safety\Journal;
+use RebelCode\Harbormaster\Admin\Screens\Diff;
+use RebelCode\Harbormaster\Safety\Journal;
 
 /**
  * Post passwords and secret-named meta never reach the change history in
@@ -24,7 +24,7 @@ class Test_Journal_Secrets extends TestCase {
 		$before = Journal::snapshot_post( $post_id );
 		$change();
 		clean_post_cache( $post_id );
-		return Journal::record( 'mcp-ai-agent/update-post', 'post', (string) $post_id, $before, Journal::snapshot_post( $post_id ) );
+		return Journal::record( 'harbormaster/update-post', 'post', (string) $post_id, $before, Journal::snapshot_post( $post_id ) );
 	}
 
 	public function test_a_post_password_is_kept_as_a_hash_and_shown_as_changed(): void {
@@ -96,7 +96,7 @@ class Test_Journal_Secrets extends TestCase {
 		$id     = self::factory()->post->create( array( 'post_password' => 'members-only' ) );
 		$before = Journal::snapshot_post( $id );
 		wp_delete_post( $id, true );
-		$change = Journal::record( 'mcp-ai-agent/delete-post', 'post', (string) $id, $before, null );
+		$change = Journal::record( 'harbormaster/delete-post', 'post', (string) $id, $before, null );
 
 		$this->assertFalse( Journal::undo_change( $change ) );
 		$this->assertNull( get_post( $id ) );
@@ -105,18 +105,18 @@ class Test_Journal_Secrets extends TestCase {
 	public function test_secret_meta_is_hashed_in_snapshots_and_deletions_and_never_restored_from_the_hash(): void {
 		$id = self::factory()->post->create( array( 'post_title' => 'With secrets' ) );
 		add_post_meta( $id, 'shop_api_key', 'sk-live-0123456789' );
-		add_post_meta( $id, 'mcpaa_colour', 'blue' );
+		add_post_meta( $id, 'harbormaster_colour', 'blue' );
 
 		$snapshot = Journal::snapshot_post( $id );
 		$this->assertTrue( Journal::is_hashed( $snapshot['meta']['shop_api_key'] ) );
-		$this->assertSame( array( 'blue' ), $snapshot['meta']['mcpaa_colour'] );
+		$this->assertSame( array( 'blue' ), $snapshot['meta']['harbormaster_colour'] );
 
 		wp_delete_post( $id, true );
-		$change = Journal::record( 'mcp-ai-agent/delete-post', 'post', (string) $id, $snapshot, null );
+		$change = Journal::record( 'harbormaster/delete-post', 'post', (string) $id, $snapshot, null );
 		$this->assertStringNotContainsString( 'sk-live-0123456789', $this->change_row( $change )['before'] );
 
 		$this->assertTrue( Journal::undo_change( $change ), 'a post without a password comes back' );
-		$this->assertSame( 'blue', get_post_meta( $id, 'mcpaa_colour', true ) );
+		$this->assertSame( 'blue', get_post_meta( $id, 'harbormaster_colour', true ) );
 		$this->assertSame( '', get_post_meta( $id, 'shop_api_key', true ), 'the hash is never written back as the value' );
 	}
 

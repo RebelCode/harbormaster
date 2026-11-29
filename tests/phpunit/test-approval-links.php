@@ -1,20 +1,20 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Approvals\Endpoint;
-use RebelCode\McpAiAgent\Approvals\Links;
-use RebelCode\McpAiAgent\Approvals\Mailer;
-use RebelCode\McpAiAgent\Profiles\Presets;
-use RebelCode\McpAiAgent\Profiles\Profiles;
-use RebelCode\McpAiAgent\Profiles\Repository;
-use RebelCode\McpAiAgent\Safety\Context;
-use RebelCode\McpAiAgent\Safety\Guard;
-use RebelCode\McpAiAgent\Safety\GuardException;
-use RebelCode\McpAiAgent\Safety\Privacy;
-use RebelCode\McpAiAgent\Safety\Tier;
-use RebelCode\McpAiAgent\Schema;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Approvals\Endpoint;
+use RebelCode\Harbormaster\Approvals\Links;
+use RebelCode\Harbormaster\Approvals\Mailer;
+use RebelCode\Harbormaster\Profiles\Presets;
+use RebelCode\Harbormaster\Profiles\Profiles;
+use RebelCode\Harbormaster\Profiles\Repository;
+use RebelCode\Harbormaster\Safety\Context;
+use RebelCode\Harbormaster\Safety\Guard;
+use RebelCode\Harbormaster\Safety\GuardException;
+use RebelCode\Harbormaster\Safety\Privacy;
+use RebelCode\Harbormaster\Safety\Tier;
+use RebelCode\Harbormaster\Schema;
+use RebelCode\Harbormaster\Settings;
 
 class Test_Approval_Links extends TestCase {
 
@@ -85,15 +85,15 @@ class Test_Approval_Links extends TestCase {
 	}
 
 	private function low(): int {
-		return $this->request( 'mcp-ai-agent/update-post', false );
+		return $this->request( 'harbormaster/update-post', false );
 	}
 
 	private function destructive(): int {
-		return $this->request( 'mcp-ai-agent/delete-post', true );
+		return $this->request( 'harbormaster/delete-post', true );
 	}
 
 	private function forced(): int {
-		return $this->request( 'mcp-ai-agent/create-woo-refund', true, true );
+		return $this->request( 'harbormaster/create-woo-refund', true, true );
 	}
 
 	private function bridged(): int {
@@ -224,9 +224,9 @@ class Test_Approval_Links extends TestCase {
 		$short = static function () {
 			return 10 * MINUTE_IN_SECONDS;
 		};
-		add_filter( 'mcpaa_approval_link_ttl', $short );
+		add_filter( 'harbormaster_approval_link_ttl', $short );
 		$this->assertLessThanOrEqual( time() + 10 * MINUTE_IN_SECONDS, Mailer::link_expiry( $row ) );
-		remove_filter( 'mcpaa_approval_link_ttl', $short );
+		remove_filter( 'harbormaster_approval_link_ttl', $short );
 	}
 
 	public function test_opening_a_link_never_acts(): void {
@@ -316,7 +316,7 @@ class Test_Approval_Links extends TestCase {
 		$limit = static function () {
 			return 5;
 		};
-		add_filter( 'mcpaa_approval_link_rate', $limit );
+		add_filter( 'harbormaster_approval_link_rate', $limit );
 		$token = $this->token( $this->low(), Links::APPROVE );
 		$id    = explode( '.', $token )[0];
 		$other = $this->token( $this->low(), Links::APPROVE );
@@ -334,20 +334,20 @@ class Test_Approval_Links extends TestCase {
 
 		$_SERVER['REMOTE_ADDR'] = '192.0.2.77';
 		$this->assertSame( 'confirm', $this->get( $token )['state'], 'another address is unaffected' );
-		remove_filter( 'mcpaa_approval_link_rate', $limit );
+		remove_filter( 'harbormaster_approval_link_rate', $limit );
 	}
 
 	public function test_a_bad_nonce_counts_as_a_failure(): void {
 		$limit = static function () {
 			return 2;
 		};
-		add_filter( 'mcpaa_approval_link_rate', $limit );
+		add_filter( 'harbormaster_approval_link_rate', $limit );
 		$token = $this->token( $this->low(), Links::APPROVE );
 		for ( $i = 0; $i < 2; $i++ ) {
 			$this->assertSame( 'nonce', Endpoint::process( 'POST', array( 'k' => $token, 'decision' => Links::APPROVE, '_wpnonce' => 'bad' ) )['state'] );
 		}
 		$this->assertSame( 'limited', $this->get( $token )['state'] );
-		remove_filter( 'mcpaa_approval_link_rate', $limit );
+		remove_filter( 'harbormaster_approval_link_rate', $limit );
 	}
 
 	public function test_a_site_users_link_never_decides_even_low_risk_requests(): void {
@@ -358,7 +358,7 @@ class Test_Approval_Links extends TestCase {
 				$page  = $this->get( $token );
 				$this->assertSame( 'refused', $page['state'], $label . ' ' . $action );
 				$this->assertNull( $page['form'] );
-				$this->assertStringContainsString( 'mcpaa_highlight=', $page['link'] );
+				$this->assertStringContainsString( 'harbormaster_highlight=', $page['link'] );
 				$post = Endpoint::process( 'POST', array( 'k' => $token, 'decision' => $action, '_wpnonce' => wp_create_nonce( Endpoint::ACTION . '_' . explode( '.', $token )[0] ) ) );
 				$this->assertSame( 'refused', $post['state'] );
 			}
@@ -416,7 +416,7 @@ class Test_Approval_Links extends TestCase {
 		$user = $this->token( $this->destructive(), Links::APPROVE, $this->owner_email, $this->admin_id );
 		$page = $this->get( $user );
 		$this->assertSame( 'refused', $page['state'], 'a site user decides destructive changes on the Approvals screen' );
-		$this->assertStringContainsString( 'mcpaa_highlight=', $page['link'] );
+		$this->assertStringContainsString( 'harbormaster_highlight=', $page['link'] );
 	}
 
 	public function test_an_old_setting_cannot_let_external_approvers_decide_destructive_or_forced_requests(): void {
@@ -441,7 +441,7 @@ class Test_Approval_Links extends TestCase {
 		$approval = $this->low();
 		Mailer::flush();
 		$this->assertSame( array(), $this->tokens_in_mail( $this->owner_email ), 'the owner\'s email carries no decision link' );
-		$this->assertStringContainsString( 'mcpaa_highlight=' . $approval, $this->mails[0]['message'], 'it links to the Approvals screen' );
+		$this->assertStringContainsString( 'harbormaster_highlight=' . $approval, $this->mails[0]['message'], 'it links to the Approvals screen' );
 		$this->assertArrayHasKey( 'Approve', $this->tokens_in_mail( self::CLIENT ), 'control: the outside approver\'s email does carry one' );
 		$token = $this->token( $approval, Links::APPROVE, $this->owner_email, $this->admin_id );
 
@@ -466,7 +466,7 @@ class Test_Approval_Links extends TestCase {
 		wp_set_current_user( $this->admin_id );
 		$page = $this->get( $token );
 		$this->assertSame( 'refused', $page['state'], 'signed in, an older link points to the Approvals screen' );
-		$this->assertStringContainsString( 'mcpaa_highlight=' . $approval, $page['link'] );
+		$this->assertStringContainsString( 'harbormaster_highlight=' . $approval, $page['link'] );
 		$this->assertSame( Guard::STATUS_PENDING, $this->status( $approval ) );
 	}
 
@@ -527,7 +527,7 @@ class Test_Approval_Links extends TestCase {
 		$this->assertSame( Guard::SCOPE_ONCE, Guard::get_approval( $approval )['scope'] );
 		$this->assertSame( 0, (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE approval_id = %d', Schema::table( 'grants' ), $approval ) ) );
 		wp_set_current_user( $this->admin_id );
-		$this->assertNotSame( 0, $this->request_or_zero( 'mcp-ai-agent/update-post-meta' ), 'the session\'s next low-risk call still asks' );
+		$this->assertNotSame( 0, $this->request_or_zero( 'harbormaster/update-post-meta' ), 'the session\'s next low-risk call still asks' );
 	}
 
 	private function request_or_zero( string $ability ): int {
@@ -585,12 +585,12 @@ class Test_Approval_Links extends TestCase {
 		$this->low();
 		Mailer::flush();
 		$this->assertCount( 2, $this->mails );
-		$this->assertStringContainsString( 'Approval needed: mcp-ai-agent/update-post', $this->mails[0]['subject'] );
+		$this->assertStringContainsString( 'Approval needed: harbormaster/update-post', $this->mails[0]['subject'] );
 
 		$this->mails = array();
-		$this->request( 'mcp-ai-agent/update-post', false, false, array( 'same' => 1 ) );
+		$this->request( 'harbormaster/update-post', false, false, array( 'same' => 1 ) );
 		Mailer::flush();
-		$this->request( 'mcp-ai-agent/update-post', false, false, array( 'same' => 1 ) );
+		$this->request( 'harbormaster/update-post', false, false, array( 'same' => 1 ) );
 		$this->assertSame( 0, Mailer::flush(), 'repeating a pending call does not email again' );
 		$this->assertCount( 2, $this->mails );
 	}
@@ -610,7 +610,7 @@ class Test_Approval_Links extends TestCase {
 		Guard::decide( $decided, Guard::STATUS_APPROVED, $this->admin_id );
 		Mailer::flush();
 		$this->assertCount( 2, $this->mails );
-		$this->assertStringContainsString( 'mcp-ai-agent/delete-post', $this->mails[0]['subject'] );
+		$this->assertStringContainsString( 'harbormaster/delete-post', $this->mails[0]['subject'] );
 	}
 
 	public function test_the_email_links_match_what_each_approver_may_do(): void {
@@ -629,7 +629,7 @@ class Test_Approval_Links extends TestCase {
 		$this->assertStringNotContainsString( 'wp-admin/admin.php', $client );
 
 		$this->assertSame( 0, substr_count( $owner, '>Approve<' ), 'a site user decides signed in, never from the email' );
-		$this->assertStringContainsString( 'mcpaa_highlight=', $owner );
+		$this->assertStringContainsString( 'harbormaster_highlight=', $owner );
 		$this->assertStringContainsString( '>Review in WordPress<', $owner );
 
 		$tokens = $this->tokens_in_mail( self::CLIENT );
@@ -682,12 +682,12 @@ class Test_Approval_Links extends TestCase {
 
 	public function test_the_approvals_screen_highlights_the_linked_request(): void {
 		$approval               = $this->low();
-		$_GET['mcpaa_highlight'] = (string) $approval;
+		$_GET['harbormaster_highlight'] = (string) $approval;
 		ob_start();
-		\RebelCode\McpAiAgent\Admin\Screens\ApprovalsScreen::render();
+		\RebelCode\Harbormaster\Admin\Screens\ApprovalsScreen::render();
 		$html = (string) ob_get_clean();
-		unset( $_GET['mcpaa_highlight'] );
-		$this->assertMatchesRegularExpression( '#<div class="mcpaa-card is-highlighted" id="mcpaa-approval-' . $approval . '">#', $html );
+		unset( $_GET['harbormaster_highlight'] );
+		$this->assertMatchesRegularExpression( '#<div class="harbormaster-card is-highlighted" id="harbormaster-approval-' . $approval . '">#', $html );
 	}
 
 	public function test_settings_keep_valid_approvers_only(): void {
@@ -726,8 +726,8 @@ class Test_Approval_Links extends TestCase {
 
 	public function test_uninstall_covers_the_links_table_and_the_send_hook(): void {
 		$uninstall = (string) file_get_contents( dirname( __DIR__, 2 ) . '/uninstall.php' );
-		$this->assertStringContainsString( "'mcpaa_approval_mail'", $uninstall );
-		$this->assertStringStartsWith( $GLOBALS['wpdb']->prefix . 'mcpaa_', Schema::table( 'approval_links' ) );
+		$this->assertStringContainsString( "'harbormaster_approval_mail'", $uninstall );
+		$this->assertStringStartsWith( $GLOBALS['wpdb']->prefix . 'harbormaster_', Schema::table( 'approval_links' ) );
 	}
 
 	public function test_expired_links_are_pruned(): void {
@@ -797,7 +797,7 @@ class Test_Approval_Links extends TestCase {
 	}
 
 	private function low_with( array $input ): int {
-		return $this->request( 'mcp-ai-agent/update-post', false, false, $input );
+		return $this->request( 'harbormaster/update-post', false, false, $input );
 	}
 
 	public function test_a_request_too_long_for_the_email_gets_no_buttons(): void {

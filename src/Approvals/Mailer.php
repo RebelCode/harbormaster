@@ -2,18 +2,18 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Approvals;
+namespace RebelCode\Harbormaster\Approvals;
 
-use RebelCode\McpAiAgent\Abilities\Redact;
-use RebelCode\McpAiAgent\Admin\Menu;
-use RebelCode\McpAiAgent\Admin\Screens\Screens;
-use RebelCode\McpAiAgent\Profiles\Repository;
-use RebelCode\McpAiAgent\Safety\Guard;
-use RebelCode\McpAiAgent\Safety\Journal;
-use RebelCode\McpAiAgent\Safety\Preview;
-use RebelCode\McpAiAgent\Safety\Tier;
-use RebelCode\McpAiAgent\Schema;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Abilities\Redact;
+use RebelCode\Harbormaster\Admin\Menu;
+use RebelCode\Harbormaster\Admin\Screens\Screens;
+use RebelCode\Harbormaster\Profiles\Repository;
+use RebelCode\Harbormaster\Safety\Guard;
+use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\Harbormaster\Safety\Preview;
+use RebelCode\Harbormaster\Safety\Tier;
+use RebelCode\Harbormaster\Schema;
+use RebelCode\Harbormaster\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -36,7 +36,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Mailer {
 
-	public const HOOK = 'mcpaa_approval_mail';
+	public const HOOK = 'harbormaster_approval_mail';
 
 	public const QUEUED = 'queued';
 	public const SENT   = 'sent';
@@ -44,7 +44,7 @@ final class Mailer {
 	private const EMAIL_PREVIEW_MAX = 1500;
 
 	public static function boot(): void {
-		add_action( 'mcpaa_approval_created', array( __CLASS__, 'queue' ) );
+		add_action( 'harbormaster_approval_created', array( __CLASS__, 'queue' ) );
 		add_action( self::HOOK, array( __CLASS__, 'flush' ) );
 	}
 
@@ -53,7 +53,7 @@ final class Mailer {
 	}
 
 	public static function delay(): int {
-		return max( 0, (int) apply_filters( 'mcpaa_approval_mail_delay', 2 * MINUTE_IN_SECONDS ) );
+		return max( 0, (int) apply_filters( 'harbormaster_approval_mail_delay', 2 * MINUTE_IN_SECONDS ) );
 	}
 
 	public static function queue( int $approval_id ): void {
@@ -171,7 +171,7 @@ final class Mailer {
 		$ttl     = (int) Settings::get( 'approval_ttl' );
 		$ttl     = $ttl > 0 ? $ttl : DAY_IN_SECONDS;
 		$created = (int) strtotime( $row['created_at'] . ' UTC' );
-		$cap     = max( MINUTE_IN_SECONDS, (int) apply_filters( 'mcpaa_approval_link_ttl', $ttl ) );
+		$cap     = max( MINUTE_IN_SECONDS, (int) apply_filters( 'harbormaster_approval_link_ttl', $ttl ) );
 		return min( $created + $ttl, time() + $cap );
 	}
 
@@ -186,7 +186,7 @@ final class Mailer {
 	}
 
 	public static function screen_url( int $approval_id ): string {
-		return Screens::url( 'approvals', array( 'mcpaa_highlight' => $approval_id ) ) . '#mcpaa-approval-' . $approval_id;
+		return Screens::url( 'approvals', array( 'harbormaster_highlight' => $approval_id ) ) . '#harbormaster-approval-' . $approval_id;
 	}
 
 	/**
@@ -204,7 +204,7 @@ final class Mailer {
 		}
 		$input = self::input_text( $row );
 		if ( '' !== $input ) {
-			$parts[] = __( 'Input', 'mcp-ai-agent' ) . ":\n" . $input;
+			$parts[] = __( 'Input', 'harbormaster' ) . ":\n" . $input;
 		}
 		return implode( "\n\n", array_filter( $parts, 'strlen' ) );
 	}
@@ -299,10 +299,10 @@ final class Mailer {
 		$site = wp_specialchars_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES );
 		if ( 1 === count( $items ) ) {
 			/* translators: 1: site name, 2: tool name */
-			$subject = sprintf( __( '[%1$s] Approval needed: %2$s', 'mcp-ai-agent' ), $site, (string) $items[0]['row']['ability'] );
+			$subject = sprintf( __( '[%1$s] Approval needed: %2$s', 'harbormaster' ), $site, (string) $items[0]['row']['ability'] );
 		} else {
 			/* translators: 1: site name, 2: number of requests */
-			$subject = sprintf( _n( '[%1$s] %2$d change waiting for approval', '[%1$s] %2$d changes waiting for approval', count( $items ), 'mcp-ai-agent' ), $site, count( $items ) );
+			$subject = sprintf( _n( '[%1$s] %2$d change waiting for approval', '[%1$s] %2$d changes waiting for approval', count( $items ), 'harbormaster' ), $site, count( $items ) );
 		}
 		$text = self::text( $items, $site );
 		$alt  = static function ( $mailer ) use ( $text ): void {
@@ -319,8 +319,8 @@ final class Mailer {
 	 */
 	private static function labels(): array {
 		return array(
-			Links::APPROVE => __( 'Approve', 'mcp-ai-agent' ),
-			Links::REJECT  => __( 'Reject', 'mcp-ai-agent' ),
+			Links::APPROVE => __( 'Approve', 'harbormaster' ),
+			Links::REJECT  => __( 'Reject', 'harbormaster' ),
 		);
 	}
 
@@ -331,13 +331,13 @@ final class Mailer {
 		$labels = self::labels();
 		$out    = '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.5;color:#1d2327;max-width:640px">';
 		/* translators: %s: site name */
-		$out .= '<p>' . esc_html( sprintf( _n( 'An AI agent on %s is waiting for approval:', 'AI agents on %s are waiting for approval:', count( $items ), 'mcp-ai-agent' ), $site ) ) . '</p>';
+		$out .= '<p>' . esc_html( sprintf( _n( 'An AI agent on %s is waiting for approval:', 'AI agents on %s are waiting for approval:', count( $items ), 'harbormaster' ), $site ) ) . '</p>';
 		foreach ( $items as $item ) {
 			$row  = $item['row'];
 			$out .= '<div style="border:1px solid #c3c4c7;padding:12px 16px;margin:0 0 16px">';
-			$out .= '<p style="margin:0 0 6px"><strong>' . esc_html__( 'Tool', 'mcp-ai-agent' ) . ':</strong> ' . wp_kses_post( Screens::tool_html( (string) $row['ability'] ) ) . '<br>';
-			$out .= '<strong>' . esc_html__( 'Connection', 'mcp-ai-agent' ) . ':</strong> ' . esc_html( self::connection( $row ) ) . '<br>';
-			$out .= '<strong>' . esc_html__( 'Risk', 'mcp-ai-agent' ) . ':</strong> ' . esc_html( Tier::label( $item['tier'] ) ) . '</p>';
+			$out .= '<p style="margin:0 0 6px"><strong>' . esc_html__( 'Tool', 'harbormaster' ) . ':</strong> ' . wp_kses_post( Screens::tool_html( (string) $row['ability'] ) ) . '<br>';
+			$out .= '<strong>' . esc_html__( 'Connection', 'harbormaster' ) . ':</strong> ' . esc_html( self::connection( $row ) ) . '<br>';
+			$out .= '<strong>' . esc_html__( 'Risk', 'harbormaster' ) . ':</strong> ' . esc_html( Tier::label( $item['tier'] ) ) . '</p>';
 			if ( '' !== $item['preview'] ) {
 				$out .= '<pre style="white-space:pre-wrap;background:#f6f7f7;padding:8px;margin:8px 0;font-size:13px">' . esc_html( $item['preview'] ) . '</pre>';
 			}
@@ -349,16 +349,16 @@ final class Mailer {
 				}
 				$out .= '</p>';
 			} elseif ( '' !== $item['screen'] ) {
-				$out .= '<p style="margin:12px 0 0"><a href="' . esc_url( $item['screen'] ) . '" style="display:inline-block;padding:8px 14px;text-decoration:none;border-radius:3px;background:#2271b1;color:#fff">' . esc_html__( 'Review in WordPress', 'mcp-ai-agent' ) . '</a></p>';
-				$out .= '<p style="margin:4px 0 0;color:#646970;font-size:13px">' . esc_html( $item['complete'] ? __( 'Changes like this are approved by a signed-in administrator.', 'mcp-ai-agent' ) : self::partial_note( $item ) ) . '</p>';
+				$out .= '<p style="margin:12px 0 0"><a href="' . esc_url( $item['screen'] ) . '" style="display:inline-block;padding:8px 14px;text-decoration:none;border-radius:3px;background:#2271b1;color:#fff">' . esc_html__( 'Review in WordPress', 'harbormaster' ) . '</a></p>';
+				$out .= '<p style="margin:4px 0 0;color:#646970;font-size:13px">' . esc_html( $item['complete'] ? __( 'Changes like this are approved by a signed-in administrator.', 'harbormaster' ) : self::partial_note( $item ) ) . '</p>';
 			} else {
-				$out .= '<p style="margin:8px 0 0;color:#646970;font-size:13px">' . esc_html( $item['complete'] ? __( 'A site administrator approves changes like this in WordPress.', 'mcp-ai-agent' ) : self::partial_note( $item, true ) ) . '</p>';
+				$out .= '<p style="margin:8px 0 0;color:#646970;font-size:13px">' . esc_html( $item['complete'] ? __( 'A site administrator approves changes like this in WordPress.', 'harbormaster' ) : self::partial_note( $item, true ) ) . '</p>';
 			}
 			$out .= '</div>';
 		}
-		$out .= '<p style="color:#646970;font-size:13px">' . esc_html( $site_user ? __( 'You decide each request signed in to WordPress, on the Approvals screen.', 'mcp-ai-agent' ) : __( 'Each button works once and asks you to confirm before anything happens. Anyone who can read this email can use them.', 'mcp-ai-agent' ) );
+		$out .= '<p style="color:#646970;font-size:13px">' . esc_html( $site_user ? __( 'You decide each request signed in to WordPress, on the Approvals screen.', 'harbormaster' ) : __( 'Each button works once and asks you to confirm before anything happens. Anyone who can read this email can use them.', 'harbormaster' ) );
 		if ( $site_user ) {
-			$out .= ' <a href="' . esc_url( Screens::url( 'approvals' ) ) . '">' . esc_html__( 'Open all approvals', 'mcp-ai-agent' ) . '</a>';
+			$out .= ' <a href="' . esc_url( Screens::url( 'approvals' ) ) . '">' . esc_html__( 'Open all approvals', 'harbormaster' ) . '</a>';
 		}
 		$out .= '</p></div>';
 		return $out;
@@ -371,9 +371,9 @@ final class Mailer {
 	 */
 	private static function partial_note( array $item, bool $outside = false ): string {
 		if ( $item['hidden'] ) {
-			return $outside ? __( 'Part of this request is blanked out or masked in email, so a site administrator decides it in WordPress.', 'mcp-ai-agent' ) : __( 'Part of this request is blanked out or masked in email, so it is decided in WordPress.', 'mcp-ai-agent' );
+			return $outside ? __( 'Part of this request is blanked out or masked in email, so a site administrator decides it in WordPress.', 'harbormaster' ) : __( 'Part of this request is blanked out or masked in email, so it is decided in WordPress.', 'harbormaster' );
 		}
-		return $outside ? __( 'This request is too long to show here in full, so a site administrator decides it in WordPress.', 'mcp-ai-agent' ) : __( 'This request is too long to show here in full, so it is decided in WordPress.', 'mcp-ai-agent' );
+		return $outside ? __( 'This request is too long to show here in full, so a site administrator decides it in WordPress.', 'harbormaster' ) : __( 'This request is too long to show here in full, so it is decided in WordPress.', 'harbormaster' );
 	}
 
 	/**
@@ -382,13 +382,13 @@ final class Mailer {
 	private static function text( array $items, string $site ): string {
 		$labels = self::labels();
 		/* translators: %s: site name */
-		$lines = array( sprintf( _n( 'An AI agent on %s is waiting for approval:', 'AI agents on %s are waiting for approval:', count( $items ), 'mcp-ai-agent' ), $site ), '' );
+		$lines = array( sprintf( _n( 'An AI agent on %s is waiting for approval:', 'AI agents on %s are waiting for approval:', count( $items ), 'harbormaster' ), $site ), '' );
 		foreach ( $items as $item ) {
 			$row     = $item['row'];
 			$tool    = Screens::tool_label( (string) $row['ability'] );
-			$lines[] = __( 'Tool', 'mcp-ai-agent' ) . ': ' . $tool . ( $tool === $row['ability'] ? '' : ' (' . $row['ability'] . ')' );
-			$lines[] = __( 'Connection', 'mcp-ai-agent' ) . ': ' . self::connection( $row );
-			$lines[] = __( 'Risk', 'mcp-ai-agent' ) . ': ' . Tier::label( $item['tier'] );
+			$lines[] = __( 'Tool', 'harbormaster' ) . ': ' . $tool . ( $tool === $row['ability'] ? '' : ' (' . $row['ability'] . ')' );
+			$lines[] = __( 'Connection', 'harbormaster' ) . ': ' . self::connection( $row );
+			$lines[] = __( 'Risk', 'harbormaster' ) . ': ' . Tier::label( $item['tier'] );
 			if ( '' !== $item['preview'] ) {
 				$lines[] = $item['preview'];
 			}
@@ -399,7 +399,7 @@ final class Mailer {
 				$lines[] = self::partial_note( $item );
 			}
 			if ( ! $item['links'] && '' !== $item['screen'] ) {
-				$lines[] = __( 'Review in WordPress', 'mcp-ai-agent' ) . ': ' . $item['screen'];
+				$lines[] = __( 'Review in WordPress', 'harbormaster' ) . ': ' . $item['screen'];
 			}
 			$lines[] = '';
 		}

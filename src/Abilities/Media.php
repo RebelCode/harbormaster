@@ -2,20 +2,20 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Abilities;
+namespace RebelCode\Harbormaster\Abilities;
 
-use RebelCode\McpAiAgent\Auth\BearerAuth;
-use RebelCode\McpAiAgent\Auth\RoleCeiling;
-use RebelCode\McpAiAgent\Auth\Store;
-use RebelCode\McpAiAgent\Safety\Context;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Auth\BearerAuth;
+use RebelCode\Harbormaster\Auth\RoleCeiling;
+use RebelCode\Harbormaster\Auth\Store;
+use RebelCode\Harbormaster\Safety\Context;
+use RebelCode\Harbormaster\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
 final class Media {
 
 	private const DEFAULT_FIELDS = array( 'id', 'title', 'mime_type', 'date', 'url' );
-	private const TOKEN_PREFIX   = 'mcpaa_upl_';
+	private const TOKEN_PREFIX   = 'harbormaster_upl_';
 	private const TOKEN_TTL      = 900;
 	private const BLOCKED_RANGES = array( '100.64.0.0/10', '198.18.0.0/15', '192.0.0.0/24', '64:ff9b::/96', '64:ff9b:1::/48', '2002::/16', '2001::/32', '::ffff:0:0/96', '::/96', 'fec0::/10' );
 
@@ -29,14 +29,14 @@ final class Media {
 		Support::register(
 			'list-media',
 			array(
-				'label'       => __( 'List media', 'mcp-ai-agent' ),
-				'description' => __( 'List files in the media library. Returns id, title, mime_type, date and url by default; pass fields for alt, caption, filename, width, height, filesize, sizes, parent.', 'mcp-ai-agent' ),
+				'label'       => __( 'List media', 'harbormaster' ),
+				'description' => __( 'List files in the media library. Returns id, title, mime_type, date and url by default; pass fields for alt, caption, filename, width, height, filesize, sizes, parent.', 'harbormaster' ),
 				'category'    => Registry::CATEGORY_MEDIA,
 				'properties'  => Support::with_list_props(
 					array(
 						'mime_type' => array(
 							'type'        => 'string',
-							'description' => __( 'A mime type or prefix such as image.', 'mcp-ai-agent' ),
+							'description' => __( 'A mime type or prefix such as image.', 'harbormaster' ),
 						),
 						'search'    => array( 'type' => 'string' ),
 					)
@@ -53,8 +53,8 @@ final class Media {
 		Support::register(
 			'get-media',
 			array(
-				'label'       => __( 'Get media', 'mcp-ai-agent' ),
-				'description' => __( 'Get one media item by ID with alt text, caption and image sizes.', 'mcp-ai-agent' ),
+				'label'       => __( 'Get media', 'harbormaster' ),
+				'description' => __( 'Get one media item by ID with alt text, caption and image sizes.', 'harbormaster' ),
 				'category'    => Registry::CATEGORY_MEDIA,
 				'properties'  => array(
 					'media_id' => array(
@@ -74,8 +74,8 @@ final class Media {
 		Support::register(
 			'upload-media-from-url',
 			array(
-				'label'       => __( 'Upload media from URL', 'mcp-ai-agent' ),
-				'description' => __( 'Download a file from a public http or https URL into the media library.', 'mcp-ai-agent' ),
+				'label'       => __( 'Upload media from URL', 'harbormaster' ),
+				'description' => __( 'Download a file from a public http or https URL into the media library.', 'harbormaster' ),
 				'category'    => Registry::CATEGORY_MEDIA,
 				'properties'  => array_merge(
 					array(
@@ -96,15 +96,15 @@ final class Media {
 		Support::register(
 			'upload-media',
 			array(
-				'label'       => __( 'Upload media', 'mcp-ai-agent' ),
-				'description' => __( 'Upload a small file sent as base64. The size limit is set in the plugin settings; use create-upload-url for larger files.', 'mcp-ai-agent' ),
+				'label'       => __( 'Upload media', 'harbormaster' ),
+				'description' => __( 'Upload a small file sent as base64. The size limit is set in the plugin settings; use create-upload-url for larger files.', 'harbormaster' ),
 				'category'    => Registry::CATEGORY_MEDIA,
 				'properties'  => array_merge(
 					array(
 						'filename' => array( 'type' => 'string' ),
 						'data'     => array(
 							'type'        => 'string',
-							'description' => __( 'Base64-encoded file contents.', 'mcp-ai-agent' ),
+							'description' => __( 'Base64-encoded file contents.', 'harbormaster' ),
 						),
 						'post_id'  => array( 'type' => 'integer' ),
 					),
@@ -119,8 +119,8 @@ final class Media {
 		Support::register(
 			'create-upload-url',
 			array(
-				'label'       => __( 'Create upload URL', 'mcp-ai-agent' ),
-				'description' => __( 'Get a one-time URL that accepts a single multipart/form-data POST with the file in the "file" field. Use it for files too large for upload-media. The URL expires after 15 minutes.', 'mcp-ai-agent' ),
+				'label'       => __( 'Create upload URL', 'harbormaster' ),
+				'description' => __( 'Get a one-time URL that accepts a single multipart/form-data POST with the file in the "file" field. Use it for files too large for upload-media. The URL expires after 15 minutes.', 'harbormaster' ),
 				'category'    => Registry::CATEGORY_MEDIA,
 				'properties'  => array_merge( array( 'post_id' => array( 'type' => 'integer' ) ), $meta_props ),
 				'exec'        => array( __CLASS__, 'create_upload_url' ),
@@ -131,8 +131,8 @@ final class Media {
 		Support::register(
 			'update-media',
 			array(
-				'label'       => __( 'Update media', 'mcp-ai-agent' ),
-				'description' => __( 'Change the title, alt text or caption of a media item; fields you leave out stay as they are. Pass expected (the version from get-media) to refuse the change if the item was edited since you read it.', 'mcp-ai-agent' ),
+				'label'       => __( 'Update media', 'harbormaster' ),
+				'description' => __( 'Change the title, alt text or caption of a media item; fields you leave out stay as they are. Pass expected (the version from get-media) to refuse the change if the item was edited since you read it.', 'harbormaster' ),
 				'category'    => Registry::CATEGORY_MEDIA,
 				'properties'  => array_merge(
 					array(
@@ -351,10 +351,10 @@ final class Media {
 		$input = Support::arr( $input );
 		$url   = esc_url_raw( (string) ( $input['url'] ?? '' ), array( 'http', 'https' ) );
 		if ( '' === $url || ! wp_http_validate_url( $url ) ) {
-			return Support::error( 'bad_url', __( 'Pass a public http or https URL.', 'mcp-ai-agent' ) );
+			return Support::error( 'bad_url', __( 'Pass a public http or https URL.', 'harbormaster' ) );
 		}
 		if ( ! self::public_ips( $url ) ) {
-			return Support::error( 'bad_url', __( 'Pass a public http or https URL.', 'mcp-ai-agent' ) );
+			return Support::error( 'bad_url', __( 'Pass a public http or https URL.', 'harbormaster' ) );
 		}
 		$name   = Registry::PREFIX . 'upload-media-from-url';
 		$denied = Write::guard( $name, $input, false );
@@ -369,7 +369,7 @@ final class Media {
 		$res = self::fetch( $url, $tmp, $cap );
 		if ( is_wp_error( $res ) || 200 !== (int) wp_remote_retrieve_response_code( $res ) ) {
 			wp_delete_file( $tmp );
-			return is_wp_error( $res ) ? $res : Support::error( 'fetch_failed', __( 'The remote server did not return the file.', 'mcp-ai-agent' ), 502 );
+			return is_wp_error( $res ) ? $res : Support::error( 'fetch_failed', __( 'The remote server did not return the file.', 'harbormaster' ), 502 );
 		}
 		if ( (int) wp_remote_retrieve_header( $res, 'content-length' ) > $cap || filesize( $tmp ) > $cap ) {
 			wp_delete_file( $tmp );
@@ -399,7 +399,7 @@ final class Media {
 		}
 		$bytes = base64_decode( $b64, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
 		if ( false === $bytes || '' === $bytes ) {
-			return Support::error( 'bad_data', __( 'The data is not valid base64.', 'mcp-ai-agent' ) );
+			return Support::error( 'bad_data', __( 'The data is not valid base64.', 'harbormaster' ) );
 		}
 		if ( strlen( $bytes ) > $limit ) {
 			return self::too_big( $limit );
@@ -436,7 +436,7 @@ final class Media {
 		for ( $hop = 0; $hop <= 3; $hop++ ) {
 			$ips = wp_http_validate_url( $url ) ? self::public_ips( $url ) : array();
 			if ( ! $ips ) {
-				return Support::error( 'bad_url', __( 'Pass a public http or https URL.', 'mcp-ai-agent' ) );
+				return Support::error( 'bad_url', __( 'Pass a public http or https URL.', 'harbormaster' ) );
 			}
 			$host = (string) wp_parse_url( $url, PHP_URL_HOST );
 			$port = (int) ( wp_parse_url( $url, PHP_URL_PORT ) ?: ( 'https' === wp_parse_url( $url, PHP_URL_SCHEME ) ? 443 : 80 ) );
@@ -471,7 +471,7 @@ final class Media {
 			}
 			$url = esc_url_raw( \WP_Http::make_absolute_url( $next, $url ), array( 'http', 'https' ) );
 		}
-		return Support::error( 'fetch_failed', __( 'The remote server redirected too many times.', 'mcp-ai-agent' ), 502 );
+		return Support::error( 'fetch_failed', __( 'The remote server redirected too many times.', 'harbormaster' ), 502 );
 	}
 
 	/**
@@ -486,7 +486,7 @@ final class Media {
 		if ( '' === $host ) {
 			return array();
 		}
-		$given = apply_filters( 'mcpaa_resolve_host', null, $host );
+		$given = apply_filters( 'harbormaster_resolve_host', null, $host );
 		if ( is_array( $given ) ) {
 			$ips = $given;
 		} elseif ( filter_var( $host, FILTER_VALIDATE_IP ) ) {
@@ -546,7 +546,7 @@ final class Media {
 		return Support::error(
 			'too_large',
 			/* translators: %s: size limit, e.g. 5 MB */
-			sprintf( __( 'That file is over the %s limit for base64 uploads. Use create-upload-url for larger files.', 'mcp-ai-agent' ), size_format( $limit ) ),
+			sprintf( __( 'That file is over the %s limit for base64 uploads. Use create-upload-url for larger files.', 'harbormaster' ), size_format( $limit ) ),
 			413
 		);
 	}
@@ -579,7 +579,7 @@ final class Media {
 			false
 		);
 		return array(
-			'url'        => rest_url( 'mcp-ai-agent/v1/upload/' . $token ),
+			'url'        => rest_url( 'harbormaster/v1/upload/' . $token ),
 			'method'     => 'POST',
 			'field'      => 'file',
 			'expires_at' => gmdate( 'c', time() + self::TOKEN_TTL ),
@@ -589,7 +589,7 @@ final class Media {
 
 	public static function register_routes(): void {
 		register_rest_route(
-			'mcp-ai-agent/v1',
+			'harbormaster/v1',
 			'/upload/(?P<token>[A-Za-z0-9]{40})',
 			array(
 				'methods'             => 'POST',
@@ -608,7 +608,7 @@ final class Media {
 	public static function upload_permission( \WP_REST_Request $request ) {
 		$data = get_option( self::TOKEN_PREFIX . hash( 'sha256', (string) $request['token'] ) );
 		if ( ! is_array( $data ) || (int) ( $data['expires_at'] ?? 0 ) < time() ) {
-			return Support::error( 'upload_url_invalid', __( 'This upload URL has expired or was already used.', 'mcp-ai-agent' ), 403 );
+			return Support::error( 'upload_url_invalid', __( 'This upload URL has expired or was already used.', 'harbormaster' ), 403 );
 		}
 		return true;
 	}
@@ -620,16 +620,16 @@ final class Media {
 		$key  = self::TOKEN_PREFIX . hash( 'sha256', (string) $request['token'] );
 		$data = get_option( $key );
 		if ( ! is_array( $data ) || ! self::spend_token( $key ) || (int) ( $data['expires_at'] ?? 0 ) < time() ) {
-			return Support::error( 'upload_url_invalid', __( 'This upload URL has expired or was already used.', 'mcp-ai-agent' ), 403 );
+			return Support::error( 'upload_url_invalid', __( 'This upload URL has expired or was already used.', 'harbormaster' ), 403 );
 		}
 		if ( ! self::credential_still_valid( $data ) ) {
-			return Support::error( 'upload_url_revoked', __( 'The connection that created this upload URL was disconnected.', 'mcp-ai-agent' ), 403 );
+			return Support::error( 'upload_url_revoked', __( 'The connection that created this upload URL was disconnected.', 'harbormaster' ), 403 );
 		}
 
 		$files = $request->get_file_params();
 		$file  = isset( $files['file'] ) && is_array( $files['file'] ) ? $files['file'] : null;
 		if ( ! $file || ! empty( $file['error'] ) || empty( $file['tmp_name'] ) ) {
-			return Support::error( 'no_file', __( 'Send the file as multipart/form-data in the "file" field.', 'mcp-ai-agent' ) );
+			return Support::error( 'no_file', __( 'Send the file as multipart/form-data in the "file" field.', 'harbormaster' ) );
 		}
 
 		$user_id      = (int) $data['user_id'];
@@ -645,7 +645,7 @@ final class Media {
 		try {
 			$details = (array) $data['details'];
 			if ( ! self::can_upload( $details ) ) {
-				return Support::error( 'forbidden', __( 'You are not allowed to upload files.', 'mcp-ai-agent' ), 403 );
+				return Support::error( 'forbidden', __( 'You are not allowed to upload files.', 'harbormaster' ), 403 );
 			}
 			$denied = Write::guard( Registry::PREFIX . 'create-upload-url', $details, false );
 			if ( $denied ) {
@@ -725,7 +725,7 @@ final class Media {
 			return Support::not_found( 'media item' );
 		}
 		if ( ! array_intersect_key( $input, array_flip( array( 'title', 'alt', 'caption' ) ) ) ) {
-			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'mcp-ai-agent' ) );
+			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'harbormaster' ) );
 		}
 		return Write::run(
 			array(

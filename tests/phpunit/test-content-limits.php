@@ -1,16 +1,16 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Abilities\UpdatePost;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Abilities\UpdatePost;
+use RebelCode\Harbormaster\Settings;
 
 class Test_Content_Limits extends AbilitiesTestCase {
 
 	private function update_post_needs_approval( int $post_id, array $change ): bool {
 		$this->require_approval();
 		$result = UpdatePost::execute( array( 'post_id' => $post_id ) + $change );
-		return is_wp_error( $result ) && 'mcpaa_approval_required' === $result->get_error_code();
+		return is_wp_error( $result ) && 'harbormaster_approval_required' === $result->get_error_code();
 	}
 
 	public function test_editing_a_live_post_needs_approval(): void {
@@ -45,8 +45,8 @@ class Test_Content_Limits extends AbilitiesTestCase {
 				'post_name'    => 'export_personal_data',
 			)
 		);
-		register_post_type( 'mcpaa_hidden', array( 'public' => false, 'show_ui' => false ) );
-		$hidden = self::factory()->post->create( array( 'post_type' => 'mcpaa_hidden' ) );
+		register_post_type( 'harbormaster_hidden', array( 'public' => false, 'show_ui' => false ) );
+		$hidden = self::factory()->post->create( array( 'post_type' => 'harbormaster_hidden' ) );
 
 		foreach ( array( $request, $hidden ) as $id ) {
 			$this->assertWPError( $this->run_ability( 'get-post', array( 'post_id' => $id ) ) );
@@ -62,6 +62,6 @@ class Test_Content_Limits extends AbilitiesTestCase {
 
 		$page = self::factory()->post->create( array( 'post_type' => 'page' ) );
 		$this->assertOk( $this->run_ability( 'get-post', array( 'post_id' => $page ) ) );
-		_unregister_post_type( 'mcpaa_hidden' );
+		_unregister_post_type( 'harbormaster_hidden' );
 	}
 }

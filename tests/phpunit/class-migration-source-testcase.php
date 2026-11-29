@@ -1,13 +1,13 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Migration\Importer;
-use RebelCode\McpAiAgent\Migration\Registry;
-use RebelCode\McpAiAgent\Migration\Source;
-use RebelCode\McpAiAgent\Migration\State;
-use RebelCode\McpAiAgent\Schema;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Migration\Importer;
+use RebelCode\Harbormaster\Migration\Registry;
+use RebelCode\Harbormaster\Migration\Source;
+use RebelCode\Harbormaster\Migration\State;
+use RebelCode\Harbormaster\Schema;
+use RebelCode\Harbormaster\Settings;
 
 abstract class Migration_Source_Testcase extends TestCase {
 

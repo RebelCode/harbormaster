@@ -2,18 +2,18 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Migration;
+namespace RebelCode\Harbormaster\Migration;
 
-use RebelCode\McpAiAgent\Migration\Sources\AgentAbilitiesForMcp;
-use RebelCode\McpAiAgent\Migration\Sources\AiEngine;
-use RebelCode\McpAiAgent\Migration\Sources\CowboyMcp;
-use RebelCode\McpAiAgent\Migration\Sources\EasyMcpAi;
-use RebelCode\McpAiAgent\Migration\Sources\EnableAbilitiesForMcp;
-use RebelCode\McpAiAgent\Migration\Sources\MiniorangeSecureMcpServer;
-use RebelCode\McpAiAgent\Migration\Sources\RoyalMcp;
-use RebelCode\McpAiAgent\Migration\Sources\StifliFlexMcp;
-use RebelCode\McpAiAgent\Migration\Sources\WpVibe;
-use RebelCode\McpAiAgent\Migration\Sources\WspMcpAiAgentsConnector;
+use RebelCode\Harbormaster\Migration\Sources\AgentAbilitiesForMcp;
+use RebelCode\Harbormaster\Migration\Sources\AiEngine;
+use RebelCode\Harbormaster\Migration\Sources\CowboyMcp;
+use RebelCode\Harbormaster\Migration\Sources\EasyMcpAi;
+use RebelCode\Harbormaster\Migration\Sources\EnableAbilitiesForMcp;
+use RebelCode\Harbormaster\Migration\Sources\MiniorangeSecureMcpServer;
+use RebelCode\Harbormaster\Migration\Sources\RoyalMcp;
+use RebelCode\Harbormaster\Migration\Sources\StifliFlexMcp;
+use RebelCode\Harbormaster\Migration\Sources\WpVibe;
+use RebelCode\Harbormaster\Migration\Sources\WspMcpAiAgentsConnector;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -29,7 +29,7 @@ final class Registry {
 		 *
 		 * @param array<int,Source> $sources
 		 */
-		$sources = (array) apply_filters( 'mcpaa_migration_sources', self::defaults() );
+		$sources = (array) apply_filters( 'harbormaster_migration_sources', self::defaults() );
 
 		$keyed = array();
 		foreach ( $sources as $source ) {

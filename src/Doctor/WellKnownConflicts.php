@@ -2,19 +2,19 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Doctor;
+namespace RebelCode\Harbormaster\Doctor;
 
-use RebelCode\McpAiAgent\Admin\Screens\Actions;
-use RebelCode\McpAiAgent\Admin\Screens\Screens;
-use RebelCode\McpAiAgent\Auth\Endpoints;
-use RebelCode\McpAiAgent\Auth\WellKnown;
-use RebelCode\McpAiAgent\Migration\Registry;
+use RebelCode\Harbormaster\Admin\Screens\Actions;
+use RebelCode\Harbormaster\Admin\Screens\Screens;
+use RebelCode\Harbormaster\Auth\Endpoints;
+use RebelCode\Harbormaster\Auth\WellKnown;
+use RebelCode\Harbormaster\Migration\Registry;
 
 defined( 'ABSPATH' ) || exit;
 
 final class WellKnownConflicts {
 
-	public const OPTION = 'mcpaa_wk_foreign';
+	public const OPTION = 'harbormaster_wk_foreign';
 
 	private const HOOKS = array( 'plugins_loaded', 'init', 'wp_loaded', 'parse_request', 'template_redirect', 'send_headers' );
 
@@ -95,7 +95,7 @@ final class WellKnownConflicts {
 				$sources[ $source->plugin_file() ] = $source->label();
 			}
 		}
-		return $sources ? $sources : array( '' => __( 'another plugin', 'mcp-ai-agent' ) );
+		return $sources ? $sources : array( '' => __( 'another plugin', 'harbormaster' ) );
 	}
 
 	/**
@@ -115,7 +115,7 @@ final class WellKnownConflicts {
 						continue;
 					}
 					$class = is_object( $function[0] ) ? get_class( $function[0] ) : (string) $function[0];
-					if ( 0 === strpos( $class, 'RebelCode\\McpAiAgent\\' ) || ! class_exists( $class ) ) {
+					if ( 0 === strpos( $class, 'RebelCode\\Harbormaster\\' ) || ! class_exists( $class ) ) {
 						continue;
 					}
 					$file = self::plugin_for( (string) ( new \ReflectionClass( $class ) )->getFileName() );
@@ -163,18 +163,18 @@ final class WellKnownConflicts {
 		}
 
 		/* translators: %s: plugin names */
-		$text = sprintf( __( 'Deactivate %s before connecting OAuth clients; Application Passwords work meanwhile. While it is active it answers the /.well-known sign-in discovery addresses, so OAuth clients find its server instead of this one.', 'mcp-ai-agent' ), implode( ', ', $found ) );
-		echo '<div class="notice notice-warning inline mcpaa-wk-conflict"><p>' . esc_html( $text ) . '</p>';
+		$text = sprintf( __( 'Deactivate %s before connecting OAuth clients; Application Passwords work meanwhile. While it is active it answers the /.well-known sign-in discovery addresses, so OAuth clients find its server instead of this one.', 'harbormaster' ), implode( ', ', $found ) );
+		echo '<div class="notice notice-warning inline harbormaster-wk-conflict"><p>' . esc_html( $text ) . '</p>';
 
 		if ( $with_deactivate && current_user_can( 'activate_plugins' ) ) {
 			foreach ( Registry::sources() as $source ) {
 				if ( ! $source->is_active() || ! isset( $found[ $source->plugin_file() ] ) ) {
 					continue;
 				}
-				Screens::form_open( Actions::DEACTIVATE_SRC, 'mcpaa-inline' );
+				Screens::form_open( Actions::DEACTIVATE_SRC, 'harbormaster-inline' );
 				echo '<input type="hidden" name="source" value="' . esc_attr( $source->id() ) . '">';
 				/* translators: %s: plugin name */
-				echo '<p><button type="submit" class="button">' . esc_html( sprintf( __( 'Deactivate %s', 'mcp-ai-agent' ), $source->label() ) ) . '</button></p></form>';
+				echo '<p><button type="submit" class="button">' . esc_html( sprintf( __( 'Deactivate %s', 'harbormaster' ), $source->label() ) ) . '</button></p></form>';
 			}
 		}
 		echo '</div>';

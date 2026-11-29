@@ -2,11 +2,11 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Safety;
+namespace RebelCode\Harbormaster\Safety;
 
-use RebelCode\McpAiAgent\Abilities\Catalog;
-use RebelCode\McpAiAgent\Profiles\Profiles;
-use RebelCode\McpAiAgent\Server;
+use RebelCode\Harbormaster\Abilities\Catalog;
+use RebelCode\Harbormaster\Profiles\Profiles;
+use RebelCode\Harbormaster\Server;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -51,7 +51,7 @@ final class ExecutionGate {
 				$result = $callback( ...$call );
 			} catch ( \Throwable $e ) {
 				Guard::release_writes();
-				self::journal_failure( $ability, $call[0] ?? null, new \WP_Error( 'mcpaa_exception', $e->getMessage() ) );
+				self::journal_failure( $ability, $call[0] ?? null, new \WP_Error( 'harbormaster_exception', $e->getMessage() ) );
 				throw $e;
 			}
 			if ( is_wp_error( $result ) ) {
@@ -92,7 +92,7 @@ final class ExecutionGate {
 		if ( null !== $error ) {
 			Guard::end_call();
 			$data = $error->get_error_data();
-			throw new GuardException( substr( $error->get_error_code(), 6 ), $error->get_error_message(), isset( $data['approval_id'] ) ? (int) $data['approval_id'] : null ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- reported to the MCP client as a JSON error, never printed as HTML.
+			throw new GuardException( substr( $error->get_error_code(), strlen( 'harbormaster_' ) ), $error->get_error_message(), isset( $data['approval_id'] ) ? (int) $data['approval_id'] : null ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- reported to the MCP client as a JSON error, never printed as HTML.
 		}
 	}
 
@@ -146,11 +146,11 @@ final class ExecutionGate {
 		}
 
 		if ( ! Profiles::allows( $ability ) ) {
-			return ( new GuardException( GuardException::FORBIDDEN, __( 'This connection is not allowed to use this tool.', 'mcp-ai-agent' ) ) )->to_wp_error();
+			return ( new GuardException( GuardException::FORBIDDEN, __( 'This connection is not allowed to use this tool.', 'harbormaster' ) ) )->to_wp_error();
 		}
 
 		if ( ! in_array( $ability, Server::tools(), true ) ) {
-			return ( new GuardException( GuardException::FORBIDDEN, __( 'This tool is turned off on this site.', 'mcp-ai-agent' ) ) )->to_wp_error();
+			return ( new GuardException( GuardException::FORBIDDEN, __( 'This tool is turned off on this site.', 'harbormaster' ) ) )->to_wp_error();
 		}
 
 		return CallGuard::guard_ability( $ability, $args, false );

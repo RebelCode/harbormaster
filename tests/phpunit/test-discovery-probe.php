@@ -1,10 +1,10 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Auth\DiscoveryProbe;
-use RebelCode\McpAiAgent\Auth\Endpoints;
-use RebelCode\McpAiAgent\Doctor\Checks;
+use RebelCode\Harbormaster\Auth\DiscoveryProbe;
+use RebelCode\Harbormaster\Auth\Endpoints;
+use RebelCode\Harbormaster\Doctor\Checks;
 
 class Test_Discovery_Probe extends TestCase {
 
@@ -62,7 +62,7 @@ class Test_Discovery_Probe extends TestCase {
 
 		$this->assertSame( 'rest', DiscoveryProbe::run() );
 		$this->assertSame( Endpoints::MODE_REST, Endpoints::mode() );
-		$this->assertSame( untrailingslashit( rest_url( 'mcp-ai-agent/v1/oauth' ) ), Endpoints::issuer() );
+		$this->assertSame( untrailingslashit( rest_url( 'harbormaster/v1/oauth' ) ), Endpoints::issuer() );
 	}
 
 	public function test_a_200_that_is_not_our_json_uses_rest(): void {

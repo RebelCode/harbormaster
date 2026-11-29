@@ -2,12 +2,12 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent;
+namespace RebelCode\Harbormaster;
 
-use RebelCode\McpAiAgent\Profiles\Profiles;
-use RebelCode\McpAiAgent\Safety\Context;
-use RebelCode\McpAiAgent\ToolGate\Gate;
-use RebelCode\McpAiAgent\ToolGate\SchemaNormalizer;
+use RebelCode\Harbormaster\Profiles\Profiles;
+use RebelCode\Harbormaster\Safety\Context;
+use RebelCode\Harbormaster\ToolGate\Gate;
+use RebelCode\Harbormaster\ToolGate\SchemaNormalizer;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -49,7 +49,7 @@ final class LegacyBridge {
 		}
 
 		if ( isset( $body[0] ) || array_filter( array_keys( $body ), 'is_int' ) ) {
-			return self::refuse( null, __( 'Batch requests are not supported.', 'mcp-ai-agent' ) );
+			return self::refuse( null, __( 'Batch requests are not supported.', 'harbormaster' ) );
 		}
 
 		$id = $body['id'] ?? null;
@@ -62,15 +62,15 @@ final class LegacyBridge {
 
 		$params = $body['params'] ?? null;
 		if ( ! is_array( $params ) || array_key_exists( 'params', $params ) || array_filter( array_keys( $params ), 'is_int' ) || ! isset( $params['name'] ) || ! is_string( $params['name'] ) || '' === $params['name'] ) {
-			return self::refuse( $id, __( 'This tool call is not formed as expected.', 'mcp-ai-agent' ) );
+			return self::refuse( $id, __( 'This tool call is not formed as expected.', 'harbormaster' ) );
 		}
 		if ( isset( $params['arguments'] ) && ! is_array( $params['arguments'] ) ) {
-			return self::refuse( $id, __( 'This tool call is not formed as expected.', 'mcp-ai-agent' ) );
+			return self::refuse( $id, __( 'This tool call is not formed as expected.', 'harbormaster' ) );
 		}
 
 		$server = Compat::server();
 		if ( null === $server || '' === Compat::ability_of( Compat::tool( $server, $params['name'] ) ) ) {
-			return self::refuse( $id, __( 'This tool is not available.', 'mcp-ai-agent' ) );
+			return self::refuse( $id, __( 'This tool is not available.', 'harbormaster' ) );
 		}
 
 		return $result;

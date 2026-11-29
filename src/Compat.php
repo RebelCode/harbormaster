@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent;
+namespace RebelCode\Harbormaster;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -102,8 +102,8 @@ final class Compat {
 			return '';
 		}
 		$file = wp_normalize_path( $file );
-		if ( 0 === strpos( $file, wp_normalize_path( MCPAA_DIR ) ) ) {
-			return 'mcp-ai-agent';
+		if ( 0 === strpos( $file, wp_normalize_path( HARBORMASTER_DIR ) ) ) {
+			return 'harbormaster';
 		}
 		foreach ( array( WP_PLUGIN_DIR, WPMU_PLUGIN_DIR ) as $base ) {
 			$base = trailingslashit( wp_normalize_path( $base ) );

@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Abilities;
+namespace RebelCode\Harbormaster\Abilities;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -17,8 +17,8 @@ final class Revisions {
 		Support::register(
 			'list-revisions',
 			array(
-				'label'       => __( 'List revisions', 'mcp-ai-agent' ),
-				'description' => __( 'List the saved revisions of a post or page, newest first, with each revision ID, date, author and title. Autosaves are marked. Use restore-revision to put one back.', 'mcp-ai-agent' ),
+				'label'       => __( 'List revisions', 'harbormaster' ),
+				'description' => __( 'List the saved revisions of a post or page, newest first, with each revision ID, date, author and title. Autosaves are marked. Use restore-revision to put one back.', 'harbormaster' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'post_id' => $post_id,
@@ -43,8 +43,8 @@ final class Revisions {
 		Support::register(
 			'restore-revision',
 			array(
-				'label'       => __( 'Restore revision', 'mcp-ai-agent' ),
-				'description' => __( 'Put the title, content and excerpt of a post back to what a revision held. Get the revision ID from list-revisions. Pass expected (the version from get-post) to refuse the change if the post was edited since you read it. The change is recorded and the site owner can undo it.', 'mcp-ai-agent' ),
+				'label'       => __( 'Restore revision', 'harbormaster' ),
+				'description' => __( 'Put the title, content and excerpt of a post back to what a revision held. Get the revision ID from list-revisions. Pass expected (the version from get-post) to refuse the change if the post was edited since you read it. The change is recorded and the site owner can undo it.', 'harbormaster' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'post_id'     => $post_id,
@@ -104,7 +104,7 @@ final class Revisions {
 			return Support::not_found( 'post' );
 		}
 		if ( ! current_user_can( 'edit_post', $revision->ID ) ) {
-			return Support::error( 'revision_forbidden', __( 'You cannot restore this revision.', 'mcp-ai-agent' ), 403 );
+			return Support::error( 'revision_forbidden', __( 'You cannot restore this revision.', 'harbormaster' ), 403 );
 		}
 
 		return Write::post(
@@ -114,7 +114,7 @@ final class Revisions {
 			static function ( \WP_Post $post ) use ( $revision ) {
 				$restored = wp_restore_post_revision( $revision->ID );
 				if ( ! $restored ) {
-					return Support::error( 'restore_failed', __( 'The revision could not be restored.', 'mcp-ai-agent' ), 500 );
+					return Support::error( 'restore_failed', __( 'The revision could not be restored.', 'harbormaster' ), 500 );
 				}
 				return array( 'revision_id' => $revision->ID );
 			}

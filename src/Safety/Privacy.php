@@ -2,10 +2,10 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Safety;
+namespace RebelCode\Harbormaster\Safety;
 
-use RebelCode\McpAiAgent\Auth\Store;
-use RebelCode\McpAiAgent\Schema;
+use RebelCode\Harbormaster\Auth\Store;
+use RebelCode\Harbormaster\Schema;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -22,7 +22,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Privacy {
 
-	public const ID = 'mcp-ai-agent';
+	public const ID = 'harbormaster';
 
 	private const PAGE = 100;
 
@@ -85,7 +85,7 @@ final class Privacy {
 	public static function register_exporter( $exporters ): array {
 		$exporters             = (array) $exporters;
 		$exporters[ self::ID ] = array(
-			'exporter_friendly_name' => __( 'MCP AI Agent', 'mcp-ai-agent' ),
+			'exporter_friendly_name' => __( 'Harbormaster', 'harbormaster' ),
 			'callback'               => array( __CLASS__, 'export' ),
 		);
 		return $exporters;
@@ -98,7 +98,7 @@ final class Privacy {
 	public static function register_eraser( $erasers ): array {
 		$erasers             = (array) $erasers;
 		$erasers[ self::ID ] = array(
-			'eraser_friendly_name' => __( 'MCP AI Agent', 'mcp-ai-agent' ),
+			'eraser_friendly_name' => __( 'Harbormaster', 'harbormaster' ),
 			'callback'             => array( __CLASS__, 'erase' ),
 		);
 		return $erasers;
@@ -323,13 +323,13 @@ final class Privacy {
 	 */
 	private static function item( string $name, array $table, array $row, string $email ): array {
 		$labels = array(
-			'audit'        => __( 'Audit log entry', 'mcp-ai-agent' ),
-			'changes'      => __( 'Change made by an AI agent', 'mcp-ai-agent' ),
-			'approvals'      => __( 'Approval request', 'mcp-ai-agent' ),
-			'approval_links' => __( 'Approval email link', 'mcp-ai-agent' ),
-			'grants'       => __( 'Approval grant', 'mcp-ai-agent' ),
-			'oauth_grants' => __( 'App connection', 'mcp-ai-agent' ),
-			'oauth_codes'  => __( 'App authorization code', 'mcp-ai-agent' ),
+			'audit'        => __( 'Audit log entry', 'harbormaster' ),
+			'changes'      => __( 'Change made by an AI agent', 'harbormaster' ),
+			'approvals'      => __( 'Approval request', 'harbormaster' ),
+			'approval_links' => __( 'Approval email link', 'harbormaster' ),
+			'grants'       => __( 'Approval grant', 'harbormaster' ),
+			'oauth_grants' => __( 'App connection', 'harbormaster' ),
+			'oauth_codes'  => __( 'App authorization code', 'harbormaster' ),
 		);
 		$time   = $table['time'] ?? 'created_at';
 		$when   = (string) $row[ $time ];
@@ -338,34 +338,34 @@ final class Privacy {
 		}
 		$data = array(
 			array(
-				'name'  => __( 'Record', 'mcp-ai-agent' ),
+				'name'  => __( 'Record', 'harbormaster' ),
 				'value' => $labels[ $name ],
 			),
 			array(
-				'name'  => 'expires_at' === $time ? __( 'Expires (UTC)', 'mcp-ai-agent' ) : __( 'Date (UTC)', 'mcp-ai-agent' ),
+				'name'  => 'expires_at' === $time ? __( 'Expires (UTC)', 'harbormaster' ) : __( 'Date (UTC)', 'harbormaster' ),
 				'value' => $when,
 			),
 			array(
-				'name'  => in_array( $name, array( 'oauth_grants', 'oauth_codes' ), true ) ? __( 'App', 'mcp-ai-agent' ) : __( 'Action', 'mcp-ai-agent' ),
+				'name'  => in_array( $name, array( 'oauth_grants', 'oauth_codes' ), true ) ? __( 'App', 'harbormaster' ) : __( 'Action', 'harbormaster' ),
 				'value' => (string) $row[ $table['action'] ],
 			),
 		);
 		if ( 'changes' === $name ) {
 			$data[] = array(
-				'name'  => __( 'Object', 'mcp-ai-agent' ),
+				'name'  => __( 'Object', 'harbormaster' ),
 				'value' => $row['object_type'] . ' ' . $row['object_id'],
 			);
 		}
 		if ( 'approvals' === $name ) {
 			$data[] = array(
-				'name'  => __( 'Status', 'mcp-ai-agent' ),
+				'name'  => __( 'Status', 'harbormaster' ),
 				'value' => (string) $row['status'],
 			);
 		}
 		foreach ( $table['emails'] ?? array() as $column ) {
 			if ( 0 === strcasecmp( (string) $row[ $column ], $email ) ) {
 				$data[] = array(
-					'name'  => 'approval_links' === $name ? __( 'Sent to', 'mcp-ai-agent' ) : __( 'Decided by email', 'mcp-ai-agent' ),
+					'name'  => 'approval_links' === $name ? __( 'Sent to', 'harbormaster' ) : __( 'Decided by email', 'harbormaster' ),
 					'value' => (string) $row[ $column ],
 				);
 			}
@@ -381,7 +381,7 @@ final class Privacy {
 		}
 		return array(
 			'group_id'    => self::ID,
-			'group_label' => __( 'MCP AI Agent activity', 'mcp-ai-agent' ),
+			'group_label' => __( 'Harbormaster activity', 'harbormaster' ),
 			'item_id'     => self::ID . '-' . $name . '-' . (int) $row['id'],
 			'data'        => $data,
 		);

@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\ToolGate;
+namespace RebelCode\Harbormaster\ToolGate;
 
 defined( 'ABSPATH' ) || exit;
 

@@ -1,12 +1,12 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Abilities\SearchReplace;
-use RebelCode\McpAiAgent\Safety\Guard;
-use RebelCode\McpAiAgent\Safety\Journal;
-use RebelCode\McpAiAgent\Schema;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Abilities\SearchReplace;
+use RebelCode\Harbormaster\Safety\Guard;
+use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\Harbormaster\Schema;
+use RebelCode\Harbormaster\Settings;
 
 class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 
@@ -21,25 +21,25 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 	private function seed(): array {
 		$post = self::factory()->post->create( array( 'post_content' => '<p>See ' . self::OLD . '/page</p>', 'post_status' => 'draft' ) );
 		$data = array( 'url' => self::OLD . '/x', 'nested' => array( 'a' => self::OLD ) );
-		update_option( 'mcpaa_test_serialized', $data );
+		update_option( 'harbormaster_test_serialized', $data );
 		return array( $post, $data );
 	}
 
 	private function stored(): array {
-		return (array) get_option( 'mcpaa_test_serialized' );
+		return (array) get_option( 'harbormaster_test_serialized' );
 	}
 
 	private function run_approved( array $input ) {
 		$first = $this->run_ability( 'search-replace-run', $input );
 		$this->assertWPError( $first );
-		$this->assertSame( 'mcpaa_approval_required', $first->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $first->get_error_code() );
 		$this->assertTrue( Guard::decide( (int) $first->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
 		return $this->run_ability( 'search-replace-run', $input );
 	}
 
 	public function test_annotations(): void {
-		$this->assertTrue( wp_get_ability( 'mcp-ai-agent/search-replace-preview' )->get_meta()['annotations']['readonly'] );
-		$this->assertTrue( wp_get_ability( 'mcp-ai-agent/search-replace-run' )->get_meta()['annotations']['destructive'] );
+		$this->assertTrue( wp_get_ability( 'harbormaster/search-replace-preview' )->get_meta()['annotations']['readonly'] );
+		$this->assertTrue( wp_get_ability( 'harbormaster/search-replace-run' )->get_meta()['annotations']['destructive'] );
 	}
 
 	public function test_preview_reports_matches_and_changes_nothing(): void {
@@ -61,7 +61,7 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 		$this->assertTrue( isset( $result['tables']->{ $wpdb->posts } ) );
 		$this->assertFalse( isset( $result['tables']->{ $wpdb->options } ), 'an unapproved preview reads content tables only' );
 		foreach ( array_keys( (array) $result['tables'] ) as $table ) {
-			$this->assertStringNotContainsString( 'mcpaa_', $table, 'the plugin\'s own tables are never searched' );
+			$this->assertStringNotContainsString( 'harbormaster_', $table, 'the plugin\'s own tables are never searched' );
 		}
 		$this->assertNotEmpty( $result['samples'] );
 		$this->assertLessThanOrEqual( 3, count( $result['samples'] ) );
@@ -70,7 +70,7 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 		$with_options = array( 'search' => self::OLD, 'replace' => self::NEW, 'tables' => array( $wpdb->posts, $wpdb->options ) );
 		$held         = $this->run_ability( 'search-replace-preview', $with_options );
 		$this->assertWPError( $held );
-		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $held->get_error_code() );
 		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
 		$approved = $this->assertOk( $this->run_ability( 'search-replace-preview', $with_options ) );
 		$this->assertTrue( isset( $approved['tables']->{ $wpdb->options } ) );
@@ -90,13 +90,13 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 		update_user_meta( $user, 'billing_note', 'sk_live_USERMETASECRET0123456789' );
 		update_option( 'stripe_secret_key', 'sk_live_OPTIONSECRETAAAAAAAAAA' );
 		update_option( 'harmless_setting', 'prefix sk_live_HARMLESSVALUEBBBBBBBBBB suffix' );
-		update_option( 'mcpaa_own_setting', 'sk_live_OWNSETTINGCCCCCCCCCCCC' );
+		update_option( 'harbormaster_own_setting', 'sk_live_OWNSETTINGCCCCCCCCCCCC' );
 
 		update_option( 'padded_setting', 'start prefix2 ' . str_repeat( 'z', 40 ) . ' sk_live_STRADDLEEEEEEEEEEEEE tail' );
 
 		$input  = array( 'search' => 'prefix', 'replace' => 'x', 'samples' => 20, 'tables' => array( $wpdb->options, $wpdb->usermeta, $wpdb->users ) );
 		$held   = $this->run_ability( 'search-replace-preview', $input );
-		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $held->get_error_code() );
 		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
 		$result = $this->assertOk( $this->run_ability( 'search-replace-preview', $input ) );
 		$text   = wp_json_encode( $result );
@@ -122,20 +122,20 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 		}
 		$blocked = $this->run_ability( 'search-replace-preview', $input );
 		$this->assertWPError( $blocked );
-		$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $blocked->get_error_code() );
 	}
 
 	public function test_a_new_session_does_not_reset_the_preview_count(): void {
 		$input = array( 'search' => 'zzz-not-there', 'replace' => 'x' );
 		for ( $i = 0; $i < 20; $i++ ) {
-			\RebelCode\McpAiAgent\Safety\Context::set( new \RebelCode\McpAiAgent\Safety\Context( 'session-' . $i, 'client-a', get_current_user_id() ) );
+			\RebelCode\Harbormaster\Safety\Context::set( new \RebelCode\Harbormaster\Safety\Context( 'session-' . $i, 'client-a', get_current_user_id() ) );
 			$this->assertOk( $this->run_ability( 'search-replace-preview', $input ) );
 		}
-		\RebelCode\McpAiAgent\Safety\Context::set( new \RebelCode\McpAiAgent\Safety\Context( 'session-fresh', 'client-a', get_current_user_id() ) );
+		\RebelCode\Harbormaster\Safety\Context::set( new \RebelCode\Harbormaster\Safety\Context( 'session-fresh', 'client-a', get_current_user_id() ) );
 		$blocked = $this->run_ability( 'search-replace-preview', $input );
-		\RebelCode\McpAiAgent\Safety\Context::set( null );
+		\RebelCode\Harbormaster\Safety\Context::set( null );
 		$this->assertWPError( $blocked );
-		$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
+		$this->assertSame( 'harbormaster_approval_required', $blocked->get_error_code() );
 	}
 
 	public function test_preview_with_named_tables_or_regex_needs_approval(): void {
@@ -149,7 +149,7 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 			Settings::update( array( 'share_customer_contact' => ! empty( $extra['regex'] ) ) );
 			$blocked = $this->run_ability( 'search-replace-preview', $input );
 			$this->assertWPError( $blocked );
-			$this->assertSame( 'mcpaa_approval_required', $blocked->get_error_code() );
+			$this->assertSame( 'harbormaster_approval_required', $blocked->get_error_code() );
 			$this->assertTrue( Guard::decide( (int) $blocked->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
 			$result = $this->assertOk( $this->run_ability( 'search-replace-preview', $input ) );
 			$this->assertStringNotContainsString( 'USERMETASECRET', wp_json_encode( $result ) );
@@ -161,7 +161,7 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 		foreach ( array( 'sk_live', 'SK_TEST_a', 'ghp_', 'xoxb', 'AKIA', 'AIzaSy', 'eyJhbGci', '-----BEGIN PRIVATE', 'sk_live_[a-z]', 'gh' . 'p_0123456789abcdef0123456789abcdef0123' ) as $search ) {
 			$result = $this->run_ability( 'search-replace-preview', array( 'search' => $search, 'replace' => 'x' ) );
 			$this->assertWPError( $result, $search );
-			$this->assertSame( 'mcpaa_credential_search', $result->get_error_code(), $search );
+			$this->assertSame( 'harbormaster_credential_search', $result->get_error_code(), $search );
 		}
 		$this->assertSame( 0, $this->count_rows( 'approvals' ), 'refused before any approval is asked for' );
 	}
@@ -187,18 +187,18 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 
 	public function test_every_plugin_table_is_excluded(): void {
 		global $wpdb;
-		\RebelCode\McpAiAgent\Schema::install();
-		$own = (array) $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->prefix . 'mcpaa_' ) . '%' ) );
+		\RebelCode\Harbormaster\Schema::install();
+		$own = (array) $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->prefix . 'harbormaster_' ) . '%' ) );
 		$this->assertGreaterThanOrEqual( 7, count( $own ), 'changes, approvals, audit and the OAuth tables exist' );
 		$excluded = SearchReplace::exclude_own_tables( array() );
 		foreach ( $own as $table ) {
 			$this->assertContains( $table, $excluded, $table );
 		}
-		$this->assertContains( $wpdb->prefix . 'mcpaa_oauth_tokens', $excluded );
+		$this->assertContains( $wpdb->prefix . 'harbormaster_oauth_tokens', $excluded );
 		$this->assertNotContains( $wpdb->posts, $excluded );
 		$preview = $this->assertOk( $this->run_ability( 'search-replace-preview', array( 'search' => 'a', 'replace' => 'b' ) ) );
 		foreach ( array_keys( (array) $preview['tables'] ) as $table ) {
-			$this->assertStringNotContainsString( 'mcpaa_', $table );
+			$this->assertStringNotContainsString( 'harbormaster_', $table );
 		}
 	}
 
@@ -221,7 +221,7 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 		$this->assertSame( $name, json_decode( $row['before'], true )['backup'] );
 
 		// Restoring swaps whole tables with RENAME TABLE, which the test framework's temporary tables cannot take; the undo is exercised against a real site instead.
-		$this->assertNotFalse( has_filter( 'mcpaa_journal_restore_search_replace' ) );
+		$this->assertNotFalse( has_filter( 'harbormaster_journal_restore_search_replace' ) );
 		$this->assertFalse( SearchReplace::restore( false, $name, array( 'backup' => 'other.sql.gz' ) ), 'the journal entry must name this backup' );
 		$this->assertFalse( SearchReplace::restore( false, 'backup-19700101-000000-aaaaaaaaaaaa.sql.gz', array( 'backup' => 'backup-19700101-000000-aaaaaaaaaaaa.sql.gz' ) ), 'a missing backup is refused' );
 		$this->assertNull( Journal::get_change( $result['change_id'] )['undone_at'] );
@@ -293,7 +293,7 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 
 		$refused = $this->run_ability( 'search-replace-preview', array( 'search' => 'carol@example.com', 'replace' => 'x' ) );
 		$this->assertWPError( $refused );
-		$this->assertSame( 'mcpaa_search_refused', $refused->get_error_code() );
+		$this->assertSame( 'harbormaster_search_refused', $refused->get_error_code() );
 
 		$preview = $this->assertOk( $this->run_ability( 'search-replace-preview', array( 'search' => 'zebrafish-marker', 'replace' => 'x', 'samples' => 20 ) ) );
 		$this->assertNotEmpty( $preview['samples'] );
@@ -304,7 +304,7 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 
 		$by_ip = $this->run_ability( 'search-replace-preview', array( 'search' => '203.0.113.77', 'replace' => 'x', 'samples' => 20 ) );
 		$this->assertWPError( $by_ip, 'an IP search would tell which rows hold the address' );
-		$this->assertSame( 'mcpaa_search_refused', $by_ip->get_error_code() );
+		$this->assertSame( 'harbormaster_search_refused', $by_ip->get_error_code() );
 
 		Settings::update( array( 'share_customer_contact' => true ) );
 		$shared = $this->assertOk( $this->run_ability( 'search-replace-preview', array( 'search' => '203.0.113.77', 'replace' => 'x', 'samples' => 20 ) ) );
@@ -316,7 +316,7 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 		foreach ( array( '203.0.113.', '203.0.113.77', '2001:db8::1', '::1', 'fe80:12ab', '10.0' ) as $term ) {
 			$refused = $this->run_ability( 'search-replace-preview', array( 'search' => $term, 'replace' => 'x' ) );
 			$this->assertWPError( $refused, $term );
-			$this->assertSame( 'mcpaa_search_refused', $refused->get_error_code(), $term );
+			$this->assertSame( 'harbormaster_search_refused', $refused->get_error_code(), $term );
 		}
 		foreach ( array( 'zebrafish', 'version 3', 'ratio 4' ) as $term ) {
 			$this->assertNotWPError( $this->run_ability( 'search-replace-preview', array( 'search' => $term, 'replace' => 'x' ) ), 'control: ' . $term );
@@ -330,14 +330,14 @@ class Test_Abilities_Search_Replace extends AbilitiesTestCase {
 			foreach ( array( 'search-replace-preview', 'search-replace-run' ) as $name ) {
 				$result = $this->run_ability( $name, array( 'search' => $pattern, 'replace' => 'x', 'regex' => true ) );
 				$this->assertWPError( $result, $name . ' ' . $pattern );
-				$this->assertContains( $result->get_error_code(), array( 'mcpaa_regex_refused', 'mcpaa_search_refused' ), $name . ' ' . $pattern );
+				$this->assertContains( $result->get_error_code(), array( 'harbormaster_regex_refused', 'harbormaster_search_refused' ), $name . ' ' . $pattern );
 			}
 		}
 		$this->assertSame( 0, $this->count_rows( 'approvals' ), 'refused before any approval is asked for' );
 		Settings::update( array( 'share_customer_contact' => true ) );
 		$input = array( 'search' => '\d+\.\d+', 'replace' => 'x', 'regex' => true );
 		$held  = $this->run_ability( 'search-replace-preview', $input );
-		$this->assertSame( 'mcpaa_approval_required', $held->get_error_code(), 'control: with sharing on it is a normal approval-gated search' );
+		$this->assertSame( 'harbormaster_approval_required', $held->get_error_code(), 'control: with sharing on it is a normal approval-gated search' );
 	}
 
 	public function test_hidden_tables_show_no_counts_or_samples_while_contact_details_are_hidden(): void {

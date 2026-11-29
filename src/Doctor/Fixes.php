@@ -2,15 +2,15 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\McpAiAgent\Doctor;
+namespace RebelCode\Harbormaster\Doctor;
 
-use RebelCode\McpAiAgent\Safety\Audit;
+use RebelCode\Harbormaster\Safety\Audit;
 
 defined( 'ABSPATH' ) || exit;
 
 final class Fixes {
 
-	public const NONCE           = 'mcpaa_doctor';
+	public const NONCE           = 'harbormaster_doctor';
 	public const RUN             = 'run';
 	public const HTACCESS_ADD    = 'htaccess_add';
 	public const HTACCESS_REMOVE = 'htaccess_remove';
@@ -23,12 +23,12 @@ final class Fixes {
 	 */
 	public static function labels(): array {
 		return array(
-			self::RUN             => __( 'Run checks', 'mcp-ai-agent' ),
-			self::HTACCESS_ADD    => __( 'Add the .htaccess rule', 'mcp-ai-agent' ),
-			self::HTACCESS_REMOVE => __( 'Remove the .htaccess rule', 'mcp-ai-agent' ),
-			self::FLUSH           => __( 'Flush rewrite rules', 'mcp-ai-agent' ),
-			self::FALLBACK_ON     => __( 'Use the REST-route metadata fallback', 'mcp-ai-agent' ),
-			self::FALLBACK_OFF    => __( 'Switch the fallback off', 'mcp-ai-agent' ),
+			self::RUN             => __( 'Run checks', 'harbormaster' ),
+			self::HTACCESS_ADD    => __( 'Add the .htaccess rule', 'harbormaster' ),
+			self::HTACCESS_REMOVE => __( 'Remove the .htaccess rule', 'harbormaster' ),
+			self::FLUSH           => __( 'Flush rewrite rules', 'harbormaster' ),
+			self::FALLBACK_ON     => __( 'Use the REST-route metadata fallback', 'harbormaster' ),
+			self::FALLBACK_OFF    => __( 'Switch the fallback off', 'harbormaster' ),
 		);
 	}
 
@@ -56,13 +56,13 @@ final class Fixes {
 	 */
 	public static function process( string $action, string $nonce ) {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			return new \WP_Error( 'mcpaa_forbidden', __( 'You do not have permission to do that.', 'mcp-ai-agent' ), array( 'status' => 403 ) );
+			return new \WP_Error( 'harbormaster_forbidden', __( 'You do not have permission to do that.', 'harbormaster' ), array( 'status' => 403 ) );
 		}
 		if ( ! wp_verify_nonce( $nonce, self::NONCE ) ) {
-			return new \WP_Error( 'mcpaa_bad_nonce', __( 'The link has expired. Reload the page and try again.', 'mcp-ai-agent' ), array( 'status' => 403 ) );
+			return new \WP_Error( 'harbormaster_bad_nonce', __( 'The link has expired. Reload the page and try again.', 'harbormaster' ), array( 'status' => 403 ) );
 		}
 		if ( ! isset( self::labels()[ $action ] ) ) {
-			return new \WP_Error( 'mcpaa_unknown_action', __( 'Unknown action.', 'mcp-ai-agent' ), array( 'status' => 400 ) );
+			return new \WP_Error( 'harbormaster_unknown_action', __( 'Unknown action.', 'harbormaster' ), array( 'status' => 400 ) );
 		}
 
 		switch ( $action ) {
@@ -70,7 +70,7 @@ final class Fixes {
 				Doctor::run();
 				return array(
 					'ok'      => true,
-					'message' => __( 'Checks finished.', 'mcp-ai-agent' ),
+					'message' => __( 'Checks finished.', 'harbormaster' ),
 				);
 			case self::HTACCESS_ADD:
 				$ok = Htaccess::add();
@@ -83,11 +83,11 @@ final class Fixes {
 				$ok = true;
 				break;
 			case self::FALLBACK_ON:
-				\RebelCode\McpAiAgent\Auth\Endpoints::set_mode( \RebelCode\McpAiAgent\Auth\Endpoints::MODE_REST );
+				\RebelCode\Harbormaster\Auth\Endpoints::set_mode( \RebelCode\Harbormaster\Auth\Endpoints::MODE_REST );
 				$ok = true;
 				break;
 			default:
-				\RebelCode\McpAiAgent\Auth\Endpoints::set_mode( \RebelCode\McpAiAgent\Auth\Endpoints::MODE_AUTO );
+				\RebelCode\Harbormaster\Auth\Endpoints::set_mode( \RebelCode\Harbormaster\Auth\Endpoints::MODE_AUTO );
 				$ok = true;
 		}
 
@@ -104,7 +104,7 @@ final class Fixes {
 
 		return array(
 			'ok'      => $ok,
-			'message' => $ok ? __( 'Done. The checks were run again.', 'mcp-ai-agent' ) : __( 'That change could not be made. See the instructions under the check.', 'mcp-ai-agent' ),
+			'message' => $ok ? __( 'Done. The checks were run again.', 'harbormaster' ) : __( 'That change could not be made. See the instructions under the check.', 'harbormaster' ),
 		);
 	}
 
@@ -113,6 +113,6 @@ final class Fixes {
 	 * points clients at the REST-route metadata instead of /.well-known.
 	 */
 	public static function fallback_forced(): bool {
-		return \RebelCode\McpAiAgent\Auth\Endpoints::MODE_REST === \RebelCode\McpAiAgent\Auth\Endpoints::configured_mode();
+		return \RebelCode\Harbormaster\Auth\Endpoints::MODE_REST === \RebelCode\Harbormaster\Auth\Endpoints::configured_mode();
 	}
 }

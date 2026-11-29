@@ -6,7 +6,7 @@ defined( 'ABSPATH' ) || exit;
 // AI Engine has no per-tool switches, so this map labels imported history and
 // lists the tools that have no equivalent here.
 
-$mcpaa_map = array(
+$harbormaster_map = array(
 	'get_posts'         => array( 'list-posts' ),
 	'get_post'          => array( 'get-post' ),
 	'get_post_snapshot' => array( 'get-post' ),
@@ -47,14 +47,14 @@ $mcpaa_map = array(
 	'edit_menu'         => array( 'update-menu-item' ),
 );
 
-$mcpaa_prefix = 'mcp-ai-agent/';
-$mcpaa_out    = array();
-foreach ( $mcpaa_map as $mcpaa_tool => $mcpaa_entry ) {
-	$mcpaa_out[ $mcpaa_tool ] = array(
-		'ability'     => $mcpaa_prefix . $mcpaa_entry[0],
-		'group'       => $mcpaa_entry[1] ?? null,
-		'provisional' => ! empty( $mcpaa_entry[2] ),
+$harbormaster_prefix = 'harbormaster/';
+$harbormaster_out    = array();
+foreach ( $harbormaster_map as $harbormaster_tool => $harbormaster_entry ) {
+	$harbormaster_out[ $harbormaster_tool ] = array(
+		'ability'     => $harbormaster_prefix . $harbormaster_entry[0],
+		'group'       => $harbormaster_entry[1] ?? null,
+		'provisional' => ! empty( $harbormaster_entry[2] ),
 	);
 }
 
-return $mcpaa_out;
+return $harbormaster_out;

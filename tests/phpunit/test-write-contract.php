@@ -1,10 +1,10 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Abilities\Write;
-use RebelCode\McpAiAgent\Safety\Journal;
-use RebelCode\McpAiAgent\Settings;
+use RebelCode\Harbormaster\Abilities\Write;
+use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\Harbormaster\Settings;
 
 class Test_Write_Contract extends AbilitiesTestCase {
 
@@ -32,7 +32,7 @@ class Test_Write_Contract extends AbilitiesTestCase {
 
 		$result = $this->run_ability( 'update-post', array( 'post_id' => $id, 'titel' => 'Typo' ) );
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_unknown_argument', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_unknown_argument', $result->get_error_code() );
 		$this->assertStringContainsString( 'titel', $result->get_error_message() );
 		$this->assertStringContainsString( 'title', $result->get_error_message() );
 		$this->assertStringContainsString( 'expected', $result->get_error_message() );
@@ -43,7 +43,7 @@ class Test_Write_Contract extends AbilitiesTestCase {
 	public function test_every_write_ability_refuses_unknown_arguments_through_the_helper(): void {
 		$names = array();
 		foreach ( wp_get_abilities() as $name => $ability ) {
-			if ( 0 !== strpos( $name, 'mcp-ai-agent/' ) || ! empty( $ability->get_meta()['annotations']['readonly'] ) ) {
+			if ( 0 !== strpos( $name, 'harbormaster/' ) || ! empty( $ability->get_meta()['annotations']['readonly'] ) ) {
 				continue;
 			}
 			$names[] = $name;
@@ -58,7 +58,7 @@ class Test_Write_Contract extends AbilitiesTestCase {
 
 			$result = wp_get_ability( $name )->execute( array( 'zzz_not_an_argument' => 1 ) );
 			$this->assertWPError( $result, $name );
-			$this->assertSame( 'mcpaa_unknown_argument', $result->get_error_code(), $name );
+			$this->assertSame( 'harbormaster_unknown_argument', $result->get_error_code(), $name );
 		}
 		$this->assertSame( 0, $this->changes() );
 	}
@@ -125,7 +125,7 @@ class Test_Write_Contract extends AbilitiesTestCase {
 
 		$refused = $this->run_ability( 'update-post', array( 'post_id' => $id, 'term_changes' => array( 'category' => array( 'set' => array( $cat_b ) ) ) ) );
 		$this->assertWPError( $refused );
-		$this->assertSame( 'mcpaa_confirm_replace', $refused->get_error_code() );
+		$this->assertSame( 'harbormaster_confirm_replace', $refused->get_error_code() );
 		$this->assertSame( array( $cat_a ), wp_get_object_terms( $id, 'category', array( 'fields' => 'ids' ) ) );
 		$this->assertSame( $before, $this->changes() );
 
@@ -134,7 +134,7 @@ class Test_Write_Contract extends AbilitiesTestCase {
 
 		$bad = $this->run_ability( 'update-post', array( 'post_id' => $id, 'term_changes' => array( 'category' => array( 'add' => array( $cat_a ), 'set' => array( $cat_a ) ) ) ) );
 		$this->assertWPError( $bad );
-		$this->assertSame( 'mcpaa_bad_list_change', $bad->get_error_code() );
+		$this->assertSame( 'harbormaster_bad_list_change', $bad->get_error_code() );
 	}
 
 	public function test_a_bad_meta_key_stops_the_whole_update_before_anything_is_written(): void {
@@ -155,7 +155,7 @@ class Test_Write_Contract extends AbilitiesTestCase {
 		$this->assertSame( array( 'b', 'c' ), get_post_meta( $id, 'tags_list', true ) );
 
 		$refused = $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta_changes' => array( 'tags_list' => array( 'set' => array( 'z' ) ) ) ) );
-		$this->assertSame( 'mcpaa_confirm_replace', $refused->get_error_code() );
+		$this->assertSame( 'harbormaster_confirm_replace', $refused->get_error_code() );
 		$this->assertSame( array( 'b', 'c' ), get_post_meta( $id, 'tags_list', true ) );
 	}
 
@@ -163,7 +163,7 @@ class Test_Write_Contract extends AbilitiesTestCase {
 		list( $id ) = $this->post_with_everything();
 		register_post_meta(
 			'post',
-			'mcpaa_count',
+			'harbormaster_count',
 			array(
 				'type'   => 'integer',
 				'single' => true,
@@ -178,42 +178,42 @@ class Test_Write_Contract extends AbilitiesTestCase {
 			)
 		);
 
-		$this->assertOk( $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'mcpaa_count' => '7', 'plain_list' => array( 'x', 'y' ) ) ) ) );
-		$this->assertSame( 7, (int) get_post_meta( $id, 'mcpaa_count', true ) );
+		$this->assertOk( $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'harbormaster_count' => '7', 'plain_list' => array( 'x', 'y' ) ) ) ) );
+		$this->assertSame( 7, (int) get_post_meta( $id, 'harbormaster_count', true ) );
 		$this->assertSame( array( 'x', 'y' ), get_post_meta( $id, 'plain_list', true ) );
 		$raw = get_post_meta( $id, 'plain_list', true );
 		$this->assertIsArray( $raw, 'the array was serialized once, by WordPress' );
 
-		$bad = $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'mcpaa_count' => 'many' ) ) );
-		$this->assertSame( 'mcpaa_bad_meta_type', $bad->get_error_code() );
-		$this->assertSame( 7, (int) get_post_meta( $id, 'mcpaa_count', true ) );
+		$bad = $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'harbormaster_count' => 'many' ) ) );
+		$this->assertSame( 'harbormaster_bad_meta_type', $bad->get_error_code() );
+		$this->assertSame( 7, (int) get_post_meta( $id, 'harbormaster_count', true ) );
 		unregister_post_meta( 'post', 'plain_list' );
-		unregister_post_meta( 'post', 'mcpaa_count' );
+		unregister_post_meta( 'post', 'harbormaster_count' );
 	}
 
 	public function test_only_list_fields_take_arrays_or_objects(): void {
 		list( $id ) = $this->post_with_everything();
-		update_post_meta( $id, 'mcpaa_scalar', 'one' );
-		update_post_meta( $id, 'mcpaa_existing_list', array( 'a' ) );
+		update_post_meta( $id, 'harbormaster_scalar', 'one' );
+		update_post_meta( $id, 'harbormaster_existing_list', array( 'a' ) );
 		$before = $this->changes();
 
 		foreach ( array( array( 'x', 'y' ), array( 'k' => 'v' ), (object) array( 'k' => 'v' ) ) as $value ) {
-			foreach ( array( 'mcpaa_scalar', 'mcpaa_new_key' ) as $key ) {
+			foreach ( array( 'harbormaster_scalar', 'harbormaster_new_key' ) as $key ) {
 				$refused = $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( $key => $value ) ) );
 				$this->assertWPError( $refused, $key );
-				$this->assertSame( 'mcpaa_bad_meta_type', $refused->get_error_code() );
+				$this->assertSame( 'harbormaster_bad_meta_type', $refused->get_error_code() );
 			}
 		}
-		$changes = $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta_changes' => array( 'mcpaa_scalar' => array( 'add' => array( 'two' ) ) ) ) );
-		$this->assertSame( 'mcpaa_bad_meta_type', $changes->get_error_code() );
-		$this->assertSame( 'one', get_post_meta( $id, 'mcpaa_scalar', true ) );
-		$this->assertSame( '', get_post_meta( $id, 'mcpaa_new_key', true ) );
+		$changes = $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta_changes' => array( 'harbormaster_scalar' => array( 'add' => array( 'two' ) ) ) ) );
+		$this->assertSame( 'harbormaster_bad_meta_type', $changes->get_error_code() );
+		$this->assertSame( 'one', get_post_meta( $id, 'harbormaster_scalar', true ) );
+		$this->assertSame( '', get_post_meta( $id, 'harbormaster_new_key', true ) );
 		$this->assertSame( $before, $this->changes() );
 
-		$this->assertOk( $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'mcpaa_existing_list' => array( 'a', 'b' ) ) ) ) );
-		$this->assertSame( array( 'a', 'b' ), get_post_meta( $id, 'mcpaa_existing_list', true ), 'control: a field that already holds a list takes one' );
-		$this->assertOk( $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'mcpaa_scalar' => 'three' ) ) ) );
-		$this->assertSame( 'three', get_post_meta( $id, 'mcpaa_scalar', true ), 'control: a scalar is still accepted' );
+		$this->assertOk( $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'harbormaster_existing_list' => array( 'a', 'b' ) ) ) ) );
+		$this->assertSame( array( 'a', 'b' ), get_post_meta( $id, 'harbormaster_existing_list', true ), 'control: a field that already holds a list takes one' );
+		$this->assertOk( $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'harbormaster_scalar' => 'three' ) ) ) );
+		$this->assertSame( 'three', get_post_meta( $id, 'harbormaster_scalar', true ), 'control: a scalar is still accepted' );
 	}
 
 	public function test_stale_expected_is_refused_with_nothing_written_and_no_journal_row(): void {
@@ -227,7 +227,7 @@ class Test_Write_Contract extends AbilitiesTestCase {
 		$result = $this->run_ability( 'update-post', array( 'post_id' => $id, 'title' => 'Agent title', 'expected' => $read['version'] ) );
 
 		$this->assertWPError( $result );
-		$this->assertSame( 'mcpaa_conflict', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_conflict', $result->get_error_code() );
 		$data = $result->get_error_data();
 		$this->assertSame( 409, $data['status'] );
 		$this->assertSame( Write::post_version( $id ), $data['current_version'] );
@@ -243,7 +243,7 @@ class Test_Write_Contract extends AbilitiesTestCase {
 		update_post_meta( $id, 'color', 'green' );
 
 		$result = $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'color' => 'blue' ), 'expected' => $read['version'] ) );
-		$this->assertSame( 'mcpaa_conflict', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_conflict', $result->get_error_code() );
 		$this->assertSame( 'green', get_post_meta( $id, 'color', true ) );
 	}
 
@@ -259,7 +259,7 @@ class Test_Write_Contract extends AbilitiesTestCase {
 		$this->assertSame( 'Two', get_post( $id )->post_title );
 
 		$stale = $this->run_ability( 'update-post', array( 'post_id' => $id, 'title' => 'Three', 'expected' => $first['version'] ) );
-		$this->assertSame( 'mcpaa_conflict', $stale->get_error_code() );
+		$this->assertSame( 'harbormaster_conflict', $stale->get_error_code() );
 		$this->assertSame( 'Two', get_post( $id )->post_title );
 		$this->assertNotEmpty( $second['change_id'] );
 	}
@@ -271,7 +271,7 @@ class Test_Write_Contract extends AbilitiesTestCase {
 
 		$result = $this->run_ability( 'update-post', array( 'post_id' => $id, 'title' => 'x', 'expected' => 'stale' ) );
 
-		$this->assertSame( 'mcpaa_conflict', $result->get_error_code() );
+		$this->assertSame( 'harbormaster_conflict', $result->get_error_code() );
 		$this->assertSame( 0, $this->count_rows( 'approvals' ) );
 	}
 
@@ -283,7 +283,7 @@ class Test_Write_Contract extends AbilitiesTestCase {
 		$result = $this->run_ability( 'update-post', array( 'post_id' => $id, 'title' => 'Blocked', 'expected' => $read['version'] ) );
 
 		$this->assertWPError( $result );
-		$this->assertNotSame( 'mcpaa_conflict', $result->get_error_code() );
+		$this->assertNotSame( 'harbormaster_conflict', $result->get_error_code() );
 		$this->assertSame( 'Original', get_post( $id )->post_title );
 	}
 
@@ -345,7 +345,7 @@ class Test_Write_Contract extends AbilitiesTestCase {
 			$before = $this->changes();
 			$result = $this->run_ability( $ability, array_merge( $input, array( 'expected' => $version ) ) );
 			$this->assertWPError( $result, $ability );
-			$this->assertSame( 'mcpaa_conflict', $result->get_error_code(), $ability );
+			$this->assertSame( 'harbormaster_conflict', $result->get_error_code(), $ability );
 			$this->assertSame( $before, $this->changes(), $ability . ' wrote a journal row' );
 		}
 
@@ -367,7 +367,7 @@ class Test_Write_Contract extends AbilitiesTestCase {
 		$v    = $read['items'][0]['items'][0]['version'];
 
 		$stale = $this->run_ability( 'delete-menu-item', array( 'menu_item_id' => $item, 'expected' => 'stale' ) );
-		$this->assertSame( 'mcpaa_conflict', $stale->get_error_code() );
+		$this->assertSame( 'harbormaster_conflict', $stale->get_error_code() );
 		$this->assertNotNull( get_post( $item ) );
 
 		$done = $this->assertOk( $this->run_ability( 'delete-menu-item', array( 'menu_item_id' => $item, 'expected' => $v ) ) );
@@ -418,18 +418,18 @@ class Test_Write_Contract extends AbilitiesTestCase {
 		$this->assertTrue( function_exists( 'acf_add_local_field_group' ), 'ACF is installed in the test site' );
 		acf_add_local_field_group(
 			array(
-				'key'      => 'group_mcpaa_write',
+				'key'      => 'group_harbormaster_write',
 				'title'    => 'Write fields',
 				'fields'   => array(
-					array( 'key' => 'field_mcpaa_w_sub', 'label' => 'Subtitle', 'name' => 'subtitle', 'type' => 'text' ),
-					array( 'key' => 'field_mcpaa_w_fl', 'label' => 'Flavours', 'name' => 'flavours', 'type' => 'checkbox', 'choices' => array( 'a' => 'A', 'b' => 'B', 'c' => 'C' ) ),
+					array( 'key' => 'field_harbormaster_w_sub', 'label' => 'Subtitle', 'name' => 'subtitle', 'type' => 'text' ),
+					array( 'key' => 'field_harbormaster_w_fl', 'label' => 'Flavours', 'name' => 'flavours', 'type' => 'checkbox', 'choices' => array( 'a' => 'A', 'b' => 'B', 'c' => 'C' ) ),
 				),
 				'location' => array( array( array( 'param' => 'post_type', 'operator' => '==', 'value' => 'post' ) ) ),
 			)
 		);
 		$id = self::factory()->post->create();
-		update_field( 'field_mcpaa_w_sub', 'Keep me', $id );
-		update_field( 'field_mcpaa_w_fl', array( 'a' ), $id );
+		update_field( 'field_harbormaster_w_sub', 'Keep me', $id );
+		update_field( 'field_harbormaster_w_fl', array( 'a' ), $id );
 
 		$read = $this->assertOk( $this->run_ability( 'get-acf-fields', array( 'post_id' => $id ) ) );
 		$this->assertNotEmpty( $read['version'] );
@@ -439,11 +439,11 @@ class Test_Write_Contract extends AbilitiesTestCase {
 		$this->assertSame( 'Keep me', get_field( 'subtitle', $id, false ) );
 
 		$refused = $this->run_ability( 'update-acf-fields', array( 'post_id' => $id, 'field_changes' => array( 'flavours' => array( 'set' => array( 'a' ) ) ) ) );
-		$this->assertSame( 'mcpaa_confirm_replace', $refused->get_error_code() );
+		$this->assertSame( 'harbormaster_confirm_replace', $refused->get_error_code() );
 
 		$before = $this->changes();
 		$stale  = $this->run_ability( 'update-acf-fields', array( 'post_id' => $id, 'values' => array( 'subtitle' => 'Late' ), 'expected' => $read['version'] ) );
-		$this->assertSame( 'mcpaa_conflict', $stale->get_error_code() );
+		$this->assertSame( 'harbormaster_conflict', $stale->get_error_code() );
 		$this->assertSame( 'Keep me', get_field( 'subtitle', $id, false ) );
 		$this->assertSame( $before, $this->changes() );
 	}
@@ -466,7 +466,7 @@ class Test_Write_Contract extends AbilitiesTestCase {
 		$posts = wp_count_posts()->draft;
 		$bad   = $this->run_ability( 'create-post', array( 'title' => 'Broken', 'meta' => array( '_edit_lock' => 'x' ) ) );
 		$this->assertWPError( $bad );
-		$this->assertSame( 'meta_forbidden', str_replace( 'mcpaa_', '', $bad->get_error_code() ) );
+		$this->assertSame( 'meta_forbidden', str_replace( 'harbormaster_', '', $bad->get_error_code() ) );
 		wp_cache_delete( _count_posts_cache_key( 'post' ), 'counts' );
 		$this->assertSame( $posts, wp_count_posts()->draft );
 	}

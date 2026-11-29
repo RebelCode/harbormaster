@@ -1,12 +1,12 @@
 <?php
 
-namespace RebelCode\McpAiAgent\Tests;
+namespace RebelCode\Harbormaster\Tests;
 
-use RebelCode\McpAiAgent\Abilities\UpdatePost;
-use RebelCode\McpAiAgent\Admin\Screens\Actions;
-use RebelCode\McpAiAgent\Admin\Screens\ActivityScreen;
-use RebelCode\McpAiAgent\Admin\Screens\Screens;
-use RebelCode\McpAiAgent\Safety\Journal;
+use RebelCode\Harbormaster\Abilities\UpdatePost;
+use RebelCode\Harbormaster\Admin\Screens\Actions;
+use RebelCode\Harbormaster\Admin\Screens\ActivityScreen;
+use RebelCode\Harbormaster\Admin\Screens\Screens;
+use RebelCode\Harbormaster\Safety\Journal;
 
 class Test_Undo_Conflicts extends AbilitiesTestCase {
 
@@ -79,22 +79,22 @@ class Test_Undo_Conflicts extends AbilitiesTestCase {
 		wp_update_post( array( 'ID' => $post_id, 'post_title' => 'Owner title' ) );
 
 		$location = $this->run_action( Actions::UNDO_CHANGE, array( 'change_id' => $change ) );
-		$this->assertStringContainsString( 'mcpaa_notice=undo_conflict', $location );
-		$this->assertStringContainsString( 'mcpaa_conflict=' . $change, $location );
+		$this->assertStringContainsString( 'harbormaster_notice=undo_conflict', $location );
+		$this->assertStringContainsString( 'harbormaster_conflict=' . $change, $location );
 		$this->assertSame( 'Owner title', get_post( $post_id )->post_title );
 
-		$_GET['mcpaa_conflict'] = (string) $change;
-		$_GET['mcpaa_notice']   = 'undo_conflict';
+		$_GET['harbormaster_conflict'] = (string) $change;
+		$_GET['harbormaster_notice']   = 'undo_conflict';
 		ob_start();
 		ActivityScreen::render();
 		$html = (string) ob_get_clean();
-		unset( $_GET['mcpaa_conflict'], $_GET['mcpaa_notice'] );
+		unset( $_GET['harbormaster_conflict'], $_GET['harbormaster_notice'] );
 		$this->assertStringContainsString( 'changed again after the agent', $html );
 		$this->assertStringContainsString( 'name="force" value="1"', $html );
-		$this->assertStringContainsString( 'data-mcpaa-confirm=', $html );
+		$this->assertStringContainsString( 'data-harbormaster-confirm=', $html );
 
 		$location = $this->run_action( Actions::UNDO_CHANGE, array( 'change_id' => $change, 'force' => '1' ) );
-		$this->assertStringContainsString( 'mcpaa_notice=undone', $location );
+		$this->assertStringContainsString( 'harbormaster_notice=undone', $location );
 		$this->assertSame( 'Original', get_post( $post_id )->post_title );
 	}
 
