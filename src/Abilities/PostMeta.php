@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Abilities;
+namespace RebelCode\SiteSwitchboard\Abilities;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -24,8 +24,8 @@ final class PostMeta {
 		Support::register(
 			'get-post-meta',
 			array(
-				'label'       => __( 'Get post meta', 'harbormaster' ),
-				'description' => __( 'Read custom fields of a post or page. Pass keys for specific fields, or leave it out to list the readable ones. Long values are cut short. Internal fields that start with an underscore are only readable when the plugin that owns them exposes them.', 'harbormaster' ),
+				'label'       => __( 'Get post meta', 'site-switchboard' ),
+				'description' => __( 'Read custom fields of a post or page. Pass keys for specific fields, or leave it out to list the readable ones. Long values are cut short. Internal fields that start with an underscore are only readable when the plugin that owns them exposes them.', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'post_id' => $post_id,
@@ -37,7 +37,7 @@ final class PostMeta {
 						'type'        => 'integer',
 						'minimum'     => 1,
 						'maximum'     => 100,
-						'description' => __( 'Most fields to return when keys is left out. Default 50.', 'harbormaster' ),
+						'description' => __( 'Most fields to return when keys is left out. Default 50.', 'site-switchboard' ),
 					),
 				),
 				'required'    => array( 'post_id' ),
@@ -51,16 +51,16 @@ final class PostMeta {
 		Support::register(
 			'update-post-meta',
 			array(
-				'label'       => __( 'Update post meta', 'harbormaster' ),
-				'description' => __( 'Set custom fields on a post or page. Pass meta as an object of key to value; a null value deletes the field, and fields you leave out are not touched. For a field that holds a list, pass meta_changes with add and remove to change items without replacing the rest. Pass expected (the version from get-post-meta) to refuse the change if the post was edited since you read it. The change is recorded and the site owner can undo it.', 'harbormaster' ),
+				'label'       => __( 'Update post meta', 'site-switchboard' ),
+				'description' => __( 'Set custom fields on a post or page. Pass meta as an object of key to value; a null value deletes the field, and fields you leave out are not touched. For a field that holds a list, pass meta_changes with add and remove to change items without replacing the rest. Pass expected (the version from get-post-meta) to refuse the change if the post was edited since you read it. The change is recorded and the site owner can undo it.', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'post_id'         => $post_id,
 					'meta'            => array(
 						'type'        => 'object',
-						'description' => __( 'Field name mapped to its new value; null deletes the field.', 'harbormaster' ),
+						'description' => __( 'Field name mapped to its new value; null deletes the field.', 'site-switchboard' ),
 					),
-					'meta_changes'    => Write::list_patch_schema( __( 'Field name mapped to {add, remove} or {set}, for fields that hold a list.', 'harbormaster' ) ),
+					'meta_changes'    => Write::list_patch_schema( __( 'Field name mapped to {add, remove} or {set}, for fields that hold a list.', 'site-switchboard' ) ),
 					'confirm_replace' => Write::confirm_replace_schema(),
 				),
 				'required'    => array( 'post_id' ),
@@ -82,10 +82,10 @@ final class PostMeta {
 	 */
 	public static function key_problem( string $key, \WP_Post $post ): ?string {
 		if ( '' === $key || strlen( $key ) > 255 || 1 === preg_match( '/[\x00-\x1f]/', $key ) ) {
-			return __( 'not a valid meta key', 'harbormaster' );
+			return __( 'not a valid meta key', 'site-switchboard' );
 		}
 		if ( self::looks_secret( $key ) ) {
-			return __( 'looks like it holds a secret', 'harbormaster' );
+			return __( 'looks like it holds a secret', 'site-switchboard' );
 		}
 		if ( ! is_protected_meta( $key, 'post' ) ) {
 			return null;
@@ -100,7 +100,7 @@ final class PostMeta {
 		if ( ! empty( $registered[ $key ]['show_in_rest'] ) ) {
 			return null;
 		}
-		return __( 'is internal to WordPress or another plugin', 'harbormaster' );
+		return __( 'is internal to WordPress or another plugin', 'site-switchboard' );
 	}
 
 	public static function katina_type( string $type ): bool {
@@ -125,7 +125,7 @@ final class PostMeta {
 		 * @param array<int,string> $keys
 		 * @param \WP_Post          $post
 		 */
-		return in_array( $key, (array) apply_filters( 'harbormaster_post_meta_allowed_keys', array(), $post ), true );
+		return in_array( $key, (array) apply_filters( 'site_switchboard_post_meta_allowed_keys', array(), $post ), true );
 	}
 
 	/**
@@ -171,7 +171,7 @@ final class PostMeta {
 				$problem = self::key_problem( $key, $post );
 				if ( null !== $problem ) {
 					/* translators: 1: meta key, 2: reason */
-					return Support::error( 'meta_forbidden', sprintf( __( 'The meta key "%1$s" cannot be read: %2$s.', 'harbormaster' ), $key, $problem ), 403 );
+					return Support::error( 'meta_forbidden', sprintf( __( 'The meta key "%1$s" cannot be read: %2$s.', 'site-switchboard' ), $key, $problem ), 403 );
 				}
 			}
 			$limit = count( $wanted );
@@ -220,7 +220,7 @@ final class PostMeta {
 	public static function update( $input = null ) {
 		$input = Support::arr( $input );
 		if ( empty( $input['meta'] ) && empty( $input['meta_changes'] ) ) {
-			return Support::error( 'nothing_to_change', __( 'Pass at least one meta key to change.', 'harbormaster' ) );
+			return Support::error( 'nothing_to_change', __( 'Pass at least one meta key to change.', 'site-switchboard' ) );
 		}
 		$post = Posts::allowed_post( (int) ( $input['post_id'] ?? 0 ) );
 		if ( null === $post ) {

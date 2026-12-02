@@ -2,24 +2,24 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Abilities;
+namespace RebelCode\SiteSwitchboard\Abilities;
 
 defined( 'ABSPATH' ) || exit;
 
 final class Restore {
 
 	public static function boot(): void {
-		add_filter( 'harbormaster_journal_post_meta_snapshot', array( Seo::class, 'journal_meta' ), 10, 2 );
-		add_filter( 'harbormaster_journal_restore_post_meta', array( Seo::class, 'restore_meta' ), 10, 4 );
-		add_filter( 'harbormaster_journal_restore_term', array( __CLASS__, 'term' ), 10, 4 );
-		add_filter( 'harbormaster_journal_restore_menu_item', array( __CLASS__, 'menu_item' ), 10, 4 );
-		add_filter( 'harbormaster_journal_restore_comment', array( __CLASS__, 'comment' ), 10, 4 );
-		add_filter( 'harbormaster_journal_restore_attachment', array( __CLASS__, 'attachment' ), 10, 4 );
+		add_filter( 'site_switchboard_journal_post_meta_snapshot', array( Seo::class, 'journal_meta' ), 10, 2 );
+		add_filter( 'site_switchboard_journal_restore_post_meta', array( Seo::class, 'restore_meta' ), 10, 4 );
+		add_filter( 'site_switchboard_journal_restore_term', array( __CLASS__, 'term' ), 10, 4 );
+		add_filter( 'site_switchboard_journal_restore_menu_item', array( __CLASS__, 'menu_item' ), 10, 4 );
+		add_filter( 'site_switchboard_journal_restore_comment', array( __CLASS__, 'comment' ), 10, 4 );
+		add_filter( 'site_switchboard_journal_restore_attachment', array( __CLASS__, 'attachment' ), 10, 4 );
 		add_action( 'rest_api_init', array( Media::class, 'register_routes' ) );
-		add_filter( 'harbormaster_journal_snapshot_term', array( __CLASS__, 'current_term' ), 10, 2 );
-		add_filter( 'harbormaster_journal_snapshot_menu_item', array( __CLASS__, 'current_menu_item' ), 10, 2 );
-		add_filter( 'harbormaster_journal_snapshot_comment', array( __CLASS__, 'current_comment' ), 10, 2 );
-		add_filter( 'harbormaster_journal_snapshot_attachment', array( __CLASS__, 'current_attachment' ), 10, 2 );
+		add_filter( 'site_switchboard_journal_snapshot_term', array( __CLASS__, 'current_term' ), 10, 2 );
+		add_filter( 'site_switchboard_journal_snapshot_menu_item', array( __CLASS__, 'current_menu_item' ), 10, 2 );
+		add_filter( 'site_switchboard_journal_snapshot_comment', array( __CLASS__, 'current_comment' ), 10, 2 );
+		add_filter( 'site_switchboard_journal_snapshot_attachment', array( __CLASS__, 'current_attachment' ), 10, 2 );
 	}
 
 	/**
@@ -35,7 +35,7 @@ final class Restore {
 	 * @return array<string,mixed>|null
 	 */
 	public static function current_menu_item( $current, string $object_id ): ?array {
-		return \RebelCode\Harbormaster\Safety\Journal::snapshot_post( (int) $object_id );
+		return \RebelCode\SiteSwitchboard\Safety\Journal::snapshot_post( (int) $object_id );
 	}
 
 	/**
@@ -96,7 +96,7 @@ final class Restore {
 		if ( ! is_array( $before ) || ! isset( $before['fields'] ) || ! is_array( $before['fields'] ) ) {
 			return false;
 		}
-		return \RebelCode\Harbormaster\Safety\Journal::restore_post_parts( $id, $before );
+		return \RebelCode\SiteSwitchboard\Safety\Journal::restore_post_parts( $id, $before );
 	}
 
 	/**

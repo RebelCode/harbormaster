@@ -2,18 +2,18 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Profiles;
+namespace RebelCode\SiteSwitchboard\Profiles;
 
-use RebelCode\Harbormaster\Auth\AppPasswordAuth;
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Auth\AppPasswordAuth;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
 final class Upgrade {
 
 	public const VERSION        = 1;
-	public const VERSION_OPTION = 'harbormaster_profiles_version';
+	public const VERSION_OPTION = 'site_switchboard_profiles_version';
 
 	/**
 	 * Point every connection that predates profiles at an auto-created
@@ -129,7 +129,7 @@ final class Upgrade {
 				array(
 					'name'   => sprintf(
 						/* translators: %s: plugin name */
-						__( 'Migrated from %s', 'harbormaster' ),
+						__( 'Migrated from %s', 'site-switchboard' ),
 						$label
 					),
 					'preset' => Presets::FULL,
@@ -146,7 +146,7 @@ final class Upgrade {
 		 * @param string              $source_id Migration source id.
 		 * @param array<string,mixed> $fields
 		 */
-		do_action( 'harbormaster_migrated_profile', $id, $source_id, $fields );
+		do_action( 'site_switchboard_migrated_profile', $id, $source_id, $fields );
 		return $id;
 	}
 }

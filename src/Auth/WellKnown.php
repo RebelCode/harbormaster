@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Auth;
+namespace RebelCode\SiteSwitchboard\Auth;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -14,9 +14,9 @@ defined( 'ABSPATH' ) || exit;
  */
 final class WellKnown {
 
-	public const QUERY_VAR       = 'harbormaster_well_known';
+	public const QUERY_VAR       = 'site_switchboard_well_known';
 	public const REWRITE_VERSION = '1';
-	public const REWRITE_OPTION  = 'harbormaster_oauth_rewrite_version';
+	public const REWRITE_OPTION  = 'site_switchboard_oauth_rewrite_version';
 
 	public static function boot(): void {
 		add_action( 'init', array( __CLASS__, 'add_rewrite_rules' ) );
@@ -25,8 +25,8 @@ final class WellKnown {
 	}
 
 	public static function add_rewrite_rules(): void {
-		add_rewrite_rule( '^\.well-known/oauth-protected-resource(/.*)?/?$', 'index.php?' . self::QUERY_VAR . '=prm&harbormaster_wk_path=$matches[1]', 'top' );
-		add_rewrite_rule( '^\.well-known/oauth-authorization-server(/.*)?/?$', 'index.php?' . self::QUERY_VAR . '=asm&harbormaster_wk_path=$matches[1]', 'top' );
+		add_rewrite_rule( '^\.well-known/oauth-protected-resource(/.*)?/?$', 'index.php?' . self::QUERY_VAR . '=prm&site_switchboard_wk_path=$matches[1]', 'top' );
+		add_rewrite_rule( '^\.well-known/oauth-authorization-server(/.*)?/?$', 'index.php?' . self::QUERY_VAR . '=asm&site_switchboard_wk_path=$matches[1]', 'top' );
 
 		if ( self::REWRITE_VERSION !== get_option( self::REWRITE_OPTION ) ) {
 			update_option( self::REWRITE_OPTION, self::REWRITE_VERSION, false );
@@ -41,7 +41,7 @@ final class WellKnown {
 	public static function query_vars( $vars ): array {
 		$vars   = (array) $vars;
 		$vars[] = self::QUERY_VAR;
-		$vars[] = 'harbormaster_wk_path';
+		$vars[] = 'site_switchboard_wk_path';
 		return $vars;
 	}
 
@@ -72,7 +72,7 @@ final class WellKnown {
 	public static function match( $wp ): ?array {
 		$vars = is_object( $wp ) && isset( $wp->query_vars ) ? (array) $wp->query_vars : array();
 		if ( ! empty( $vars[ self::QUERY_VAR ] ) && in_array( $vars[ self::QUERY_VAR ], array( 'prm', 'asm' ), true ) ) {
-			return array( (string) $vars[ self::QUERY_VAR ], (string) ( $vars['harbormaster_wk_path'] ?? '' ) );
+			return array( (string) $vars[ self::QUERY_VAR ], (string) ( $vars['site_switchboard_wk_path'] ?? '' ) );
 		}
 
 		$uri  = isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';

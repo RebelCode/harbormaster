@@ -6,7 +6,7 @@ defined( 'ABSPATH' ) || exit;
 // Several source abilities can share one ability here; it is switched off only when every one behind it is off.
 // Provisional abilities are still being built, so their names may change.
 
-$harbormaster_map = array(
+$site_switchboard_map = array(
 	'post-list-all'                => array( 'list-posts' ),
 	'post-list-drafts'             => array( 'list-posts' ),
 	'post-list-own-drafts'         => array( 'list-posts' ),
@@ -161,14 +161,14 @@ $harbormaster_map = array(
 	'theme-get-active'             => array( 'list-themes' ),
 );
 
-$harbormaster_prefix = 'harbormaster/';
-$harbormaster_out    = array();
-foreach ( $harbormaster_map as $harbormaster_tool => $harbormaster_entry ) {
-	$harbormaster_out[ $harbormaster_tool ] = array(
-		'ability'     => $harbormaster_prefix . $harbormaster_entry[0],
-		'group'       => $harbormaster_entry[1] ?? null,
-		'provisional' => ! empty( $harbormaster_entry[2] ),
+$site_switchboard_prefix = 'site-switchboard/';
+$site_switchboard_out    = array();
+foreach ( $site_switchboard_map as $site_switchboard_tool => $site_switchboard_entry ) {
+	$site_switchboard_out[ $site_switchboard_tool ] = array(
+		'ability'     => $site_switchboard_prefix . $site_switchboard_entry[0],
+		'group'       => $site_switchboard_entry[1] ?? null,
+		'provisional' => ! empty( $site_switchboard_entry[2] ),
 	);
 }
 
-return $harbormaster_out;
+return $site_switchboard_out;

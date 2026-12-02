@@ -2,10 +2,10 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Approvals;
+namespace RebelCode\SiteSwitchboard\Approvals;
 
-use RebelCode\Harbormaster\Safety\Retention;
-use RebelCode\Harbormaster\Schema;
+use RebelCode\SiteSwitchboard\Safety\Retention;
+use RebelCode\SiteSwitchboard\Schema;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -103,6 +103,6 @@ final class Links {
 	}
 
 	private static function sign( string $secret, int $approval_id, string $action, string $recipient, string $expires ): string {
-		return hash_hmac( 'sha256', implode( '|', array( 'harbormaster-approval-link', $approval_id, $action, strtolower( $recipient ), $expires, $secret ) ), wp_salt( 'auth' ) );
+		return hash_hmac( 'sha256', implode( '|', array( 'site-switchboard-approval-link', $approval_id, $action, strtolower( $recipient ), $expires, $secret ) ), wp_salt( 'auth' ) );
 	}
 }

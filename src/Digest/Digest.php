@@ -2,16 +2,16 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Digest;
+namespace RebelCode\SiteSwitchboard\Digest;
 
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
 final class Digest {
 
-	public const HOOK = 'harbormaster_weekly_digest';
+	public const HOOK = 'site_switchboard_weekly_digest';
 
 	public static function boot(): void {
 		add_action( self::HOOK, array( __CLASS__, 'run' ) );

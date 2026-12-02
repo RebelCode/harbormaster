@@ -1,13 +1,13 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Admin\Screens\Actions;
-use RebelCode\Harbormaster\Admin\Screens\ActivityScreen;
-use RebelCode\Harbormaster\Admin\Screens\Screens;
-use RebelCode\Harbormaster\Safety\Guard;
-use RebelCode\Harbormaster\Safety\Journal;
-use RebelCode\Harbormaster\Schema;
+use RebelCode\SiteSwitchboard\Admin\Screens\Actions;
+use RebelCode\SiteSwitchboard\Admin\Screens\ActivityScreen;
+use RebelCode\SiteSwitchboard\Admin\Screens\Screens;
+use RebelCode\SiteSwitchboard\Safety\Guard;
+use RebelCode\SiteSwitchboard\Safety\Journal;
+use RebelCode\SiteSwitchboard\Schema;
 
 class Test_Undo_Precision extends AbilitiesTestCase {
 
@@ -91,7 +91,7 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 			array(
 				'session_id'  => 'test-session',
 				'client_id'   => 'x',
-				'ability'     => 'harbormaster/replace-in-post',
+				'ability'     => 'site-switchboard/replace-in-post',
 				'object_type' => 'post',
 				'object_id'   => (string) $id,
 				'before'      => wp_json_encode( $before ),
@@ -181,7 +181,7 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 
 		$held = $this->run_ability( 'update-post-blocks', $input );
 		$this->assertWPError( $held );
-		$this->assertSame( 'harbormaster_approval_required', $held->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $held->get_error_code() );
 		$this->core_churn( $id );
 		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
 
@@ -206,14 +206,14 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 		$this->require_approval();
 
 		$held = $this->run_ability( 'update-post-blocks', $input );
-		$this->assertSame( 'harbormaster_approval_required', $held->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $held->get_error_code() );
 		wp_update_post( array( 'ID' => $id, 'post_content' => '<!-- wp:paragraph --><p>A person rewrote it.</p><!-- /wp:paragraph -->' ) );
 		$this->core_churn( $id );
 		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
 
 		$conflict = $this->run_ability( 'update-post-blocks', $input );
 		$this->assertWPError( $conflict );
-		$this->assertSame( 'harbormaster_conflict', $conflict->get_error_code() );
+		$this->assertSame( 'site_switchboard_conflict', $conflict->get_error_code() );
 		$this->assertStringContainsString( 'A person rewrote it.', get_post( $id )->post_content );
 	}
 
@@ -224,7 +224,7 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 		$this->assertArrayNotHasKey( '_encloseme', Journal::snapshot_post( $id )['meta'] );
 
 		add_filter(
-			'harbormaster_journal_ignored_meta',
+			'site_switchboard_journal_ignored_meta',
 			static function ( array $keys ): array {
 				$keys[] = 'view_count';
 				return $keys;
@@ -278,7 +278,7 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 		$this->assertCount( 11, $undone );
 		$this->assertSame( array( $seo5 ), array_column( Journal::last_skipped(), 'change_id' ) );
 		$this->assertSame( Journal::ERROR_CHANGED_SINCE, Journal::last_skipped()[0]['reason'] );
-		$this->assertSame( 'harbormaster/update-post-seo', Journal::last_skipped()[0]['ability'] );
+		$this->assertSame( 'site-switchboard/update-post-seo', Journal::last_skipped()[0]['ability'] );
 
 		$this->assertSame( 'Person verdict 5', $this->meta( $posts[5], 'verdict' ), 'the undo left the human edit alone' );
 		$this->assertSame( 'Person description 5', $this->meta( $posts[5], '_yoast_wpseo_metadesc' ) );
@@ -339,12 +339,12 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 		update_post_meta( $id, 'verdict', 'Person verdict' );
 
 		$location = $this->run_action( Actions::UNDO_SESSION, array( 'session_id' => 'test-session' ) );
-		$this->assertStringContainsString( 'harbormaster_notice=session_partial', $location );
+		$this->assertStringContainsString( 'site_switchboard_notice=session_partial', $location );
 		$this->assertSame( 'Article 1', get_post( $id )->post_title );
 		$this->assertNotNull( Journal::get_change( $undone['change_id'] )['undone_at'] );
 		$this->assertSame( 'Person verdict', $this->meta( $id, 'verdict' ) );
 
-		$_GET['harbormaster_notice'] = 'session_partial';
+		$_GET['site_switchboard_notice'] = 'session_partial';
 		ob_start();
 		ActivityScreen::render();
 		$html = (string) ob_get_clean();

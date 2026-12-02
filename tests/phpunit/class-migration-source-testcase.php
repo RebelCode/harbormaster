@@ -1,13 +1,13 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Migration\Importer;
-use RebelCode\Harbormaster\Migration\Registry;
-use RebelCode\Harbormaster\Migration\Source;
-use RebelCode\Harbormaster\Migration\State;
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Migration\Importer;
+use RebelCode\SiteSwitchboard\Migration\Registry;
+use RebelCode\SiteSwitchboard\Migration\Source;
+use RebelCode\SiteSwitchboard\Migration\State;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Settings;
 
 abstract class Migration_Source_Testcase extends TestCase {
 

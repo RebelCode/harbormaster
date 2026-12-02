@@ -2,10 +2,10 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Abilities;
+namespace RebelCode\SiteSwitchboard\Abilities;
 
-use RebelCode\Harbormaster\Profiles\Profiles;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Profiles\Profiles;
+use RebelCode\SiteSwitchboard\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -72,7 +72,7 @@ final class Redact {
 		 * @param bool                     $share   The site setting.
 		 * @param array<string,mixed>|null $profile The connection profile in use, if any.
 		 */
-		return (bool) apply_filters( 'harbormaster_share_customer_contact', (bool) Settings::get( 'share_customer_contact' ), Profiles::active() );
+		return (bool) apply_filters( 'site_switchboard_share_customer_contact', (bool) Settings::get( 'share_customer_contact' ), Profiles::active() );
 	}
 
 	/**
@@ -141,11 +141,11 @@ final class Redact {
 	}
 
 	public static function regex_refused_error(): \WP_Error {
-		return Support::error( 'regex_refused', __( 'Regular expression search is not available while the site hides customer contact details. Turn on contact sharing to use regex search.', 'harbormaster' ) );
+		return Support::error( 'regex_refused', __( 'Regular expression search is not available while the site hides customer contact details. Turn on contact sharing to use regex search.', 'site-switchboard' ) );
 	}
 
 	public static function search_refused_error(): \WP_Error {
-		return Support::error( 'search_refused', __( 'Searching by email address is not available because the site does not share customer contact details.', 'harbormaster' ) );
+		return Support::error( 'search_refused', __( 'Searching by email address is not available because the site does not share customer contact details.', 'site-switchboard' ) );
 	}
 
 	/**
@@ -184,7 +184,7 @@ final class Redact {
 	}
 
 	public static function masked_write_error(): \WP_Error {
-		return Support::error( 'masked_value', __( 'The new value contains an email or IP address that was masked when you read it, so saving it would overwrite the real one. Nothing was changed. Change only the parts you need, for example with replace-in-post, or ask the site owner to share contact details.', 'harbormaster' ), 409 );
+		return Support::error( 'masked_value', __( 'The new value contains an email or IP address that was masked when you read it, so saving it would overwrite the real one. Nothing was changed. Change only the parts you need, for example with replace-in-post, or ask the site owner to share contact details.', 'site-switchboard' ), 409 );
 	}
 
 	/**
@@ -360,7 +360,7 @@ final class Redact {
 				$user = get_userdata( (int) $match[1] );
 				if ( ! $user instanceof \WP_User || '' === (string) $user->user_email ) {
 					/* translators: %s: the reference that was passed */
-					return Support::error( 'bad_email', sprintf( __( '%s is not a user with an email address.', 'harbormaster' ), $item ) );
+					return Support::error( 'bad_email', sprintf( __( '%s is not a user with an email address.', 'site-switchboard' ), $item ) );
 				}
 				$out[] = (string) $user->user_email;
 				continue;
@@ -376,7 +376,7 @@ final class Redact {
 				);
 				if ( 1 !== count( $matches ) ) {
 					/* translators: %s: the masked address that was passed */
-					return Support::error( 'bad_email', sprintf( __( '%s does not match exactly one stored address. Pass customer:ID instead.', 'harbormaster' ), $item ) );
+					return Support::error( 'bad_email', sprintf( __( '%s does not match exactly one stored address. Pass customer:ID instead.', 'site-switchboard' ), $item ) );
 				}
 				$out[] = (string) $matches[0];
 				continue;

@@ -2,26 +2,26 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster;
+namespace RebelCode\SiteSwitchboard;
 
-use RebelCode\Harbormaster\Abilities\Registry;
-use RebelCode\Harbormaster\Admin\Connect\Page;
-use RebelCode\Harbormaster\Approvals\Endpoint;
-use RebelCode\Harbormaster\Approvals\Links;
-use RebelCode\Harbormaster\Approvals\Mailer;
-use RebelCode\Harbormaster\Admin\Menu;
-use RebelCode\Harbormaster\Admin\Screens\Screens;
-use RebelCode\Harbormaster\Auth\DiscoveryProbe;
-use RebelCode\Harbormaster\Auth\OAuth;
-use RebelCode\Harbormaster\Digest\Digest;
-use RebelCode\Harbormaster\Doctor\Doctor;
-use RebelCode\Harbormaster\Profiles\Profiles;
-use RebelCode\Harbormaster\Safety\Audit;
-use RebelCode\Harbormaster\Safety\Context;
-use RebelCode\Harbormaster\Safety\ExecutionGate;
-use RebelCode\Harbormaster\Safety\Privacy;
-use RebelCode\Harbormaster\Safety\Retention;
-use RebelCode\Harbormaster\ToolGate\Gate;
+use RebelCode\SiteSwitchboard\Abilities\Registry;
+use RebelCode\SiteSwitchboard\Admin\Connect\Page;
+use RebelCode\SiteSwitchboard\Approvals\Endpoint;
+use RebelCode\SiteSwitchboard\Approvals\Links;
+use RebelCode\SiteSwitchboard\Approvals\Mailer;
+use RebelCode\SiteSwitchboard\Admin\Menu;
+use RebelCode\SiteSwitchboard\Admin\Screens\Screens;
+use RebelCode\SiteSwitchboard\Auth\DiscoveryProbe;
+use RebelCode\SiteSwitchboard\Auth\OAuth;
+use RebelCode\SiteSwitchboard\Digest\Digest;
+use RebelCode\SiteSwitchboard\Doctor\Doctor;
+use RebelCode\SiteSwitchboard\Profiles\Profiles;
+use RebelCode\SiteSwitchboard\Safety\Audit;
+use RebelCode\SiteSwitchboard\Safety\Context;
+use RebelCode\SiteSwitchboard\Safety\ExecutionGate;
+use RebelCode\SiteSwitchboard\Safety\Privacy;
+use RebelCode\SiteSwitchboard\Safety\Retention;
+use RebelCode\SiteSwitchboard\ToolGate\Gate;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -39,7 +39,7 @@ final class Plugin {
 		add_action( 'plugins_loaded', array( Server::class, 'boot' ) );
 
 		Profiles::boot();
-		require_once HARBORMASTER_DIR . 'src/Packs/api.php';
+		require_once SITE_SWITCHBOARD_DIR . 'src/Packs/api.php';
 
 		Context::boot();
 		Registry::boot();
@@ -59,7 +59,7 @@ final class Plugin {
 		add_action( 'wp_before_execute_ability', array( __CLASS__, 'audit_tool_call' ), 10, 1 );
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
-			\WP_CLI::add_command( 'harbormaster', Migration\Cli::class );
+			\WP_CLI::add_command( 'site-switchboard', Migration\Cli::class );
 		}
 
 		if ( is_admin() ) {

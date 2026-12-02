@@ -2,17 +2,17 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Migration\Sources;
+namespace RebelCode\SiteSwitchboard\Migration\Sources;
 
-use RebelCode\Harbormaster\Migration\DeactivateWarning;
-use RebelCode\Harbormaster\Migration\Importer;
-use RebelCode\Harbormaster\Migration\Plan;
-use RebelCode\Harbormaster\Migration\Report;
-use RebelCode\Harbormaster\Migration\Scrub;
-use RebelCode\Harbormaster\Migration\Source;
-use RebelCode\Harbormaster\Migration\State;
-use RebelCode\Harbormaster\Safety\Audit;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Migration\DeactivateWarning;
+use RebelCode\SiteSwitchboard\Migration\Importer;
+use RebelCode\SiteSwitchboard\Migration\Plan;
+use RebelCode\SiteSwitchboard\Migration\Report;
+use RebelCode\SiteSwitchboard\Migration\Scrub;
+use RebelCode\SiteSwitchboard\Migration\Source;
+use RebelCode\SiteSwitchboard\Migration\State;
+use RebelCode\SiteSwitchboard\Safety\Audit;
+use RebelCode\SiteSwitchboard\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -32,7 +32,7 @@ final class AiEngine implements Source, DeactivateWarning {
 	private const DEFAULT_BATCH  = 200;
 	private const MAX_BATCH      = 1000;
 	private const MCP_KEYS       = array( 'module_mcp', 'mcp_abilities', 'mcp_role', 'mcp_oauth_editors', 'mcp_approvals', 'mcp_drafts_only', 'mcp_default_readonly', 'mcp_core', 'mcp_dynamic_rest' );
-	private const REST_ABILITIES = array( 'harbormaster/rest-read', 'harbormaster/list-rest-routes' );
+	private const REST_ABILITIES = array( 'site-switchboard/rest-read', 'site-switchboard/list-rest-routes' );
 
 	public function id(): string {
 		return self::ID;
@@ -61,7 +61,7 @@ final class AiEngine implements Source, DeactivateWarning {
 	}
 
 	public function deactivate_warning(): string {
-		return __( 'AI Engine is also a chatbot and content plugin. Deactivating it turns those off too, not only its MCP server.', 'harbormaster' );
+		return __( 'AI Engine is also a chatbot and content plugin. Deactivating it turns those off too, not only its MCP server.', 'site-switchboard' );
 	}
 
 	/**
@@ -86,7 +86,7 @@ final class AiEngine implements Source, DeactivateWarning {
 		 *
 		 * @param array<string,array{ability:string,group:?string,provisional:bool}> $map
 		 */
-		return (array) apply_filters( 'harbormaster_migration_ai_engine_tool_map', $map );
+		return (array) apply_filters( 'site_switchboard_migration_ai_engine_tool_map', $map );
 	}
 
 	public static function normalize_tool( string $name ): string {
@@ -148,17 +148,17 @@ final class AiEngine implements Source, DeactivateWarning {
 			'settings' => $settings['values'],
 			'disable'  => $tools['disable'],
 		);
-		$plan->add_section( Plan::SECTION_SETTINGS, __( 'Settings', 'harbormaster' ), $settings['counts'], $settings['items'], $settings['notes'] );
-		$plan->add_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'harbormaster' ), $tools['counts'], $tools['items'], $tools['notes'] );
-		$plan->add_section( Plan::SECTION_HISTORY, __( 'History', 'harbormaster' ), $history['counts'], array(), $history['notes'] );
+		$plan->add_section( Plan::SECTION_SETTINGS, __( 'Settings', 'site-switchboard' ), $settings['counts'], $settings['items'], $settings['notes'] );
+		$plan->add_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'site-switchboard' ), $tools['counts'], $tools['items'], $tools['notes'] );
+		$plan->add_section( Plan::SECTION_HISTORY, __( 'History', 'site-switchboard' ), $history['counts'], array(), $history['notes'] );
 
 		$plan->unmapped  = $this->unmapped_tools();
 		$plan->reconnect = array(
 			'clients' => $this->reconnect_clients(),
-			'keys'    => $this->has_bearer_token() ? array( __( 'AI Engine bearer token', 'harbormaster' ) ) : array(),
+			'keys'    => $this->has_bearer_token() ? array( __( 'AI Engine bearer token', 'site-switchboard' ) ) : array(),
 		);
 		$plan->notes     = array(
-			__( 'OAuth clients, access tokens and the bearer token are never copied. AI Engine issued them, so each client connects again here. Its chatbot settings and AI provider keys are not read.', 'harbormaster' ),
+			__( 'OAuth clients, access tokens and the bearer token are never copied. AI Engine issued them, so each client connects again here. Its chatbot settings and AI provider keys are not read.', 'site-switchboard' ),
 		);
 		return $plan;
 	}
@@ -174,7 +174,7 @@ final class AiEngine implements Source, DeactivateWarning {
 			if ( $values && ! $report->dry_run ) {
 				Settings::update( $values );
 			}
-			$report->set_section( Plan::SECTION_SETTINGS, __( 'Settings', 'harbormaster' ), count( $values ), $same, true );
+			$report->set_section( Plan::SECTION_SETTINGS, __( 'Settings', 'site-switchboard' ), count( $values ), $same, true );
 		}
 		if ( in_array( Plan::SECTION_TOOLS, $only, true ) ) {
 			$this->run_tools( $plan, $report );
@@ -203,8 +203,8 @@ final class AiEngine implements Source, DeactivateWarning {
 		$items   = array();
 		$notes   = array();
 		$same    = 0;
-		$on      = __( 'on', 'harbormaster' );
-		$off     = __( 'off', 'harbormaster' );
+		$on      = __( 'on', 'site-switchboard' );
+		$off     = __( 'off', 'site-switchboard' );
 
 		if ( ! $stored || ! self::truthy( $stored['module_mcp'] ?? false ) ) {
 			return array(
@@ -214,7 +214,7 @@ final class AiEngine implements Source, DeactivateWarning {
 					'unchanged' => 0,
 				),
 				'items'  => array(),
-				'notes'  => $stored ? array( __( 'MCP was switched off in AI Engine, so there are no MCP settings to carry over.', 'harbormaster' ) ) : array(),
+				'notes'  => $stored ? array( __( 'MCP was switched off in AI Engine, so there are no MCP settings to carry over.', 'site-switchboard' ) ) : array(),
 			);
 		}
 
@@ -235,26 +235,26 @@ final class AiEngine implements Source, DeactivateWarning {
 
 		if ( array_key_exists( 'mcp_abilities', $stored ) ) {
 			$bridge = self::truthy( $stored['mcp_abilities'] );
-			$add( __( 'Abilities from other plugins', 'harbormaster' ), 'bridge_public_abilities', $bridge, $current['bridge_public_abilities'] ? $on : $off, $bridge ? $on : $off );
+			$add( __( 'Abilities from other plugins', 'site-switchboard' ), 'bridge_public_abilities', $bridge, $current['bridge_public_abilities'] ? $on : $off, $bridge ? $on : $off );
 		}
 
 		$role     = isset( $stored['mcp_role'] ) ? (string) $stored['mcp_role'] : '';
 		$approval = isset( $stored['mcp_approvals'] ) ? (string) $stored['mcp_approvals'] : '';
 		if ( 'readonly' === $role ) {
-			$add( __( 'Read-only mode', 'harbormaster' ), 'read_only_mode', true, $current['read_only_mode'] ? $on : $off, $on );
-			$notes[] = __( 'AI Engine applied its read-only role to bearer-token callers only. Here read-only mode covers every client.', 'harbormaster' );
+			$add( __( 'Read-only mode', 'site-switchboard' ), 'read_only_mode', true, $current['read_only_mode'] ? $on : $off, $on );
+			$notes[] = __( 'AI Engine applied its read-only role to bearer-token callers only. Here read-only mode covers every client.', 'site-switchboard' );
 		}
 		if ( in_array( $approval, array( 'deletes', 'site' ), true ) || ( '' === $approval && 'readwrite' === $role ) ) {
-			$add( __( 'Destructive actions need approval', 'harbormaster' ), 'destructive_requires_approval', true, $current['destructive_requires_approval'] ? $on : $off, $on );
+			$add( __( 'Destructive actions need approval', 'site-switchboard' ), 'destructive_requires_approval', true, $current['destructive_requires_approval'] ? $on : $off, $on );
 		}
 		if ( 'off' === $approval ) {
-			$notes[] = __( 'AI Engine had approvals off. Approvals stay on here. Set how each connection asks on the Connections screen.', 'harbormaster' );
+			$notes[] = __( 'AI Engine had approvals off. Approvals stay on here. Set how each connection asks on the Connections screen.', 'site-switchboard' );
 		}
 
 		if ( array_key_exists( 'mcp_oauth_editors', $stored ) ) {
 			$ceiling = self::truthy( $stored['mcp_oauth_editors'] ) ? 'editor' : 'administrator';
 			if ( get_role( $ceiling ) ) {
-				$add( __( 'Default role ceiling', 'harbormaster' ), 'role_ceiling_default', $ceiling, (string) $current['role_ceiling_default'], $ceiling );
+				$add( __( 'Default role ceiling', 'site-switchboard' ), 'role_ceiling_default', $ceiling, (string) $current['role_ceiling_default'], $ceiling );
 			}
 		}
 
@@ -266,7 +266,7 @@ final class AiEngine implements Source, DeactivateWarning {
 		}
 		if ( $left ) {
 			/* translators: %s: comma-separated list of setting names */
-			$notes[] = sprintf( __( 'Not carried over, set up again here if you still need them: %s.', 'harbormaster' ), implode( ', ', $left ) );
+			$notes[] = sprintf( __( 'Not carried over, set up again here if you still need them: %s.', 'site-switchboard' ), implode( ', ', $left ) );
 		}
 
 		return array(
@@ -297,7 +297,7 @@ final class AiEngine implements Source, DeactivateWarning {
 				foreach ( self::tool_map() as $entry ) {
 					$disable[] = $entry['ability'];
 				}
-				$notes[] = __( 'AI Engine had its core WordPress tool group switched off, so every tool that maps to one here is switched off.', 'harbormaster' );
+				$notes[] = __( 'AI Engine had its core WordPress tool group switched off, so every tool that maps to one here is switched off.', 'site-switchboard' );
 			}
 			if ( array_key_exists( 'mcp_dynamic_rest', $stored ) && ! self::truthy( $stored['mcp_dynamic_rest'] ) ) {
 				$disable = array_merge( $disable, self::REST_ABILITIES );
@@ -313,12 +313,12 @@ final class AiEngine implements Source, DeactivateWarning {
 			$already += $was_off ? 1 : 0;
 			$items[]  = array(
 				'label' => $ability,
-				'from'  => $was_off ? __( 'off', 'harbormaster' ) : __( 'on', 'harbormaster' ),
-				'to'    => __( 'off', 'harbormaster' ),
+				'from'  => $was_off ? __( 'off', 'site-switchboard' ) : __( 'on', 'site-switchboard' ),
+				'to'    => __( 'off', 'site-switchboard' ),
 				'state' => $was_off ? 'same' : 'change',
 			);
 		}
-		$notes[] = __( 'AI Engine does not let you switch single tools off, so there is no per-tool list to carry.', 'harbormaster' );
+		$notes[] = __( 'AI Engine does not let you switch single tools off, so there is no per-tool list to carry.', 'site-switchboard' );
 
 		return array(
 			'disable' => $disable,
@@ -348,7 +348,7 @@ final class AiEngine implements Source, DeactivateWarning {
 		if ( ! $this->table_exists() ) {
 			return array(
 				'counts' => $counts,
-				'notes'  => array( __( 'No AI Engine change history was found.', 'harbormaster' ) ),
+				'notes'  => array( __( 'No AI Engine change history was found.', 'site-switchboard' ) ),
 			);
 		}
 		$table  = $this->table_name( 'changes' );
@@ -360,7 +360,7 @@ final class AiEngine implements Source, DeactivateWarning {
 		return array(
 			'counts' => $counts,
 			'notes'  => array(
-				__( 'AI Engine keeps its change history for 30 days. Imported entries keep their original time and show as imported, and they are history only: they cannot be undone from here.', 'harbormaster' ),
+				__( 'AI Engine keeps its change history for 30 days. Imported entries keep their original time and show as imported, and they are history only: they cannot be undone from here.', 'site-switchboard' ),
 			),
 		);
 	}
@@ -430,7 +430,7 @@ final class AiEngine implements Source, DeactivateWarning {
 		if ( $added && ! $report->dry_run ) {
 			Settings::update( array( 'disabled_abilities' => array_merge( $current, $added ) ) );
 		}
-		$report->set_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'harbormaster' ), count( $added ), count( $disable ) - count( $added ), true );
+		$report->set_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'site-switchboard' ), count( $added ), count( $disable ) - count( $added ), true );
 	}
 
 	/**
@@ -441,11 +441,11 @@ final class AiEngine implements Source, DeactivateWarning {
 		$counts = (array) ( $plan->sections[ Plan::SECTION_HISTORY ]['counts'] ?? array() );
 
 		if ( $report->dry_run ) {
-			$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'harbormaster' ), (int) ( $counts['changes_to_import'] ?? 0 ), 0, false );
+			$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'site-switchboard' ), (int) ( $counts['changes_to_import'] ?? 0 ), 0, false );
 			return;
 		}
 		if ( ! $this->table_exists() ) {
-			$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'harbormaster' ), 0, 0, true );
+			$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'site-switchboard' ), 0, 0, true );
 			return;
 		}
 
@@ -497,8 +497,8 @@ final class AiEngine implements Source, DeactivateWarning {
 			}
 		}
 
-		$notes = $complete ? array() : array( __( 'Stopped at the time limit. Run it again to continue where it left off.', 'harbormaster' ) );
-		$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'harbormaster' ), $imported, $skipped, $complete, $notes );
+		$notes = $complete ? array() : array( __( 'Stopped at the time limit. Run it again to continue where it left off.', 'site-switchboard' ) );
+		$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'site-switchboard' ), $imported, $skipped, $complete, $notes );
 	}
 
 	/**

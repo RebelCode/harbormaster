@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Abilities;
+namespace RebelCode\SiteSwitchboard\Abilities;
 
-use RebelCode\Harbormaster\Packs\Packs;
+use RebelCode\SiteSwitchboard\Packs\Packs;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -87,7 +87,7 @@ final class Catalog {
 				'label'       => (string) $ability->get_label(),
 				'description' => (string) $ability->get_description(),
 				'category'    => $category,
-				'category_label' => '' !== $label ? $label : __( 'Other', 'harbormaster' ),
+				'category_label' => '' !== $label ? $label : __( 'Other', 'site-switchboard' ),
 				'readonly'    => self::ability_is_readonly( $ability ),
 				'destructive' => self::ability_is_destructive( $ability ),
 				'ours'        => self::is_ours( $name ),

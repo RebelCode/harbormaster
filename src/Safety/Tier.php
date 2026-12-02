@@ -2,10 +2,10 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Safety;
+namespace RebelCode\SiteSwitchboard\Safety;
 
-use RebelCode\Harbormaster\Abilities\Catalog;
-use RebelCode\Harbormaster\Packs\Packs;
+use RebelCode\SiteSwitchboard\Abilities\Catalog;
+use RebelCode\SiteSwitchboard\Packs\Packs;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -73,10 +73,10 @@ final class Tier {
 
 	public static function label( string $tier ): string {
 		$labels = array(
-			self::LOW         => __( 'Low-risk edit', 'harbormaster' ),
-			self::DESTRUCTIVE => __( 'Destructive change', 'harbormaster' ),
-			self::ALWAYS      => __( 'Always asks', 'harbormaster' ),
-			self::BRIDGED     => __( 'Another plugin\'s change', 'harbormaster' ),
+			self::LOW         => __( 'Low-risk edit', 'site-switchboard' ),
+			self::DESTRUCTIVE => __( 'Destructive change', 'site-switchboard' ),
+			self::ALWAYS      => __( 'Always asks', 'site-switchboard' ),
+			self::BRIDGED     => __( 'Another plugin\'s change', 'site-switchboard' ),
 		);
 		return $labels[ $tier ] ?? '';
 	}

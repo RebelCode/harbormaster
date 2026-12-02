@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Abilities;
+namespace RebelCode\SiteSwitchboard\Abilities;
 
 defined( 'ABSPATH' ) || exit;
 

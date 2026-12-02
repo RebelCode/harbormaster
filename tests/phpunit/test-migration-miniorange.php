@@ -1,11 +1,11 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Migration\Plan;
-use RebelCode\Harbormaster\Migration\Sources\MiniorangeSecureMcpServer;
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Migration\Plan;
+use RebelCode\SiteSwitchboard\Migration\Sources\MiniorangeSecureMcpServer;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Settings;
 
 require_once __DIR__ . '/class-migration-source-testcase.php';
 
@@ -239,15 +239,15 @@ class Test_Migration_Miniorange extends Migration_Source_Testcase {
 		$plan = $this->source->plan();
 		$off  = $plan->data['disable'];
 
-		$this->assertContains( 'harbormaster/trash-post', $off, 'none of its three trash abilities is granted' );
-		$this->assertContains( 'harbormaster/create-term', $off );
-		$this->assertNotContains( 'harbormaster/get-post', $off, 'post-get is granted, which is enough' );
-		$this->assertNotContains( 'harbormaster/update-post', $off );
-		$this->assertNotContains( 'harbormaster/get-media', $off );
+		$this->assertContains( 'site-switchboard/trash-post', $off, 'none of its three trash abilities is granted' );
+		$this->assertContains( 'site-switchboard/create-term', $off );
+		$this->assertNotContains( 'site-switchboard/get-post', $off, 'post-get is granted, which is enough' );
+		$this->assertNotContains( 'site-switchboard/update-post', $off );
+		$this->assertNotContains( 'site-switchboard/get-media', $off );
 
 		$this->source->run( $plan );
-		$this->assertContains( 'harbormaster/trash-post', Settings::get( 'disabled_abilities' ) );
-		$this->assertNotContains( 'harbormaster/get-post', Settings::get( 'disabled_abilities' ) );
+		$this->assertContains( 'site-switchboard/trash-post', Settings::get( 'disabled_abilities' ) );
+		$this->assertNotContains( 'site-switchboard/get-post', Settings::get( 'disabled_abilities' ) );
 	}
 
 	public function test_a_wildcard_grant_a_disabled_agent_or_no_grants_switch_nothing_off(): void {
@@ -261,12 +261,12 @@ class Test_Migration_Miniorange extends Migration_Source_Testcase {
 	}
 
 	public function test_abilities_already_switched_off_here_stay_off(): void {
-		Settings::update( array( 'disabled_abilities' => array( 'harbormaster/get-user' ) ) );
+		Settings::update( array( 'disabled_abilities' => array( 'site-switchboard/get-user' ) ) );
 		$this->grant( array( 'mosmcp/post-get' ) );
 
 		$this->source->run( $this->source->plan() );
 
-		$this->assertContains( 'harbormaster/get-user', Settings::get( 'disabled_abilities' ) );
+		$this->assertContains( 'site-switchboard/get-user', Settings::get( 'disabled_abilities' ) );
 	}
 
 	public function test_history_is_mapped_without_the_ip_login_or_request_id(): void {

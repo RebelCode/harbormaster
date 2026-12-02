@@ -1,20 +1,20 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Admin\Screens\Actions;
-use RebelCode\Harbormaster\Admin\Screens\RunBanner;
-use RebelCode\Harbormaster\Abilities\UpdatePost;
-use RebelCode\Harbormaster\Profiles\Presets;
-use RebelCode\Harbormaster\Profiles\Profiles;
-use RebelCode\Harbormaster\Profiles\Repository;
-use RebelCode\Harbormaster\Safety\Context;
-use RebelCode\Harbormaster\Safety\Grants;
-use RebelCode\Harbormaster\Safety\Guard;
-use RebelCode\Harbormaster\Safety\GuardException;
-use RebelCode\Harbormaster\Safety\Journal;
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Admin\Screens\Actions;
+use RebelCode\SiteSwitchboard\Admin\Screens\RunBanner;
+use RebelCode\SiteSwitchboard\Abilities\UpdatePost;
+use RebelCode\SiteSwitchboard\Profiles\Presets;
+use RebelCode\SiteSwitchboard\Profiles\Profiles;
+use RebelCode\SiteSwitchboard\Profiles\Repository;
+use RebelCode\SiteSwitchboard\Safety\Context;
+use RebelCode\SiteSwitchboard\Safety\Grants;
+use RebelCode\SiteSwitchboard\Safety\Guard;
+use RebelCode\SiteSwitchboard\Safety\GuardException;
+use RebelCode\SiteSwitchboard\Safety\Journal;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Settings;
 
 class Test_Approval_Modes extends TestCase {
 
@@ -44,13 +44,13 @@ class Test_Approval_Modes extends TestCase {
 	}
 
 	private function ability( string $name, array $input ) {
-		$ability = wp_get_ability( 'harbormaster/' . $name );
+		$ability = wp_get_ability( 'site-switchboard/' . $name );
 		$this->assertNotNull( $ability, $name );
 		return $ability->execute( $input );
 	}
 
 	private function approval_needed( $result ): bool {
-		return is_wp_error( $result ) && 'harbormaster_approval_required' === $result->get_error_code();
+		return is_wp_error( $result ) && 'site_switchboard_approval_required' === $result->get_error_code();
 	}
 
 	public function test_edits_to_published_content_need_approval_by_default(): void {
@@ -94,7 +94,7 @@ class Test_Approval_Modes extends TestCase {
 		$this->assertSame( 'draft', get_post_status( $draft ) );
 		$this->assertTrue( $this->approval_needed( $this->ability( 'update-post-meta', array( 'post_id' => $live, 'meta' => array( 'gone' => null ) ) ) ), 'deleting meta' );
 		$this->assertTrue( $this->approval_needed( $this->ability( 'moderate-comment', array( 'comment_id' => $comment, 'action' => 'spam' ) ) ), 'spam' );
-		$this->assertNotNull( $this->asks( 'harbormaster/create-woo-refund', true, true ), 'forced approvals' );
+		$this->assertNotNull( $this->asks( 'site-switchboard/create-woo-refund', true, true ), 'forced approvals' );
 	}
 
 	public function test_menus_visitors_see_and_held_comments_need_approval_by_default(): void {
@@ -200,43 +200,43 @@ class Test_Approval_Modes extends TestCase {
 
 	public function test_ask_mode_prompts_for_destructive_only(): void {
 		$this->use_profile( $this->profile( 'ask' ) );
-		$this->assertNull( $this->asks( 'harbormaster/update-post', false ) );
-		$e = $this->asks( 'harbormaster/delete-post', true );
+		$this->assertNull( $this->asks( 'site-switchboard/update-post', false ) );
+		$e = $this->asks( 'site-switchboard/delete-post', true );
 		$this->assertSame( GuardException::APPROVAL_REQUIRED, $e->reason() );
 		$this->assertSame( 'ask', Guard::get_approval( (int) $e->approval_id() )['mode'] );
 	}
 
 	public function test_default_mode_behaves_like_ask(): void {
 		$this->use_profile( $this->profile( 'default' ) );
-		$this->assertNull( $this->asks( 'harbormaster/update-post', false ) );
-		$this->assertNotNull( $this->asks( 'harbormaster/delete-post', true ) );
+		$this->assertNull( $this->asks( 'site-switchboard/update-post', false ) );
+		$this->assertNotNull( $this->asks( 'site-switchboard/delete-post', true ) );
 	}
 
 	public function test_ask_all_writes_prompts_for_every_write_even_with_the_site_setting_off(): void {
 		Settings::update( array( 'destructive_requires_approval' => false ) );
 		$this->use_profile( $this->profile( 'ask-all-writes' ) );
-		$e = $this->asks( 'harbormaster/update-post', false );
+		$e = $this->asks( 'site-switchboard/update-post', false );
 		$this->assertSame( GuardException::APPROVAL_REQUIRED, $e->reason() );
 		$this->assertSame( 'ask-all-writes', $e->mode() );
-		$this->assertNotNull( $this->asks( 'harbormaster/delete-post', true ) );
+		$this->assertNotNull( $this->asks( 'site-switchboard/delete-post', true ) );
 	}
 
 	public function test_a_profile_cannot_loosen_the_site_setting(): void {
 		foreach ( array( 'ask', 'trusted-session' ) as $mode ) {
 			$this->use_profile( $this->profile( $mode ) );
-			$this->assertNotNull( $this->asks( 'harbormaster/delete-post', true ), $mode . ' still asks on destructive calls' );
+			$this->assertNotNull( $this->asks( 'site-switchboard/delete-post', true ), $mode . ' still asks on destructive calls' );
 		}
 	}
 
 	public function test_refusal_names_the_approval_the_mode_and_how_to_approve(): void {
 		$this->use_profile( $this->profile( 'ask-all-writes' ) );
-		$e     = $this->asks( 'harbormaster/update-post', false );
+		$e     = $this->asks( 'site-switchboard/update-post', false );
 		$error = $e->to_wp_error();
 		$data  = $error->get_error_data();
-		$this->assertSame( 'harbormaster_approval_required', $error->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $error->get_error_code() );
 		$this->assertSame( $e->approval_id(), $data['approval_id'] );
 		$this->assertSame( 'ask-all-writes', $data['approval_mode'] );
-		$this->assertStringContainsString( 'harbormaster-approvals', $data['approvals_url'] );
+		$this->assertStringContainsString( 'site-switchboard-approvals', $data['approvals_url'] );
 		$this->assertStringContainsString( '#' . $e->approval_id(), $error->get_error_message() );
 		$this->assertStringContainsString( 'Ask before every change', $error->get_error_message() );
 		$this->assertStringContainsString( 'Approvals', $error->get_error_message() );
@@ -245,45 +245,45 @@ class Test_Approval_Modes extends TestCase {
 	public function test_session_approval_covers_low_risk_calls_of_that_session_and_profile_only(): void {
 		$profile = $this->profile( 'ask-all-writes' );
 		$this->use_profile( $profile, 'sess-a' );
-		$e = $this->asks( 'harbormaster/update-post', false );
+		$e = $this->asks( 'site-switchboard/update-post', false );
 		$this->assertTrue( Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id, Guard::SCOPE_SESSION ) );
 
-		$this->assertNull( $this->asks( 'harbormaster/update-post', false ), 'same ability, same session, different arguments' );
-		$this->assertNull( $this->asks( 'harbormaster/create-term', false ), 'another low-risk ability' );
+		$this->assertNull( $this->asks( 'site-switchboard/update-post', false ), 'same ability, same session, different arguments' );
+		$this->assertNull( $this->asks( 'site-switchboard/create-term', false ), 'another low-risk ability' );
 		$this->assertSame( 2, $this->count_rows( 'audit', "event = 'approval_auto' AND data LIKE '%session_grant%'" ) );
-		$this->assertNotNull( $this->asks( 'harbormaster/delete-post', true ), 'a destructive call still asks' );
+		$this->assertNotNull( $this->asks( 'site-switchboard/delete-post', true ), 'a destructive call still asks' );
 
 		$this->use_profile( $profile, 'sess-b' );
-		$this->assertNotNull( $this->asks( 'harbormaster/update-post', false ), 'another session still asks' );
+		$this->assertNotNull( $this->asks( 'site-switchboard/update-post', false ), 'another session still asks' );
 
 		$this->use_profile( $this->profile( 'ask-all-writes', array( 'name' => 'Other' ) ), 'sess-a' );
-		$this->assertNotNull( $this->asks( 'harbormaster/update-post', false ), 'another profile still asks' );
+		$this->assertNotNull( $this->asks( 'site-switchboard/update-post', false ), 'another profile still asks' );
 	}
 
 	public function test_a_forged_session_id_from_another_client_is_refused(): void {
 		$profile = $this->profile( 'ask-all-writes' );
 		$this->use_profile( $profile, 'sess-a', 'cred-a', 'client-a' );
-		$e = $this->asks( 'harbormaster/update-post', false );
+		$e = $this->asks( 'site-switchboard/update-post', false );
 		Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id, Guard::SCOPE_SESSION );
-		$this->assertNull( $this->asks( 'harbormaster/update-post', false ) );
+		$this->assertNull( $this->asks( 'site-switchboard/update-post', false ) );
 
 		$this->use_profile( $profile, 'sess-a', 'cred-b', 'client-a' );
-		$this->assertNotNull( $this->asks( 'harbormaster/update-post', false ), 'same id, other credential' );
+		$this->assertNotNull( $this->asks( 'site-switchboard/update-post', false ), 'same id, other credential' );
 		$this->use_profile( $profile, 'sess-a', 'cred-a', 'client-b' );
-		$this->assertNotNull( $this->asks( 'harbormaster/update-post', false ), 'same id, other client' );
+		$this->assertNotNull( $this->asks( 'site-switchboard/update-post', false ), 'same id, other client' );
 		$other = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		$this->use_profile( $profile, 'sess-a', 'cred-a', 'client-a', $other );
-		$this->assertNotNull( $this->asks( 'harbormaster/update-post', false ), 'same id, other user' );
+		$this->assertNotNull( $this->asks( 'site-switchboard/update-post', false ), 'same id, other user' );
 	}
 
 	public function test_no_session_grants_without_a_stored_profile_or_a_bound_credential(): void {
 		$this->use_profile( array_merge( Profiles::legacy( 'administrator' ), array( 'approval_mode' => 'ask-all-writes' ) ) );
-		$e = $this->asks( 'harbormaster/update-post', false );
+		$e = $this->asks( 'site-switchboard/update-post', false );
 		$this->assertFalse( Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id, Guard::SCOPE_SESSION ), 'profile 0' );
 		$this->assertWPError( Grants::start_run( 0, HOUR_IN_SECONDS, array(), $this->admin_id ) );
 
 		$this->use_profile( $this->profile( 'ask-all-writes' ), 'sess-x', '' );
-		$e = $this->asks( 'harbormaster/update-post', false );
+		$e = $this->asks( 'site-switchboard/update-post', false );
 		$this->assertFalse( Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id, Guard::SCOPE_SESSION ), 'no credential binding' );
 		$this->assertSame( 0, $this->count_rows( 'grants' ) );
 	}
@@ -291,17 +291,17 @@ class Test_Approval_Modes extends TestCase {
 	public function test_session_grant_expires(): void {
 		global $wpdb;
 		$this->use_profile( $this->profile( 'ask-all-writes' ) );
-		$e = $this->asks( 'harbormaster/update-post', false );
+		$e = $this->asks( 'site-switchboard/update-post', false );
 		Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id, Guard::SCOPE_SESSION );
-		$this->assertNull( $this->asks( 'harbormaster/update-post', false ) );
+		$this->assertNull( $this->asks( 'site-switchboard/update-post', false ) );
 
 		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET expires_at = %s', Schema::table( 'grants' ), gmdate( 'Y-m-d H:i:s', time() - 5 ) ) );
-		$this->assertNotNull( $this->asks( 'harbormaster/update-post', false ) );
+		$this->assertNotNull( $this->asks( 'site-switchboard/update-post', false ) );
 	}
 
 	public function test_once_approval_does_not_create_a_grant(): void {
 		$this->use_profile( $this->profile( 'ask' ) );
-		$e = $this->asks( 'harbormaster/delete-post', true );
+		$e = $this->asks( 'site-switchboard/delete-post', true );
 		Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id );
 		$this->assertSame( 0, $this->count_rows( 'grants' ) );
 		$this->assertSame( 'once', Guard::get_approval( (int) $e->approval_id() )['scope'] );
@@ -309,7 +309,7 @@ class Test_Approval_Modes extends TestCase {
 
 	public function test_non_admin_cannot_grant_session_approval(): void {
 		$this->use_profile( $this->profile( 'ask-all-writes' ) );
-		$e      = $this->asks( 'harbormaster/update-post', false );
+		$e      = $this->asks( 'site-switchboard/update-post', false );
 		$editor = self::factory()->user->create( array( 'role' => 'editor' ) );
 		$this->assertFalse( Guard::decide( (int) $e->approval_id(), 'approved', $editor, Guard::SCOPE_SESSION ) );
 		$this->assertSame( 'pending', Guard::get_approval( (int) $e->approval_id() )['status'] );
@@ -323,7 +323,7 @@ class Test_Approval_Modes extends TestCase {
 			if ( 'trusted-session' === $mode ) {
 				$this->assertIsInt( Grants::start_run( $profile['id'], HOUR_IN_SECONDS, array(), $this->admin_id ) );
 			}
-			$e = $this->asks( 'harbormaster/create-woo-refund', true, true );
+			$e = $this->asks( 'site-switchboard/create-woo-refund', true, true );
 			$this->assertSame( GuardException::APPROVAL_REQUIRED, $e->reason(), $mode );
 			$this->assertFalse( Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id, Guard::SCOPE_SESSION ), $mode );
 			$this->assertTrue( Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id ), $mode . ' still approvable once' );
@@ -349,15 +349,15 @@ class Test_Approval_Modes extends TestCase {
 		global $wpdb;
 		$profile = $this->profile( 'trusted-session' );
 		$this->use_profile( $profile );
-		$this->assertNotNull( $this->asks( 'harbormaster/delete-post', true ), 'asks before the run' );
+		$this->assertNotNull( $this->asks( 'site-switchboard/delete-post', true ), 'asks before the run' );
 
-		$run = Grants::start_run( $profile['id'], HOUR_IN_SECONDS, array( 'harbormaster/delete-post' ), $this->admin_id );
-		$this->assertNull( $this->asks( 'harbormaster/delete-post', true ) );
-		$this->assertNotNull( $this->asks( 'harbormaster/delete-term', true ), 'not in the list' );
+		$run = Grants::start_run( $profile['id'], HOUR_IN_SECONDS, array( 'site-switchboard/delete-post' ), $this->admin_id );
+		$this->assertNull( $this->asks( 'site-switchboard/delete-post', true ) );
+		$this->assertNotNull( $this->asks( 'site-switchboard/delete-term', true ), 'not in the list' );
 		$this->assertSame( 1, $this->count_rows( 'audit', "event = 'approval_auto' AND data LIKE '%trusted_session%' AND data LIKE '%\"grant_id\":{$run}%'" ) );
 
 		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET expires_at = %s WHERE id = %d', Schema::table( 'grants' ), gmdate( 'Y-m-d H:i:s', time() - 5 ), $run ) );
-		$this->assertNotNull( $this->asks( 'harbormaster/delete-post', true ), 'expired runs stop covering' );
+		$this->assertNotNull( $this->asks( 'site-switchboard/delete-post', true ), 'expired runs stop covering' );
 		$this->assertSame( array(), Grants::active_runs() );
 	}
 
@@ -365,8 +365,8 @@ class Test_Approval_Modes extends TestCase {
 		$profile = $this->profile( 'trusted-session' );
 		$this->use_profile( $profile );
 		Grants::start_run( $profile['id'], HOUR_IN_SECONDS, array(), $this->admin_id );
-		$this->assertNull( $this->asks( 'harbormaster/delete-post', true ) );
-		$this->assertNull( $this->asks( 'harbormaster/delete-term', true ) );
+		$this->assertNull( $this->asks( 'site-switchboard/delete-post', true ) );
+		$this->assertNull( $this->asks( 'site-switchboard/delete-term', true ) );
 	}
 
 	public function test_unattended_run_ends_on_end_now_the_kill_switch_and_a_mode_change(): void {
@@ -375,18 +375,18 @@ class Test_Approval_Modes extends TestCase {
 
 		$run = Grants::start_run( $profile['id'], HOUR_IN_SECONDS, array(), $this->admin_id );
 		$this->assertTrue( Grants::end_run( $run, $this->admin_id ) );
-		$this->assertNotNull( $this->asks( 'harbormaster/delete-post', true ) );
+		$this->assertNotNull( $this->asks( 'site-switchboard/delete-post', true ) );
 		$this->assertSame( 1, $this->count_rows( 'audit', "event = 'unattended_run_ended'" ) );
 
 		Grants::start_run( $profile['id'], HOUR_IN_SECONDS, array(), $this->admin_id );
 		Settings::update( array( 'kill_switch' => true ) );
-		$this->assertSame( 0, Grants::run_covering( $profile['id'], 'harbormaster/delete-post' ) );
+		$this->assertSame( 0, Grants::run_covering( $profile['id'], 'site-switchboard/delete-post' ) );
 		Settings::update( array( 'kill_switch' => false ) );
 		$this->assertSame( 1, Grants::end_all_runs( $this->admin_id, 'kill_switch' ) );
 
 		Grants::start_run( $profile['id'], HOUR_IN_SECONDS, array(), $this->admin_id );
 		Repository::update( $profile['id'], array_merge( $profile, array( 'approval_mode' => 'ask' ) ) );
-		$this->assertSame( 0, Grants::run_covering( $profile['id'], 'harbormaster/delete-post' ) );
+		$this->assertSame( 0, Grants::run_covering( $profile['id'], 'site-switchboard/delete-post' ) );
 	}
 
 	public function test_a_non_admin_cannot_end_a_run_and_duration_is_capped(): void {
@@ -404,10 +404,10 @@ class Test_Approval_Modes extends TestCase {
 	public function test_unattended_changes_are_journaled_and_undo_as_a_session(): void {
 		$profile = $this->profile( 'trusted-session' );
 		$this->use_profile( $profile, 'run-session' );
-		Grants::start_run( $profile['id'], HOUR_IN_SECONDS, array( 'harbormaster/update-post' ), $this->admin_id );
+		Grants::start_run( $profile['id'], HOUR_IN_SECONDS, array( 'site-switchboard/update-post' ), $this->admin_id );
 		$post_id = self::factory()->post->create( array( 'post_title' => 'Before' ) );
 
-		$this->assertNull( $this->asks( 'harbormaster/update-post', true ) );
+		$this->assertNull( $this->asks( 'site-switchboard/update-post', true ) );
 		$result = UpdatePost::execute( array( 'post_id' => $post_id, 'title' => 'After' ) );
 		$this->assertNotWPError( $result );
 		$this->assertSame( 'After', get_post( $post_id )->post_title );
@@ -424,8 +424,8 @@ class Test_Approval_Modes extends TestCase {
 		}
 		$this->use_profile( $this->profile( 'ask-all-writes' ) );
 		Settings::update( array( 'destructive_requires_approval' => false ) );
-		$this->assertNotNull( $this->asks( 'harbormaster/update-post', false ), 'a profile still asks with the site setting off' );
-		$this->assertNotNull( $this->asks( 'harbormaster/create-woo-refund', true, true ), 'forced approvals ignore the setting' );
+		$this->assertNotNull( $this->asks( 'site-switchboard/update-post', false ), 'a profile still asks with the site setting off' );
+		$this->assertNotNull( $this->asks( 'site-switchboard/create-woo-refund', true, true ), 'forced approvals ignore the setting' );
 		$this->assertSame( 'default', Profiles::legacy( 'editor' )['approval_mode'] );
 	}
 
@@ -436,9 +436,9 @@ class Test_Approval_Modes extends TestCase {
 		$this->assertTrue( Settings::get( 'destructive_requires_approval' ), 'a stored false is ignored' );
 
 		$this->use_profile( $this->profile( 'ask' ) );
-		$this->assertNotNull( $this->asks( 'harbormaster/delete-post', true ) );
+		$this->assertNotNull( $this->asks( 'site-switchboard/delete-post', true ) );
 		$this->use_profile( Profiles::legacy( 'administrator' ) );
-		$this->assertNotNull( $this->asks( 'harbormaster/delete-post', true ), 'profile 0 asks too' );
+		$this->assertNotNull( $this->asks( 'site-switchboard/delete-post', true ), 'profile 0 asks too' );
 	}
 
 	public function test_no_migration_source_can_turn_approvals_off(): void {
@@ -516,8 +516,8 @@ class Test_Approval_Modes extends TestCase {
 		$preview = $this->ability( 'replace-in-post', array( 'post_id' => $live, 'find' => 'w(or)ld', 'replace' => 'there', 'regex' => true, 'dry_run' => true ) );
 		$this->assertNotWPError( $preview, 'a preview never waits for approval' );
 		$this->assertSame( 1, $preview['replaced'] );
-		$this->assertSame( 'harbormaster_count_mismatch', $this->ability( 'replace-in-post', array( 'post_id' => $live, 'find' => 'w(or)ld', 'replace' => 'there', 'regex' => true, 'expected_count' => 2 ) )->get_error_code() );
-		$this->assertSame( 'harbormaster_unsafe_pattern', $this->ability( 'replace-in-post', array( 'post_id' => $live, 'find' => str_repeat( 'a', 301 ), 'regex' => true ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_count_mismatch', $this->ability( 'replace-in-post', array( 'post_id' => $live, 'find' => 'w(or)ld', 'replace' => 'there', 'regex' => true, 'expected_count' => 2 ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_unsafe_pattern', $this->ability( 'replace-in-post', array( 'post_id' => $live, 'find' => str_repeat( 'a', 301 ), 'regex' => true ) )->get_error_code() );
 		foreach ( array( false, true ) as $regex ) {
 			$this->assertTrue( $this->approval_needed( $this->ability( 'replace-in-post', array( 'post_id' => $live, 'find' => $regex ? 'w(or)ld' : 'world', 'replace' => 'there', 'regex' => $regex ) ) ), 'live post, regex ' . (int) $regex );
 		}
@@ -539,12 +539,12 @@ class Test_Approval_Modes extends TestCase {
 
 		Settings::update( array( 'kill_switch' => true ) );
 		$result = $this->ability( 'replace-in-post', $input );
-		$this->assertSame( 'harbormaster_kill_switch', $result->get_error_code() );
-		$this->assertSame( 'harbormaster_kill_switch', $this->ability( 'replace-in-post', array_merge( $input, array( 'dry_run' => true ) ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_kill_switch', $result->get_error_code() );
+		$this->assertSame( 'site_switchboard_kill_switch', $this->ability( 'replace-in-post', array_merge( $input, array( 'dry_run' => true ) ) )->get_error_code() );
 		Settings::update( array( 'kill_switch' => false ) );
 
 		Settings::update( array( 'read_only_mode' => true ) );
-		$this->assertSame( 'harbormaster_forbidden', $this->ability( 'replace-in-post', $input )->get_error_code() );
+		$this->assertSame( 'site_switchboard_forbidden', $this->ability( 'replace-in-post', $input )->get_error_code() );
 		Settings::update( array( 'read_only_mode' => false ) );
 
 		Settings::update( array( 'writes_per_session' => 1 ) );
@@ -554,12 +554,12 @@ class Test_Approval_Modes extends TestCase {
 				'session_id' => 'agent-session',
 				'client_id'  => 'app-password',
 				'user_id'    => $this->admin_id,
-				'ability'    => 'harbormaster/update-post',
+				'ability'    => 'site-switchboard/update-post',
 				'created_at' => gmdate( 'Y-m-d H:i:s' ),
 			)
 		);
 		$limited = $this->ability( 'replace-in-post', $input );
-		$this->assertSame( 'harbormaster_rate_limited', $limited->get_error_code() );
+		$this->assertSame( 'site_switchboard_rate_limited', $limited->get_error_code() );
 		$this->assertSame( 1, $this->count_rows( 'approvals' ), 'a refused call asks for no approval' );
 		$this->assertSame( 'Hello', get_post( $draft )->post_content );
 	}

@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Auth;
+namespace RebelCode\SiteSwitchboard\Auth;
 
 defined( 'ABSPATH' ) || exit;
 

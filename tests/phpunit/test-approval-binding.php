@@ -1,20 +1,20 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Admin\Screens\Actions;
-use RebelCode\Harbormaster\Profiles\Presets;
-use RebelCode\Harbormaster\Profiles\Profiles;
-use RebelCode\Harbormaster\Profiles\Repository;
-use RebelCode\Harbormaster\Safety\Context;
-use RebelCode\Harbormaster\Safety\ExecutionGate;
-use RebelCode\Harbormaster\Safety\Grants;
-use RebelCode\Harbormaster\Safety\Guard;
-use RebelCode\Harbormaster\Safety\GuardException;
-use RebelCode\Harbormaster\Safety\Journal;
-use RebelCode\Harbormaster\Safety\StateVersion;
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Admin\Screens\Actions;
+use RebelCode\SiteSwitchboard\Profiles\Presets;
+use RebelCode\SiteSwitchboard\Profiles\Profiles;
+use RebelCode\SiteSwitchboard\Profiles\Repository;
+use RebelCode\SiteSwitchboard\Safety\Context;
+use RebelCode\SiteSwitchboard\Safety\ExecutionGate;
+use RebelCode\SiteSwitchboard\Safety\Grants;
+use RebelCode\SiteSwitchboard\Safety\Guard;
+use RebelCode\SiteSwitchboard\Safety\GuardException;
+use RebelCode\SiteSwitchboard\Safety\Journal;
+use RebelCode\SiteSwitchboard\Safety\StateVersion;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Settings;
 
 /**
  * An approval covers one call, by one connection and session, for the object
@@ -85,7 +85,7 @@ class Test_Approval_Binding extends TestCase {
 	 */
 	private function ability( string $name, array $input ) {
 		Guard::end_call();
-		$ability = wp_get_ability( 'harbormaster/' . $name );
+		$ability = wp_get_ability( 'site-switchboard/' . $name );
 		$this->assertNotNull( $ability, $name . ' is registered' );
 		return $ability->execute( $input );
 	}
@@ -96,10 +96,10 @@ class Test_Approval_Binding extends TestCase {
 		$this->profile();
 		Context::set( new Context( 'tier-a', 'app-password', $this->admin_id, 'cred' ) );
 		$input    = array( 'post_id' => 4, 'title' => 'x' );
-		$approval = $this->approve( $this->asks( 'harbormaster/update-post', $input, false ) );
+		$approval = $this->approve( $this->asks( 'site-switchboard/update-post', $input, false ) );
 		$this->assertSame( 'low', Guard::get_approval( $approval )['tier'] );
 
-		$again = $this->asks( 'harbormaster/update-post', $input, true );
+		$again = $this->asks( 'site-switchboard/update-post', $input, true );
 		$this->assertNotNull( $again, 'the destructive repeat is held' );
 		$this->assertNotSame( $approval, (int) $again->approval_id() );
 		$this->assertSame( Guard::STATUS_EXPIRED, $this->status( $approval ), 'the low-risk approval is spent' );
@@ -111,8 +111,8 @@ class Test_Approval_Binding extends TestCase {
 		$this->profile();
 		Context::set( new Context( 'tier-b', 'app-password', $this->admin_id, 'cred' ) );
 		$input    = array( 'post_id' => 5, 'title' => 'y' );
-		$approval = $this->approve( $this->asks( 'harbormaster/update-post', $input, true ) );
-		$this->assertNull( $this->asks( 'harbormaster/update-post', $input, false ) );
+		$approval = $this->approve( $this->asks( 'site-switchboard/update-post', $input, true ) );
+		$this->assertNull( $this->asks( 'site-switchboard/update-post', $input, false ) );
 		$this->assertSame( Guard::STATUS_EXECUTED, $this->status( $approval ) );
 	}
 
@@ -120,8 +120,8 @@ class Test_Approval_Binding extends TestCase {
 		$this->profile();
 		Context::set( new Context( 'forced', 'app-password', $this->admin_id, 'cred' ) );
 		$input    = array( 'post_id' => 6 );
-		$approval = $this->approve( $this->asks( 'harbormaster/delete-post', $input, true ) );
-		$this->assertNotNull( $this->asks( 'harbormaster/delete-post', $input, true, true ) );
+		$approval = $this->approve( $this->asks( 'site-switchboard/delete-post', $input, true ) );
+		$this->assertNotNull( $this->asks( 'site-switchboard/delete-post', $input, true, true ) );
 		$this->assertSame( Guard::STATUS_EXPIRED, $this->status( $approval ) );
 	}
 
@@ -129,19 +129,19 @@ class Test_Approval_Binding extends TestCase {
 		$first = $this->profile( 'ask-all-writes', 'First' );
 		Context::set( new Context( 'sess-1', 'app-password', $this->admin_id, 'cred' ) );
 		$input    = array( 'post_id' => 7, 'title' => 'z' );
-		$approval = $this->approve( $this->asks( 'harbormaster/update-post', $input, false ) );
+		$approval = $this->approve( $this->asks( 'site-switchboard/update-post', $input, false ) );
 
 		Context::set( new Context( 'sess-2', 'app-password', $this->admin_id, 'cred' ) );
-		$this->assertNotNull( $this->asks( 'harbormaster/update-post', $input, false ), 'another session of the same connection asks again' );
+		$this->assertNotNull( $this->asks( 'site-switchboard/update-post', $input, false ), 'another session of the same connection asks again' );
 		$this->assertSame( Guard::STATUS_APPROVED, $this->status( $approval ), 'and leaves the approval alone' );
 
 		$this->profile( 'ask-all-writes', 'Second' );
 		Context::set( new Context( 'sess-1', 'app-password', $this->admin_id, 'cred' ) );
-		$this->assertNotNull( $this->asks( 'harbormaster/update-post', $input, false ), 'another profile asks again' );
+		$this->assertNotNull( $this->asks( 'site-switchboard/update-post', $input, false ), 'another profile asks again' );
 		$this->assertSame( Guard::STATUS_APPROVED, $this->status( $approval ) );
 
 		Profiles::activate( $first );
-		$this->assertNull( $this->asks( 'harbormaster/update-post', $input, false ), 'control: the session it was asked in can use it' );
+		$this->assertNull( $this->asks( 'site-switchboard/update-post', $input, false ), 'control: the session it was asked in can use it' );
 		$this->assertSame( Guard::STATUS_EXECUTED, $this->status( $approval ) );
 	}
 
@@ -162,7 +162,7 @@ class Test_Approval_Binding extends TestCase {
 		} elseif ( 'app' === $via ) {
 			$GLOBALS['wp_rest_application_password_uuid'] = 'uuid-binding-test';
 		}
-		$request = new \WP_REST_Request( 'POST', '/harbormaster/mcp' );
+		$request = new \WP_REST_Request( 'POST', '/site-switchboard/mcp' );
 		$request->set_header( 'Mcp-Session-Id', $session );
 		$context = Context::from_request( $request );
 		$_COOKIE = array();
@@ -179,14 +179,14 @@ class Test_Approval_Binding extends TestCase {
 			$input = array( 'post_id' => 40, 'title' => $asked );
 
 			Context::set( $asker );
-			$approval = $this->approve( $this->asks( 'harbormaster/update-post', $input, false ) );
+			$approval = $this->approve( $this->asks( 'site-switchboard/update-post', $input, false ) );
 
 			Context::set( $this->request_context( $other ) );
-			$this->assertNotNull( $this->asks( 'harbormaster/update-post', $input, false ), "{$asked} approval, {$other} call" );
+			$this->assertNotNull( $this->asks( 'site-switchboard/update-post', $input, false ), "{$asked} approval, {$other} call" );
 			$this->assertSame( Guard::STATUS_APPROVED, $this->status( $approval ), "{$asked}: the approval is left alone" );
 
 			Context::set( $this->request_context( $asked ) );
-			$this->assertNull( $this->asks( 'harbormaster/update-post', $input, false ), "control: a later {$asked} call uses it" );
+			$this->assertNull( $this->asks( 'site-switchboard/update-post', $input, false ), "control: a later {$asked} call uses it" );
 			$this->assertSame( Guard::STATUS_EXECUTED, $this->status( $approval ) );
 		}
 	}
@@ -199,15 +199,15 @@ class Test_Approval_Binding extends TestCase {
 
 		$input = array( 'post_id' => 41, 'title' => 'none' );
 		Context::set( $first );
-		$approval = $this->approve( $this->asks( 'harbormaster/update-post', $input, false ) );
+		$approval = $this->approve( $this->asks( 'site-switchboard/update-post', $input, false ) );
 
 		foreach ( array( $this->request_context( 'none' ), new Context( 'same-label', 'app-password', $this->admin_id ) ) as $other ) {
 			Context::set( $other );
-			$this->assertNotNull( $this->asks( 'harbormaster/update-post', $input, false ) );
+			$this->assertNotNull( $this->asks( 'site-switchboard/update-post', $input, false ) );
 			$this->assertSame( Guard::STATUS_APPROVED, $this->status( $approval ) );
 		}
 		Context::set( $first );
-		$this->assertNull( $this->asks( 'harbormaster/update-post', $input, false ), 'control: the same request context uses it' );
+		$this->assertNull( $this->asks( 'site-switchboard/update-post', $input, false ), 'control: the same request context uses it' );
 	}
 
 	/* State ------------------------------------------------------------------ */
@@ -219,7 +219,7 @@ class Test_Approval_Binding extends TestCase {
 		$input   = array( 'post_id' => $post_id, 'title' => 'Agent title' );
 
 		$held = $this->ability( 'update-post', $input );
-		$this->assertSame( 'harbormaster_approval_required', $held->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $held->get_error_code() );
 		$approval = (int) $held->get_error_data()['approval_id'];
 		$this->assertNotSame( '', Guard::get_approval( $approval )['state_version'] );
 		$this->assertTrue( Guard::decide( $approval, Guard::STATUS_APPROVED, $this->admin_id ) );
@@ -233,7 +233,7 @@ class Test_Approval_Binding extends TestCase {
 
 		$again = $this->ability( 'update-post', $input );
 		$this->assertWPError( $again );
-		$this->assertSame( 'harbormaster_approval_required', $again->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $again->get_error_code() );
 		$this->assertSame( 'Someone retitled it after the approval', get_post( $post_id )->post_title );
 		$this->assertSame( Guard::STATUS_EXPIRED, $this->status( $approval ) );
 
@@ -244,7 +244,7 @@ class Test_Approval_Binding extends TestCase {
 
 	public function test_replace_in_post_is_bound_to_the_post_too(): void {
 		$post_id = self::factory()->post->create( array( 'post_content' => 'one' ) );
-		$before  = StateVersion::of( 'harbormaster/replace-in-post', array( 'post_id' => $post_id ) );
+		$before  = StateVersion::of( 'site-switchboard/replace-in-post', array( 'post_id' => $post_id ) );
 		$this->assertNotSame( '', $before );
 		wp_update_post(
 			array(
@@ -252,28 +252,28 @@ class Test_Approval_Binding extends TestCase {
 				'post_content' => 'two',
 			)
 		);
-		$this->assertNotSame( $before, StateVersion::of( 'harbormaster/replace-in-post', array( 'post_id' => $post_id ) ) );
-		$this->assertSame( '', StateVersion::of( 'harbormaster/delete-thing', array( 'post_id' => $post_id ) ), 'abilities without a version have none' );
+		$this->assertNotSame( $before, StateVersion::of( 'site-switchboard/replace-in-post', array( 'post_id' => $post_id ) ) );
+		$this->assertSame( '', StateVersion::of( 'site-switchboard/delete-thing', array( 'post_id' => $post_id ) ), 'abilities without a version have none' );
 	}
 
 	public function test_a_post_approval_ignores_meta_and_fields_the_call_does_not_touch(): void {
 		$this->profile();
 		Context::set( new Context( 'narrow', 'app-password', $this->admin_id, 'cred' ) );
 		$post_id = self::factory()->post->create( array( 'post_title' => 'Original', 'post_status' => 'draft' ) );
-		update_post_meta( $post_id, 'harbormaster_bind_views', 1 );
-		update_post_meta( $post_id, 'harbormaster_bind_colour', 'red' );
+		update_post_meta( $post_id, 'site_switchboard_bind_views', 1 );
+		update_post_meta( $post_id, 'site_switchboard_bind_colour', 'red' );
 
 		$cases = array(
 			'title'      => array( array( 'title' => 'Agent title' ), 'post_title' ),
-			'meta'       => array( array( 'meta' => array( 'harbormaster_bind_colour' => 'blue' ) ), 'harbormaster_bind_colour' ),
+			'meta'       => array( array( 'meta' => array( 'site_switchboard_bind_colour' => 'blue' ) ), 'site_switchboard_bind_colour' ),
 			'replace-in' => array( array( 'find' => 'Original', 'replace' => 'New' ), 'post_title' ),
 		);
 		foreach ( $cases as $label => list( $change, $touched ) ) {
-			$ability = 'replace-in' === $label ? 'harbormaster/replace-in-post' : 'harbormaster/update-post';
+			$ability = 'replace-in' === $label ? 'site-switchboard/replace-in-post' : 'site-switchboard/update-post';
 			$input   = array_merge( array( 'post_id' => $post_id ), $change, 'replace-in' === $label ? array( 'fields' => array( 'title' ) ) : array() );
 			$before  = StateVersion::of( $ability, $input );
 
-			update_post_meta( $post_id, 'harbormaster_bind_views', (int) get_post_meta( $post_id, 'harbormaster_bind_views', true ) + 1 );
+			update_post_meta( $post_id, 'site_switchboard_bind_views', (int) get_post_meta( $post_id, 'site_switchboard_bind_views', true ) + 1 );
 			$this->assertSame( $before, StateVersion::of( $ability, $input ), "{$label}: a view counter leaves it" );
 
 			if ( 'post_title' === $touched ) {
@@ -286,42 +286,42 @@ class Test_Approval_Binding extends TestCase {
 		}
 
 		$input    = array( 'post_id' => $post_id, 'title' => 'Approved title' );
-		$approval = $this->approve( $this->asks( 'harbormaster/update-post', $input, false ) );
-		update_post_meta( $post_id, 'harbormaster_bind_views', 99 );
-		$this->assertNull( $this->asks( 'harbormaster/update-post', $input, false ), 'the approval survives a view counter' );
+		$approval = $this->approve( $this->asks( 'site-switchboard/update-post', $input, false ) );
+		update_post_meta( $post_id, 'site_switchboard_bind_views', 99 );
+		$this->assertNull( $this->asks( 'site-switchboard/update-post', $input, false ), 'the approval survives a view counter' );
 		$this->assertSame( Guard::STATUS_EXECUTED, $this->status( $approval ) );
 	}
 
 	public function test_a_post_approval_always_covers_status_and_resolves_taxonomy_names(): void {
 		$post_id = self::factory()->post->create( array( 'post_title' => 'Draft', 'post_status' => 'draft' ) );
 		$input   = array( 'post_id' => $post_id, 'title' => 'Agent title' );
-		$before  = StateVersion::of( 'harbormaster/update-post', $input );
+		$before  = StateVersion::of( 'site-switchboard/update-post', $input );
 		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_status' => 'publish' ), array( 'ID' => $post_id ) );
 		clean_post_cache( $post_id );
-		$this->assertNotSame( $before, StateVersion::of( 'harbormaster/update-post', $input ), 'publishing the draft in between expires it' );
+		$this->assertNotSame( $before, StateVersion::of( 'site-switchboard/update-post', $input ), 'publishing the draft in between expires it' );
 
 		$cat = self::factory()->category->create();
 		foreach ( array( 'Category', ' category', 'category' ) as $name ) {
 			$terms  = array( 'post_id' => $post_id, 'terms' => array( $name => array( $cat ) ) );
-			$before = StateVersion::of( 'harbormaster/update-post', $terms );
-			update_post_meta( $post_id, 'harbormaster_bind_views', wp_rand() );
-			$this->assertSame( $before, StateVersion::of( 'harbormaster/update-post', $terms ), "{$name}: a view counter leaves it" );
+			$before = StateVersion::of( 'site-switchboard/update-post', $terms );
+			update_post_meta( $post_id, 'site_switchboard_bind_views', wp_rand() );
+			$this->assertSame( $before, StateVersion::of( 'site-switchboard/update-post', $terms ), "{$name}: a view counter leaves it" );
 			wp_set_object_terms( $post_id, array( (int) $cat ), 'category', true );
 			wp_remove_object_terms( $post_id, 1, 'category' );
 			wp_set_object_terms( $post_id, array( wp_rand( 1000, 9999 ) . '-tag' ), 'post_tag' );
-			$moved = StateVersion::of( 'harbormaster/update-post', $terms );
+			$moved = StateVersion::of( 'site-switchboard/update-post', $terms );
 			wp_set_object_terms( $post_id, array(), 'category' );
-			$this->assertNotSame( $moved, StateVersion::of( 'harbormaster/update-post', $terms ), "{$name}: the category's terms are bound" );
+			$this->assertNotSame( $moved, StateVersion::of( 'site-switchboard/update-post', $terms ), "{$name}: the category's terms are bound" );
 		}
 
 		$unknown = array( 'post_id' => $post_id, 'terms' => array( 'no_such_taxonomy' => array( 1 ) ) );
-		$before  = StateVersion::of( 'harbormaster/update-post', $unknown );
-		update_post_meta( $post_id, 'harbormaster_bind_views', 'unresolved' );
-		$this->assertNotSame( $before, StateVersion::of( 'harbormaster/update-post', $unknown ), 'an unknown taxonomy binds the whole post' );
+		$before  = StateVersion::of( 'site-switchboard/update-post', $unknown );
+		update_post_meta( $post_id, 'site_switchboard_bind_views', 'unresolved' );
+		$this->assertNotSame( $before, StateVersion::of( 'site-switchboard/update-post', $unknown ), 'an unknown taxonomy binds the whole post' );
 	}
 
 	public function test_a_product_approval_covers_every_price_or_stock_field_once_one_is_touched(): void {
-		$this->assertNotNull( wp_get_ability( 'harbormaster/update-woo-product-price' ) );
+		$this->assertNotNull( wp_get_ability( 'site-switchboard/update-woo-product-price' ) );
 		$product = new \WC_Product_Simple();
 		$product->set_name( 'Desk' );
 		$product->set_regular_price( '50.00' );
@@ -332,18 +332,18 @@ class Test_Approval_Binding extends TestCase {
 		$price = array( 'product_id' => $id, 'regular_price' => '55.00' );
 		$stock = array( 'product_id' => $id, 'stock_quantity' => 3 );
 
-		$before = StateVersion::of( 'harbormaster/update-woo-product-price', $price );
+		$before = StateVersion::of( 'site-switchboard/update-woo-product-price', $price );
 		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->postmeta, array( 'meta_value' => '40.00' ), array( 'post_id' => $id, 'meta_key' => '_sale_price' ) );
 		if ( 0 === $GLOBALS['wpdb']->rows_affected ) {
 			add_post_meta( $id, '_sale_price', '40.00' );
 		}
 		wp_cache_flush();
-		$this->assertNotSame( $before, StateVersion::of( 'harbormaster/update-woo-product-price', $price ), 'a sale price set in between expires a regular price approval' );
+		$this->assertNotSame( $before, StateVersion::of( 'site-switchboard/update-woo-product-price', $price ), 'a sale price set in between expires a regular price approval' );
 
-		$before = StateVersion::of( 'harbormaster/update-woo-product-stock', $stock );
+		$before = StateVersion::of( 'site-switchboard/update-woo-product-stock', $stock );
 		update_post_meta( $id, '_backorders', 'notify' );
 		wp_cache_flush();
-		$this->assertNotSame( $before, StateVersion::of( 'harbormaster/update-woo-product-stock', $stock ), 'backorders changed in between expire a stock approval' );
+		$this->assertNotSame( $before, StateVersion::of( 'site-switchboard/update-woo-product-stock', $stock ), 'backorders changed in between expire a stock approval' );
 	}
 
 	public function test_a_product_approval_is_bound_to_the_fields_the_call_changes(): void {
@@ -357,17 +357,17 @@ class Test_Approval_Binding extends TestCase {
 			'product_id'    => $product->get_id(),
 			'regular_price' => '22.00',
 		);
-		$this->assertNotNull( wp_get_ability( 'harbormaster/update-woo-product-price' ) );
-		$before = StateVersion::of( 'harbormaster/update-woo-product-price', $input );
+		$this->assertNotNull( wp_get_ability( 'site-switchboard/update-woo-product-price' ) );
+		$before = StateVersion::of( 'site-switchboard/update-woo-product-price', $input );
 		$this->assertNotSame( '', $before );
 
 		wc_update_product_stock( $product, 9 );
-		$this->assertSame( $before, StateVersion::of( 'harbormaster/update-woo-product-price', $input ), 'a sale moving the stock leaves a price approval' );
+		$this->assertSame( $before, StateVersion::of( 'site-switchboard/update-woo-product-price', $input ), 'a sale moving the stock leaves a price approval' );
 
 		$fresh = wc_get_product( $product->get_id() );
 		$fresh->set_regular_price( '21.00' );
 		$fresh->save();
-		$this->assertNotSame( $before, StateVersion::of( 'harbormaster/update-woo-product-price', $input ), 'a price change expires it' );
+		$this->assertNotSame( $before, StateVersion::of( 'site-switchboard/update-woo-product-price', $input ), 'a price change expires it' );
 	}
 
 	public function test_other_plugins_can_bind_their_approvals_to_state(): void {
@@ -375,7 +375,7 @@ class Test_Approval_Binding extends TestCase {
 		Context::set( new Context( 'filter', 'app-password', $this->admin_id, 'cred' ) );
 		$version = 'v1';
 		add_filter(
-			'harbormaster_approval_state_version',
+			'site_switchboard_approval_state_version',
 			static function ( $current, $ability ) use ( &$version ) {
 				return 'other/edit-thing' === $ability ? $version : $current;
 			},
@@ -411,7 +411,7 @@ class Test_Approval_Binding extends TestCase {
 		$input = array( 'order_id' => $id, 'amount' => '20.00' );
 
 		$held = $this->ability( 'create-woo-refund', $input );
-		$this->assertSame( 'harbormaster_approval_required', $held->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $held->get_error_code() );
 		$approval = (int) $held->get_error_data()['approval_id'];
 		$this->assertTrue( Guard::decide( $approval, Guard::STATUS_APPROVED, $this->admin_id ) );
 
@@ -425,7 +425,7 @@ class Test_Approval_Binding extends TestCase {
 
 		$again = $this->ability( 'create-woo-refund', $input );
 		$this->assertWPError( $again );
-		$this->assertSame( 'harbormaster_approval_required', $again->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $again->get_error_code() );
 		$this->assertCount( 1, wc_get_order( $id )->get_refunds(), 'only the manual refund exists' );
 		$this->assertSame( Guard::STATUS_EXPIRED, $this->status( $approval ) );
 
@@ -437,11 +437,11 @@ class Test_Approval_Binding extends TestCase {
 	public function test_woo_writes_carry_a_state_version(): void {
 		$order = $this->woo_order();
 		$id    = $order->get_id();
-		$state = StateVersion::of( 'harbormaster/update-woo-order-status', array( 'order_id' => $id ) );
+		$state = StateVersion::of( 'site-switchboard/update-woo-order-status', array( 'order_id' => $id ) );
 		$this->assertNotSame( '', $state );
 		$order->set_status( 'on-hold' );
 		$order->save();
-		$this->assertNotSame( $state, StateVersion::of( 'harbormaster/update-woo-order-status', array( 'order_id' => $id ) ) );
+		$this->assertNotSame( $state, StateVersion::of( 'site-switchboard/update-woo-order-status', array( 'order_id' => $id ) ) );
 
 		$product = new \WC_Product_Simple();
 		$product->set_name( 'Mug' );
@@ -449,27 +449,27 @@ class Test_Approval_Binding extends TestCase {
 		$product->save();
 		$pid = $product->get_id();
 		foreach ( array( 'update-woo-product', 'update-woo-product-price', 'update-woo-product-stock', 'update-woo-product-status' ) as $name ) {
-			$this->assertNotSame( '', StateVersion::of( 'harbormaster/' . $name, array( 'product_id' => $pid ) ), $name );
+			$this->assertNotSame( '', StateVersion::of( 'site-switchboard/' . $name, array( 'product_id' => $pid ) ), $name );
 		}
 		$price  = array(
 			'product_id'    => $pid,
 			'regular_price' => '30.00',
 		);
-		$before = StateVersion::of( 'harbormaster/update-woo-product', $price );
+		$before = StateVersion::of( 'site-switchboard/update-woo-product', $price );
 		$product->set_regular_price( '25.00' );
 		$product->save();
-		$this->assertNotSame( $before, StateVersion::of( 'harbormaster/update-woo-product', $price ) );
+		$this->assertNotSame( $before, StateVersion::of( 'site-switchboard/update-woo-product', $price ) );
 
 		$coupon = new \WC_Coupon();
 		$coupon->set_code( 'bind-' . wp_rand() );
 		$coupon->set_discount_type( 'percent' );
 		$coupon->set_amount( '5' );
 		$coupon->save();
-		$before = StateVersion::of( 'harbormaster/update-woo-coupon', array( 'coupon_id' => $coupon->get_id() ) );
+		$before = StateVersion::of( 'site-switchboard/update-woo-coupon', array( 'coupon_id' => $coupon->get_id() ) );
 		$this->assertNotSame( '', $before );
 		$coupon->set_amount( '50' );
 		$coupon->save();
-		$this->assertNotSame( $before, StateVersion::of( 'harbormaster/update-woo-coupon', array( 'coupon_id' => $coupon->get_id() ) ) );
+		$this->assertNotSame( $before, StateVersion::of( 'site-switchboard/update-woo-coupon', array( 'coupon_id' => $coupon->get_id() ) ) );
 	}
 
 	public function test_a_media_upload_approval_is_bound_to_the_file_bytes(): void {
@@ -477,14 +477,14 @@ class Test_Approval_Binding extends TestCase {
 		Context::set( new Context( 'upload', 'app-password', $this->admin_id, 'cred' ) );
 		$input = array( 'filename' => 'dot.png', 'data' => self::PNG );
 		$held  = $this->ability( 'upload-media', $input );
-		$this->assertSame( 'harbormaster_approval_required', $held->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $held->get_error_code() );
 		$approval = (int) $held->get_error_data()['approval_id'];
 		$this->assertTrue( Guard::decide( $approval, Guard::STATUS_APPROVED, $this->admin_id ) );
 		$this->assertArrayHasKey( 'data_sha256', json_decode( (string) Guard::get_approval( $approval )['input'], true ) );
 
 		$swapped = $this->ability( 'upload-media', array( 'filename' => 'dot.png', 'data' => base64_encode( 'GIF89a different bytes' ) ) );
 		$this->assertWPError( $swapped );
-		$this->assertSame( 'harbormaster_approval_required', $swapped->get_error_code(), 'other bytes under the same name need their own approval' );
+		$this->assertSame( 'site_switchboard_approval_required', $swapped->get_error_code(), 'other bytes under the same name need their own approval' );
 		$this->assertSame( Guard::STATUS_APPROVED, $this->status( $approval ) );
 	}
 
@@ -496,10 +496,10 @@ class Test_Approval_Binding extends TestCase {
 	 */
 	private function in_flight( string $session_a, string $session_b ): ?GuardException {
 		Context::set( new Context( $session_a, 'app-password', $this->admin_id ) );
-		Guard::check( 'harbormaster/update-post', array( 'n' => 1 ), false );
+		Guard::check( 'site-switchboard/update-post', array( 'n' => 1 ), false );
 		Context::set( new Context( $session_b, 'app-password', $this->admin_id ) );
 		try {
-			Guard::check( 'harbormaster/update-post', array( 'n' => 2 ), false );
+			Guard::check( 'site-switchboard/update-post', array( 'n' => 2 ), false );
 		} catch ( GuardException $e ) {
 			return $e;
 		}
@@ -523,12 +523,12 @@ class Test_Approval_Binding extends TestCase {
 	public function test_a_call_that_ends_without_recording_a_change_gives_its_write_back(): void {
 		Settings::update( array( 'writes_per_session' => 1 ) );
 		Context::set( new Context( 'no-op', 'app-password', $this->admin_id ) );
-		Guard::check( 'harbormaster/update-post', array( 'n' => 1 ), false );
+		Guard::check( 'site-switchboard/update-post', array( 'n' => 1 ), false );
 		Guard::end_call();
-		$this->assertNull( $this->asks( 'harbormaster/update-post', array( 'n' => 2 ), false ) );
-		Journal::record( 'harbormaster/update-post', 'option', 'harbormaster_binding_test', null, array( 'exists' => true ) );
+		$this->assertNull( $this->asks( 'site-switchboard/update-post', array( 'n' => 2 ), false ) );
+		Journal::record( 'site-switchboard/update-post', 'option', 'site_switchboard_binding_test', null, array( 'exists' => true ) );
 		Guard::end_call();
-		$third = $this->asks( 'harbormaster/update-post', array( 'n' => 3 ), false );
+		$third = $this->asks( 'site-switchboard/update-post', array( 'n' => 3 ), false );
 		$this->assertNotNull( $third, 'a call that recorded its change keeps the write' );
 		$this->assertSame( GuardException::RATE_LIMITED, $third->reason() );
 	}
@@ -539,14 +539,14 @@ class Test_Approval_Binding extends TestCase {
 		$failing = ExecutionGate::watch_failures(
 			array(
 				'execute_callback' => static function () {
-					Guard::check( 'harbormaster/update-post', array( 'n' => 1 ), false );
-					return new \WP_Error( 'harbormaster_nope', 'Nothing changed.' );
+					Guard::check( 'site-switchboard/update-post', array( 'n' => 1 ), false );
+					return new \WP_Error( 'site_switchboard_nope', 'Nothing changed.' );
 				},
 			),
-			'harbormaster/update-post'
+			'site-switchboard/update-post'
 		);
 		$this->assertWPError( ( $failing['execute_callback'] )( array() ) );
-		$this->assertNull( $this->asks( 'harbormaster/update-post', array( 'n' => 2 ), false ), 'the allowance came back' );
+		$this->assertNull( $this->asks( 'site-switchboard/update-post', array( 'n' => 2 ), false ), 'the allowance came back' );
 	}
 
 	public function test_a_call_that_wrote_before_failing_keeps_its_write_used(): void {
@@ -555,12 +555,12 @@ class Test_Approval_Binding extends TestCase {
 		$partial = ExecutionGate::watch_failures(
 			array(
 				'execute_callback' => static function () {
-					Guard::check( 'harbormaster/update-post', array( 'n' => 1 ), false );
-					Journal::record( 'harbormaster/update-post', 'option', 'harbormaster_binding_test', null, array( 'exists' => true ) );
+					Guard::check( 'site-switchboard/update-post', array( 'n' => 1 ), false );
+					Journal::record( 'site-switchboard/update-post', 'option', 'site_switchboard_binding_test', null, array( 'exists' => true ) );
 					throw new \RuntimeException( 'Failed halfway.' );
 				},
 			),
-			'harbormaster/update-post'
+			'site-switchboard/update-post'
 		);
 		try {
 			( $partial['execute_callback'] )( array() );
@@ -568,7 +568,7 @@ class Test_Approval_Binding extends TestCase {
 		} catch ( \RuntimeException $e ) {
 			$this->assertSame( 'Failed halfway.', $e->getMessage() );
 		}
-		$next = $this->asks( 'harbormaster/update-post', array( 'n' => 2 ), false );
+		$next = $this->asks( 'site-switchboard/update-post', array( 'n' => 2 ), false );
 		$this->assertNotNull( $next );
 		$this->assertSame( GuardException::RATE_LIMITED, $next->reason() );
 	}
@@ -578,20 +578,20 @@ class Test_Approval_Binding extends TestCase {
 		$this->profile();
 		Context::set( new Context( 'held', 'app-password', $this->admin_id, 'cred' ) );
 		for ( $i = 0; $i < 3; $i++ ) {
-			$e = $this->asks( 'harbormaster/update-post', array( 'n' => $i ), false );
+			$e = $this->asks( 'site-switchboard/update-post', array( 'n' => $i ), false );
 			$this->assertSame( GuardException::APPROVAL_REQUIRED, $e->reason(), 'waiting for approval, not out of writes' );
 		}
 	}
 
 	public function test_the_per_minute_limit_is_counted_in_one_guarded_row(): void {
 		Settings::update( array( 'calls_per_minute' => 2 ) );
-		Guard::count_call( 'harbormaster/get-site-info' );
+		Guard::count_call( 'site-switchboard/get-site-info' );
 		Guard::end_call();
-		Guard::count_call( 'harbormaster/get-site-info' );
+		Guard::count_call( 'site-switchboard/get-site-info' );
 		Guard::end_call();
 		$this->assertSame( 1, $this->count_rows( 'counters', "bucket LIKE 'm:%'" ) );
 		try {
-			Guard::count_call( 'harbormaster/get-site-info' );
+			Guard::count_call( 'site-switchboard/get-site-info' );
 			$this->fail( 'The third call in the minute must be refused.' );
 		} catch ( GuardException $e ) {
 			$this->assertSame( GuardException::RATE_LIMITED, $e->reason() );
@@ -604,7 +604,7 @@ class Test_Approval_Binding extends TestCase {
 		$profile = $this->profile( 'trusted-session' );
 		$result  = Grants::start_run( $profile['id'], HOUR_IN_SECONDS, array( '', '<b></b>' ), $this->admin_id );
 		$this->assertWPError( $result );
-		$this->assertSame( 'harbormaster_run_abilities', $result->get_error_code() );
+		$this->assertSame( 'site_switchboard_run_abilities', $result->get_error_code() );
 		$this->assertSame( array(), Grants::active_runs( $profile['id'] ) );
 		$this->assertIsInt( Grants::start_run( $profile['id'], HOUR_IN_SECONDS, array(), $this->admin_id ), 'control: an empty list on purpose covers everything' );
 	}
@@ -643,7 +643,7 @@ class Test_Approval_Binding extends TestCase {
 		$wpdb->insert(
 			Schema::table( 'approvals' ),
 			array(
-				'ability'    => 'harbormaster/create-woo-refund',
+				'ability'    => 'site-switchboard/create-woo-refund',
 				'input'      => $input,
 				'status'     => Guard::STATUS_APPROVED,
 				'created_at' => gmdate( 'Y-m-d H:i:s' ),

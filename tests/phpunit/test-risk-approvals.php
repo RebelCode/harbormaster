@@ -1,22 +1,22 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Abilities\Write;
-use RebelCode\Harbormaster\Admin\Screens\ApprovalsScreen;
-use RebelCode\Harbormaster\Packs\Packs;
-use RebelCode\Harbormaster\Profiles\Presets;
-use RebelCode\Harbormaster\Profiles\Profiles;
-use RebelCode\Harbormaster\Profiles\Repository;
-use RebelCode\Harbormaster\Safety\CallGuard;
-use RebelCode\Harbormaster\Safety\Context;
-use RebelCode\Harbormaster\Safety\Grants;
-use RebelCode\Harbormaster\Safety\Guard;
-use RebelCode\Harbormaster\Safety\GuardException;
-use RebelCode\Harbormaster\Safety\Preview;
-use RebelCode\Harbormaster\Safety\Tier;
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Abilities\Write;
+use RebelCode\SiteSwitchboard\Admin\Screens\ApprovalsScreen;
+use RebelCode\SiteSwitchboard\Packs\Packs;
+use RebelCode\SiteSwitchboard\Profiles\Presets;
+use RebelCode\SiteSwitchboard\Profiles\Profiles;
+use RebelCode\SiteSwitchboard\Profiles\Repository;
+use RebelCode\SiteSwitchboard\Safety\CallGuard;
+use RebelCode\SiteSwitchboard\Safety\Context;
+use RebelCode\SiteSwitchboard\Safety\Grants;
+use RebelCode\SiteSwitchboard\Safety\Guard;
+use RebelCode\SiteSwitchboard\Safety\GuardException;
+use RebelCode\SiteSwitchboard\Safety\Preview;
+use RebelCode\SiteSwitchboard\Safety\Tier;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Settings;
 
 class Test_Risk_Approvals extends TestCase {
 
@@ -44,7 +44,7 @@ class Test_Risk_Approvals extends TestCase {
 	}
 
 	public function tear_down(): void {
-		foreach ( array( self::BRIDGED_WRITE, self::BRIDGED_DESTRUCTIVE, 'harbormaster/riskpack-reset', 'harbormaster/riskpack-wipe' ) as $name ) {
+		foreach ( array( self::BRIDGED_WRITE, self::BRIDGED_DESTRUCTIVE, 'site-switchboard/riskpack-reset', 'site-switchboard/riskpack-wipe' ) as $name ) {
 			if ( wp_has_ability( $name ) ) {
 				wp_unregister_ability( $name );
 			}
@@ -163,16 +163,16 @@ class Test_Risk_Approvals extends TestCase {
 	}
 
 	private function run_ability( string $name, array $input ) {
-		$ability = wp_get_ability( 'harbormaster/' . $name );
+		$ability = wp_get_ability( 'site-switchboard/' . $name );
 		$this->assertNotNull( $ability, $name );
 		return $ability->execute( $input );
 	}
 
 	public function test_tier_classification(): void {
-		$this->assertSame( Tier::LOW, Tier::classify( 'harbormaster/update-post', false, false ) );
-		$this->assertSame( Tier::DESTRUCTIVE, Tier::classify( 'harbormaster/delete-post', true, false ) );
-		$this->assertSame( Tier::ALWAYS, Tier::classify( 'harbormaster/create-woo-refund', true, true ) );
-		$this->assertSame( Tier::ALWAYS, Tier::classify( 'harbormaster/create-woo-refund', false, true ), 'forced wins over the destructive flag' );
+		$this->assertSame( Tier::LOW, Tier::classify( 'site-switchboard/update-post', false, false ) );
+		$this->assertSame( Tier::DESTRUCTIVE, Tier::classify( 'site-switchboard/delete-post', true, false ) );
+		$this->assertSame( Tier::ALWAYS, Tier::classify( 'site-switchboard/create-woo-refund', true, true ) );
+		$this->assertSame( Tier::ALWAYS, Tier::classify( 'site-switchboard/create-woo-refund', false, true ), 'forced wins over the destructive flag' );
 		$this->assertSame( Tier::BRIDGED, Tier::classify( 'other/tag', false, false ) );
 		$this->assertSame( Tier::ALWAYS, Tier::classify( 'other/purge', true, false ) );
 		$this->assertTrue( Tier::session_grantable( Tier::LOW ) );
@@ -207,12 +207,12 @@ class Test_Risk_Approvals extends TestCase {
 
 	public function test_the_refusal_offers_the_session_option_only_for_low_risk_calls(): void {
 		$this->use_profile( 'ask-all-writes' );
-		$low = $this->asks( 'harbormaster/update-post', false )->to_wp_error();
+		$low = $this->asks( 'site-switchboard/update-post', false )->to_wp_error();
 		$this->assertSame( array( 'once', 'session' ), $low->get_error_data()['approval_options'] );
 		$this->assertStringContainsString( 'approve this one, or approve all low-risk edits for this session', $low->get_error_message() );
 		$this->assertStringContainsString( 'up to ' . Grants::session_writes() . ' changes', $low->get_error_message() );
 
-		$destructive = $this->asks( 'harbormaster/delete-post', true )->to_wp_error();
+		$destructive = $this->asks( 'site-switchboard/delete-post', true )->to_wp_error();
 		$this->assertSame( array( 'once' ), $destructive->get_error_data()['approval_options'] );
 		$this->assertStringNotContainsString( 'low-risk edits for this session', $destructive->get_error_message() );
 		$this->assertStringContainsString( 'one at a time', $destructive->get_error_message() );
@@ -220,14 +220,14 @@ class Test_Risk_Approvals extends TestCase {
 
 	public function test_a_session_grant_covers_every_low_risk_tool_but_never_destructive_or_forced_calls(): void {
 		$this->use_profile( 'ask-all-writes' );
-		$this->assertTrue( $this->approve_session( $this->asks( 'harbormaster/update-post', false ) ) );
+		$this->assertTrue( $this->approve_session( $this->asks( 'site-switchboard/update-post', false ) ) );
 
 		foreach ( array( 'update-post', 'update-post-meta', 'create-term', 'update-seo', 'update-menu-item' ) as $name ) {
-			$this->assertNull( $this->asks( 'harbormaster/' . $name, false ), $name . ' is covered' );
+			$this->assertNull( $this->asks( 'site-switchboard/' . $name, false ), $name . ' is covered' );
 		}
-		$this->assertNotNull( $this->asks( 'harbormaster/delete-post', true ), 'destructive' );
-		$this->assertNotNull( $this->asks( 'harbormaster/update-post', true ), 'the same tool, called destructively' );
-		$this->assertNotNull( $this->asks( 'harbormaster/create-woo-refund', true, true ), 'forced' );
+		$this->assertNotNull( $this->asks( 'site-switchboard/delete-post', true ), 'destructive' );
+		$this->assertNotNull( $this->asks( 'site-switchboard/update-post', true ), 'the same tool, called destructively' );
+		$this->assertNotNull( $this->asks( 'site-switchboard/create-woo-refund', true, true ), 'forced' );
 		$this->assertSame( 1, $this->count_rows( 'grants', "kind = 'session' AND tier = 'low' AND ability = ''" ) );
 	}
 
@@ -236,11 +236,11 @@ class Test_Risk_Approvals extends TestCase {
 		Settings::update( array( 'bridge_public_abilities' => true ) );
 		$this->trust_third_party_abilities();
 		$this->use_profile( 'ask-all-writes' );
-		$this->assertTrue( $this->approve_session( $this->asks( 'harbormaster/update-post', false ) ) );
+		$this->assertTrue( $this->approve_session( $this->asks( 'site-switchboard/update-post', false ) ) );
 
-		$this->assertSame( 'harbormaster_approval_required', $this->bridged_code( self::BRIDGED_DESTRUCTIVE ), 'bridged destructive' );
-		$this->assertSame( 'harbormaster_approval_required', $this->bridged_code( self::BRIDGED_WRITE ), 'bridged non-destructive' );
-		$this->assertNull( $this->asks( 'harbormaster/update-post', false ), 'the grant itself still works' );
+		$this->assertSame( 'site_switchboard_approval_required', $this->bridged_code( self::BRIDGED_DESTRUCTIVE ), 'bridged destructive' );
+		$this->assertSame( 'site_switchboard_approval_required', $this->bridged_code( self::BRIDGED_WRITE ), 'bridged non-destructive' );
+		$this->assertNull( $this->asks( 'site-switchboard/update-post', false ), 'the grant itself still works' );
 	}
 
 	private function register_third_party_pack(): void {
@@ -252,7 +252,7 @@ class Test_Risk_Approvals extends TestCase {
 		$allowed         = static function () {
 			return current_user_can( 'edit_posts' );
 		};
-		$result          = harbormaster_register_pack(
+		$result          = site_switchboard_register_pack(
 			'riskpack',
 			array(
 				'api_version' => 1,
@@ -299,17 +299,17 @@ class Test_Risk_Approvals extends TestCase {
 
 	public function test_a_session_grant_never_covers_a_third_party_pack_write(): void {
 		$this->register_third_party_pack();
-		$this->assertTrue( Packs::is_third_party_ability( 'harbormaster/riskpack-reset' ) );
-		$this->assertSame( Tier::BRIDGED, Tier::classify( 'harbormaster/riskpack-reset', false, false ), 'not low risk even with a restore handler' );
-		$this->assertSame( Tier::ALWAYS, Tier::classify( 'harbormaster/riskpack-wipe', true, false ) );
-		$this->assertSame( Tier::LOW, Tier::classify( 'harbormaster/update-post-seo', false, false ), 'bundled packs stay low risk' );
+		$this->assertTrue( Packs::is_third_party_ability( 'site-switchboard/riskpack-reset' ) );
+		$this->assertSame( Tier::BRIDGED, Tier::classify( 'site-switchboard/riskpack-reset', false, false ), 'not low risk even with a restore handler' );
+		$this->assertSame( Tier::ALWAYS, Tier::classify( 'site-switchboard/riskpack-wipe', true, false ) );
+		$this->assertSame( Tier::LOW, Tier::classify( 'site-switchboard/update-post-seo', false, false ), 'bundled packs stay low risk' );
 
 		$this->use_profile( 'ask-all-writes' );
-		$this->assertTrue( $this->approve_session( $this->asks( 'harbormaster/update-post', false ) ) );
+		$this->assertTrue( $this->approve_session( $this->asks( 'site-switchboard/update-post', false ) ) );
 
 		$result = $this->run_ability( 'riskpack-reset', array( 'id' => 'a' ) );
 		$this->assertWPError( $result );
-		$this->assertSame( 'harbormaster_approval_required', $result->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $result->get_error_code() );
 		$this->assertSame( Tier::BRIDGED, $result->get_error_data()['approval_tier'] );
 		$this->assertSame( array( 'once' ), $result->get_error_data()['approval_options'] );
 		$this->assertFalse( Guard::decide( (int) $result->get_error_data()['approval_id'], 'approved', $this->admin_id, Guard::SCOPE_SESSION ) );
@@ -319,7 +319,7 @@ class Test_Risk_Approvals extends TestCase {
 		$wipe = $this->run_ability( 'riskpack-wipe', array( 'id' => 'a' ) );
 		$this->assertSame( Tier::ALWAYS, $wipe->get_error_data()['approval_tier'] );
 		$this->assertSame( 0, self::$pack_runs );
-		$this->assertNull( $this->asks( 'harbormaster/update-post', false ), 'the grant still covers our own low-risk edits' );
+		$this->assertNull( $this->asks( 'site-switchboard/update-post', false ), 'the grant still covers our own low-risk edits' );
 	}
 
 	public function test_only_low_risk_requests_can_be_approved_for_the_session(): void {
@@ -328,8 +328,8 @@ class Test_Risk_Approvals extends TestCase {
 		$this->trust_third_party_abilities();
 		$this->use_profile( 'ask-all-writes' );
 
-		$this->assertFalse( $this->approve_session( $this->asks( 'harbormaster/delete-post', true ) ), 'destructive' );
-		$this->assertFalse( $this->approve_session( $this->asks( 'harbormaster/create-woo-refund', true, true ) ), 'forced' );
+		$this->assertFalse( $this->approve_session( $this->asks( 'site-switchboard/delete-post', true ) ), 'destructive' );
+		$this->assertFalse( $this->approve_session( $this->asks( 'site-switchboard/create-woo-refund', true, true ) ), 'forced' );
 		foreach ( array( self::BRIDGED_DESTRUCTIVE, self::BRIDGED_WRITE ) as $name ) {
 			Guard::end_call();
 			$error = CallGuard::guard_ability( $name, array( 'item' => 'y' ) );
@@ -340,41 +340,41 @@ class Test_Risk_Approvals extends TestCase {
 
 	public function test_ask_mode_never_needs_a_grant_for_low_risk_and_destructive_calls_ask_each_time(): void {
 		$this->use_profile( 'ask' );
-		$this->assertNull( $this->asks( 'harbormaster/update-post', false ) );
-		$e = $this->asks( 'harbormaster/delete-post', true );
+		$this->assertNull( $this->asks( 'site-switchboard/update-post', false ) );
+		$e = $this->asks( 'site-switchboard/delete-post', true );
 		$this->assertSame( array( 'once' ), $e->options() );
 		$this->assertFalse( $this->approve_session( $e ) );
 		$this->assertTrue( Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id ) );
-		$this->assertNotNull( $this->asks( 'harbormaster/delete-post', true ), 'a once approval covers only its own call' );
+		$this->assertNotNull( $this->asks( 'site-switchboard/delete-post', true ), 'a once approval covers only its own call' );
 	}
 
 	public function test_the_grant_is_capped_by_number_of_calls(): void {
-		add_filter( 'harbormaster_session_grant_writes', static fn() => 3 );
+		add_filter( 'site_switchboard_session_grant_writes', static fn() => 3 );
 		$this->use_profile( 'ask-all-writes' );
-		$first = $this->asks( 'harbormaster/update-post', false, false, array( 'post_id' => 1 ) );
+		$first = $this->asks( 'site-switchboard/update-post', false, false, array( 'post_id' => 1 ) );
 		$this->assertTrue( $this->approve_session( $first ) );
 
-		$this->assertNull( $this->asks( 'harbormaster/update-post', false, false, array( 'post_id' => 1 ) ), 'the approved call itself does not use the grant' );
-		$this->assertNull( $this->asks( 'harbormaster/update-post', false ) );
-		$this->assertNull( $this->asks( 'harbormaster/create-term', false ) );
-		$this->assertNull( $this->asks( 'harbormaster/update-post', false ) );
-		$over = $this->asks( 'harbormaster/update-post', false );
+		$this->assertNull( $this->asks( 'site-switchboard/update-post', false, false, array( 'post_id' => 1 ) ), 'the approved call itself does not use the grant' );
+		$this->assertNull( $this->asks( 'site-switchboard/update-post', false ) );
+		$this->assertNull( $this->asks( 'site-switchboard/create-term', false ) );
+		$this->assertNull( $this->asks( 'site-switchboard/update-post', false ) );
+		$over = $this->asks( 'site-switchboard/update-post', false );
 		$this->assertNotNull( $over, 'the fourth covered call asks again' );
 		$this->assertStringContainsString( 'used all its changes', $over->getMessage() );
 		$this->assertSame( array( 'once', 'session' ), $over->options(), 'a new session approval can be given' );
 
 		$this->assertTrue( $this->approve_session( $over ) );
-		$this->assertNull( $this->asks( 'harbormaster/update-post', false ), 'a fresh grant covers again' );
+		$this->assertNull( $this->asks( 'site-switchboard/update-post', false ), 'a fresh grant covers again' );
 	}
 
 	public function test_a_pending_low_risk_request_is_not_reused_when_the_call_becomes_an_oversized_batch(): void {
 		$this->use_profile( 'ask-all-writes', 'sess-a', array( 'writes_per_session' => 5 ) );
 		$input = array( 'n' => 42 );
-		$small = $this->asks( 'harbormaster/update-post', false, false, $input );
+		$small = $this->asks( 'site-switchboard/update-post', false, false, $input );
 		$this->assertSame( array( 'once', 'session' ), $small->options() );
 
 		try {
-			Guard::check( 'harbormaster/update-post', $input, false, false, 9 );
+			Guard::check( 'site-switchboard/update-post', $input, false, false, 9 );
 			$this->fail( 'Expected an approval request.' );
 		} catch ( GuardException $big ) {
 			$this->assertNotSame( $small->approval_id(), $big->approval_id() );
@@ -394,21 +394,21 @@ class Test_Risk_Approvals extends TestCase {
 		$this->use_profile( 'ask-all-writes', 'sess-a', array( 'writes_per_session' => 20 ) );
 		$input = array( 'n' => 7 );
 		try {
-			Guard::check( 'harbormaster/update-post', $input, false, false, 4 );
+			Guard::check( 'site-switchboard/update-post', $input, false, false, 4 );
 			$this->fail( 'Expected an approval request.' );
 		} catch ( GuardException $e ) {
 			$this->assertTrue( Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id ) );
 		}
 
 		try {
-			Guard::check( 'harbormaster/update-post', $input, false, false, 5 );
+			Guard::check( 'site-switchboard/update-post', $input, false, false, 5 );
 			$this->fail( 'An approval for 4 must not cover 5.' );
 		} catch ( GuardException $larger ) {
 			$this->assertNotSame( $e->approval_id(), $larger->approval_id() );
 		}
 		$this->assertSame( Guard::STATUS_APPROVED, Guard::get_approval( (int) $e->approval_id() )['status'], 'still unused' );
 
-		Guard::check( 'harbormaster/update-post', $input, false, false, 4 );
+		Guard::check( 'site-switchboard/update-post', $input, false, false, 4 );
 		$this->assertSame( Guard::STATUS_EXECUTED, Guard::get_approval( (int) $e->approval_id() )['status'] );
 	}
 
@@ -424,13 +424,13 @@ class Test_Risk_Approvals extends TestCase {
 		Settings::update( array( 'approval_ttl' => 15 * MINUTE_IN_SECONDS ) );
 		$this->assertSame( 15 * MINUTE_IN_SECONDS, Grants::session_ttl() );
 		$this->use_profile( 'ask-all-writes' );
-		$this->assertTrue( $this->approve_session( $this->asks( 'harbormaster/update-post', false ) ) );
+		$this->assertTrue( $this->approve_session( $this->asks( 'site-switchboard/update-post', false ) ) );
 		$expires = (int) strtotime( (string) $wpdb->get_var( $wpdb->prepare( 'SELECT expires_at FROM %i', Schema::table( 'grants' ) ) ) . ' UTC' );
 		$this->assertEqualsWithDelta( time() + 15 * MINUTE_IN_SECONDS, $expires, 5 );
-		$this->assertNull( $this->asks( 'harbormaster/update-post', false ) );
+		$this->assertNull( $this->asks( 'site-switchboard/update-post', false ) );
 
 		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET expires_at = %s', Schema::table( 'grants' ), gmdate( 'Y-m-d H:i:s', time() - 5 ) ) );
-		$e = $this->asks( 'harbormaster/update-post', false );
+		$e = $this->asks( 'site-switchboard/update-post', false );
 		$this->assertNotNull( $e );
 		$this->assertStringNotContainsString( 'used all its changes', $e->getMessage() );
 
@@ -451,28 +451,28 @@ class Test_Risk_Approvals extends TestCase {
 				'session_id' => $context->grant_key(),
 				'user_id'    => $this->admin_id,
 				'client_id'  => 'app-password',
-				'ability'    => 'harbormaster/delete-post',
+				'ability'    => 'site-switchboard/delete-post',
 				'created_by' => $this->admin_id,
 				'created_at' => gmdate( 'Y-m-d H:i:s' ),
 				'expires_at' => gmdate( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS ),
 			)
 		);
 		$legacy = (int) $wpdb->insert_id;
-		$this->assertNotNull( $this->asks( 'harbormaster/delete-post', true ), 'an untagged row is not read as a tier grant' );
+		$this->assertNotNull( $this->asks( 'site-switchboard/delete-post', true ), 'an untagged row is not read as a tier grant' );
 
 		update_option( Schema::VERSION_OPTION, 6 );
 		Schema::maybe_upgrade();
 		$this->assertSame( Schema::VERSION, (int) get_option( Schema::VERSION_OPTION ) );
 		$this->assertSame( Grants::TIER_TOOL, $wpdb->get_var( $wpdb->prepare( 'SELECT tier FROM %i WHERE id = %d', $table, $legacy ) ) );
 
-		$this->assertNull( $this->asks( 'harbormaster/delete-post', true ), 'the old grant still covers its tool' );
-		$this->assertNull( $this->asks( 'harbormaster/delete-post', true ), 'with no cap, as before' );
-		$this->assertNotNull( $this->asks( 'harbormaster/delete-term', true ), 'and only that tool' );
-		$this->assertNotNull( $this->asks( 'harbormaster/delete-post', true, true ), 'never a forced call' );
+		$this->assertNull( $this->asks( 'site-switchboard/delete-post', true ), 'the old grant still covers its tool' );
+		$this->assertNull( $this->asks( 'site-switchboard/delete-post', true ), 'with no cap, as before' );
+		$this->assertNotNull( $this->asks( 'site-switchboard/delete-term', true ), 'and only that tool' );
+		$this->assertNotNull( $this->asks( 'site-switchboard/delete-post', true, true ), 'never a forced call' );
 		$this->assertSame( 0, (int) $wpdb->get_var( $wpdb->prepare( 'SELECT writes FROM %i WHERE id = %d', $table, $legacy ) ) );
 
 		$wpdb->query( $wpdb->prepare( 'UPDATE %i SET expires_at = %s WHERE id = %d', $table, gmdate( 'Y-m-d H:i:s', time() - 5 ), $legacy ) );
-		$this->assertNotNull( $this->asks( 'harbormaster/delete-post', true ), 'until it expires' );
+		$this->assertNotNull( $this->asks( 'site-switchboard/delete-post', true ), 'until it expires' );
 	}
 
 	public function test_refund_preview_shows_what_will_happen(): void {
@@ -480,7 +480,7 @@ class Test_Risk_Approvals extends TestCase {
 		$this->use_profile( 'ask' );
 
 		$result = $this->run_ability( 'create-woo-refund', array( 'order_id' => $order->get_id(), 'amount' => '20', 'reason' => 'Chipped' ) );
-		$this->assertSame( 'harbormaster_approval_required', $result->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $result->get_error_code() );
 		$preview = Preview::decode( (string) Guard::get_approval( (int) $result->get_error_data()['approval_id'] )['preview'] );
 		$this->assertNotNull( $preview, 'stored on the approval' );
 		$this->assertSame( 'woo_refund', $preview['kind'] );
@@ -513,7 +513,7 @@ class Test_Risk_Approvals extends TestCase {
 	public function test_a_full_gateway_refund_preview_names_the_gateway_and_the_status_change(): void {
 		$order = $this->order( 'processing', '50' );
 		Settings::update( array( 'share_customer_contact' => true ) );
-		$preview = Preview::normalize( Packs::preview( 'harbormaster/create-woo-refund', array( 'order_id' => $order->get_id(), 'amount' => '50', 'api_refund' => true, 'confirm_api_refund' => true ) ) );
+		$preview = Preview::normalize( Packs::preview( 'site-switchboard/create-woo-refund', array( 'order_id' => $order->get_id(), 'amount' => '50', 'api_refund' => true, 'confirm_api_refund' => true ) ) );
 		$facts   = array_column( $preview['facts'], 'value', 'label' );
 		$this->assertSame( 'Jane Buyer <jane.buyer@example.com>', $facts['Customer'], 'shown as stored when sharing is on' );
 		$this->assertStringContainsString( 'Full', $facts['Refund'] );
@@ -537,15 +537,15 @@ class Test_Risk_Approvals extends TestCase {
 		$this->assertStringContainsString( 'Completed order, to the customer', $result->get_error_data()['preview'] );
 
 		$pending = $this->order( 'pending' );
-		$emails  = array_column( Preview::normalize( Packs::preview( 'harbormaster/update-woo-order-status', array( 'order_id' => $pending->get_id(), 'status' => 'processing' ) ) )['lists'], 'items', 'label' )['Emails WooCommerce sends'];
+		$emails  = array_column( Preview::normalize( Packs::preview( 'site-switchboard/update-woo-order-status', array( 'order_id' => $pending->get_id(), 'status' => 'processing' ) ) )['lists'], 'items', 'label' )['Emails WooCommerce sends'];
 		$this->assertContains( 'New order, to the store', $emails );
 		$this->assertContains( 'Processing order, to the customer', $emails );
 
 		add_filter( 'woocommerce_email_enabled_customer_completed_order', '__return_false' );
-		$emails = array_column( Preview::normalize( Packs::preview( 'harbormaster/update-woo-order-status', array( 'order_id' => $order->get_id(), 'status' => 'completed' ) ) )['lists'], 'items', 'label' )['Emails WooCommerce sends'];
+		$emails = array_column( Preview::normalize( Packs::preview( 'site-switchboard/update-woo-order-status', array( 'order_id' => $order->get_id(), 'status' => 'completed' ) ) )['lists'], 'items', 'label' )['Emails WooCommerce sends'];
 		$this->assertSame( array(), $emails, 'an email turned off in WooCommerce is not listed' );
 
-		$emails = array_column( Preview::normalize( Packs::preview( 'harbormaster/update-woo-order-status', array( 'order_id' => $order->get_id(), 'status' => 'on-hold' ) ) )['lists'], 'items', 'label' )['Emails WooCommerce sends'];
+		$emails = array_column( Preview::normalize( Packs::preview( 'site-switchboard/update-woo-order-status', array( 'order_id' => $order->get_id(), 'status' => 'on-hold' ) ) )['lists'], 'items', 'label' )['Emails WooCommerce sends'];
 		$this->assertSame( array(), $emails, 'processing to on-hold sends nothing' );
 	}
 
@@ -595,12 +595,12 @@ class Test_Risk_Approvals extends TestCase {
 			array( 'update-woo-order-status', array( 'order_id' => $id, 'status' => 'completed' ) ),
 		);
 		foreach ( $calls as list( $name, $input ) ) {
-			Packs::preview( 'harbormaster/' . $name, $input );
+			Packs::preview( 'site-switchboard/' . $name, $input );
 			$result = $this->run_ability( $name, $input );
-			if ( is_wp_error( $result ) && 'harbormaster_gateway_cannot_refund' === $result->get_error_code() ) {
+			if ( is_wp_error( $result ) && 'site_switchboard_gateway_cannot_refund' === $result->get_error_code() ) {
 				continue;
 			}
-			$this->assertSame( 'harbormaster_approval_required', $result->get_error_code(), $name );
+			$this->assertSame( 'site_switchboard_approval_required', $result->get_error_code(), $name );
 			$this->assertNotNull( Preview::decode( (string) Guard::get_approval( (int) $result->get_error_data()['approval_id'] )['preview'] ), $name );
 		}
 
@@ -628,7 +628,7 @@ class Test_Risk_Approvals extends TestCase {
 		$this->assertStringContainsString( 'Approve this one', $html );
 		$this->assertStringNotContainsString( 'Approve all low-risk edits for this session', $html, 'a forced request is approved once' );
 
-		$this->asks( 'harbormaster/update-post', false );
+		$this->asks( 'site-switchboard/update-post', false );
 		ob_start();
 		ApprovalsScreen::render();
 		$html = (string) ob_get_clean();

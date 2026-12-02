@@ -2,12 +2,12 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Admin\Screens;
+namespace RebelCode\SiteSwitchboard\Admin\Screens;
 
-use RebelCode\Harbormaster\Migration\Importer;
-use RebelCode\Harbormaster\Packs\Packs;
-use RebelCode\Harbormaster\Safety\Journal;
-use RebelCode\Harbormaster\Schema;
+use RebelCode\SiteSwitchboard\Migration\Importer;
+use RebelCode\SiteSwitchboard\Packs\Packs;
+use RebelCode\SiteSwitchboard\Safety\Journal;
+use RebelCode\SiteSwitchboard\Schema;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -15,7 +15,7 @@ final class ActivityScreen {
 
 	private const PER_PAGE = 10;
 
-	public const REPORT_TRANSIENT = 'harbormaster_undo_report_';
+	public const REPORT_TRANSIENT = 'site_switchboard_undo_report_';
 
 	/** @var array<int,array<string,mixed>>|null */
 	private static ?array $report = null;
@@ -26,13 +26,13 @@ final class ActivityScreen {
 		$total    = self::session_count();
 		$sessions = self::sessions( $paged );
 
-		Screens::header( __( 'Activity', 'harbormaster' ) );
-		echo '<p class="description">' . esc_html__( 'Every change an AI agent made, grouped by session. Undo one change or a whole session.', 'harbormaster' ) . '</p>';
+		Screens::header( __( 'Activity', 'site-switchboard' ) );
+		echo '<p class="description">' . esc_html__( 'Every change an AI agent made, grouped by session. Undo one change or a whole session.', 'site-switchboard' ) . '</p>';
 		self::$report = null;
 		self::skipped_report();
 
 		if ( ! $sessions ) {
-			echo '<div class="harbormaster-empty"><p>' . esc_html__( 'No changes yet. When an AI agent changes something on this site, it shows up here.', 'harbormaster' ) . '</p></div>';
+			echo '<div class="site-switchboard-empty"><p>' . esc_html__( 'No changes yet. When an AI agent changes something on this site, it shows up here.', 'site-switchboard' ) . '</p></div>';
 			Screens::footer();
 			return;
 		}
@@ -72,35 +72,35 @@ final class ActivityScreen {
 		$locked = (int) $session['locked_rows'];
 		$sid    = (string) $session['session_id'];
 
-		echo '<details class="harbormaster-session"' . ( $open ? ' open' : '' ) . '>';
-		echo '<summary><span class="harbormaster-session-main">';
+		echo '<details class="site-switchboard-session"' . ( $open ? ' open' : '' ) . '>';
+		echo '<summary><span class="site-switchboard-session-main">';
 		echo '<strong>' . esc_html( Screens::client_label( (string) $session['client_id'], (int) $session['user_id'] ) ) . '</strong>';
 		$user = Screens::user_label( (int) $session['user_id'] );
 		if ( '' !== $user ) {
-			echo ' <span class="harbormaster-muted">' . esc_html( $user ) . '</span>';
+			echo ' <span class="site-switchboard-muted">' . esc_html( $user ) . '</span>';
 		}
-		echo '</span><span class="harbormaster-session-meta">';
+		echo '</span><span class="site-switchboard-session-meta">';
 		echo wp_kses_post( Screens::time_html( (string) $session['started'] ) );
 		if ( $session['started'] !== $session['ended'] ) {
 			echo ' &ndash; ' . wp_kses_post( Screens::time_html( (string) $session['ended'] ) );
 		}
-		echo '</span><span class="harbormaster-session-count">';
+		echo '</span><span class="site-switchboard-session-count">';
 		/* translators: %d: number of changes */
-		echo esc_html( sprintf( _n( '%d change', '%d changes', $total, 'harbormaster' ), $total ) );
+		echo esc_html( sprintf( _n( '%d change', '%d changes', $total, 'site-switchboard' ), $total ) );
 		if ( $undone > 0 ) {
 			/* translators: %d: number of undone changes */
-			echo ' <span class="harbormaster-badge harbormaster-badge-muted">' . esc_html( sprintf( __( '%d undone', 'harbormaster' ), $undone ) ) . '</span>';
+			echo ' <span class="site-switchboard-badge site-switchboard-badge-muted">' . esc_html( sprintf( __( '%d undone', 'site-switchboard' ), $undone ) ) . '</span>';
 		}
 		echo '</span></summary>';
 
-		echo '<div class="harbormaster-session-body">';
+		echo '<div class="site-switchboard-session-body">';
 		if ( '' !== $sid ) {
-			echo '<div class="harbormaster-session-actions">';
-			echo '<code class="harbormaster-session-id" title="' . esc_attr__( 'Session id', 'harbormaster' ) . '">' . esc_html( Screens::shorten( $sid, 40 ) ) . '</code>';
+			echo '<div class="site-switchboard-session-actions">';
+			echo '<code class="site-switchboard-session-id" title="' . esc_attr__( 'Session id', 'site-switchboard' ) . '">' . esc_html( Screens::shorten( $sid, 40 ) ) . '</code>';
 			if ( $undone + $locked < $total ) {
-				Screens::form_open( Actions::UNDO_SESSION, 'harbormaster-inline' );
+				Screens::form_open( Actions::UNDO_SESSION, 'site-switchboard-inline' );
 				echo '<input type="hidden" name="session_id" value="' . esc_attr( $sid ) . '">';
-				echo '<button type="submit" class="button" data-harbormaster-confirm="' . esc_attr__( 'Undo every change in this session? Newest changes are undone first.', 'harbormaster' ) . '">' . esc_html__( 'Undo whole session', 'harbormaster' ) . '</button>';
+				echo '<button type="submit" class="button" data-site-switchboard-confirm="' . esc_attr__( 'Undo every change in this session? Newest changes are undone first.', 'site-switchboard' ) . '">' . esc_html__( 'Undo whole session', 'site-switchboard' ) . '</button>';
 				echo '</form>';
 			}
 			echo '</div>';
@@ -118,47 +118,47 @@ final class ActivityScreen {
 	private static function change( array $change ): void {
 		$undone   = ! empty( $change['undone_at'] );
 		$imported = Importer::is_imported_client( (string) $change['client_id'] );
-		echo '<div class="harbormaster-change' . ( $undone ? ' is-undone' : '' ) . '">';
-		echo '<div class="harbormaster-change-head"><span class="harbormaster-change-title">';
+		echo '<div class="site-switchboard-change' . ( $undone ? ' is-undone' : '' ) . '">';
+		echo '<div class="site-switchboard-change-head"><span class="site-switchboard-change-title">';
 		echo '<code>' . esc_html( (string) $change['ability'] ) . '</code> ';
 		echo esc_html( self::object_label( $change ) );
 		if ( $imported ) {
-			echo ' <span class="harbormaster-badge harbormaster-badge-muted">' . esc_html__( 'Imported', 'harbormaster' ) . '</span>';
+			echo ' <span class="site-switchboard-badge site-switchboard-badge-muted">' . esc_html__( 'Imported', 'site-switchboard' ) . '</span>';
 		}
 		if ( Journal::BRIDGED === $change['object_type'] && ! empty( ( (array) json_decode( (string) $change['after'], true ) )['failed'] ) ) {
-			echo ' <span class="harbormaster-badge harbormaster-badge-muted">' . esc_html__( 'Failed', 'harbormaster' ) . '</span>';
+			echo ' <span class="site-switchboard-badge site-switchboard-badge-muted">' . esc_html__( 'Failed', 'site-switchboard' ) . '</span>';
 		}
-		echo '</span><span class="harbormaster-muted">' . wp_kses_post( Screens::time_html( (string) $change['created_at'] ) ) . '</span></div>';
+		echo '</span><span class="site-switchboard-muted">' . wp_kses_post( Screens::time_html( (string) $change['created_at'] ) ) . '</span></div>';
 
-		echo '<div class="harbormaster-diff">' . wp_kses( Diff::render( $change ), Diff::allowed_html() ) . '</div>';
+		echo '<div class="site-switchboard-diff">' . wp_kses( Diff::render( $change ), Diff::allowed_html() ) . '</div>';
 
-		echo '<div class="harbormaster-change-foot">';
+		echo '<div class="site-switchboard-change-foot">';
 		if ( Importer::READ_ONLY === $change['object_type'] ) {
-			echo '<span class="harbormaster-badge harbormaster-badge-muted">' . esc_html__( 'Imported, not undoable', 'harbormaster' ) . '</span>';
+			echo '<span class="site-switchboard-badge site-switchboard-badge-muted">' . esc_html__( 'Imported, not undoable', 'site-switchboard' ) . '</span>';
 		} elseif ( Journal::BRIDGED === $change['object_type'] ) {
-			echo '<span class="harbormaster-badge harbormaster-badge-muted">' . esc_html__( 'Another plugin\'s tool, not undoable', 'harbormaster' ) . '</span>';
+			echo '<span class="site-switchboard-badge site-switchboard-badge-muted">' . esc_html__( 'Another plugin\'s tool, not undoable', 'site-switchboard' ) . '</span>';
 		} elseif ( ! $undone && ! Packs::can_undo( (string) $change['object_type'] ) ) {
-			echo '<span class="harbormaster-badge harbormaster-badge-muted">' . esc_html__( 'Recorded, not undoable', 'harbormaster' ) . '</span>';
+			echo '<span class="site-switchboard-badge site-switchboard-badge-muted">' . esc_html__( 'Recorded, not undoable', 'site-switchboard' ) . '</span>';
 		} elseif ( $undone ) {
 			/* translators: %s: how long ago the change was undone */
-			echo '<span class="harbormaster-badge harbormaster-badge-muted">' . esc_html( sprintf( __( 'Undone %s', 'harbormaster' ), Screens::age( (string) $change['undone_at'] ) ) ) . '</span>';
+			echo '<span class="site-switchboard-badge site-switchboard-badge-muted">' . esc_html( sprintf( __( 'Undone %s', 'site-switchboard' ), Screens::age( (string) $change['undone_at'] ) ) ) . '</span>';
 		} elseif ( self::is_conflict( (int) $change['id'] ) ) {
-			echo '<p class="harbormaster-conflict">' . esc_html__( 'This was changed again after the agent\'s edit, by a person or a later change. Undoing it puts back the version from before the agent\'s edit and overwrites the newer one.', 'harbormaster' ) . '</p>';
-			Screens::form_open( Actions::UNDO_CHANGE, 'harbormaster-inline' );
+			echo '<p class="site-switchboard-conflict">' . esc_html__( 'This was changed again after the agent\'s edit, by a person or a later change. Undoing it puts back the version from before the agent\'s edit and overwrites the newer one.', 'site-switchboard' ) . '</p>';
+			Screens::form_open( Actions::UNDO_CHANGE, 'site-switchboard-inline' );
 			echo '<input type="hidden" name="change_id" value="' . (int) $change['id'] . '">';
 			echo '<input type="hidden" name="force" value="1">';
-			echo '<button type="submit" class="button button-secondary" data-harbormaster-confirm="' . esc_attr__( 'Overwrite the newer version with the one from before the agent\'s edit?', 'harbormaster' ) . '">' . esc_html__( 'Force undo', 'harbormaster' ) . '</button></form>';
+			echo '<button type="submit" class="button button-secondary" data-site-switchboard-confirm="' . esc_attr__( 'Overwrite the newer version with the one from before the agent\'s edit?', 'site-switchboard' ) . '">' . esc_html__( 'Force undo', 'site-switchboard' ) . '</button></form>';
 		} else {
-			Screens::form_open( Actions::UNDO_CHANGE, 'harbormaster-inline' );
+			Screens::form_open( Actions::UNDO_CHANGE, 'site-switchboard-inline' );
 			echo '<input type="hidden" name="change_id" value="' . (int) $change['id'] . '">';
-			echo '<button type="submit" class="button button-secondary">' . esc_html__( 'Undo this change', 'harbormaster' ) . '</button></form>';
+			echo '<button type="submit" class="button button-secondary">' . esc_html__( 'Undo this change', 'site-switchboard' ) . '</button></form>';
 		}
 		echo '</div></div>';
 	}
 
 	private static function is_conflict( int $change_id ): bool {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only: picks which change shows the Force undo button, which posts its own nonce.
-		if ( isset( $_GET['harbormaster_conflict'] ) && absint( wp_unslash( $_GET['harbormaster_conflict'] ) ) === $change_id ) {
+		if ( isset( $_GET['site_switchboard_conflict'] ) && absint( wp_unslash( $_GET['site_switchboard_conflict'] ) ) === $change_id ) {
 			return true;
 		}
 		foreach ( self::report() as $item ) {
@@ -192,12 +192,12 @@ final class ActivityScreen {
 			return;
 		}
 		$reasons = array(
-			Journal::ERROR_CHANGED_SINCE  => __( 'changed again after the agent\'s edit, so undoing it would overwrite the newer version. Use Force undo on the change to overwrite it anyway.', 'harbormaster' ),
-			Journal::ERROR_RESTORE_FAILED => __( 'could not be put back.', 'harbormaster' ),
-			Journal::ERROR_CODE_IN_USE    => __( 'could not be put back because another coupon now uses its code.', 'harbormaster' ),
-			Journal::ERROR_NOT_REVERSIBLE => __( 'was made by another plugin\'s tool, which this plugin can record but not reverse. Undo it in that plugin if needed.', 'harbormaster' ),
+			Journal::ERROR_CHANGED_SINCE  => __( 'changed again after the agent\'s edit, so undoing it would overwrite the newer version. Use Force undo on the change to overwrite it anyway.', 'site-switchboard' ),
+			Journal::ERROR_RESTORE_FAILED => __( 'could not be put back.', 'site-switchboard' ),
+			Journal::ERROR_CODE_IN_USE    => __( 'could not be put back because another coupon now uses its code.', 'site-switchboard' ),
+			Journal::ERROR_NOT_REVERSIBLE => __( 'was made by another plugin\'s tool, which this plugin can record but not reverse. Undo it in that plugin if needed.', 'site-switchboard' ),
 		);
-		echo '<div class="harbormaster-undo-report"><p><strong>' . esc_html__( 'Left alone by the session undo:', 'harbormaster' ) . '</strong></p><ul>';
+		echo '<div class="site-switchboard-undo-report"><p><strong>' . esc_html__( 'Left alone by the session undo:', 'site-switchboard' ) . '</strong></p><ul>';
 		foreach ( $report as $item ) {
 			$reason = $reasons[ (string) ( $item['reason'] ?? '' ) ] ?? $reasons[ Journal::ERROR_RESTORE_FAILED ];
 			printf(
@@ -219,18 +219,18 @@ final class ActivityScreen {
 		if ( 'post' === $change['object_type'] ) {
 			$title = get_the_title( (int) $id );
 			/* translators: 1: post id, 2: post title */
-			return '' !== $title ? sprintf( __( 'on post #%1$s "%2$s"', 'harbormaster' ), $id, Screens::shorten( $title, 60 ) ) : sprintf( __( 'on post #%s', 'harbormaster' ), $id );
+			return '' !== $title ? sprintf( __( 'on post #%1$s "%2$s"', 'site-switchboard' ), $id, Screens::shorten( $title, 60 ) ) : sprintf( __( 'on post #%s', 'site-switchboard' ), $id );
 		}
 		if ( Journal::BRIDGED === $change['object_type'] ) {
 			/* translators: %s: slug of the plugin that registered the ability */
-			return sprintf( __( 'through %s', 'harbormaster' ), $id );
+			return sprintf( __( 'through %s', 'site-switchboard' ), $id );
 		}
 		if ( Importer::READ_ONLY === $change['object_type'] ) {
 			/* translators: %s: object reference such as post:42 */
-			return sprintf( __( 'on %s', 'harbormaster' ), $id );
+			return sprintf( __( 'on %s', 'site-switchboard' ), $id );
 		}
 		/* translators: 1: object type, 2: object id */
-		return sprintf( __( 'on %1$s %2$s', 'harbormaster' ), (string) $change['object_type'], $id );
+		return sprintf( __( 'on %1$s %2$s', 'site-switchboard' ), (string) $change['object_type'], $id );
 	}
 
 	private static function session_count(): int {

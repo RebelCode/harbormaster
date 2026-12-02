@@ -1,9 +1,9 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Safety\Journal;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Safety\Journal;
+use RebelCode\SiteSwitchboard\Settings;
 
 abstract class AbilitiesTestCase extends TestCase {
 
@@ -16,7 +16,7 @@ abstract class AbilitiesTestCase extends TestCase {
 	 * @return mixed
 	 */
 	protected function run_ability( string $name, array $input = array() ) {
-		$ability = wp_get_ability( 'harbormaster/' . $name );
+		$ability = wp_get_ability( 'site-switchboard/' . $name );
 		$this->assertNotNull( $ability, $name . ' is registered' );
 		return $ability->execute( $input );
 	}
@@ -41,7 +41,7 @@ abstract class AbilitiesTestCase extends TestCase {
 		$row = Journal::get_change( $result['change_id'] );
 		$this->assertNotNull( $row );
 		$this->assertSame( $type, $row['object_type'] );
-		$this->assertSame( 'harbormaster/' . $ability, $row['ability'] );
+		$this->assertSame( 'site-switchboard/' . $ability, $row['ability'] );
 		return $row;
 	}
 

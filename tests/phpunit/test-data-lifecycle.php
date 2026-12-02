@@ -1,19 +1,19 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Auth\AppPasswordAuth;
-use RebelCode\Harbormaster\Auth\Store;
-use RebelCode\Harbormaster\Doctor\AppPassword;
-use RebelCode\Harbormaster\Lifecycle;
-use RebelCode\Harbormaster\Safety\Audit;
-use RebelCode\Harbormaster\Safety\Grants;
-use RebelCode\Harbormaster\Safety\Guard;
-use RebelCode\Harbormaster\Safety\Journal;
-use RebelCode\Harbormaster\Safety\Privacy;
-use RebelCode\Harbormaster\Safety\Retention;
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Auth\AppPasswordAuth;
+use RebelCode\SiteSwitchboard\Auth\Store;
+use RebelCode\SiteSwitchboard\Doctor\AppPassword;
+use RebelCode\SiteSwitchboard\Lifecycle;
+use RebelCode\SiteSwitchboard\Safety\Audit;
+use RebelCode\SiteSwitchboard\Safety\Grants;
+use RebelCode\SiteSwitchboard\Safety\Guard;
+use RebelCode\SiteSwitchboard\Safety\Journal;
+use RebelCode\SiteSwitchboard\Safety\Privacy;
+use RebelCode\SiteSwitchboard\Safety\Retention;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Settings;
 
 class Test_Data_Lifecycle extends TestCase {
 
@@ -46,7 +46,7 @@ class Test_Data_Lifecycle extends TestCase {
 	}
 
 	public function test_deactivation_hook_is_registered(): void {
-		$this->assertNotFalse( has_action( 'deactivate_' . plugin_basename( HARBORMASTER_FILE ), array( Lifecycle::class, 'deactivate' ) ) );
+		$this->assertNotFalse( has_action( 'deactivate_' . plugin_basename( SITE_SWITCHBOARD_FILE ), array( Lifecycle::class, 'deactivate' ) ) );
 	}
 
 	public function test_deactivation_deletes_every_password_the_plugin_issued_and_keeps_the_rest(): void {
@@ -68,7 +68,7 @@ class Test_Data_Lifecycle extends TestCase {
 	}
 
 	public function test_a_password_known_only_from_the_profile_map_is_revoked_too(): void {
-		list( , $item ) = \WP_Application_Passwords::create_new_application_password( $this->admin_id, array( 'name' => 'Harbormaster' ) );
+		list( , $item ) = \WP_Application_Passwords::create_new_application_password( $this->admin_id, array( 'name' => 'Site Switchboard' ) );
 		AppPasswordAuth::assign_profile( $this->admin_id, $item['uuid'], 3 );
 
 		$this->assertSame( 1, Lifecycle::revoke_app_passwords() );
@@ -147,7 +147,7 @@ class Test_Data_Lifecycle extends TestCase {
 			$this->markTestSkipped( 'Needs multisite (WP_MULTISITE=1).' );
 		}
 		$site = self::factory()->blog->create();
-		update_blog_option( $site, 'active_plugins', array( plugin_basename( HARBORMASTER_FILE ) ) );
+		update_blog_option( $site, 'active_plugins', array( plugin_basename( SITE_SWITCHBOARD_FILE ) ) );
 		$here    = $this->issue_for( $this->admin_id );
 		$unknown = $this->issue_for( $this->admin_id );
 		$there   = $this->issue_for( $this->admin_id );
@@ -187,7 +187,7 @@ class Test_Data_Lifecycle extends TestCase {
 		};
 		add_filter( 'query', $guard );
 		if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
-			define( 'WP_UNINSTALL_PLUGIN', plugin_basename( HARBORMASTER_FILE ) );
+			define( 'WP_UNINSTALL_PLUGIN', plugin_basename( SITE_SWITCHBOARD_FILE ) );
 		}
 		include dirname( __DIR__, 2 ) . '/uninstall.php';
 		remove_filter( 'query', $guard );
@@ -217,21 +217,21 @@ class Test_Data_Lifecycle extends TestCase {
 				'scope'        => 'mcp',
 			)
 		);
-		update_option( 'harbormaster_uninstall_marker', 'site b' );
-		wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'harbormaster_prune_audit' );
+		update_option( 'site_switchboard_uninstall_marker', 'site b' );
+		wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'site_switchboard_prune_audit' );
 		$site_prefix = $wpdb->prefix;
 		restore_current_blog();
-		update_option( 'harbormaster_uninstall_marker', 'site a' );
+		update_option( 'site_switchboard_uninstall_marker', 'site a' );
 		$main_prefix = $wpdb->prefix;
 		$this->assertNotSame( $main_prefix, $site_prefix );
 
 		$log   = array();
 		$guard = static function ( $query ) use ( &$log, $main_prefix ) {
-			if ( false !== stripos( $query, 'harbormaster' ) && 1 === preg_match( '/^\s*(DROP|DELETE|UPDATE)\b/i', $query ) ) {
+			if ( false !== stripos( $query, 'site-switchboard' ) && 1 === preg_match( '/^\s*(DROP|DELETE|UPDATE)\b/i', $query ) ) {
 				$log[] = $query;
 			}
 			// The main site's tables and options stay for the rest of the suite; the other site's go for real.
-			if ( 1 === preg_match( '/^\s*DROP\b/i', $query ) && false !== strpos( $query, '`' . $main_prefix . 'harbormaster_' ) ) {
+			if ( 1 === preg_match( '/^\s*DROP\b/i', $query ) && false !== strpos( $query, '`' . $main_prefix . 'site_switchboard_' ) ) {
 				return 'SELECT 1';
 			}
 			if ( false !== strpos( $query, "DELETE FROM {$main_prefix}options WHERE option_name LIKE" ) ) {
@@ -241,7 +241,7 @@ class Test_Data_Lifecycle extends TestCase {
 		};
 		add_filter( 'query', $guard );
 		if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
-			define( 'WP_UNINSTALL_PLUGIN', plugin_basename( HARBORMASTER_FILE ) );
+			define( 'WP_UNINSTALL_PLUGIN', plugin_basename( SITE_SWITCHBOARD_FILE ) );
 		}
 		include dirname( __DIR__, 2 ) . '/uninstall.php';
 		remove_filter( 'query', $guard );
@@ -249,17 +249,17 @@ class Test_Data_Lifecycle extends TestCase {
 		$this->assertSame( $main, get_current_blog_id(), 'back on the site it started on' );
 		$joined = implode( "\n", $log );
 		foreach ( array( $main_prefix, $site_prefix ) as $prefix ) {
-			$this->assertStringContainsString( '`' . $prefix . 'harbormaster_changes`', $joined, 'tables dropped for ' . $prefix );
+			$this->assertStringContainsString( '`' . $prefix . 'site_switchboard_changes`', $joined, 'tables dropped for ' . $prefix );
 			$this->assertStringContainsString( "DELETE FROM {$prefix}options WHERE option_name LIKE", $joined, 'options deleted for ' . $prefix );
 		}
 
 		$revoked = null;
 		$dropped = null;
 		foreach ( $log as $index => $query ) {
-			if ( null === $revoked && 0 === stripos( ltrim( $query ), 'UPDATE `' . $site_prefix . 'harbormaster_oauth_grants`' ) && false !== strpos( $query, 'revoked_at' ) ) {
+			if ( null === $revoked && 0 === stripos( ltrim( $query ), 'UPDATE `' . $site_prefix . 'site_switchboard_oauth_grants`' ) && false !== strpos( $query, 'revoked_at' ) ) {
 				$revoked = $index;
 			}
-			if ( null === $dropped && 1 === preg_match( '/^\s*DROP\b/i', $query ) && false !== strpos( $query, '`' . $site_prefix . 'harbormaster_oauth_grants`' ) ) {
+			if ( null === $dropped && 1 === preg_match( '/^\s*DROP\b/i', $query ) && false !== strpos( $query, '`' . $site_prefix . 'site_switchboard_oauth_grants`' ) ) {
 				$dropped = $index;
 			}
 		}
@@ -270,14 +270,14 @@ class Test_Data_Lifecycle extends TestCase {
 
 		switch_to_blog( $site );
 		wp_cache_flush();
-		$left   = $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $site_prefix . 'harbormaster_' ) . '%' ) );
-		$marker = get_option( 'harbormaster_uninstall_marker' );
-		$cron   = wp_next_scheduled( 'harbormaster_prune_audit' );
+		$left   = $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $site_prefix . 'site_switchboard_' ) . '%' ) );
+		$marker = get_option( 'site_switchboard_uninstall_marker' );
+		$cron   = wp_next_scheduled( 'site_switchboard_prune_audit' );
 		restore_current_blog();
 		$this->assertSame( array(), $left, 'no table left on the other site' );
 		$this->assertFalse( $marker, 'the other site\'s options are gone' );
 		$this->assertFalse( $cron, 'the other site\'s events are gone' );
-		$this->assertSame( 'site a', get_option( 'harbormaster_uninstall_marker' ), 'the guard kept the main site for the suite' );
+		$this->assertSame( 'site a', get_option( 'site_switchboard_uninstall_marker' ), 'the guard kept the main site for the suite' );
 	}
 
 	public function test_privacy_exporter_and_eraser_are_registered(): void {
@@ -305,7 +305,7 @@ class Test_Data_Lifecycle extends TestCase {
 			Schema::table( 'approvals' ),
 			array(
 				'user_id'    => $user_id,
-				'ability'    => 'harbormaster/update-user',
+				'ability'    => 'site-switchboard/update-user',
 				'input'      => $input,
 				'status'     => $status,
 				'decided_by' => $decided_by,
@@ -318,8 +318,8 @@ class Test_Data_Lifecycle extends TestCase {
 	public function test_export_finds_rows_by_user_and_by_email_in_payloads(): void {
 		list( $subject, $email ) = $this->subject();
 
-		Journal::record( 'harbormaster/update-user', 'user', '5', array( 'user_email' => 'old@example.com' ), array( 'user_email' => $email ) );
-		Journal::record( 'harbormaster/update-post', 'post', '9', array( 'title' => 'a' ), array( 'title' => 'b' ) );
+		Journal::record( 'site-switchboard/update-user', 'user', '5', array( 'user_email' => 'old@example.com' ), array( 'user_email' => $email ) );
+		Journal::record( 'site-switchboard/update-post', 'post', '9', array( 'title' => 'a' ), array( 'title' => 'b' ) );
 		$this->approval( $subject, wp_json_encode( array( 'note' => 'hello' ) ) );
 		$this->approval( $this->admin_id, wp_json_encode( array( 'other' => 'unrelated' ) ), Guard::STATUS_REJECTED, $subject );
 		$this->approval( $this->admin_id, wp_json_encode( array( 'other' => 'nobody' ) ) );
@@ -329,11 +329,11 @@ class Test_Data_Lifecycle extends TestCase {
 		$this->assertTrue( $export['done'] );
 		$ids = wp_list_pluck( $export['data'], 'item_id' );
 
-		$this->assertCount( 1, preg_grep( '/^harbormaster-changes-/', $ids ), 'Only the change holding the address' );
-		$this->assertCount( 2, preg_grep( '/^harbormaster-approvals-/', $ids ), 'Requested by and decided by the subject' );
-		$this->assertCount( 1, preg_grep( '/^harbormaster-audit-/', $ids ) );
+		$this->assertCount( 1, preg_grep( '/^site-switchboard-changes-/', $ids ), 'Only the change holding the address' );
+		$this->assertCount( 2, preg_grep( '/^site-switchboard-approvals-/', $ids ), 'Requested by and decided by the subject' );
+		$this->assertCount( 1, preg_grep( '/^site-switchboard-audit-/', $ids ) );
 
-		$change = array_values( array_filter( $export['data'], static fn( $item ) => 0 === strpos( $item['item_id'], 'harbormaster-changes-' ) ) )[0];
+		$change = array_values( array_filter( $export['data'], static fn( $item ) => 0 === strpos( $item['item_id'], 'site-switchboard-changes-' ) ) )[0];
 		$this->assertStringContainsString( $email, wp_json_encode( wp_list_pluck( $change['data'], 'value' ) ) );
 
 		$decided = array_values( array_filter( $export['data'], static fn( $item ) => false !== strpos( wp_json_encode( $item ), 'unrelated' ) ) );
@@ -351,10 +351,10 @@ class Test_Data_Lifecycle extends TestCase {
 		$quoted   = $this->approval( $this->admin_id, wp_json_encode( array( 'note' => 'mail ' . $email . '. thanks' ) ) );
 
 		$ids = wp_list_pluck( Privacy::export( $email, 1 )['data'], 'item_id' );
-		$this->assertContains( 'harbormaster-approvals-' . $exact, $ids );
-		$this->assertContains( 'harbormaster-approvals-' . $quoted, $ids );
-		$this->assertNotContains( 'harbormaster-approvals-' . $prefixed, $ids );
-		$this->assertNotContains( 'harbormaster-approvals-' . $longer, $ids );
+		$this->assertContains( 'site-switchboard-approvals-' . $exact, $ids );
+		$this->assertContains( 'site-switchboard-approvals-' . $quoted, $ids );
+		$this->assertNotContains( 'site-switchboard-approvals-' . $prefixed, $ids );
+		$this->assertNotContains( 'site-switchboard-approvals-' . $longer, $ids );
 
 		$result = Privacy::erase( $email );
 		$this->assertTrue( $result['done'] );
@@ -391,8 +391,8 @@ class Test_Data_Lifecycle extends TestCase {
 		$unicode = $this->approval( $this->admin_id, wp_json_encode( array( 'note' => 'é' . $email ) ) );
 
 		$ids = wp_list_pluck( Privacy::export( $email, 1 )['data'], 'item_id' );
-		$this->assertContains( 'harbormaster-approvals-' . $escaped, $ids );
-		$this->assertContains( 'harbormaster-approvals-' . $unicode, $ids );
+		$this->assertContains( 'site-switchboard-approvals-' . $escaped, $ids );
+		$this->assertContains( 'site-switchboard-approvals-' . $unicode, $ids );
 
 		Privacy::erase( $email );
 		$this->assertNull( Guard::get_approval( $escaped ) );
@@ -416,8 +416,8 @@ class Test_Data_Lifecycle extends TestCase {
 		global $wpdb;
 		list( $subject, $email ) = $this->subject();
 
-		$with_email = Journal::record( 'harbormaster/update-user', 'user', '5', array( 'user_email' => 'old@example.com' ), array( 'user_email' => strtoupper( $email ) ) );
-		$unrelated  = Journal::record( 'harbormaster/update-post', 'post', '9', array( 'title' => 'a' ), array( 'title' => 'b' ) );
+		$with_email = Journal::record( 'site-switchboard/update-user', 'user', '5', array( 'user_email' => 'old@example.com' ), array( 'user_email' => strtoupper( $email ) ) );
+		$unrelated  = Journal::record( 'site-switchboard/update-post', 'post', '9', array( 'title' => 'a' ), array( 'title' => 'b' ) );
 		$by_subject = $this->approval( $subject, wp_json_encode( array( 'note' => 'hello' ) ) );
 		$decided    = $this->approval( $this->admin_id, '{}', Guard::STATUS_REJECTED, $subject );
 		$mentions   = $this->approval( $this->admin_id, wp_json_encode( array( 'email' => $email ) ) );
@@ -489,7 +489,7 @@ class Test_Data_Lifecycle extends TestCase {
 				'session_id' => 'k',
 				'user_id'    => $user_id,
 				'client_id'  => 'c',
-				'ability'    => 'harbormaster/update-post',
+				'ability'    => 'site-switchboard/update-post',
 				'created_by' => $created_by,
 				'created_at' => current_time( 'mysql', true ),
 				'expires_at' => gmdate( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS ),
@@ -510,13 +510,13 @@ class Test_Data_Lifecycle extends TestCase {
 		$this->assertTrue( $export['done'] );
 		$ids = wp_list_pluck( $export['data'], 'item_id' );
 
-		$this->assertContains( 'harbormaster-grants-' . $session, $ids );
-		$this->assertContains( 'harbormaster-grants-' . $issued, $ids, 'a grant the person created' );
-		$this->assertNotContains( 'harbormaster-grants-' . $unrelated, $ids );
-		$this->assertCount( 1, preg_grep( '/^harbormaster-oauth_grants-/', $ids ) );
-		$this->assertCount( 1, preg_grep( '/^harbormaster-oauth_codes-/', $ids ) );
+		$this->assertContains( 'site-switchboard-grants-' . $session, $ids );
+		$this->assertContains( 'site-switchboard-grants-' . $issued, $ids, 'a grant the person created' );
+		$this->assertNotContains( 'site-switchboard-grants-' . $unrelated, $ids );
+		$this->assertCount( 1, preg_grep( '/^site-switchboard-oauth_grants-/', $ids ) );
+		$this->assertCount( 1, preg_grep( '/^site-switchboard-oauth_codes-/', $ids ) );
 
-		$connection = array_values( array_filter( $export['data'], static fn( $item ) => 0 === strpos( $item['item_id'], 'harbormaster-oauth_grants-' ) ) )[0];
+		$connection = array_values( array_filter( $export['data'], static fn( $item ) => 0 === strpos( $item['item_id'], 'site-switchboard-oauth_grants-' ) ) )[0];
 		$this->assertStringContainsString( 'client-' . $subject, wp_json_encode( $connection ) );
 		$this->assertStringNotContainsString( $mine['access'], wp_json_encode( $export ), 'no token material' );
 		$this->assertStringNotContainsString( 'client-' . $this->admin_id, wp_json_encode( $export ) );
@@ -568,7 +568,7 @@ class Test_Data_Lifecycle extends TestCase {
 		Settings::update( array( 'audit_retention_days' => 30 ) );
 		$post = self::factory()->post->create( array( 'post_title' => 'Before' ) );
 
-		$old_change = Journal::record( 'harbormaster/update-post', 'post', (string) $post, array( 'title' => 'x' ), array( 'title' => 'y' ) );
+		$old_change = Journal::record( 'site-switchboard/update-post', 'post', (string) $post, array( 'title' => 'x' ), array( 'title' => 'y' ) );
 		$this->age( 'changes', $old_change, 40 );
 
 		$before = Journal::snapshot_post( $post );
@@ -578,7 +578,7 @@ class Test_Data_Lifecycle extends TestCase {
 				'post_title' => 'After',
 			)
 		);
-		$new_change = Journal::record( 'harbormaster/update-post', 'post', (string) $post, $before, Journal::snapshot_post( $post ) );
+		$new_change = Journal::record( 'site-switchboard/update-post', 'post', (string) $post, $before, Journal::snapshot_post( $post ) );
 
 		$old_rejected = $this->approval( $this->admin_id, '{"a":1}' );
 		$this->age( 'approvals', $old_rejected, 40 );
@@ -618,7 +618,7 @@ class Test_Data_Lifecycle extends TestCase {
 
 	public function test_retention_zero_keeps_change_history(): void {
 		Settings::update( array( 'audit_retention_days' => 0 ) );
-		$change = Journal::record( 'harbormaster/update-post', 'post', '1', array( 'title' => 'x' ), array( 'title' => 'y' ) );
+		$change = Journal::record( 'site-switchboard/update-post', 'post', '1', array( 'title' => 'x' ), array( 'title' => 'y' ) );
 		$this->age( 'changes', $change, 4000 );
 
 		$this->assertSame( 0, Retention::prune() );

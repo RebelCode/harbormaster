@@ -1,26 +1,26 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Safety\Context;
-use RebelCode\Harbormaster\Server;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Safety\Context;
+use RebelCode\SiteSwitchboard\Server;
+use RebelCode\SiteSwitchboard\Settings;
 
 class Test_Server extends TestCase {
 
 	public function test_tools_lists_our_abilities_and_respects_disabled(): void {
 		$tools = Server::tools();
-		$this->assertContains( 'harbormaster/get-site-info', $tools );
-		$this->assertContains( 'harbormaster/update-post', $tools );
+		$this->assertContains( 'site-switchboard/get-site-info', $tools );
+		$this->assertContains( 'site-switchboard/update-post', $tools );
 
-		Settings::update( array( 'disabled_abilities' => array( 'harbormaster/update-post' ) ) );
-		$this->assertNotContains( 'harbormaster/update-post', Server::tools() );
+		Settings::update( array( 'disabled_abilities' => array( 'site-switchboard/update-post' ) ) );
+		$this->assertNotContains( 'site-switchboard/update-post', Server::tools() );
 	}
 
 	public function test_route_registered_and_default_server_suppressed_when_we_boot(): void {
 		$routes = $this->fresh_rest_server()->get_routes();
 
-		$this->assertArrayHasKey( '/harbormaster/mcp', $routes );
+		$this->assertArrayHasKey( '/site-switchboard/mcp', $routes );
 		$this->assertTrue( Server::we_booted_adapter() );
 		$this->assertArrayNotHasKey( '/mcp/mcp-adapter-default-server', $routes );
 	}
@@ -32,13 +32,13 @@ class Test_Server extends TestCase {
 	}
 
 	public function test_is_server_route(): void {
-		$this->assertTrue( Server::is_server_route( '/harbormaster/mcp' ) );
-		$this->assertTrue( Server::is_server_route( '/harbormaster/mcp/' ) );
+		$this->assertTrue( Server::is_server_route( '/site-switchboard/mcp' ) );
+		$this->assertTrue( Server::is_server_route( '/site-switchboard/mcp/' ) );
 		$this->assertFalse( Server::is_server_route( '/wp/v2/posts' ) );
 	}
 
 	public function test_context_from_request_prefers_session_header(): void {
-		$request = new \WP_REST_Request( 'POST', '/harbormaster/mcp' );
+		$request = new \WP_REST_Request( 'POST', '/site-switchboard/mcp' );
 		$request->set_header( 'Mcp-Session-Id', 'abc-123' );
 		$context = Context::from_request( $request );
 
@@ -48,7 +48,7 @@ class Test_Server extends TestCase {
 	}
 
 	public function test_context_falls_back_to_stable_token_session(): void {
-		$request = new \WP_REST_Request( 'POST', '/harbormaster/mcp' );
+		$request = new \WP_REST_Request( 'POST', '/site-switchboard/mcp' );
 		$request->set_header( 'Authorization', 'Basic xyz' );
 		$GLOBALS['wp_rest_application_password_uuid'] = 'uuid-one';
 
@@ -70,8 +70,8 @@ class Test_Server extends TestCase {
 	}
 
 	public function test_client_id_filter(): void {
-		add_filter( 'harbormaster_context_client_id', static fn() => 'oauth-client-1' );
-		$context = Context::from_request( new \WP_REST_Request( 'POST', '/harbormaster/mcp' ) );
+		add_filter( 'site_switchboard_context_client_id', static fn() => 'oauth-client-1' );
+		$context = Context::from_request( new \WP_REST_Request( 'POST', '/site-switchboard/mcp' ) );
 		$this->assertSame( 'oauth-client-1', $context->client_id() );
 	}
 
@@ -80,10 +80,10 @@ class Test_Server extends TestCase {
 		Context::on_rest_request( null, array(), new \WP_REST_Request( 'GET', '/wp/v2/posts' ) );
 		$this->assertNull( Context::current() );
 
-		Context::on_rest_request( null, array(), new \WP_REST_Request( 'POST', '/harbormaster/mcp' ) );
+		Context::on_rest_request( null, array(), new \WP_REST_Request( 'POST', '/site-switchboard/mcp' ) );
 		$this->assertNotNull( Context::current() );
 
-		Context::on_rest_response( null, array(), new \WP_REST_Request( 'POST', '/harbormaster/mcp' ) );
+		Context::on_rest_response( null, array(), new \WP_REST_Request( 'POST', '/site-switchboard/mcp' ) );
 		$this->assertNull( Context::current() );
 	}
 }

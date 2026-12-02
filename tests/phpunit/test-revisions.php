@@ -1,8 +1,8 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\SiteSwitchboard\Safety\Journal;
 
 class Test_Revisions extends AbilitiesTestCase {
 
@@ -58,12 +58,12 @@ class Test_Revisions extends AbilitiesTestCase {
 
 		$result = $this->run_ability( 'restore-revision', array( 'post_id' => $other, 'revision_id' => $revisions[0]->ID ) );
 		$this->assertWPError( $result );
-		$this->assertSame( 'harbormaster_not_found', $result->get_error_code() );
+		$this->assertSame( 'site_switchboard_not_found', $result->get_error_code() );
 		$this->assertWPError( $this->run_ability( 'restore-revision', array( 'post_id' => $id, 'revision_id' => $id ) ), 'a post is not a revision' );
 
 		$stale = $this->run_ability( 'restore-revision', array( 'post_id' => $id, 'revision_id' => $revisions[0]->ID, 'expected' => 'stale' ) );
 		$this->assertWPError( $stale );
-		$this->assertSame( 'harbormaster_conflict', $stale->get_error_code() );
+		$this->assertSame( 'site_switchboard_conflict', $stale->get_error_code() );
 		$this->assertSame( 'Third body', get_post( $id )->post_content );
 	}
 

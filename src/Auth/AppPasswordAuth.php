@@ -2,12 +2,12 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Auth;
+namespace RebelCode\SiteSwitchboard\Auth;
 
-use RebelCode\Harbormaster\Abilities\RestRead;
-use RebelCode\Harbormaster\Lifecycle;
-use RebelCode\Harbormaster\Profiles\Profiles;
-use RebelCode\Harbormaster\Server;
+use RebelCode\SiteSwitchboard\Abilities\RestRead;
+use RebelCode\SiteSwitchboard\Lifecycle;
+use RebelCode\SiteSwitchboard\Profiles\Profiles;
+use RebelCode\SiteSwitchboard\Server;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -19,8 +19,8 @@ defined( 'ABSPATH' ) || exit;
  */
 final class AppPasswordAuth {
 
-	public const META          = 'harbormaster_app_passwords';
-	public const META_PROFILES = 'harbormaster_app_password_profiles';
+	public const META          = 'site_switchboard_app_passwords';
+	public const META_PROFILES = 'site_switchboard_app_password_profiles';
 
 	private static int $ceiling_user = 0;
 
@@ -31,12 +31,12 @@ final class AppPasswordAuth {
 		add_action( 'wp_authenticate_application_password_errors', array( __CLASS__, 'refuse_off_route' ), 10, 3 );
 		add_filter( 'rest_pre_dispatch', array( Server::class, 'reject_odd_route' ), 0, 3 );
 		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'restrict_routes' ), 1, 3 );
-		add_filter( 'harbormaster_transport_capability', array( __CLASS__, 'transport_capability' ), 999 );
+		add_filter( 'site_switchboard_transport_capability', array( __CLASS__, 'transport_capability' ), 999 );
 		add_action( 'wp_delete_application_password', array( __CLASS__, 'forget' ), 10, 2 );
 		add_action( 'after_password_reset', array( __CLASS__, 'revoke_on_password_reset' ) );
 		add_action( 'profile_update', array( __CLASS__, 'revoke_on_password_change' ), 10, 2 );
 		add_action( 'plugins_loaded', array( Lifecycle::class, 'maybe_sweep' ), 20 );
-		add_action( 'harbormaster_schema_install', array( Lifecycle::class, 'sweep' ), 30 );
+		add_action( 'site_switchboard_schema_install', array( Lifecycle::class, 'sweep' ), 30 );
 		add_filter( 'site_status_tests', array( Lifecycle::class, 'register_health_test' ) );
 	}
 
@@ -260,7 +260,7 @@ final class AppPasswordAuth {
 			$profile = Profiles::legacy( RoleCeiling::default_role( $user ) );
 		}
 
-		$capability = 'legacy' === $profile['origin'] ? (string) apply_filters( 'harbormaster_transport_capability', 'manage_options' ) : 'read';
+		$capability = 'legacy' === $profile['origin'] ? (string) apply_filters( 'site_switchboard_transport_capability', 'manage_options' ) : 'read';
 		if ( ! user_can( $user, $capability ) ) {
 			return $user_id;
 		}
@@ -294,7 +294,7 @@ final class AppPasswordAuth {
 			return;
 		}
 		if ( self::is_ours( $user->ID, (string) ( $item['uuid'] ?? '' ) ) && ! BearerAuth::is_exact_mcp_request() ) {
-			$error->add( 'harbormaster_app_password_scope', __( 'This Application Password only works on the MCP endpoint.', 'harbormaster' ), array( 'status' => 401 ) );
+			$error->add( 'site_switchboard_app_password_scope', __( 'This Application Password only works on the MCP endpoint.', 'site-switchboard' ), array( 'status' => 401 ) );
 		}
 	}
 
@@ -317,10 +317,10 @@ final class AppPasswordAuth {
 			if ( self::$ceiling_user > 0 || ! is_user_logged_in() ) {
 				return $result;
 			}
-			return new \WP_Error( 'harbormaster_app_password_scope', __( 'This Application Password could not be limited to an MCP connection. Use the endpoint URL exactly as shown on the Connect screen.', 'harbormaster' ), array( 'status' => 401 ) );
+			return new \WP_Error( 'site_switchboard_app_password_scope', __( 'This Application Password could not be limited to an MCP connection. Use the endpoint URL exactly as shown on the Connect screen.', 'site-switchboard' ), array( 'status' => 401 ) );
 		}
 		if ( self::$ceiling_user > 0 || self::is_ours( get_current_user_id(), $uuid ) ) {
-			return new \WP_Error( 'harbormaster_app_password_scope', __( 'This Application Password only works on the MCP endpoint.', 'harbormaster' ), array( 'status' => 403 ) );
+			return new \WP_Error( 'site_switchboard_app_password_scope', __( 'This Application Password only works on the MCP endpoint.', 'site-switchboard' ), array( 'status' => 403 ) );
 		}
 		return $result;
 	}

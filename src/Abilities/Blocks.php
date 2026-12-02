@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Abilities;
+namespace RebelCode\SiteSwitchboard\Abilities;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -21,14 +21,14 @@ final class Blocks {
 				'type'    => 'integer',
 				'minimum' => 0,
 			),
-			'description' => __( 'Position of a block: its index among the top-level blocks, then the index in innerBlocks for each level down.', 'harbormaster' ),
+			'description' => __( 'Position of a block: its index among the top-level blocks, then the index in innerBlocks for each level down.', 'site-switchboard' ),
 		);
 
 		Support::register(
 			'get-post-blocks',
 			array(
-				'label'       => __( 'Get post blocks', 'harbormaster' ),
-				'description' => __( 'Read a post\'s block structure: blockName, attrs, innerHTML and innerBlocks, each with its index. Pass path to read one block, depth to limit nesting.', 'harbormaster' ),
+				'label'       => __( 'Get post blocks', 'site-switchboard' ),
+				'description' => __( 'Read a post\'s block structure: blockName, attrs, innerHTML and innerBlocks, each with its index. Pass path to read one block, depth to limit nesting.', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'post_id' => $post_id,
@@ -37,7 +37,7 @@ final class Blocks {
 						'type'        => 'integer',
 						'minimum'     => 1,
 						'maximum'     => 10,
-						'description' => __( 'Levels of nested blocks to include. Default 3.', 'harbormaster' ),
+						'description' => __( 'Levels of nested blocks to include. Default 3.', 'site-switchboard' ),
 					),
 				),
 				'required'    => array( 'post_id' ),
@@ -51,8 +51,8 @@ final class Blocks {
 		Support::register(
 			'update-post-blocks',
 			array(
-				'label'       => __( 'Update post blocks', 'harbormaster' ),
-				'description' => __( 'Replace one block (pass path and block) or the whole block list (pass blocks). A block is {blockName, attrs, innerHTML, innerBlocks}; a block with innerBlocks also needs innerContent, as returned by get-post-blocks. Pass expected (the version from get-post-blocks) to refuse the change if the post was edited since you read it. The change is recorded and the site owner can undo it.', 'harbormaster' ),
+				'label'       => __( 'Update post blocks', 'site-switchboard' ),
+				'description' => __( 'Replace one block (pass path and block) or the whole block list (pass blocks). A block is {blockName, attrs, innerHTML, innerBlocks}; a block with innerBlocks also needs innerContent, as returned by get-post-blocks. Pass expected (the version from get-post-blocks) to refuse the change if the post was edited since you read it. The change is recorded and the site owner can undo it.', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'post_id' => $post_id,
@@ -61,7 +61,7 @@ final class Blocks {
 					'blocks'  => array(
 						'type'        => 'array',
 						'items'       => array( 'type' => 'object' ),
-						'description' => __( 'The complete new block list. Replaces everything in the post.', 'harbormaster' ),
+						'description' => __( 'The complete new block list. Replaces everything in the post.', 'site-switchboard' ),
 					),
 				),
 				'required'    => array( 'post_id' ),
@@ -145,7 +145,7 @@ final class Blocks {
 		}
 		$block = self::at( $blocks, $path );
 		if ( null === $block ) {
-			return Support::error( 'bad_path', __( 'No block at that path.', 'harbormaster' ), 404 );
+			return Support::error( 'bad_path', __( 'No block at that path.', 'site-switchboard' ), 404 );
 		}
 		$rows = self::compact( array( end( $path ) => $block ), $depth );
 		return array(
@@ -203,15 +203,15 @@ final class Blocks {
 	 */
 	private static function build( $raw ) {
 		if ( ! is_array( $raw ) ) {
-			return Support::error( 'bad_block', __( 'A block must be an object.', 'harbormaster' ) );
+			return Support::error( 'bad_block', __( 'A block must be an object.', 'site-switchboard' ) );
 		}
 		$name = $raw['blockName'] ?? null;
 		if ( null !== $name && ( ! is_string( $name ) || 1 !== preg_match( '/^[a-z][a-z0-9_-]*\/[a-z][a-z0-9_-]*$/', $name ) ) ) {
-			return Support::error( 'bad_block', __( 'blockName must look like "core/paragraph", or be null for plain HTML.', 'harbormaster' ) );
+			return Support::error( 'bad_block', __( 'blockName must look like "core/paragraph", or be null for plain HTML.', 'site-switchboard' ) );
 		}
 		$attrs = $raw['attrs'] ?? array();
 		if ( ! is_array( $attrs ) ) {
-			return Support::error( 'bad_block', __( 'attrs must be an object.', 'harbormaster' ) );
+			return Support::error( 'bad_block', __( 'attrs must be an object.', 'site-switchboard' ) );
 		}
 		$html   = (string) ( $raw['innerHTML'] ?? '' );
 		$inner  = array();
@@ -227,7 +227,7 @@ final class Blocks {
 		} else {
 			$content = $raw['innerContent'] ?? null;
 			if ( ! is_array( $content ) || count( array_filter( $content, 'is_null' ) ) !== count( $inner ) ) {
-				return Support::error( 'bad_block', __( 'A block with innerBlocks needs innerContent with one null for each inner block.', 'harbormaster' ) );
+				return Support::error( 'bad_block', __( 'A block with innerBlocks needs innerContent with one null for each inner block.', 'site-switchboard' ) );
 			}
 		}
 		return array(
@@ -252,7 +252,7 @@ final class Blocks {
 		$replace_all = array_key_exists( 'blocks', $input );
 		$path        = self::clean_path( $input['path'] ?? null );
 		if ( ( null !== $path ) === $replace_all || ( null !== $path && ! isset( $input['block'] ) ) ) {
-			return Support::error( 'bad_request', __( 'Pass either blocks, or path together with block.', 'harbormaster' ) );
+			return Support::error( 'bad_request', __( 'Pass either blocks, or path together with block.', 'site-switchboard' ) );
 		}
 
 		$blocks = parse_blocks( $post->post_content );
@@ -272,7 +272,7 @@ final class Blocks {
 				return $built;
 			}
 			if ( ! self::put( $blocks, $path, $built ) ) {
-				return Support::error( 'bad_path', __( 'No block at that path.', 'harbormaster' ), 404 );
+				return Support::error( 'bad_path', __( 'No block at that path.', 'site-switchboard' ), 404 );
 			}
 		}
 
@@ -281,7 +281,7 @@ final class Blocks {
 			return Redact::masked_write_error();
 		}
 		if ( ! BlockMarkup::change_ok( $post->post_content, $content ) ) {
-			return Support::error( 'breaks_blocks', __( 'That would break the block markup, so nothing was changed.', 'harbormaster' ) );
+			return Support::error( 'breaks_blocks', __( 'That would break the block markup, so nothing was changed.', 'site-switchboard' ) );
 		}
 
 		return Write::post(

@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Auth;
+namespace RebelCode\SiteSwitchboard\Auth;
 
-use RebelCode\Harbormaster\Doctor\Http;
+use RebelCode\SiteSwitchboard\Doctor\Http;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -16,8 +16,8 @@ defined( 'ABSPATH' ) || exit;
  */
 final class DiscoveryProbe {
 
-	public const OPTION = 'harbormaster_wk_verdict';
-	public const HOOK   = 'harbormaster_probe_discovery';
+	public const OPTION = 'site_switchboard_wk_verdict';
+	public const HOOK   = 'site_switchboard_probe_discovery';
 
 	private const STALE_AFTER = 2 * DAY_IN_SECONDS;
 

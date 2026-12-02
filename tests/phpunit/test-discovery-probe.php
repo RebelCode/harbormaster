@@ -1,10 +1,10 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Auth\DiscoveryProbe;
-use RebelCode\Harbormaster\Auth\Endpoints;
-use RebelCode\Harbormaster\Doctor\Checks;
+use RebelCode\SiteSwitchboard\Auth\DiscoveryProbe;
+use RebelCode\SiteSwitchboard\Auth\Endpoints;
+use RebelCode\SiteSwitchboard\Doctor\Checks;
 
 class Test_Discovery_Probe extends TestCase {
 
@@ -62,7 +62,7 @@ class Test_Discovery_Probe extends TestCase {
 
 		$this->assertSame( 'rest', DiscoveryProbe::run() );
 		$this->assertSame( Endpoints::MODE_REST, Endpoints::mode() );
-		$this->assertSame( untrailingslashit( rest_url( 'harbormaster/v1/oauth' ) ), Endpoints::issuer() );
+		$this->assertSame( untrailingslashit( rest_url( 'site-switchboard/v1/oauth' ) ), Endpoints::issuer() );
 	}
 
 	public function test_a_200_that_is_not_our_json_uses_rest(): void {

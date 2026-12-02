@@ -2,13 +2,13 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Doctor;
+namespace RebelCode\SiteSwitchboard\Doctor;
 
 defined( 'ABSPATH' ) || exit;
 
 final class Doctor {
 
-	public const OPTION = 'harbormaster_doctor_last';
+	public const OPTION = 'site_switchboard_doctor_last';
 
 	public static function boot(): void {
 		Probe::boot();

@@ -2,21 +2,21 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Migration\Sources;
+namespace RebelCode\SiteSwitchboard\Migration\Sources;
 
-use RebelCode\Harbormaster\Abilities\Registry as Abilities;
-use RebelCode\Harbormaster\Abilities\SiteSettings;
-use RebelCode\Harbormaster\Migration\Importer;
-use RebelCode\Harbormaster\Migration\Plan;
-use RebelCode\Harbormaster\Migration\Release;
-use RebelCode\Harbormaster\Migration\Report;
-use RebelCode\Harbormaster\Migration\Scrub;
-use RebelCode\Harbormaster\Migration\Source;
-use RebelCode\Harbormaster\Migration\State;
-use RebelCode\Harbormaster\Profiles\Upgrade;
-use RebelCode\Harbormaster\Safety\Audit;
-use RebelCode\Harbormaster\Server;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Abilities\Registry as Abilities;
+use RebelCode\SiteSwitchboard\Abilities\SiteSettings;
+use RebelCode\SiteSwitchboard\Migration\Importer;
+use RebelCode\SiteSwitchboard\Migration\Plan;
+use RebelCode\SiteSwitchboard\Migration\Release;
+use RebelCode\SiteSwitchboard\Migration\Report;
+use RebelCode\SiteSwitchboard\Migration\Scrub;
+use RebelCode\SiteSwitchboard\Migration\Source;
+use RebelCode\SiteSwitchboard\Migration\State;
+use RebelCode\SiteSwitchboard\Profiles\Upgrade;
+use RebelCode\SiteSwitchboard\Safety\Audit;
+use RebelCode\SiteSwitchboard\Server;
+use RebelCode\SiteSwitchboard\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -93,7 +93,7 @@ final class EasyMcpAi implements Source {
 		 *
 		 * @param array<string,array{ability:string,group:?string,provisional:bool}> $map
 		 */
-		return (array) apply_filters( 'harbormaster_migration_easy_mcp_ai_tool_map', $map );
+		return (array) apply_filters( 'site_switchboard_migration_easy_mcp_ai_tool_map', $map );
 	}
 
 	public static function normalize_tool( string $name ): string {
@@ -117,14 +117,14 @@ final class EasyMcpAi implements Source {
 			'retention'   => $settings['values']['audit_retention_days'] ?? (int) Settings::get( 'audit_retention_days' ),
 		);
 		if ( ! $settings['edits'] ) {
-			$plan->warnings[] = __( 'Importing Settings turns off approval for edits to published content on the "Migrated from Easy MCP AI" connection: it will change live posts and pages without waiting for you. Untick Settings to keep those approvals on.', 'harbormaster' );
+			$plan->warnings[] = __( 'Importing Settings turns off approval for edits to published content on the "Migrated from Easy MCP AI" connection: it will change live posts and pages without waiting for you. Untick Settings to keep those approvals on.', 'site-switchboard' );
 		}
 
-		$plan->add_section( Plan::SECTION_SETTINGS, __( 'Settings', 'harbormaster' ), $settings['counts'], $settings['items'], $settings['notes'] );
-		$plan->add_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'harbormaster' ), $tools['counts'], $tools['items'], $tools['notes'] );
+		$plan->add_section( Plan::SECTION_SETTINGS, __( 'Settings', 'site-switchboard' ), $settings['counts'], $settings['items'], $settings['notes'] );
+		$plan->add_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'site-switchboard' ), $tools['counts'], $tools['items'], $tools['notes'] );
 
 		$history = $this->plan_history( (int) $plan->data['retention'] );
-		$plan->add_section( Plan::SECTION_HISTORY, __( 'History', 'harbormaster' ), $history['counts'], array(), $history['notes'] );
+		$plan->add_section( Plan::SECTION_HISTORY, __( 'History', 'site-switchboard' ), $history['counts'], array(), $history['notes'] );
 
 		$plan->unmapped  = $this->unmapped_tools( $tools['unmapped_off'], $carried );
 		if ( $carried ) {
@@ -132,7 +132,7 @@ final class EasyMcpAi implements Source {
 			$plan->sections[ Plan::SECTION_TOOLS ]['counts']['carried_over'] = count( $carried );
 			$plan->sections[ Plan::SECTION_TOOLS ]['notes'][]               = sprintf(
 				/* translators: %s: comma-separated ability names */
-				__( 'Carried over as bridged abilities from other plugins: %s.', 'harbormaster' ),
+				__( 'Carried over as bridged abilities from other plugins: %s.', 'site-switchboard' ),
 				implode( ', ', array_values( array_unique( $carried ) ) )
 			);
 		}
@@ -141,7 +141,7 @@ final class EasyMcpAi implements Source {
 			'keys'    => $this->reconnect_keys(),
 		);
 		$plan->notes     = array(
-			__( 'OAuth clients, access tokens and API keys are never copied. They were issued by Easy MCP AI, so each client connects again here.', 'harbormaster' ),
+			__( 'OAuth clients, access tokens and API keys are never copied. They were issued by Easy MCP AI, so each client connects again here.', 'site-switchboard' ),
 		);
 
 		return $plan;
@@ -231,39 +231,39 @@ final class EasyMcpAi implements Source {
 
 		$paused = $this->option( 'paused' );
 		if ( null !== $paused && self::truthy( $paused ) ) {
-			$add( __( 'Kill switch', 'harbormaster' ), 'kill_switch', true, $current['kill_switch'] ? __( 'on', 'harbormaster' ) : __( 'off', 'harbormaster' ), __( 'on', 'harbormaster' ) );
+			$add( __( 'Kill switch', 'site-switchboard' ), 'kill_switch', true, $current['kill_switch'] ? __( 'on', 'site-switchboard' ) : __( 'off', 'site-switchboard' ), __( 'on', 'site-switchboard' ) );
 		}
 
 		$rate = $this->option( 'rate_limit_per_minute' );
 		if ( is_numeric( $rate ) && (int) $rate >= 1 && (int) $rate <= 1000 ) {
-			$add( __( 'Calls per minute', 'harbormaster' ), 'calls_per_minute', (int) $rate, $current['calls_per_minute'], (int) $rate );
+			$add( __( 'Calls per minute', 'site-switchboard' ), 'calls_per_minute', (int) $rate, $current['calls_per_minute'], (int) $rate );
 		}
 
 		$retention = $this->option( 'audit_log_retention' );
 		if ( is_numeric( $retention ) && (int) $retention >= 1 && (int) $retention <= 365 ) {
-			$add( __( 'Audit log retention (days)', 'harbormaster' ), 'audit_retention_days', (int) $retention, $current['audit_retention_days'], (int) $retention );
+			$add( __( 'Audit log retention (days)', 'site-switchboard' ), 'audit_retention_days', (int) $retention, $current['audit_retention_days'], (int) $retention );
 		}
 
 		$capability = $this->option( 'oauth_min_capability' );
 		if ( is_string( $capability ) && isset( self::CAP_TO_ROLE[ $capability ] ) && get_role( self::CAP_TO_ROLE[ $capability ] ) ) {
 			$role = self::CAP_TO_ROLE[ $capability ];
-			$add( __( 'Default role ceiling', 'harbormaster' ), 'role_ceiling_default', $role, $current['role_ceiling_default'], $role );
-			$notes[] = __( 'Easy MCP AI\'s minimum capability for connecting is mapped to the nearest role ceiling. Review it under Settings.', 'harbormaster' );
+			$add( __( 'Default role ceiling', 'site-switchboard' ), 'role_ceiling_default', $role, $current['role_ceiling_default'], $role );
+			$notes[] = __( 'Easy MCP AI\'s minimum capability for connecting is mapped to the nearest role ceiling. Review it under Settings.', 'site-switchboard' );
 		}
 
 		$holds_edits = self::truthy( $this->option( 'approval_required' ) );
 		if ( ! $holds_edits ) {
 			$items[] = array(
-				'label' => __( 'Edits to published content need approval', 'harbormaster' ),
-				'from'  => __( 'on', 'harbormaster' ),
-				'to'    => __( 'off', 'harbormaster' ),
+				'label' => __( 'Edits to published content need approval', 'site-switchboard' ),
+				'from'  => __( 'on', 'site-switchboard' ),
+				'to'    => __( 'off', 'site-switchboard' ),
 				'state' => 'change',
 			);
-			$notes[] = __( 'Easy MCP AI never held edits for approval, so the "Migrated from Easy MCP AI" profile edits published content without waiting. Publishing a draft, trashing, deleting and the tools that always ask still wait.', 'harbormaster' );
+			$notes[] = __( 'Easy MCP AI never held edits for approval, so the "Migrated from Easy MCP AI" profile edits published content without waiting. Publishing a draft, trashing, deleting and the tools that always ask still wait.', 'site-switchboard' );
 		}
 
 		if ( null !== $this->option( 'force_draft_on_create' ) && self::truthy( $this->option( 'force_draft_on_create' ) ) ) {
-			$notes[] = __( 'Force draft on create needs no setting here: new posts are saved as drafts unless the agent asks otherwise, and publishing waits for approval.', 'harbormaster' );
+			$notes[] = __( 'Force draft on create needs no setting here: new posts are saved as drafts unless the agent asks otherwise, and publishing waits for approval.', 'site-switchboard' );
 		}
 
 		$left = array();
@@ -275,7 +275,7 @@ final class EasyMcpAi implements Source {
 		}
 		if ( $left ) {
 			/* translators: %s: comma-separated list of setting names */
-			$notes[] = sprintf( __( 'Not carried over, set up again here if you still need them: %s.', 'harbormaster' ), implode( ', ', $left ) );
+			$notes[] = sprintf( __( 'Not carried over, set up again here if you still need them: %s.', 'site-switchboard' ), implode( ', ', $left ) );
 		}
 
 		return array(
@@ -356,9 +356,9 @@ final class EasyMcpAi implements Source {
 			$was_off   = in_array( $ability, $current_off, true );
 			$already  += $was_off ? 1 : 0;
 			$items[]   = array(
-				'label' => $ability . ( $info['provisional'] ? ' ' . __( '(name provisional)', 'harbormaster' ) : '' ),
-				'from'  => $was_off ? __( 'off', 'harbormaster' ) : __( 'on', 'harbormaster' ),
-				'to'    => __( 'off', 'harbormaster' ),
+				'label' => $ability . ( $info['provisional'] ? ' ' . __( '(name provisional)', 'site-switchboard' ) : '' ),
+				'from'  => $was_off ? __( 'off', 'site-switchboard' ) : __( 'on', 'site-switchboard' ),
+				'to'    => __( 'off', 'site-switchboard' ),
 				'state' => $was_off ? 'same' : 'change',
 			);
 		}
@@ -377,16 +377,16 @@ final class EasyMcpAi implements Source {
 				$already  += $was_off ? 1 : 0;
 				$items[]   = array(
 					'label' => $name,
-					'from'  => $was_off ? __( 'off', 'harbormaster' ) : __( 'on', 'harbormaster' ),
-					'to'    => __( 'off', 'harbormaster' ),
+					'from'  => $was_off ? __( 'off', 'site-switchboard' ) : __( 'on', 'site-switchboard' ),
+					'to'    => __( 'off', 'site-switchboard' ),
 					'state' => $was_off ? 'same' : 'change',
 				);
 			}
 			$notes = array_merge( $notes, $bridge_plan['notes'] );
 			$items[] = array(
-				'label' => __( 'Abilities from other plugins', 'harbormaster' ),
-				'from'  => Settings::get( 'bridge_public_abilities' ) ? __( 'on', 'harbormaster' ) : __( 'off', 'harbormaster' ),
-				'to'    => $bridge ? __( 'on, allowed ones only', 'harbormaster' ) : __( 'off', 'harbormaster' ),
+				'label' => __( 'Abilities from other plugins', 'site-switchboard' ),
+				'from'  => Settings::get( 'bridge_public_abilities' ) ? __( 'on', 'site-switchboard' ) : __( 'off', 'site-switchboard' ),
+				'to'    => $bridge ? __( 'on, allowed ones only', 'site-switchboard' ) : __( 'off', 'site-switchboard' ),
 				'state' => (bool) Settings::get( 'bridge_public_abilities' ) === $bridge ? 'same' : 'change',
 			);
 		}
@@ -413,7 +413,7 @@ final class EasyMcpAi implements Source {
 		if ( $unmapped_off ) {
 			$notes[] = sprintf(
 				/* translators: %d: number of tools */
-				_n( '%d tool switched off in Easy MCP AI has no equivalent here, so there is nothing to switch off.', '%d tools switched off in Easy MCP AI have no equivalent here, so there is nothing to switch off.', count( $unmapped_off ), 'harbormaster' ),
+				_n( '%d tool switched off in Easy MCP AI has no equivalent here, so there is nothing to switch off.', '%d tools switched off in Easy MCP AI have no equivalent here, so there is nothing to switch off.', count( $unmapped_off ), 'site-switchboard' ),
 				count( $unmapped_off )
 			);
 		}
@@ -446,7 +446,7 @@ final class EasyMcpAi implements Source {
 			return array(
 				'bridge'  => false,
 				'disable' => array(),
-				'notes'   => array( __( 'Easy MCP AI exposed no abilities from other plugins, so bridging them is switched off here.', 'harbormaster' ) ),
+				'notes'   => array( __( 'Easy MCP AI exposed no abilities from other plugins, so bridging them is switched off here.', 'site-switchboard' ) ),
 			);
 		}
 
@@ -472,11 +472,11 @@ final class EasyMcpAi implements Source {
 
 		if ( $missing ) {
 			/* translators: %d: number of abilities */
-			$notes[] = sprintf( _n( '%d allowed ability is not registered right now. Abilities other plugins add later are bridged unless you switch them off under Tools.', '%d allowed abilities are not registered right now. Abilities other plugins add later are bridged unless you switch them off under Tools.', count( $missing ), 'harbormaster' ), count( $missing ) );
+			$notes[] = sprintf( _n( '%d allowed ability is not registered right now. Abilities other plugins add later are bridged unless you switch them off under Tools.', '%d allowed abilities are not registered right now. Abilities other plugins add later are bridged unless you switch them off under Tools.', count( $missing ), 'site-switchboard' ), count( $missing ) );
 		}
 		if ( $unbridged ) {
 			/* translators: %s: comma-separated ability names */
-			$notes[] = sprintf( __( 'Not offered to MCP clients by their own plugin, so they stay unavailable: %s.', 'harbormaster' ), implode( ', ', $unbridged ) );
+			$notes[] = sprintf( __( 'Not offered to MCP clients by their own plugin, so they stay unavailable: %s.', 'site-switchboard' ), implode( ', ', $unbridged ) );
 		}
 
 		return array(
@@ -564,10 +564,10 @@ final class EasyMcpAi implements Source {
 		}
 
 		if ( ! $this->table_exists( 'audit_log' ) && ! $this->table_exists( 'change_log' ) ) {
-			$notes[] = __( 'No Easy MCP AI history tables were found.', 'harbormaster' );
+			$notes[] = __( 'No Easy MCP AI history tables were found.', 'site-switchboard' );
 		} else {
-			$notes[] = __( 'Imported entries keep their original time and show as imported. IP addresses and tool arguments that look like credentials are not copied.', 'harbormaster' );
-			$notes[] = __( 'Imported changes are history only. Easy MCP AI did not keep a full copy of a post before it changed, so those cannot be undone from here. Option changes that were captured in full can be.', 'harbormaster' );
+			$notes[] = __( 'Imported entries keep their original time and show as imported. IP addresses and tool arguments that look like credentials are not copied.', 'site-switchboard' );
+			$notes[] = __( 'Imported changes are history only. Easy MCP AI did not keep a full copy of a post before it changed, so those cannot be undone from here. Option changes that were captured in full can be.', 'site-switchboard' );
 		}
 		return array(
 			'counts' => $counts,
@@ -711,7 +711,7 @@ final class EasyMcpAi implements Source {
 				Upgrade::migrated( $this->id(), $this->label(), $fields );
 			}
 		}
-		$report->set_section( Plan::SECTION_SETTINGS, __( 'Settings', 'harbormaster' ), count( $values ), $same, true );
+		$report->set_section( Plan::SECTION_SETTINGS, __( 'Settings', 'site-switchboard' ), count( $values ), $same, true );
 	}
 
 	private function run_tools( Plan $plan, Report $report ): void {
@@ -742,10 +742,10 @@ final class EasyMcpAi implements Source {
 			if ( $released ) {
 				$changed += count( $released );
 				/* translators: %s: comma-separated ability names */
-				$notes[] = sprintf( __( 'Released from the Schema Gate hold because they were on the source\'s allowlist: %s.', 'harbormaster' ), implode( ', ', $released ) );
+				$notes[] = sprintf( __( 'Released from the Schema Gate hold because they were on the source\'s allowlist: %s.', 'site-switchboard' ), implode( ', ', $released ) );
 			}
 		}
-		$report->set_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'harbormaster' ), $changed, count( $disable ) - count( $added ), true, $notes );
+		$report->set_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'site-switchboard' ), $changed, count( $disable ) - count( $added ), true, $notes );
 	}
 
 	/**
@@ -757,7 +757,7 @@ final class EasyMcpAi implements Source {
 		$notes   = array();
 
 		if ( $report->dry_run ) {
-			$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'harbormaster' ), (int) ( $counts['activity_to_import'] ?? 0 ) + (int) ( $counts['changes_to_import'] ?? 0 ), (int) ( $counts['activity_too_old'] ?? 0 ), false, $notes );
+			$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'site-switchboard' ), (int) ( $counts['activity_to_import'] ?? 0 ) + (int) ( $counts['changes_to_import'] ?? 0 ), (int) ( $counts['activity_too_old'] ?? 0 ), false, $notes );
 			return;
 		}
 
@@ -790,12 +790,12 @@ final class EasyMcpAi implements Source {
 
 		if ( $changes['undoable'] > 0 ) {
 			/* translators: %d: number of changes */
-			$notes[] = sprintf( _n( '%d imported change can be undone from Activity.', '%d imported changes can be undone from Activity.', $changes['undoable'], 'harbormaster' ), $changes['undoable'] );
+			$notes[] = sprintf( _n( '%d imported change can be undone from Activity.', '%d imported changes can be undone from Activity.', $changes['undoable'], 'site-switchboard' ), $changes['undoable'] );
 		}
 		if ( ! $complete ) {
-			$notes[] = __( 'Stopped at the time limit. Run it again to continue where it left off.', 'harbormaster' );
+			$notes[] = __( 'Stopped at the time limit. Run it again to continue where it left off.', 'site-switchboard' );
 		}
-		$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'harbormaster' ), $imported, $skipped, $complete, $notes );
+		$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'site-switchboard' ), $imported, $skipped, $complete, $notes );
 	}
 
 	/**

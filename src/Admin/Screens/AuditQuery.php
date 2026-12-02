@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Admin\Screens;
+namespace RebelCode\SiteSwitchboard\Admin\Screens;
 
-use RebelCode\Harbormaster\Schema;
+use RebelCode\SiteSwitchboard\Schema;
 
 defined( 'ABSPATH' ) || exit;
 

@@ -2,18 +2,18 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Digest;
+namespace RebelCode\SiteSwitchboard\Digest;
 
-use RebelCode\Harbormaster\Abilities\Redact;
-use RebelCode\Harbormaster\Admin\Screens\Screens;
-use RebelCode\Harbormaster\Auth\Store;
-use RebelCode\Harbormaster\Migration\Importer;
-use RebelCode\Harbormaster\Profiles\Repository;
-use RebelCode\Harbormaster\Safety\Guard;
-use RebelCode\Harbormaster\Safety\GuardException;
-use RebelCode\Harbormaster\Safety\Journal;
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Abilities\Redact;
+use RebelCode\SiteSwitchboard\Admin\Screens\Screens;
+use RebelCode\SiteSwitchboard\Auth\Store;
+use RebelCode\SiteSwitchboard\Migration\Importer;
+use RebelCode\SiteSwitchboard\Profiles\Repository;
+use RebelCode\SiteSwitchboard\Safety\Guard;
+use RebelCode\SiteSwitchboard\Safety\GuardException;
+use RebelCode\SiteSwitchboard\Safety\Journal;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -164,7 +164,7 @@ final class Report {
 			$profile = Repository::get( $profile_id );
 			if ( $profile && '' !== (string) $profile['name'] ) {
 				/* translators: 1: connection name, 2: profile name */
-				return sprintf( __( '%1$s, profile %2$s', 'harbormaster' ), $label, (string) $profile['name'] );
+				return sprintf( __( '%1$s, profile %2$s', 'site-switchboard' ), $label, (string) $profile['name'] );
 			}
 		}
 		return $label;
@@ -246,13 +246,13 @@ final class Report {
 	private static function reason_label( string $reason ): string {
 		switch ( $reason ) {
 			case GuardException::RATE_LIMITED:
-				return __( 'Hit a call or change limit', 'harbormaster' );
+				return __( 'Hit a call or change limit', 'site-switchboard' );
 			case GuardException::KILL_SWITCH:
-				return __( 'Kill switch was on', 'harbormaster' );
+				return __( 'Kill switch was on', 'site-switchboard' );
 			case GuardException::FORBIDDEN:
-				return __( 'Not allowed by the role ceiling, profile or tool settings', 'harbormaster' );
+				return __( 'Not allowed by the role ceiling, profile or tool settings', 'site-switchboard' );
 			case GuardException::APPROVAL_REQUIRED:
-				return __( 'Needed approval', 'harbormaster' );
+				return __( 'Needed approval', 'site-switchboard' );
 		}
 		return ucfirst( str_replace( '_', ' ', $reason ) );
 	}

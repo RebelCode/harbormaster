@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Auth;
+namespace RebelCode\SiteSwitchboard\Auth;
 
-use RebelCode\Harbormaster\Server;
+use RebelCode\SiteSwitchboard\Server;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -24,12 +24,12 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Endpoints {
 
-	public const MODE_OPTION   = 'harbormaster_oauth_discovery';
+	public const MODE_OPTION   = 'site_switchboard_oauth_discovery';
 	public const MODE_AUTO     = 'auto';
 	public const MODE_WELL_KNOWN = 'well-known';
 	public const MODE_REST     = 'rest';
 
-	public const REST_NAMESPACE = 'harbormaster/v1';
+	public const REST_NAMESPACE = 'site-switchboard/v1';
 	public const REST_BASE      = 'oauth';
 	public const SCOPE          = 'mcp';
 

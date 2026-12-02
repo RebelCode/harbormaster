@@ -1,12 +1,12 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Auth\AuthorizationServer;
-use RebelCode\Harbormaster\Auth\Endpoints;
-use RebelCode\Harbormaster\Auth\OAuthError;
-use RebelCode\Harbormaster\Auth\Store;
-use RebelCode\Harbormaster\Schema;
+use RebelCode\SiteSwitchboard\Auth\AuthorizationServer;
+use RebelCode\SiteSwitchboard\Auth\Endpoints;
+use RebelCode\SiteSwitchboard\Auth\OAuthError;
+use RebelCode\SiteSwitchboard\Auth\Store;
+use RebelCode\SiteSwitchboard\Schema;
 
 class Test_Client_Registration extends AbilitiesTestCase {
 
@@ -22,7 +22,7 @@ class Test_Client_Registration extends AbilitiesTestCase {
 		global $wpdb;
 		$rows = array();
 		for ( $i = 0; $i < $count; $i++ ) {
-			$rows[] = $wpdb->prepare( '(%s, %s, %s, %s, %d)', 'harbormaster_bulk_' . $created_at . '_' . $i, 'Bulk', '[]', '{}', $created_at );
+			$rows[] = $wpdb->prepare( '(%s, %s, %s, %s, %d)', 'site_switchboard_bulk_' . $created_at . '_' . $i, 'Bulk', '[]', '{}', $created_at );
 		}
 		$wpdb->query( 'INSERT INTO `' . Schema::table( 'oauth_clients' ) . '` (client_id, client_name, redirect_uris, metadata, created_at) VALUES ' . implode( ',', $rows ) ); // phpcs:ignore
 	}
@@ -50,20 +50,20 @@ class Test_Client_Registration extends AbilitiesTestCase {
 
 	public function test_never_authorized_clients_are_pruned_after_fifteen_minutes(): void {
 		$this->add_clients( 3, time() - 16 * MINUTE_IN_SECONDS );
-		$this->authorize_client( 'harbormaster_bulk_' . ( time() - 16 * MINUTE_IN_SECONDS ) . '_0' );
+		$this->authorize_client( 'site_switchboard_bulk_' . ( time() - 16 * MINUTE_IN_SECONDS ) . '_0' );
 		$this->add_clients( 2, time() - 5 * MINUTE_IN_SECONDS );
 
 		$this->register();
 
-		$this->assertNotNull( Store::get_client( 'harbormaster_bulk_' . ( time() - 16 * MINUTE_IN_SECONDS ) . '_0' ), 'an authorized client stays' );
-		$this->assertNull( Store::get_client( 'harbormaster_bulk_' . ( time() - 16 * MINUTE_IN_SECONDS ) . '_1' ) );
+		$this->assertNotNull( Store::get_client( 'site_switchboard_bulk_' . ( time() - 16 * MINUTE_IN_SECONDS ) . '_0' ), 'an authorized client stays' );
+		$this->assertNull( Store::get_client( 'site_switchboard_bulk_' . ( time() - 16 * MINUTE_IN_SECONDS ) . '_1' ) );
 		$this->assertSame( 1 + 2 + 1, Store::count_clients() );
 	}
 
 	public function test_a_full_client_table_evicts_the_oldest_never_authorized_client(): void {
 		$old = time() - 5 * MINUTE_IN_SECONDS;
 		$this->add_clients( 1, $old - 60 );
-		$this->authorize_client( 'harbormaster_bulk_' . ( $old - 60 ) . '_0' );
+		$this->authorize_client( 'site_switchboard_bulk_' . ( $old - 60 ) . '_0' );
 		$this->add_clients( AuthorizationServer::MAX_CLIENTS - 1, $old );
 		$this->assertSame( AuthorizationServer::MAX_CLIENTS, Store::count_clients() );
 
@@ -71,8 +71,8 @@ class Test_Client_Registration extends AbilitiesTestCase {
 
 		$this->assertNotNull( Store::get_client( $new['client_id'] ) );
 		$this->assertSame( AuthorizationServer::MAX_CLIENTS, Store::count_clients() );
-		$this->assertNotNull( Store::get_client( 'harbormaster_bulk_' . ( $old - 60 ) . '_0' ), 'the authorized client is never evicted' );
-		$this->assertNull( Store::get_client( 'harbormaster_bulk_' . $old . '_0' ), 'the oldest unused client made room' );
+		$this->assertNotNull( Store::get_client( 'site_switchboard_bulk_' . ( $old - 60 ) . '_0' ), 'the authorized client is never evicted' );
+		$this->assertNull( Store::get_client( 'site_switchboard_bulk_' . $old . '_0' ), 'the oldest unused client made room' );
 	}
 
 	public function test_registration_is_refused_when_every_client_is_authorized(): void {

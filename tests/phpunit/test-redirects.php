@@ -1,10 +1,10 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Packs\Packs;
-use RebelCode\Harbormaster\Safety\Guard;
-use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\SiteSwitchboard\Packs\Packs;
+use RebelCode\SiteSwitchboard\Safety\Guard;
+use RebelCode\SiteSwitchboard\Safety\Journal;
 
 class Test_Redirects extends AbilitiesTestCase {
 
@@ -15,7 +15,7 @@ class Test_Redirects extends AbilitiesTestCase {
 
 	private function create( array $input ) {
 		$first = $this->run_ability( 'create-redirect', $input );
-		if ( is_wp_error( $first ) && 'harbormaster_approval_required' === $first->get_error_code() ) {
+		if ( is_wp_error( $first ) && 'site_switchboard_approval_required' === $first->get_error_code() ) {
 			Guard::decide( (int) $first->get_error_data()['approval_id'], 'approved', $this->admin_id );
 			return $this->run_ability( 'create-redirect', $input );
 		}
@@ -31,7 +31,7 @@ class Test_Redirects extends AbilitiesTestCase {
 		$this->assertNotNull( $pack );
 		$this->assertSame( array( 'list-redirects', 'create-redirect' ), array_keys( $pack->abilities ) );
 		$this->assertSame( Packs::STATE_ACTIVE, Packs::status( $pack )['state'], 'the Premium classes are stubbed in the test site' );
-		$this->assertTrue( wp_has_ability( 'harbormaster/create-redirect' ) );
+		$this->assertTrue( wp_has_ability( 'site-switchboard/create-redirect' ) );
 		$this->assertTrue( $pack->abilities['create-redirect']['undo'] );
 		$this->assertTrue( $pack->abilities['create-redirect']['always_approve'] );
 	}
@@ -73,9 +73,9 @@ class Test_Redirects extends AbilitiesTestCase {
 		$changes = $this->count_rows( 'changes' );
 
 		$cases = array(
-			'harbormaster_redirect_exists' => array( 'origin' => 'one', 'target' => '/three' ),
-			'harbormaster_redirect_loop'   => array( 'origin' => '/two', 'target' => '/one' ),
-			'harbormaster_bad_redirect'    => array( 'origin' => '/x', 'target' => 'javascript:alert(1)' ),
+			'site_switchboard_redirect_exists' => array( 'origin' => 'one', 'target' => '/three' ),
+			'site_switchboard_redirect_loop'   => array( 'origin' => '/two', 'target' => '/one' ),
+			'site_switchboard_bad_redirect'    => array( 'origin' => '/x', 'target' => 'javascript:alert(1)' ),
 		);
 		foreach ( $cases as $code => $input ) {
 			$result = $this->create( $input );
@@ -100,7 +100,7 @@ class Test_Redirects extends AbilitiesTestCase {
 		$input  = array( 'origin' => '/gated', 'target' => '/open' );
 		$result = $this->run_ability( 'create-redirect', $input );
 		$this->assertWPError( $result );
-		$this->assertSame( 'harbormaster_approval_required', $result->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $result->get_error_code() );
 		$this->assertSame( array(), $this->stored() );
 
 		$this->assertTrue( Guard::decide( (int) $result->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
@@ -118,7 +118,7 @@ class Test_Redirects extends AbilitiesTestCase {
 		foreach ( $origins as $origin ) {
 			$result = $this->create( array( 'origin' => $origin, 'target' => '/elsewhere/' ) );
 			$this->assertWPError( $result, $origin );
-			$this->assertSame( 'harbormaster_protected_origin', $result->get_error_code(), $origin );
+			$this->assertSame( 'site_switchboard_protected_origin', $result->get_error_code(), $origin );
 		}
 		$this->assertSame( array(), $this->stored() );
 		$this->assertSame( 0, $this->count_rows( 'changes' ) );
@@ -137,7 +137,7 @@ class Test_Redirects extends AbilitiesTestCase {
 		foreach ( array( 'wp/wp-login.php', '/wp/wp-login.php?action=lostpassword', '/wp/wp-admin/', '/WP/wp-admin/options.php', '/wp/xmlrpc.php', home_url( '/wp/wp-login.php' ), '/wp-login.php' ) as $origin ) {
 			$result = $this->create( array( 'origin' => $origin, 'target' => '/elsewhere/' ) );
 			$this->assertWPError( $result, $origin );
-			$this->assertSame( 'harbormaster_protected_origin', $result->get_error_code(), $origin );
+			$this->assertSame( 'site_switchboard_protected_origin', $result->get_error_code(), $origin );
 		}
 		$this->assertSame( array(), $this->stored() );
 
@@ -149,7 +149,7 @@ class Test_Redirects extends AbilitiesTestCase {
 
 	public function test_the_approval_preview_flags_an_external_target(): void {
 		$external = $this->run_ability( 'create-redirect', array( 'origin' => '/promo', 'target' => 'https://elsewhere.example.net/landing' ) );
-		$this->assertSame( 'harbormaster_approval_required', $external->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $external->get_error_code() );
 		$row     = Guard::get_approval( (int) $external->get_error_data()['approval_id'] );
 		$preview = json_decode( (string) $row['preview'], true );
 		$this->assertSame( 'yoast_redirect', $preview['kind'] );

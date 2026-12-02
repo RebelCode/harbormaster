@@ -1,10 +1,10 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Admin\Screens\Diff;
-use RebelCode\Harbormaster\Approvals\Endpoint;
-use RebelCode\Harbormaster\Packs\Packs;
+use RebelCode\SiteSwitchboard\Admin\Screens\Diff;
+use RebelCode\SiteSwitchboard\Approvals\Endpoint;
+use RebelCode\SiteSwitchboard\Packs\Packs;
 
 class Test_Escaping extends TestCase {
 
@@ -72,8 +72,8 @@ class Test_Escaping extends TestCase {
 	}
 
 	public function test_the_database_search_and_replace_abilities_are_not_registered(): void {
-		$this->assertFalse( wp_has_ability( 'harbormaster/search-replace-preview' ) );
-		$this->assertFalse( wp_has_ability( 'harbormaster/search-replace-run' ) );
+		$this->assertFalse( wp_has_ability( 'site-switchboard/search-replace-preview' ) );
+		$this->assertFalse( wp_has_ability( 'site-switchboard/search-replace-run' ) );
 		$this->assertNull( Packs::get( 'swapline' ) );
 		foreach ( wp_get_abilities() as $name => $ability ) {
 			$this->assertStringNotContainsString( 'search-replace', (string) $name );

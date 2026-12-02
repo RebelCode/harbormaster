@@ -1,12 +1,12 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Auth\BearerAuth;
-use RebelCode\Harbormaster\Auth\Endpoints;
-use RebelCode\Harbormaster\Auth\RoleCeiling;
-use RebelCode\Harbormaster\Auth\Store;
-use RebelCode\Harbormaster\Schema;
+use RebelCode\SiteSwitchboard\Auth\BearerAuth;
+use RebelCode\SiteSwitchboard\Auth\Endpoints;
+use RebelCode\SiteSwitchboard\Auth\RoleCeiling;
+use RebelCode\SiteSwitchboard\Auth\Store;
+use RebelCode\SiteSwitchboard\Schema;
 
 class Test_Upload_Url extends AbilitiesTestCase {
 
@@ -34,7 +34,7 @@ class Test_Upload_Url extends AbilitiesTestCase {
 	private function connect_with_ceiling( string $role ): string {
 		$family = Store::create_grant(
 			array(
-				'client_id'    => 'harbormaster_test',
+				'client_id'    => 'site_switchboard_test',
 				'user_id'      => $this->admin_id,
 				'ceiling_role' => $role,
 				'resource'     => Endpoints::resource(),
@@ -120,7 +120,7 @@ class Test_Upload_Url extends AbilitiesTestCase {
 		$response = $this->post_file( $url, 'dot.png', base64_decode( self::PNG ) ); // phpcs:ignore
 
 		$this->assertSame( 403, $response->get_status() );
-		$this->assertSame( 'harbormaster_upload_url_revoked', $response->get_data()['code'] );
+		$this->assertSame( 'site_switchboard_upload_url_revoked', $response->get_data()['code'] );
 		$this->assertSame( 0, $this->count_rows( 'changes' ) );
 	}
 
@@ -143,9 +143,9 @@ class Test_Upload_Url extends AbilitiesTestCase {
 		$url  = $this->create_url();
 		$hash = hash( 'sha256', basename( $url ) );
 
-		get_transient( 'harbormaster_upl_' . $hash );
-		get_option( 'harbormaster_upl_' . $hash );
-		$deleted = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", '%' . $wpdb->esc_like( 'harbormaster_upl_' . $hash ) ) );
+		get_transient( 'site_switchboard_upl_' . $hash );
+		get_option( 'site_switchboard_upl_' . $hash );
+		$deleted = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", '%' . $wpdb->esc_like( 'site_switchboard_upl_' . $hash ) ) );
 		$this->assertGreaterThan( 0, $deleted, 'the other request removed the token row' );
 
 		$response = $this->post_file( $url, 'dot.png', base64_decode( self::PNG ) ); // phpcs:ignore

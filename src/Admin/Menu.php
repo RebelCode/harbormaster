@@ -2,15 +2,15 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Admin;
+namespace RebelCode\SiteSwitchboard\Admin;
 
-use RebelCode\Harbormaster\Server;
+use RebelCode\SiteSwitchboard\Server;
 
 defined( 'ABSPATH' ) || exit;
 
 final class Menu {
 
-	public const SLUG       = 'harbormaster';
+	public const SLUG       = 'site-switchboard';
 	public const CAPABILITY = 'manage_options';
 
 	public static function boot(): void {
@@ -19,27 +19,27 @@ final class Menu {
 
 	/**
 	 * Sub-pages as slug => title. Later modules replace a page's renderer
-	 * through the `harbormaster_admin_page_{slug}` action.
+	 * through the `site_switchboard_admin_page_{slug}` action.
 	 *
 	 * @return array<string,string>
 	 */
 	public static function pages(): array {
 		return array(
-			self::SLUG                  => __( 'Connect', 'harbormaster' ),
-			self::SLUG . '-activity'    => __( 'Activity', 'harbormaster' ),
-			self::SLUG . '-approvals'   => __( 'Approvals', 'harbormaster' ),
-			self::SLUG . '-tools'       => __( 'Tools', 'harbormaster' ),
-			self::SLUG . '-connections' => __( 'Connections', 'harbormaster' ),
-			self::SLUG . '-audit'       => __( 'Audit log', 'harbormaster' ),
-			self::SLUG . '-settings'    => __( 'Settings', 'harbormaster' ),
-			self::SLUG . '-migrate'     => __( 'Migrate', 'harbormaster' ),
+			self::SLUG                  => __( 'Connect', 'site-switchboard' ),
+			self::SLUG . '-activity'    => __( 'Activity', 'site-switchboard' ),
+			self::SLUG . '-approvals'   => __( 'Approvals', 'site-switchboard' ),
+			self::SLUG . '-tools'       => __( 'Tools', 'site-switchboard' ),
+			self::SLUG . '-connections' => __( 'Connections', 'site-switchboard' ),
+			self::SLUG . '-audit'       => __( 'Audit log', 'site-switchboard' ),
+			self::SLUG . '-settings'    => __( 'Settings', 'site-switchboard' ),
+			self::SLUG . '-migrate'     => __( 'Migrate', 'site-switchboard' ),
 		);
 	}
 
 	public static function register(): void {
 		add_menu_page(
-			__( 'Harbormaster', 'harbormaster' ),
-			__( 'Harbormaster', 'harbormaster' ),
+			__( 'Site Switchboard', 'site-switchboard' ),
+			__( 'Site Switchboard', 'site-switchboard' ),
 			self::CAPABILITY,
 			self::SLUG,
 			array( __CLASS__, 'render' ),
@@ -63,17 +63,17 @@ final class Menu {
 			$slug = self::SLUG;
 		}
 
-		if ( has_action( 'harbormaster_admin_page_' . $slug ) ) {
-			do_action( 'harbormaster_admin_page_' . $slug );
+		if ( has_action( 'site_switchboard_admin_page_' . $slug ) ) {
+			do_action( 'site_switchboard_admin_page_' . $slug );
 			return;
 		}
 
 		echo '<div class="wrap">';
 		echo '<h1>' . esc_html( $pages[ $slug ] ) . '</h1>';
 		if ( self::SLUG === $slug ) {
-			echo '<p>' . esc_html__( 'MCP endpoint:', 'harbormaster' ) . ' <code>' . esc_html( Server::endpoint_url() ) . '</code></p>';
+			echo '<p>' . esc_html__( 'MCP endpoint:', 'site-switchboard' ) . ' <code>' . esc_html( Server::endpoint_url() ) . '</code></p>';
 		}
-		echo '<p>' . esc_html__( 'This screen is coming soon.', 'harbormaster' ) . '</p>';
+		echo '<p>' . esc_html__( 'This screen is coming soon.', 'site-switchboard' ) . '</p>';
 		echo '</div>';
 	}
 }

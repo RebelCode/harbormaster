@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\ToolGate;
+namespace RebelCode\SiteSwitchboard\ToolGate;
 
 defined( 'ABSPATH' ) || exit;
 

@@ -1,21 +1,21 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Admin\Screens\Actions;
-use RebelCode\Harbormaster\Admin\Screens\Screens;
-use RebelCode\Harbormaster\Admin\Screens\SettingsScreen;
-use RebelCode\Harbormaster\Auth\Store;
-use RebelCode\Harbormaster\Digest\Digest;
-use RebelCode\Harbormaster\Digest\Renderer;
-use RebelCode\Harbormaster\Digest\Report;
-use RebelCode\Harbormaster\Lifecycle;
-use RebelCode\Harbormaster\Profiles\Repository;
-use RebelCode\Harbormaster\Safety\Guard;
-use RebelCode\Harbormaster\Safety\Journal;
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Settings;
-use RebelCode\Harbormaster\ToolGate\Gate;
+use RebelCode\SiteSwitchboard\Admin\Screens\Actions;
+use RebelCode\SiteSwitchboard\Admin\Screens\Screens;
+use RebelCode\SiteSwitchboard\Admin\Screens\SettingsScreen;
+use RebelCode\SiteSwitchboard\Auth\Store;
+use RebelCode\SiteSwitchboard\Digest\Digest;
+use RebelCode\SiteSwitchboard\Digest\Renderer;
+use RebelCode\SiteSwitchboard\Digest\Report;
+use RebelCode\SiteSwitchboard\Lifecycle;
+use RebelCode\SiteSwitchboard\Profiles\Repository;
+use RebelCode\SiteSwitchboard\Safety\Guard;
+use RebelCode\SiteSwitchboard\Safety\Journal;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Settings;
+use RebelCode\SiteSwitchboard\ToolGate\Gate;
 
 class Digest_Redirect extends \RuntimeException {}
 
@@ -99,7 +99,7 @@ class Test_Weekly_Digest extends TestCase {
 			array(
 				'client_id'  => 'c1',
 				'user_id'    => $this->admin_id,
-				'ability'    => 'harbormaster/delete-post',
+				'ability'    => 'site-switchboard/delete-post',
 				'input'      => '{}',
 				'status'     => $status,
 				'created_at' => gmdate( 'Y-m-d H:i:s', time() - $age_hours * HOUR_IN_SECONDS ),
@@ -149,11 +149,11 @@ class Test_Weekly_Digest extends TestCase {
 	public function test_counts_and_groups_changes_by_connection_and_profile(): void {
 		$profile = Repository::create( array( 'name' => 'Editors', 'preset' => 'default' ) );
 		$post_a  = self::factory()->post->create( array( 'post_title' => 'Spring sale' ) );
-		$this->change( 'client-a', $profile, 'harbormaster/update-post', 'post', (string) $post_a );
-		$this->change( 'client-a', $profile, 'harbormaster/update-post', 'post', (string) $post_a );
-		$this->change( 'client-a', $profile, 'harbormaster/update-option', 'option', 'blogdescription' );
-		$this->change( 'client-b', 0, 'harbormaster/update-post', 'post', (string) $post_a );
-		$this->change( 'client-a', $profile, 'harbormaster/update-post', 'post', (string) $post_a, 24 * 8 );
+		$this->change( 'client-a', $profile, 'site-switchboard/update-post', 'post', (string) $post_a );
+		$this->change( 'client-a', $profile, 'site-switchboard/update-post', 'post', (string) $post_a );
+		$this->change( 'client-a', $profile, 'site-switchboard/update-option', 'option', 'blogdescription' );
+		$this->change( 'client-b', 0, 'site-switchboard/update-post', 'post', (string) $post_a );
+		$this->change( 'client-a', $profile, 'site-switchboard/update-post', 'post', (string) $post_a, 24 * 8 );
 
 		$report = Report::build( time() );
 
@@ -170,7 +170,7 @@ class Test_Weekly_Digest extends TestCase {
 
 	public function test_shows_only_the_ten_most_recent_changes_per_group(): void {
 		for ( $i = 1; $i <= 14; $i++ ) {
-			$this->change( 'busy', 0, 'harbormaster/update-option', 'option', 'opt' . $i, 100 - $i );
+			$this->change( 'busy', 0, 'site-switchboard/update-option', 'option', 'opt' . $i, 100 - $i );
 		}
 		$report = Report::build( time() );
 		$group  = $report['groups'][0];
@@ -197,10 +197,10 @@ class Test_Weekly_Digest extends TestCase {
 
 	public function test_counts_refusals_with_the_top_reasons_and_tools(): void {
 		foreach ( array( 'rate_limited', 'rate_limited', 'rate_limited', 'forbidden', 'kill_switch' ) as $reason ) {
-			$this->audit( 'guard_refused', array( 'ability' => 'harbormaster/update-post', 'reason' => $reason ) );
+			$this->audit( 'guard_refused', array( 'ability' => 'site-switchboard/update-post', 'reason' => $reason ) );
 		}
-		$this->audit( 'guard_refused', array( 'ability' => 'harbormaster/update-post', 'reason' => 'forbidden' ), 24 * 9 );
-		$this->audit( 'tool_call', array( 'ability' => 'harbormaster/update-post' ) );
+		$this->audit( 'guard_refused', array( 'ability' => 'site-switchboard/update-post', 'reason' => 'forbidden' ), 24 * 9 );
+		$this->audit( 'tool_call', array( 'ability' => 'site-switchboard/update-post' ) );
 
 		$refused = Report::build( time() )['refused'];
 
@@ -229,7 +229,7 @@ class Test_Weekly_Digest extends TestCase {
 	public function test_lists_changes_that_cannot_be_undone(): void {
 		$this->change( 'c1', 0, 'other-plugin/do-thing', Journal::BRIDGED, 'other-plugin' );
 		$this->change( 'c1', 0, 'other-plugin/do-thing', Journal::BRIDGED, 'other-plugin' );
-		$this->change( 'c1', 0, 'harbormaster/update-option', 'option', 'x' );
+		$this->change( 'c1', 0, 'site-switchboard/update-option', 'option', 'x' );
 
 		$report = Report::build( time() );
 
@@ -241,7 +241,7 @@ class Test_Weekly_Digest extends TestCase {
 
 	public function test_masks_personal_data_in_titles_unless_contact_sharing_is_on(): void {
 		$post = self::factory()->post->create( array( 'post_title' => 'Note for jane.customer@example.com' ) );
-		$this->change( 'c1', 0, 'harbormaster/update-post', 'post', (string) $post );
+		$this->change( 'c1', 0, 'site-switchboard/update-post', 'post', (string) $post );
 
 		$masked = Renderer::html( Report::build( time() ), 'Site' );
 		$this->assertStringNotContainsString( 'jane.customer@example.com', $masked );
@@ -268,13 +268,13 @@ class Test_Weekly_Digest extends TestCase {
 	public function test_connection_summary_uses_plurals_and_readable_type_names(): void {
 		$post = self::factory()->post->create();
 		for ( $i = 0; $i < 12; $i++ ) {
-			$this->change( 'c1', 0, 'harbormaster/update-post', 'post', (string) $post );
+			$this->change( 'c1', 0, 'site-switchboard/update-post', 'post', (string) $post );
 		}
 		for ( $i = 0; $i < 3; $i++ ) {
-			$this->change( 'c1', 0, 'harbormaster/update-option', 'option', 'opt' . $i );
+			$this->change( 'c1', 0, 'site-switchboard/update-option', 'option', 'opt' . $i );
 		}
-		$this->change( 'c1', 0, 'harbormaster/create-term', 'term', '9' );
-		$this->change( 'c1', 0, 'harbormaster/update-menu-item', 'menu_item', '4' );
+		$this->change( 'c1', 0, 'site-switchboard/create-term', 'term', '9' );
+		$this->change( 'c1', 0, 'site-switchboard/update-menu-item', 'menu_item', '4' );
 
 		$report = Report::build( time() );
 		$text   = Renderer::text( $report, 'Acme' );
@@ -290,7 +290,7 @@ class Test_Weekly_Digest extends TestCase {
 		update_option( 'blogname', 'Acme Shop' );
 		$post = self::factory()->post->create( array( 'post_title' => 'Hello' ) );
 		for ( $i = 0; $i < 14; $i++ ) {
-			$this->change( 'c1', 0, 'harbormaster/update-post', 'post', (string) $post );
+			$this->change( 'c1', 0, 'site-switchboard/update-post', 'post', (string) $post );
 		}
 		$this->approval();
 		$this->approval();
@@ -338,7 +338,7 @@ class Test_Weekly_Digest extends TestCase {
 
 	public function test_html_escapes_content(): void {
 		$post = self::factory()->post->create( array( 'post_title' => '<script>alert(1)</script>' ) );
-		$this->change( 'c1', 0, 'harbormaster/update-post', 'post', (string) $post );
+		$this->change( 'c1', 0, 'site-switchboard/update-post', 'post', (string) $post );
 		$html = Renderer::html( Report::build( time() ), 'Site' );
 		$this->assertStringNotContainsString( '<script>', $html );
 	}
@@ -409,7 +409,7 @@ class Test_Weekly_Digest extends TestCase {
 
 	public function test_cron_run_sends_to_recipients_and_queues_the_next_digest(): void {
 		Settings::update( array( 'digest_enabled' => 'on', 'digest_recipients' => array( 'a@example.com', 'b@example.com' ) ) );
-		$this->change( 'c1', 0, 'harbormaster/update-option', 'option', 'x' );
+		$this->change( 'c1', 0, 'site-switchboard/update-option', 'option', 'x' );
 		Digest::clear();
 
 		Digest::run();
@@ -420,7 +420,7 @@ class Test_Weekly_Digest extends TestCase {
 	}
 
 	public function test_cron_run_while_disabled_sends_nothing_and_queues_nothing(): void {
-		$this->change( 'c1', 0, 'harbormaster/update-option', 'option', 'x' );
+		$this->change( 'c1', 0, 'site-switchboard/update-option', 'option', 'x' );
 		Settings::update( array( 'digest_enabled' => 'off' ) );
 		Digest::run();
 		$this->assertSame( array(), $this->mails );
@@ -448,7 +448,7 @@ class Test_Weekly_Digest extends TestCase {
 				'digest_recipients' => "ok@example.com, nope\nsecond@example.com",
 			)
 		);
-		$this->assertStringContainsString( 'harbormaster_notice=digest_invalid', $location );
+		$this->assertStringContainsString( 'site_switchboard_notice=digest_invalid', $location );
 		$this->assertSame( array( 'ok@example.com', 'second@example.com' ), Settings::get( 'digest_recipients' ) );
 		$this->assertSame( 'thursday', Settings::get( 'digest_day' ) );
 		$this->assertSame( 23, Settings::get( 'digest_hour' ) );
@@ -462,7 +462,7 @@ class Test_Weekly_Digest extends TestCase {
 
 		$location = $this->run_action( Actions::SAVE_DIGEST, array( 'digest_recipients' => 'a@example.com' ) );
 
-		$this->assertStringContainsString( 'harbormaster_notice=digest_saved', $location );
+		$this->assertStringContainsString( 'site_switchboard_notice=digest_saved', $location );
 		$this->assertSame( 'off', Settings::get( 'digest_enabled' ) );
 		$this->assertFalse( wp_next_scheduled( Digest::HOOK ) );
 	}
@@ -522,7 +522,7 @@ class Test_Weekly_Digest extends TestCase {
 
 		$location = $this->run_action( Actions::TEST_DIGEST );
 
-		$this->assertStringContainsString( 'harbormaster_notice=digest_test_sent', $location );
+		$this->assertStringContainsString( 'site_switchboard_notice=digest_test_sent', $location );
 		$this->assertCount( 1, $this->mails );
 		$this->assertSame( array( 'me@example.com' ), $this->mails[0]['to'] );
 	}
@@ -559,7 +559,7 @@ class Test_Weekly_Digest extends TestCase {
 		};
 		add_filter( 'query', $guard );
 		if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
-			define( 'WP_UNINSTALL_PLUGIN', plugin_basename( HARBORMASTER_FILE ) );
+			define( 'WP_UNINSTALL_PLUGIN', plugin_basename( SITE_SWITCHBOARD_FILE ) );
 		}
 		include dirname( __DIR__, 2 ) . '/uninstall.php';
 		remove_filter( 'query', $guard );

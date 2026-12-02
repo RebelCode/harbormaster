@@ -1,4 +1,4 @@
-=== Harbormaster for MCP ===
+=== Site Switchboard ===
 Contributors: rebelcode
 Tags: mcp, ai agent, abilities api, model context protocol, content management
 Requires at least: 6.9
@@ -12,7 +12,7 @@ Let AI assistants such as Claude, ChatGPT or Cursor work on your site over MCP, 
 
 == Description ==
 
-Harbormaster turns your site into an MCP server, so an AI assistant can read and edit your content, media, menus and settings when you ask it to in plain language.
+Site Switchboard turns your site into an MCP server, so an AI assistant can read and edit your content, media, menus and settings when you ask it to in plain language.
 
 Every change the agent makes is recorded. You can review a session change by change and roll back a single edit or the whole session with one click.
 
@@ -51,11 +51,11 @@ Reads return only the fields the agent asks for, which keeps conversations fast 
 
 = Built on WordPress standards =
 
-Harbormaster runs on the WordPress Abilities API and the official MCP Adapter, and works alongside other plugins that use them.
+Site Switchboard runs on the WordPress Abilities API and the official MCP Adapter, and works alongside other plugins that use them.
 
 = Privacy =
 
-Harbormaster has no account, no licence check, no update server and no analytics, and it sends no data to RebelCode. Every call an agent makes is logged on your site, and the Activity retention setting controls how long that log is kept. The plugin hooks into the WordPress personal data exporter and eraser.
+Site Switchboard has no account, no licence check, no update server and no analytics, and it sends no data to RebelCode. Every call an agent makes is logged on your site, and the Activity retention setting controls how long that log is kept. The plugin hooks into the WordPress personal data exporter and eraser.
 
 = External services =
 
@@ -75,12 +75,12 @@ Connection doctor. The doctor requests your own site's addresses (home page, RES
 
 Email. The weekly digest and approval emails go to the people you list, or to the site administrator, through your site's normal email setup (`wp_mail`), so they pass through whatever mail service your site uses. They carry links to your own site. The digest can be switched off under Settings, and approval emails are off until you enable them.
 
-Harbormaster is an independent plugin by RebelCode and is not affiliated with or endorsed by the Model Context Protocol project or the Linux Foundation.
+Site Switchboard is an independent plugin by RebelCode and is not affiliated with or endorsed by the Model Context Protocol project or the Linux Foundation.
 
 == Installation ==
 
-1. Install and activate Harbormaster from Plugins → Add New.
-2. Go to Harbormaster → Connect and pick your AI client.
+1. Install and activate Site Switchboard from Plugins → Add New.
+2. Go to Site Switchboard → Connect and pick your AI client.
 3. Follow the steps shown for that client and approve the connection when your browser asks.
 4. Ask your assistant to do something on your site, like "list my last five drafts".
 
@@ -92,7 +92,7 @@ Any client that supports remote MCP servers, including Claude.ai, Claude Desktop
 
 = Can I undo what the agent did? =
 
-Yes. Open Harbormaster → Activity, pick the session and undo one change or all of them. Undo puts posts, pages, products, terms, menus, settings and order fields back the way they were. Refunds and status changes ask for your approval before they run.
+Yes. Open Site Switchboard → Activity, pick the session and undo one change or all of them. Undo puts posts, pages, products, terms, menus, settings and order fields back the way they were. Refunds and status changes ask for your approval before they run.
 
 = Can the agent delete my content? =
 
@@ -104,7 +104,7 @@ Connecting an app lets it manage your site from outside WordPress, with the perm
 
 = My host blocks the connection. What now? =
 
-Run the connection doctor under Harbormaster → Connect. It tests the path a client takes, fixes what it can with one click, and shows the exact setting to change for the rest.
+Run the connection doctor under Site Switchboard → Connect. It tests the path a client takes, fixes what it can with one click, and shows the exact setting to change for the rest.
 
 == Screenshots ==
 
@@ -118,7 +118,8 @@ Run the connection doctor under Harbormaster → Connect. It tests the path a cl
 == Changelog ==
 
 = 0.4.1 =
-* Search and replace across the database is no longer included; admin screens escape all output.
+* New name: Site Switchboard.
+* Admin screens escape all output late.
 
 = 0.4.0 =
 * New name: Harbormaster for MCP.

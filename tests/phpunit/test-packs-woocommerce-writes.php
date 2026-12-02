@@ -1,13 +1,13 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Packs\Packs;
-use RebelCode\Harbormaster\Safety\Context;
-use RebelCode\Harbormaster\Safety\Grants;
-use RebelCode\Harbormaster\Safety\Guard;
-use RebelCode\Harbormaster\Safety\Journal;
-use RebelCode\Harbormaster\Schema;
+use RebelCode\SiteSwitchboard\Packs\Packs;
+use RebelCode\SiteSwitchboard\Safety\Context;
+use RebelCode\SiteSwitchboard\Safety\Grants;
+use RebelCode\SiteSwitchboard\Safety\Guard;
+use RebelCode\SiteSwitchboard\Safety\Journal;
+use RebelCode\SiteSwitchboard\Schema;
 
 class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 
@@ -78,7 +78,7 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 
 	private function approved( string $name, array $input ) {
 		$first = $this->run_ability( $name, $input );
-		if ( is_wp_error( $first ) && 'harbormaster_approval_required' === $first->get_error_code() ) {
+		if ( is_wp_error( $first ) && 'site_switchboard_approval_required' === $first->get_error_code() ) {
 			$this->assertTrue( Guard::decide( (int) $first->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
 			return $this->run_ability( $name, $input );
 		}
@@ -200,7 +200,7 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 
 		$bad = $this->run_ability( 'update-woo-product', array( 'product_id' => $id, 'sale_from' => '2030-02-01', 'sale_to' => '2030-01-01' ) );
 		$this->assertWPError( $bad );
-		$this->assertSame( 'harbormaster_bad_date', $bad->get_error_code() );
+		$this->assertSame( 'site_switchboard_bad_date', $bad->get_error_code() );
 		$this->assertWPError( $this->run_ability( 'update-woo-product', array( 'product_id' => $id, 'sale_from' => 'soonish' ) ) );
 	}
 
@@ -228,7 +228,7 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 
 		$dropping = $this->run_ability( 'update-woo-product', array( 'product_id' => $id, 'tags' => array( 'set' => array( $tag_b ) ) ) );
 		$this->assertWPError( $dropping );
-		$this->assertSame( 'harbormaster_confirm_replace', $dropping->get_error_code() );
+		$this->assertSame( 'site_switchboard_confirm_replace', $dropping->get_error_code() );
 		$this->assertSame( array( $tag_a ), $this->stored( $id )->get_tag_ids() );
 		$this->assertOk( $this->run_ability( 'update-woo-product', array( 'product_id' => $id, 'tags' => array( 'set' => array( $tag_b ) ), 'confirm_replace' => true ) ) );
 		$this->assertSame( array( $tag_b ), $this->stored( $id )->get_tag_ids() );
@@ -253,11 +253,11 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 		$changes = $this->count_rows( 'changes' );
 
 		$cases = array(
-			'harbormaster_duplicate_sku'  => array( 'sku' => 'TAKEN' ),
-			'harbormaster_bad_term'       => array( 'categories' => array( 'add' => array( 987654 ) ) ),
-			'harbormaster_bad_attachment' => array( 'image_id' => 987654 ),
-			'harbormaster_bad_value'      => array( 'name' => '  ' ),
-			'harbormaster_bad_price'      => array( 'regular_price' => 'free' ),
+			'site_switchboard_duplicate_sku'  => array( 'sku' => 'TAKEN' ),
+			'site_switchboard_bad_term'       => array( 'categories' => array( 'add' => array( 987654 ) ) ),
+			'site_switchboard_bad_attachment' => array( 'image_id' => 987654 ),
+			'site_switchboard_bad_value'      => array( 'name' => '  ' ),
+			'site_switchboard_bad_price'      => array( 'regular_price' => 'free' ),
 		);
 		foreach ( $cases as $code => $args ) {
 			$result = $this->run_ability( 'update-woo-product', array_merge( array( 'product_id' => $id, 'name' => 'Should not stick' ), $args ) );
@@ -269,7 +269,7 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 
 		$this->assertWPError( $this->run_ability( 'update-woo-product', array( 'product_id' => $id ) ), 'nothing to change' );
 		$unknown = $this->run_ability( 'update-woo-product', array( 'product_id' => $id, 'price' => '5' ) );
-		$this->assertSame( 'harbormaster_unknown_argument', $unknown->get_error_code() );
+		$this->assertSame( 'site_switchboard_unknown_argument', $unknown->get_error_code() );
 	}
 
 	public function test_a_stale_version_is_refused(): void {
@@ -281,7 +281,7 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 
 		$result = $this->run_ability( 'update-woo-product', array( 'product_id' => $id, 'name' => 'Agent', 'expected' => $stale ) );
 		$this->assertWPError( $result );
-		$this->assertSame( 'harbormaster_conflict', $result->get_error_code() );
+		$this->assertSame( 'site_switchboard_conflict', $result->get_error_code() );
 		$this->assertSame( 'Person', $this->stored( $id )->get_name() );
 	}
 
@@ -289,13 +289,13 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 		list( $parent, $variation ) = $this->variation();
 
 		$price = $this->run_ability( 'update-woo-product', array( 'product_id' => $parent, 'regular_price' => '9' ) );
-		$this->assertSame( 'harbormaster_price_on_variations', $price->get_error_code() );
+		$this->assertSame( 'site_switchboard_price_on_variations', $price->get_error_code() );
 		$rename = $this->assertOk( $this->run_ability( 'update-woo-product', array( 'product_id' => $parent, 'name' => 'T-shirt' ) ) );
 		$this->assertSame( 'T-shirt', $this->stored( $parent )->get_name() );
 		$this->assertArrayHasKey( 'change_id', $rename );
 
 		$wrong = $this->run_ability( 'update-woo-product', array( 'product_id' => $variation, 'name' => 'x' ) );
-		$this->assertSame( 'harbormaster_is_variation', $wrong->get_error_code() );
+		$this->assertSame( 'site_switchboard_is_variation', $wrong->get_error_code() );
 	}
 
 	public function test_publishing_and_editing_a_live_product_wait_for_approval_but_a_draft_does_not(): void {
@@ -306,11 +306,11 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 		$this->assertOk( $this->run_ability( 'update-woo-product', array( 'product_id' => $draft, 'name' => 'Draft edit' ) ) );
 
 		$publish = $this->run_ability( 'update-woo-product', array( 'product_id' => $draft, 'status' => 'publish' ) );
-		$this->assertSame( 'harbormaster_approval_required', $publish->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $publish->get_error_code() );
 		$this->assertSame( 'draft', $this->stored( $draft )->get_status() );
 
 		$edit = $this->run_ability( 'update-woo-product', array( 'product_id' => $live, 'name' => 'Live edit' ) );
-		$this->assertSame( 'harbormaster_approval_required', $edit->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $edit->get_error_code() );
 		$this->assertSame( 'Live', $this->stored( $live )->get_name() );
 
 		$this->assertTrue( Guard::decide( (int) $edit->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
@@ -325,7 +325,7 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 		$this->require_approval();
 
 		$result = $this->run_ability( 'update-woo-product', array( 'product_id' => $id, 'tags' => array( 'remove' => array( $tag ) ) ) );
-		$this->assertSame( 'harbormaster_approval_required', $result->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $result->get_error_code() );
 		$this->assertSame( array( $tag ), $this->stored( $id )->get_tag_ids() );
 	}
 
@@ -343,7 +343,7 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 		$this->assertNull( json_decode( $row['before'], true ) );
 
 		$dup = $this->run_ability( 'create-woo-product', array( 'name' => 'Other', 'sku' => 'NEW-1' ) );
-		$this->assertSame( 'harbormaster_duplicate_sku', $dup->get_error_code() );
+		$this->assertSame( 'site_switchboard_duplicate_sku', $dup->get_error_code() );
 		$this->assertWPError( $this->run_ability( 'create-woo-product', array( 'name' => 'Other', 'regular_price' => '5', 'sale_price' => '9' ) ) );
 
 		$this->assertTrue( Journal::undo_change( $result['change_id'] ) );
@@ -356,7 +356,7 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 
 		$this->assertOk( $this->run_ability( 'create-woo-product', array( 'name' => 'Draft one' ) ) );
 		$live = $this->run_ability( 'create-woo-product', array( 'name' => 'Live one', 'status' => 'publish' ) );
-		$this->assertSame( 'harbormaster_approval_required', $live->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $live->get_error_code() );
 		$this->assertSame( $before + 1, (int) wp_count_posts( 'product' )->draft + (int) wp_count_posts( 'product' )->publish, 'only the draft was created' );
 
 		$this->assertTrue( Guard::decide( (int) $live->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
@@ -385,8 +385,8 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 		$this->assertSame( 'publish', $v->get_status() );
 
 		$this->assertSame( 'ability_invalid_permissions', $this->run_ability( 'update-woo-product-variation', array( 'variation_id' => $parent, 'regular_price' => '1' ) )->get_error_code(), 'a parent is not a variation' );
-		$this->assertSame( 'harbormaster_bad_price', $this->run_ability( 'update-woo-product-variation', array( 'variation_id' => $variation, 'sale_price' => '99' ) )->get_error_code() );
-		$this->assertSame( 'harbormaster_nothing_to_change', $this->run_ability( 'update-woo-product-variation', array( 'variation_id' => $variation ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_bad_price', $this->run_ability( 'update-woo-product-variation', array( 'variation_id' => $variation, 'sale_price' => '99' ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_nothing_to_change', $this->run_ability( 'update-woo-product-variation', array( 'variation_id' => $variation ) )->get_error_code() );
 	}
 
 	public function test_a_variation_of_a_live_product_waits_for_approval(): void {
@@ -398,7 +398,7 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 		$parent_product->set_status( 'publish' );
 		$parent_product->save();
 		$result = $this->run_ability( 'update-woo-product-variation', array( 'variation_id' => $variation, 'regular_price' => '15' ) );
-		$this->assertSame( 'harbormaster_approval_required', $result->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $result->get_error_code() );
 		$this->assertSame( '13', $this->stored( $variation )->get_regular_price() );
 	}
 
@@ -413,7 +413,7 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 		$input  = array( 'order_id' => $id, 'status' => 'completed' );
 		$result = $this->run_ability( 'update-woo-order-status', $input );
 		$this->assertWPError( $result );
-		$this->assertSame( 'harbormaster_approval_required', $result->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $result->get_error_code() );
 		$this->assertSame( 'processing', wc_get_order( $id )->get_status() );
 		$this->assertSame( array(), $this->mails, 'nothing was sent while waiting' );
 
@@ -464,10 +464,10 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 		$id = $this->order()->get_id();
 
 		$same = $this->run_ability( 'update-woo-order-status', array( 'order_id' => $id, 'status' => 'wc-processing' ) );
-		$this->assertSame( 'harbormaster_nothing_to_change', $same->get_error_code() );
-		$this->assertSame( 'harbormaster_bad_status', $this->run_ability( 'update-woo-order-status', array( 'order_id' => $id, 'status' => 'shipped-ish' ) )->get_error_code() );
-		$this->assertSame( 'harbormaster_use_refund', $this->run_ability( 'update-woo-order-status', array( 'order_id' => $id, 'status' => 'refunded' ) )->get_error_code() );
-		$this->assertSame( 'harbormaster_not_found', $this->run_ability( 'update-woo-order-status', array( 'order_id' => 999999, 'status' => 'completed' ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_nothing_to_change', $same->get_error_code() );
+		$this->assertSame( 'site_switchboard_bad_status', $this->run_ability( 'update-woo-order-status', array( 'order_id' => $id, 'status' => 'shipped-ish' ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_use_refund', $this->run_ability( 'update-woo-order-status', array( 'order_id' => $id, 'status' => 'refunded' ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_not_found', $this->run_ability( 'update-woo-order-status', array( 'order_id' => 999999, 'status' => 'completed' ) )->get_error_code() );
 		$this->assertSame( 'processing', wc_get_order( $id )->get_status() );
 	}
 
@@ -479,13 +479,13 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 		Context::set( new Context( 'woo-refund', 'app-password', $this->admin_id, 'cred' ) );
 
 		$too_much = $this->run_ability( 'create-woo-refund', array( 'order_id' => $id, 'amount' => '60' ) );
-		$this->assertSame( 'harbormaster_refund_too_large', $too_much->get_error_code(), 'the bound is checked before the approval' );
-		$this->assertSame( 'harbormaster_bad_amount', $this->run_ability( 'create-woo-refund', array( 'order_id' => $id, 'amount' => '0' ) )->get_error_code() );
-		$this->assertSame( 'harbormaster_bad_amount', $this->run_ability( 'create-woo-refund', array( 'order_id' => $id, 'amount' => 'lots' ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_refund_too_large', $too_much->get_error_code(), 'the bound is checked before the approval' );
+		$this->assertSame( 'site_switchboard_bad_amount', $this->run_ability( 'create-woo-refund', array( 'order_id' => $id, 'amount' => '0' ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_bad_amount', $this->run_ability( 'create-woo-refund', array( 'order_id' => $id, 'amount' => 'lots' ) )->get_error_code() );
 
 		$input  = array( 'order_id' => $id, 'amount' => '20.00', 'reason' => 'Damaged in transit' );
 		$result = $this->run_ability( 'create-woo-refund', $input );
-		$this->assertSame( 'harbormaster_approval_required', $result->get_error_code(), 'a trusted run does not cover refunds' );
+		$this->assertSame( 'site_switchboard_approval_required', $result->get_error_code(), 'a trusted run does not cover refunds' );
 		$this->assertCount( 0, wc_get_order( $id )->get_refunds() );
 		$approval = (int) $result->get_error_data()['approval_id'];
 		$this->assertFalse( Guard::decide( $approval, 'approved', $this->admin_id, Guard::SCOPE_SESSION ) );
@@ -507,7 +507,7 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 		$this->assertCount( 1, wc_get_order( $id )->get_refunds() );
 
 		$over = $this->run_ability( 'create-woo-refund', array( 'order_id' => $id, 'amount' => '31' ) );
-		$this->assertSame( 'harbormaster_refund_too_large', $over->get_error_code(), 'only 30 is left to refund' );
+		$this->assertSame( 'site_switchboard_refund_too_large', $over->get_error_code(), 'only 30 is left to refund' );
 	}
 
 	public function test_refunding_the_rest_sets_the_order_to_refunded(): void {
@@ -527,12 +527,12 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 		$input = array( 'order_id' => $id, 'amount' => '10', 'api_refund' => true );
 
 		$result = $this->run_ability( 'create-woo-refund', $input );
-		$this->assertSame( 'harbormaster_confirm_api_refund', $result->get_error_code() );
+		$this->assertSame( 'site_switchboard_confirm_api_refund', $result->get_error_code() );
 		$this->assertCount( 0, wc_get_order( $id )->get_refunds() );
 		$this->assertSame( 0, $this->count_rows( 'approvals' ), 'no approval is requested for a call that cannot run' );
 
 		$no_gateway = $this->run_ability( 'create-woo-refund', array_merge( $input, array( 'confirm_api_refund' => true ) ) );
-		$this->assertSame( 'harbormaster_gateway_cannot_refund', $no_gateway->get_error_code(), 'an order without a refund-capable gateway is refused' );
+		$this->assertSame( 'site_switchboard_gateway_cannot_refund', $no_gateway->get_error_code(), 'an order without a refund-capable gateway is refused' );
 		$this->assertCount( 0, wc_get_order( $id )->get_refunds() );
 
 		$this->require_approval();
@@ -549,7 +549,7 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 		wc_get_order( $id )->add_order_note( 'A person added a note.' );
 
 		$result = $this->run_ability( 'create-woo-refund', array( 'order_id' => $id, 'amount' => '5', 'expected' => $version ) );
-		$this->assertSame( 'harbormaster_conflict', $result->get_error_code() );
+		$this->assertSame( 'site_switchboard_conflict', $result->get_error_code() );
 	}
 
 	public function test_create_coupon_starts_as_a_draft_and_keeps_emails_out_of_the_audit_log(): void {
@@ -594,22 +594,22 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 	public function test_coupons_are_refused_while_the_store_has_them_turned_off(): void {
 		update_option( 'woocommerce_enable_coupons', 'no' );
 		$result = $this->run_ability( 'create-woo-coupon', array( 'code' => 'off1', 'discount_type' => 'percent', 'amount' => '5' ) );
-		$this->assertSame( 'harbormaster_coupons_disabled', $result->get_error_code() );
+		$this->assertSame( 'site_switchboard_coupons_disabled', $result->get_error_code() );
 		$this->assertSame( 0, $this->count_rows( 'changes' ) );
 	}
 
 	public function test_coupon_rules(): void {
-		$this->assertSame( 'harbormaster_bad_amount', $this->run_ability( 'create-woo-coupon', array( 'code' => 'x1', 'discount_type' => 'percent', 'amount' => '150' ) )->get_error_code() );
-		$this->assertSame( 'harbormaster_bad_amount', $this->run_ability( 'create-woo-coupon', array( 'code' => 'x1', 'discount_type' => 'fixed_cart', 'amount' => '-5' ) )->get_error_code() );
-		$this->assertSame( 'harbormaster_bad_email', $this->run_ability( 'create-woo-coupon', array( 'code' => 'x1', 'discount_type' => 'fixed_cart', 'amount' => '5', 'email_restrictions' => array( 'not-an-email' ) ) )->get_error_code() );
-		$this->assertSame( 'harbormaster_bad_id', $this->run_ability( 'create-woo-coupon', array( 'code' => 'x1', 'discount_type' => 'fixed_cart', 'amount' => '5', 'product_ids' => array( 987654 ) ) )->get_error_code() );
-		$this->assertSame( 'harbormaster_bad_date', $this->run_ability( 'create-woo-coupon', array( 'code' => 'x1', 'discount_type' => 'fixed_cart', 'amount' => '5', 'expires' => 'someday' ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_bad_amount', $this->run_ability( 'create-woo-coupon', array( 'code' => 'x1', 'discount_type' => 'percent', 'amount' => '150' ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_bad_amount', $this->run_ability( 'create-woo-coupon', array( 'code' => 'x1', 'discount_type' => 'fixed_cart', 'amount' => '-5' ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_bad_email', $this->run_ability( 'create-woo-coupon', array( 'code' => 'x1', 'discount_type' => 'fixed_cart', 'amount' => '5', 'email_restrictions' => array( 'not-an-email' ) ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_bad_id', $this->run_ability( 'create-woo-coupon', array( 'code' => 'x1', 'discount_type' => 'fixed_cart', 'amount' => '5', 'product_ids' => array( 987654 ) ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_bad_date', $this->run_ability( 'create-woo-coupon', array( 'code' => 'x1', 'discount_type' => 'fixed_cart', 'amount' => '5', 'expires' => 'someday' ) )->get_error_code() );
 
 		$first = $this->assertOk( $this->run_ability( 'create-woo-coupon', array( 'code' => 'SAVE5', 'discount_type' => 'fixed_cart', 'amount' => '5', 'status' => 'publish' ) ) );
 		$dup   = $this->run_ability( 'create-woo-coupon', array( 'code' => 'save5', 'discount_type' => 'fixed_cart', 'amount' => '5' ) );
-		$this->assertSame( 'harbormaster_duplicate_code', $dup->get_error_code() );
+		$this->assertSame( 'site_switchboard_duplicate_code', $dup->get_error_code() );
 		$this->assertSame( 1, count( get_posts( array( 'post_type' => 'shop_coupon', 'post_status' => 'any', 'numberposts' => -1 ) ) ) );
-		$this->assertSame( 'harbormaster_not_found', $this->run_ability( 'update-woo-coupon', array( 'coupon_id' => $this->product()->get_id(), 'amount' => '3' ) )->get_error_code(), 'a product is not a coupon' );
+		$this->assertSame( 'site_switchboard_not_found', $this->run_ability( 'update-woo-coupon', array( 'coupon_id' => $this->product()->get_id(), 'amount' => '3' ) )->get_error_code(), 'a product is not a coupon' );
 		$this->assertNotEmpty( $first['id'] );
 	}
 
@@ -619,16 +619,16 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 		$this->assertOk( $this->run_ability( 'update-woo-coupon', array( 'coupon_id' => $draft, 'amount' => '6' ) ) );
 
 		$live = $this->run_ability( 'create-woo-coupon', array( 'code' => 'live1', 'discount_type' => 'percent', 'amount' => '5', 'status' => 'publish' ) );
-		$this->assertSame( 'harbormaster_approval_required', $live->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $live->get_error_code() );
 		$this->assertSame( 0, count( get_posts( array( 'post_type' => 'shop_coupon', 'post_status' => 'publish', 'numberposts' => -1 ) ) ) );
 
 		$publish = $this->run_ability( 'update-woo-coupon', array( 'coupon_id' => $draft, 'status' => 'publish' ) );
-		$this->assertSame( 'harbormaster_approval_required', $publish->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $publish->get_error_code() );
 		$this->assertTrue( Guard::decide( (int) $publish->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
 		$this->assertOk( $this->run_ability( 'update-woo-coupon', array( 'coupon_id' => $draft, 'status' => 'publish' ) ) );
 
 		$edit = $this->run_ability( 'update-woo-coupon', array( 'coupon_id' => $draft, 'amount' => '50' ) );
-		$this->assertSame( 'harbormaster_approval_required', $edit->get_error_code(), 'a published coupon is live to shoppers' );
+		$this->assertSame( 'site_switchboard_approval_required', $edit->get_error_code(), 'a published coupon is live to shoppers' );
 		$this->assertSame( '6', ( new \WC_Coupon( $draft ) )->get_amount() );
 	}
 
@@ -661,9 +661,9 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 		$this->assertSame( 9, $coupon->get_usage_limit(), 'a later unrelated edit stays' );
 
 		$drop = $this->run_ability( 'update-woo-coupon', array( 'coupon_id' => $id, 'product_ids' => array( 'set' => array( $b ) ) ) );
-		$this->assertSame( 'harbormaster_confirm_replace', $drop->get_error_code() );
+		$this->assertSame( 'site_switchboard_confirm_replace', $drop->get_error_code() );
 		$stale = $this->run_ability( 'update-woo-coupon', array( 'coupon_id' => $id, 'amount' => '9', 'expected' => $made['version'] ) );
-		$this->assertSame( 'harbormaster_conflict', $stale->get_error_code() );
+		$this->assertSame( 'site_switchboard_conflict', $stale->get_error_code() );
 	}
 
 	public function test_a_shop_manager_can_use_the_writes_and_other_roles_cannot(): void {
@@ -760,13 +760,13 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 		foreach ( array( '1e-2', '1e1', '0.001', '0.004', '-5', '+5', ' ', '1,5', '.5', '5.', '0x10', 'INF', '0.00', '10.005' ) as $bad ) {
 			$result = $this->run_ability( 'create-woo-refund', array( 'order_id' => $id, 'amount' => $bad ) );
 			$this->assertWPError( $result, $bad );
-			$this->assertSame( 'harbormaster_bad_amount', $result->get_error_code(), $bad );
+			$this->assertSame( 'site_switchboard_bad_amount', $result->get_error_code(), $bad );
 		}
 		$this->assertCount( 0, wc_get_order( $id )->get_refunds() );
 
 		$input = array( 'order_id' => $id, 'amount' => '12.500' );
 		$first = $this->run_ability( 'create-woo-refund', $input );
-		$this->assertSame( 'harbormaster_approval_required', $first->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $first->get_error_code() );
 		$this->assertTrue( Guard::decide( (int) $first->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
 		$this->assertOk( $this->run_ability( 'create-woo-refund', $input ) );
 		$refunds = wc_get_order( $id )->get_refunds();
@@ -779,10 +779,10 @@ class Test_Packs_WooCommerce_Writes extends AbilitiesTestCase {
 		foreach ( array( '1e-2', '1e1', '0x10', '-1', '1,5', 'INF' ) as $bad ) {
 			$price = $this->run_ability( 'update-woo-product', array( 'product_id' => $id, 'regular_price' => $bad ) );
 			$this->assertWPError( $price, $bad );
-			$this->assertSame( 'harbormaster_bad_price', $price->get_error_code(), $bad );
+			$this->assertSame( 'site_switchboard_bad_price', $price->get_error_code(), $bad );
 			$coupon = $this->run_ability( 'create-woo-coupon', array( 'code' => 'dec' . md5( $bad ), 'discount_type' => 'fixed_cart', 'amount' => $bad ) );
 			$this->assertWPError( $coupon, $bad );
-			$this->assertSame( 'harbormaster_bad_amount', $coupon->get_error_code(), $bad );
+			$this->assertSame( 'site_switchboard_bad_amount', $coupon->get_error_code(), $bad );
 		}
 		$this->assertSame( '20.00', $this->stored( $id )->get_regular_price() );
 		$this->assertOk( $this->run_ability( 'create-woo-coupon', array( 'code' => 'plain', 'discount_type' => 'fixed_cart', 'amount' => '7.50' ) ) );

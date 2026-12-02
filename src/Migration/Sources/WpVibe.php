@@ -2,16 +2,16 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Migration\Sources;
+namespace RebelCode\SiteSwitchboard\Migration\Sources;
 
-use RebelCode\Harbormaster\Migration\Importer;
-use RebelCode\Harbormaster\Migration\Plan;
-use RebelCode\Harbormaster\Migration\Report;
-use RebelCode\Harbormaster\Migration\Scrub;
-use RebelCode\Harbormaster\Migration\Source;
-use RebelCode\Harbormaster\Migration\State;
-use RebelCode\Harbormaster\Safety\Audit;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Migration\Importer;
+use RebelCode\SiteSwitchboard\Migration\Plan;
+use RebelCode\SiteSwitchboard\Migration\Report;
+use RebelCode\SiteSwitchboard\Migration\Scrub;
+use RebelCode\SiteSwitchboard\Migration\Source;
+use RebelCode\SiteSwitchboard\Migration\State;
+use RebelCode\SiteSwitchboard\Safety\Audit;
+use RebelCode\SiteSwitchboard\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -78,7 +78,7 @@ final class WpVibe implements Source {
 		 *
 		 * @param array<string,string> $map
 		 */
-		return (array) apply_filters( 'harbormaster_migration_vibe_ai_operation_map', $map );
+		return (array) apply_filters( 'site_switchboard_migration_vibe_ai_operation_map', $map );
 	}
 
 	/**
@@ -119,16 +119,16 @@ final class WpVibe implements Source {
 		$settings = $this->plan_settings();
 		$history  = $this->plan_history();
 
-		$plan->add_section( Plan::SECTION_SETTINGS, __( 'Settings', 'harbormaster' ), $settings['counts'], $settings['items'], $settings['notes'] );
-		$plan->add_section( Plan::SECTION_HISTORY, __( 'Approval log', 'harbormaster' ), $history['counts'], array(), $history['notes'] );
+		$plan->add_section( Plan::SECTION_SETTINGS, __( 'Settings', 'site-switchboard' ), $settings['counts'], $settings['items'], $settings['notes'] );
+		$plan->add_section( Plan::SECTION_HISTORY, __( 'Approval log', 'site-switchboard' ), $history['counts'], array(), $history['notes'] );
 
 		$plan->unmapped  = $this->unmapped_operations();
 		$plan->reconnect = array(
 			'clients' => array(),
-			'keys'    => $this->option_exists( 'wpvibe_connection_status' ) ? array( __( 'WPVibe application password', 'harbormaster' ) ) : array(),
+			'keys'    => $this->option_exists( 'wpvibe_connection_status' ) ? array( __( 'WPVibe application password', 'site-switchboard' ) ) : array(),
 		);
 		$plan->notes     = array(
-			__( 'WPVibe runs its tools on its own hosted service, so the tool list and any tool switches are not stored on this site and cannot be carried over. Connections are not copied: the application password WPVibe uses stays on your user profile, where you can revoke it once you have reconnected.', 'harbormaster' ),
+			__( 'WPVibe runs its tools on its own hosted service, so the tool list and any tool switches are not stored on this site and cannot be carried over. Connections are not copied: the application password WPVibe uses stays on your user profile, where you can revoke it once you have reconnected.', 'site-switchboard' ),
 		);
 		return $plan;
 	}
@@ -140,7 +140,7 @@ final class WpVibe implements Source {
 
 		if ( in_array( Plan::SECTION_SETTINGS, $only, true ) ) {
 			$same = (int) ( $plan->sections[ Plan::SECTION_SETTINGS ]['counts']['unchanged'] ?? 0 );
-			$report->set_section( Plan::SECTION_SETTINGS, __( 'Settings', 'harbormaster' ), 0, $same, true );
+			$report->set_section( Plan::SECTION_SETTINGS, __( 'Settings', 'site-switchboard' ), 0, $same, true );
 		}
 		if ( in_array( Plan::SECTION_HISTORY, $only, true ) ) {
 			$this->run_history( $plan, $report, $options );
@@ -165,18 +165,18 @@ final class WpVibe implements Source {
 	private function plan_settings(): array {
 		$items = array();
 		$notes = array();
-		$on    = __( 'on', 'harbormaster' );
+		$on    = __( 'on', 'site-switchboard' );
 
 		if ( $this->option_exists( 'wpvibe_bypass_approvals' ) || $this->is_active() || $this->table_exists() ) {
 			$bypass  = self::bypass_on( get_option( 'wpvibe_bypass_approvals', array() ) );
 			$items[] = array(
-				'label' => __( 'Destructive actions need approval', 'harbormaster' ),
-				'from'  => Settings::get( 'destructive_requires_approval' ) ? $on : __( 'off', 'harbormaster' ),
-				'to'    => Settings::get( 'destructive_requires_approval' ) ? $on : __( 'off', 'harbormaster' ),
+				'label' => __( 'Destructive actions need approval', 'site-switchboard' ),
+				'from'  => Settings::get( 'destructive_requires_approval' ) ? $on : __( 'off', 'site-switchboard' ),
+				'to'    => Settings::get( 'destructive_requires_approval' ) ? $on : __( 'off', 'site-switchboard' ),
 				'state' => 'same',
 			);
 			if ( $bypass ) {
-				$notes[] = __( 'WPVibe was running with approvals bypassed. That is not carried over: approvals here stay on.', 'harbormaster' );
+				$notes[] = __( 'WPVibe was running with approvals bypassed. That is not carried over: approvals here stay on.', 'site-switchboard' );
 			}
 		}
 
@@ -189,7 +189,7 @@ final class WpVibe implements Source {
 		}
 		if ( $left ) {
 			/* translators: %s: comma-separated list of setting names */
-			$notes[] = sprintf( __( 'Not carried over, set up again here if you still need them: %s.', 'harbormaster' ), implode( ', ', $left ) );
+			$notes[] = sprintf( __( 'Not carried over, set up again here if you still need them: %s.', 'site-switchboard' ), implode( ', ', $left ) );
 		}
 
 		return array(
@@ -220,7 +220,7 @@ final class WpVibe implements Source {
 		if ( ! $this->table_exists() ) {
 			return array(
 				'counts' => $counts,
-				'notes'  => array( __( 'No WPVibe approval log was found.', 'harbormaster' ) ),
+				'notes'  => array( __( 'No WPVibe approval log was found.', 'site-switchboard' ) ),
 			);
 		}
 		$last   = (int) State::value( self::ID, 'activity_last_id', 0 );
@@ -236,7 +236,7 @@ final class WpVibe implements Source {
 		return array(
 			'counts' => $counts,
 			'notes'  => array(
-				__( 'WPVibe logs only the destructive actions it ran after an approval. Imported entries keep their original time and show as imported. Commands and results that look like credentials are not copied.', 'harbormaster' ),
+				__( 'WPVibe logs only the destructive actions it ran after an approval. Imported entries keep their original time and show as imported. Commands and results that look like credentials are not copied.', 'site-switchboard' ),
 			),
 		);
 	}
@@ -270,7 +270,7 @@ final class WpVibe implements Source {
 	 */
 	private function run_history( Plan $plan, Report $report, array $options ): void {
 		global $wpdb;
-		$label  = __( 'Approval log', 'harbormaster' );
+		$label  = __( 'Approval log', 'site-switchboard' );
 		$counts = (array) ( $plan->sections[ Plan::SECTION_HISTORY ]['counts'] ?? array() );
 
 		if ( $report->dry_run ) {
@@ -326,7 +326,7 @@ final class WpVibe implements Source {
 			}
 		}
 
-		$notes = $complete ? array() : array( __( 'Stopped at the time limit. Run it again to continue where it left off.', 'harbormaster' ) );
+		$notes = $complete ? array() : array( __( 'Stopped at the time limit. Run it again to continue where it left off.', 'site-switchboard' ) );
 		$report->set_section( Plan::SECTION_HISTORY, $label, $imported, $skipped, $complete, $notes );
 	}
 

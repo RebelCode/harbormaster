@@ -1,11 +1,11 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Admin\Connect\Page;
-use RebelCode\Harbormaster\Admin\Screens\MigrateScreen;
-use RebelCode\Harbormaster\Admin\Screens\ToolsScreen;
-use RebelCode\Harbormaster\Server;
+use RebelCode\SiteSwitchboard\Admin\Connect\Page;
+use RebelCode\SiteSwitchboard\Admin\Screens\MigrateScreen;
+use RebelCode\SiteSwitchboard\Admin\Screens\ToolsScreen;
+use RebelCode\SiteSwitchboard\Server;
 
 class Test_Adapter_Noise extends TestCase {
 
@@ -26,7 +26,7 @@ class Test_Adapter_Noise extends TestCase {
 			10,
 			2
 		);
-		$this->log_file     = wp_tempnam( 'harbormaster-noise-log' );
+		$this->log_file     = wp_tempnam( 'site-switchboard-noise-log' );
 		$this->previous_log = (string) ini_get( 'error_log' );
 		ini_set( 'error_log', $this->log_file ); // phpcs:ignore WordPress.PHP.IniSet.Risky
 	}
@@ -78,10 +78,10 @@ class Test_Adapter_Noise extends TestCase {
 	public function test_default_server_config_keeps_only_tools_that_exist(): void {
 		$config = array(
 			'server_id' => 'x',
-			'tools'     => array( 'harbormaster/get-site-info', 'mcp-adapter/not-registered-here', 'mcp-adapter/also-missing' ),
+			'tools'     => array( 'site-switchboard/get-site-info', 'mcp-adapter/not-registered-here', 'mcp-adapter/also-missing' ),
 		);
 		$kept = Server::filter_default_server_config( $config );
-		$this->assertSame( array( 'harbormaster/get-site-info' ), $kept['tools'] );
+		$this->assertSame( array( 'site-switchboard/get-site-info' ), $kept['tools'] );
 		$this->assertSame( 'x', $kept['server_id'] );
 		$this->assertSame( 'junk', Server::filter_default_server_config( 'junk' ) );
 		$this->assertSame( array( 'a' => 1 ), Server::filter_default_server_config( array( 'a' => 1 ) ) );
@@ -146,7 +146,7 @@ class Test_Adapter_Noise extends TestCase {
 	}
 
 	public function test_our_endpoint_woocommerce_endpoint_and_admin_screens_write_nothing(): void {
-		if ( getenv( 'HARBORMASTER_LEGACY_ADAPTER' ) ) {
+		if ( getenv( 'SITE_SWITCHBOARD_LEGACY_ADAPTER' ) ) {
 			$this->markTestSkipped( 'Covers the case where our adapter copy is the one in use.' );
 		}
 		global $wpdb;
@@ -154,7 +154,7 @@ class Test_Adapter_Noise extends TestCase {
 			$wpdb->prefix . 'woocommerce_api_keys',
 			array(
 				'user_id'         => $this->admin_id,
-				'description'     => 'harbormaster noise',
+				'description'     => 'site-switchboard noise',
 				'permissions'     => 'read_write',
 				'consumer_key'    => wc_api_hash( 'ck_noise0123456789' ),
 				'consumer_secret' => 'cs_noise0123456789',
@@ -167,10 +167,10 @@ class Test_Adapter_Noise extends TestCase {
 		}
 		$server = $this->fresh_rest_server();
 
-		$init = $this->rpc( $server, '/harbormaster/mcp', 'initialize', array( 'protocolVersion' => '2025-06-18', 'capabilities' => new \stdClass(), 'clientInfo' => array( 'name' => 't', 'version' => '1' ) ) );
+		$init = $this->rpc( $server, '/site-switchboard/mcp', 'initialize', array( 'protocolVersion' => '2025-06-18', 'capabilities' => new \stdClass(), 'clientInfo' => array( 'name' => 't', 'version' => '1' ) ) );
 		$this->assertSame( 200, $init->get_status() );
 		$session = (string) ( $init->get_headers()['Mcp-Session-Id'] ?? '' );
-		$list    = $this->rpc( $server, '/harbormaster/mcp', 'tools/list', array(), array( 'Mcp-Session-Id' => $session ) );
+		$list    = $this->rpc( $server, '/site-switchboard/mcp', 'tools/list', array(), array( 'Mcp-Session-Id' => $session ) );
 		$this->assertSame( 200, $list->get_status() );
 		$this->assertNotEmpty( $this->decoded( $list )['result']['tools'] ?? array() );
 
@@ -188,7 +188,7 @@ class Test_Adapter_Noise extends TestCase {
 			$this->assertLessThan( 500, $this->rpc( $server, $match[0], 'initialize', array( 'protocolVersion' => '2025-06-18', 'capabilities' => new \stdClass(), 'clientInfo' => array( 'name' => 't', 'version' => '1' ) ) )->get_status() );
 		}
 
-		$_GET['page'] = 'harbormaster';
+		$_GET['page'] = 'site-switchboard';
 		$screens      = array(
 			$this->render( array( Page::class, 'render' ) ),
 			$this->render( array( ToolsScreen::class, 'render' ) ),
@@ -199,7 +199,7 @@ class Test_Adapter_Noise extends TestCase {
 			$this->assertNotSame( '', $html );
 		}
 
-		$wpdb->delete( $wpdb->prefix . 'woocommerce_api_keys', array( 'description' => 'harbormaster noise' ) );
+		$wpdb->delete( $wpdb->prefix . 'woocommerce_api_keys', array( 'description' => 'site-switchboard noise' ) );
 		$this->assertSame( '', $this->log() );
 	}
 }

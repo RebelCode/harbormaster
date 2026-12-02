@@ -2,11 +2,11 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Migration\Sources;
+namespace RebelCode\SiteSwitchboard\Migration\Sources;
 
-use RebelCode\Harbormaster\Migration\Importer;
-use RebelCode\Harbormaster\Migration\Source;
-use RebelCode\Harbormaster\Migration\Sources\Support\SourceKit;
+use RebelCode\SiteSwitchboard\Migration\Importer;
+use RebelCode\SiteSwitchboard\Migration\Source;
+use RebelCode\SiteSwitchboard\Migration\Sources\Support\SourceKit;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -44,7 +44,7 @@ final class StifliFlexMcp implements Source {
 		return array(
 			array(
 				'key'   => 'audit_retention_days',
-				'label' => __( 'Audit log retention (days)', 'harbormaster' ),
+				'label' => __( 'Audit log retention (days)', 'site-switchboard' ),
 				'value' => (int) $retention,
 			),
 		);
@@ -116,8 +116,8 @@ final class StifliFlexMcp implements Source {
 
 	protected function plan_notes(): array {
 		return array(
-			__( 'OAuth clients and tokens are never copied. They were issued by Flex MCP, so each client connects again here. Its AI chat settings are not read.', 'harbormaster' ),
-			__( 'Imported changes are history only and cannot be undone from here.', 'harbormaster' ),
+			__( 'OAuth clients and tokens are never copied. They were issued by Flex MCP, so each client connects again here. Its AI chat settings are not read.', 'site-switchboard' ),
+			__( 'Imported changes are history only and cannot be undone from here.', 'site-switchboard' ),
 		);
 	}
 }

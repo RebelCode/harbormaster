@@ -1,12 +1,12 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Auth\AppPasswordAuth;
-use RebelCode\Harbormaster\Auth\BearerAuth;
-use RebelCode\Harbormaster\Doctor\AppPassword;
-use RebelCode\Harbormaster\Server;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Auth\AppPasswordAuth;
+use RebelCode\SiteSwitchboard\Auth\BearerAuth;
+use RebelCode\SiteSwitchboard\Doctor\AppPassword;
+use RebelCode\SiteSwitchboard\Server;
+use RebelCode\SiteSwitchboard\Settings;
 
 class Test_App_Passwords extends TestCase {
 
@@ -22,7 +22,7 @@ class Test_App_Passwords extends TestCase {
 		$this->server_backup = $_SERVER;
 		if ( is_multisite() ) {
 			// On a network the plugin only issues Application Passwords while network-active.
-			update_site_option( 'active_sitewide_plugins', array( plugin_basename( HARBORMASTER_FILE ) => time() ) );
+			update_site_option( 'active_sitewide_plugins', array( plugin_basename( SITE_SWITCHBOARD_FILE ) => time() ) );
 		}
 	}
 
@@ -62,7 +62,7 @@ class Test_App_Passwords extends TestCase {
 	 * @return array<string,mixed>
 	 */
 	private function mcp( \WP_REST_Server $server, string $method, array $params = array(), string $session = '' ): array {
-		$request = new \WP_REST_Request( 'POST', '/harbormaster/mcp' );
+		$request = new \WP_REST_Request( 'POST', '/site-switchboard/mcp' );
 		$request->set_header( 'Content-Type', 'application/json' );
 		$request->set_header( 'MCP-Protocol-Version', '2025-06-18' );
 		if ( '' !== $session ) {
@@ -86,15 +86,15 @@ class Test_App_Passwords extends TestCase {
 
 	public function test_our_abilities_are_not_reachable_through_the_abilities_rest_api(): void {
 		$server = rest_get_server();
-		$this->assertSame( 404, $server->dispatch( new \WP_REST_Request( 'GET', '/wp-abilities/v1/abilities/harbormaster/get-site-info' ) )->get_status() );
+		$this->assertSame( 404, $server->dispatch( new \WP_REST_Request( 'GET', '/wp-abilities/v1/abilities/site-switchboard/get-site-info' ) )->get_status() );
 
-		$run = new \WP_REST_Request( 'POST', '/wp-abilities/v1/abilities/harbormaster/update-post/run' );
+		$run = new \WP_REST_Request( 'POST', '/wp-abilities/v1/abilities/site-switchboard/update-post/run' );
 		$run->set_header( 'Content-Type', 'application/json' );
 		$run->set_body( wp_json_encode( array( 'input' => array( 'post_id' => 1, 'title' => 'x' ) ) ) );
 		$this->assertSame( 404, $server->dispatch( $run )->get_status() );
 
 		$names = wp_list_pluck( (array) $server->dispatch( new \WP_REST_Request( 'GET', '/wp-abilities/v1/abilities' ) )->get_data(), 'name' );
-		$this->assertEmpty( preg_grep( '#^harbormaster/#', $names ) );
+		$this->assertEmpty( preg_grep( '#^site-switchboard/#', $names ) );
 	}
 
 	public function test_tools_list_and_call_still_work_over_mcp(): void {
@@ -106,15 +106,15 @@ class Test_App_Passwords extends TestCase {
 
 		$list  = $this->mcp( $server, 'tools/list', array(), $session );
 		$names = array_column( $list['data']['result']['tools'] ?? array(), 'name' );
-		$this->assertContains( 'harbormaster-get-site-info', $names );
-		$this->assertContains( 'harbormaster-update-post', $names );
+		$this->assertContains( 'site-switchboard-get-site-info', $names );
+		$this->assertContains( 'site-switchboard-update-post', $names );
 
 		$post_id = self::factory()->post->create( array( 'post_title' => 'Draft', 'post_status' => 'draft' ) );
-		$info    = $this->mcp( $server, 'tools/call', array( 'name' => 'harbormaster-get-site-info', 'arguments' => new \stdClass() ), $session );
+		$info    = $this->mcp( $server, 'tools/call', array( 'name' => 'site-switchboard-get-site-info', 'arguments' => new \stdClass() ), $session );
 		$this->assertArrayNotHasKey( 'error', $info['data'] );
 		$this->assertStringContainsString( 'Hidden From REST', (string) wp_json_encode( $info['data']['result'] ) );
 
-		$write = $this->mcp( $server, 'tools/call', array( 'name' => 'harbormaster-update-post', 'arguments' => array( 'post_id' => $post_id, 'title' => 'Via MCP' ) ), $session );
+		$write = $this->mcp( $server, 'tools/call', array( 'name' => 'site-switchboard-update-post', 'arguments' => array( 'post_id' => $post_id, 'title' => 'Via MCP' ) ), $session );
 		$this->assertEmpty( $write['data']['result']['isError'] ?? false, (string) wp_json_encode( $write['data'] ) );
 		$this->assertSame( 'Via MCP', get_post( $post_id )->post_title );
 		$this->assertSame( 1, $this->count_rows( 'changes' ) );
@@ -122,18 +122,18 @@ class Test_App_Passwords extends TestCase {
 
 	public function test_connect_page_password_only_works_on_the_mcp_route(): void {
 		$created = $this->connect_page_password();
-		$this->assertSame( $this->admin_id, $this->sign_in_with_app_password( $created['password'], '/wp-json/harbormaster/mcp' ), 'control: it signs in on the MCP route' );
+		$this->assertSame( $this->admin_id, $this->sign_in_with_app_password( $created['password'], '/wp-json/site-switchboard/mcp' ), 'control: it signs in on the MCP route' );
 		$this->assertSame( array( rest_get_authenticated_app_password() ), AppPasswordAuth::recorded( $this->admin_id ) );
 
 		$response = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', '/wp/v2/users/me' ) );
 		$this->assertSame( 403, $response->get_status(), 'a request signed in on the MCP route still cannot dispatch elsewhere' );
-		$this->assertSame( 'harbormaster_app_password_scope', $response->get_data()['code'] );
+		$this->assertSame( 'site_switchboard_app_password_scope', $response->get_data()['code'] );
 		$this->assertSame( 403, rest_get_server()->dispatch( new \WP_REST_Request( 'GET', '/wp-abilities/v1/abilities' ) )->get_status() );
-		$this->assertNull( AppPasswordAuth::restrict_routes( null, rest_get_server(), new \WP_REST_Request( 'POST', '/harbormaster/mcp' ) ) );
+		$this->assertNull( AppPasswordAuth::restrict_routes( null, rest_get_server(), new \WP_REST_Request( 'POST', '/site-switchboard/mcp' ) ) );
 
 		$this->assertSame( 0, $this->sign_in_with_app_password( $created['password'], '/wp-json/wp/v2/users/me' ), 'it does not sign in anywhere else' );
 		$this->assertWPError( $GLOBALS['wp_rest_application_password_status'] );
-		$this->assertSame( 'harbormaster_app_password_scope', $GLOBALS['wp_rest_application_password_status']->get_error_code() );
+		$this->assertSame( 'site_switchboard_app_password_scope', $GLOBALS['wp_rest_application_password_status']->get_error_code() );
 	}
 
 	public function test_our_password_signs_in_nowhere_else_that_accepts_application_passwords(): void {
@@ -143,9 +143,9 @@ class Test_App_Passwords extends TestCase {
 			$_SERVER['REQUEST_URI'] = $path;
 			$result                 = wp_authenticate_application_password( null, $login, $created['password'] );
 			$this->assertWPError( $result, $path );
-			$this->assertSame( 'harbormaster_app_password_scope', $result->get_error_code(), $path );
+			$this->assertSame( 'site_switchboard_app_password_scope', $result->get_error_code(), $path );
 		}
-		$_SERVER['REQUEST_URI'] = '/wp-json/harbormaster/mcp';
+		$_SERVER['REQUEST_URI'] = '/wp-json/site-switchboard/mcp';
 		$this->assertInstanceOf( \WP_User::class, wp_authenticate_application_password( null, $login, $created['password'] ), 'control: the MCP route' );
 
 		list( $own ) = \WP_Application_Passwords::create_new_application_password( $this->admin_id, array( 'name' => 'their own' ) );
@@ -155,18 +155,18 @@ class Test_App_Passwords extends TestCase {
 
 	public function test_our_password_is_refused_on_a_case_variant_of_the_route(): void {
 		$created = $this->connect_page_password();
-		foreach ( array( '/wp-json/HARBORMASTER/mcp', '/wp-json/harbormaster/MCP' ) as $path ) {
+		foreach ( array( '/wp-json/SITE-SWITCHBOARD/mcp', '/wp-json/site-switchboard/MCP' ) as $path ) {
 			$this->assertSame( 0, $this->sign_in_with_app_password( $created['password'], $path ), $path );
 			$this->assertFalse( AppPasswordAuth::ceiling_active(), $path );
 		}
 		// WordPress decodes the path before routing, so this is the route itself, under its profile.
-		$this->assertSame( $this->admin_id, $this->sign_in_with_app_password( $created['password'], '/wp-json/harbormaster/%6Dcp' ) );
+		$this->assertSame( $this->admin_id, $this->sign_in_with_app_password( $created['password'], '/wp-json/site-switchboard/%6Dcp' ) );
 		$this->assertTrue( AppPasswordAuth::ceiling_active() );
 	}
 
 	public function test_a_users_own_password_on_an_encoded_route_gets_the_ceiling(): void {
 		list( $own ) = \WP_Application_Passwords::create_new_application_password( $this->admin_id, array( 'name' => 'their own' ) );
-		$this->assertSame( $this->admin_id, $this->sign_in_with_app_password( $own, '/wp-json/harbormaster/%6Dcp' ) );
+		$this->assertSame( $this->admin_id, $this->sign_in_with_app_password( $own, '/wp-json/site-switchboard/%6Dcp' ) );
 		$this->assertTrue( AppPasswordAuth::ceiling_active() );
 	}
 
@@ -176,34 +176,34 @@ class Test_App_Passwords extends TestCase {
 		$this->assertSame( $this->admin_id, $this->sign_in_with_app_password( $own, '/wp-json/some/other/route' ) );
 		$this->assertFalse( AppPasswordAuth::ceiling_active(), 'precondition: no ceiling' );
 
-		$blocked = AppPasswordAuth::restrict_routes( null, rest_get_server(), new \WP_REST_Request( 'POST', '/harbormaster/mcp' ) );
+		$blocked = AppPasswordAuth::restrict_routes( null, rest_get_server(), new \WP_REST_Request( 'POST', '/site-switchboard/mcp' ) );
 		$this->assertWPError( $blocked );
 		$this->assertSame( 401, $blocked->get_error_data()['status'] );
-		$this->assertWPError( AppPasswordAuth::restrict_routes( null, rest_get_server(), new \WP_REST_Request( 'POST', '/HarborMaster/MCP' ) ) );
+		$this->assertWPError( AppPasswordAuth::restrict_routes( null, rest_get_server(), new \WP_REST_Request( 'POST', '/Site-Switchboard/MCP' ) ) );
 
-		$this->sign_in_with_app_password( $own, '/wp-json/harbormaster/mcp' );
-		$this->assertNull( AppPasswordAuth::restrict_routes( null, rest_get_server(), new \WP_REST_Request( 'POST', '/harbormaster/mcp' ) ), 'control: with the ceiling on it passes' );
+		$this->sign_in_with_app_password( $own, '/wp-json/site-switchboard/mcp' );
+		$this->assertNull( AppPasswordAuth::restrict_routes( null, rest_get_server(), new \WP_REST_Request( 'POST', '/site-switchboard/mcp' ) ), 'control: with the ceiling on it passes' );
 	}
 
 	public function test_rest_read_dispatches_internally_under_our_password_but_external_requests_stay_refused(): void {
 		$post_id = self::factory()->post->create( array( 'post_title' => 'Readable' ) );
 		$created = $this->connect_page_password();
-		$this->sign_in_with_app_password( $created['password'], '/wp-json/harbormaster/mcp' );
+		$this->sign_in_with_app_password( $created['password'], '/wp-json/site-switchboard/mcp' );
 		$this->assertTrue( AppPasswordAuth::ceiling_active() );
 
-		$result = \RebelCode\Harbormaster\Abilities\RestRead::read( array( 'route' => '/wp/v2/posts/' . $post_id, 'params' => array( '_fields' => 'id,title' ) ) );
+		$result = \RebelCode\SiteSwitchboard\Abilities\RestRead::read( array( 'route' => '/wp/v2/posts/' . $post_id, 'params' => array( '_fields' => 'id,title' ) ) );
 		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_code() : '' );
 		$this->assertSame( 200, $result['status'] );
 		$this->assertSame( $post_id, $result['data']['id'] );
 
 		$external = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', '/wp/v2/posts' ) );
 		$this->assertSame( 403, $external->get_status() );
-		$this->assertSame( 'harbormaster_app_password_scope', $external->get_data()['code'] );
+		$this->assertSame( 'site_switchboard_app_password_scope', $external->get_data()['code'] );
 	}
 
 	public function test_a_request_dispatched_from_inside_a_rest_read_route_is_still_refused(): void {
 		$created = $this->connect_page_password();
-		$this->sign_in_with_app_password( $created['password'], '/wp-json/harbormaster/mcp' );
+		$this->sign_in_with_app_password( $created['password'], '/wp-json/site-switchboard/mcp' );
 		$post_id = self::factory()->post->create( array( 'post_title' => 'Untouched' ) );
 		$nested  = array();
 		$probe   = static function ( $response, $handler, $request ) use ( &$nested, $post_id ) {
@@ -216,7 +216,7 @@ class Test_App_Passwords extends TestCase {
 			return $response;
 		};
 		add_filter( 'rest_request_before_callbacks', $probe, 10, 3 );
-		$result = \RebelCode\Harbormaster\Abilities\RestRead::read( array( 'route' => '/wp/v2/types' ) );
+		$result = \RebelCode\SiteSwitchboard\Abilities\RestRead::read( array( 'route' => '/wp/v2/types' ) );
 		remove_filter( 'rest_request_before_callbacks', $probe, 10 );
 
 		$this->assertIsArray( $result );
@@ -226,34 +226,34 @@ class Test_App_Passwords extends TestCase {
 
 	public function test_the_rest_read_exemption_ends_with_the_call_even_when_it_throws(): void {
 		$created = $this->connect_page_password();
-		$this->sign_in_with_app_password( $created['password'], '/wp-json/harbormaster/mcp' );
+		$this->sign_in_with_app_password( $created['password'], '/wp-json/site-switchboard/mcp' );
 		$throw = static function () {
 			throw new \RuntimeException( 'boom' );
 		};
 		add_filter( 'rest_request_before_callbacks', $throw );
 		try {
-			\RebelCode\Harbormaster\Abilities\RestRead::read( array( 'route' => '/wp/v2/types' ) );
+			\RebelCode\SiteSwitchboard\Abilities\RestRead::read( array( 'route' => '/wp/v2/types' ) );
 		} catch ( \RuntimeException $e ) {
 			$this->assertSame( 'boom', $e->getMessage() );
 		}
 		remove_filter( 'rest_request_before_callbacks', $throw );
-		$this->assertFalse( \RebelCode\Harbormaster\Abilities\RestRead::is_own_dispatch( new \WP_REST_Request( 'GET', '/wp/v2/types' ) ) );
+		$this->assertFalse( \RebelCode\SiteSwitchboard\Abilities\RestRead::is_own_dispatch( new \WP_REST_Request( 'GET', '/wp/v2/types' ) ) );
 		$this->assertSame( 403, rest_get_server()->dispatch( new \WP_REST_Request( 'GET', '/wp/v2/posts' ) )->get_status() );
 	}
 
 	public function test_tools_list_under_an_editor_ceiling_leaves_out_tools_the_ceiling_refuses(): void {
 		$created = $this->connect_page_password();
-		$this->sign_in_with_app_password( $created['password'], '/wp-json/harbormaster/mcp' );
-		$this->assertSame( 'editor', \RebelCode\Harbormaster\Auth\RoleCeiling::active_role() );
+		$this->sign_in_with_app_password( $created['password'], '/wp-json/site-switchboard/mcp' );
+		$this->assertSame( 'editor', \RebelCode\SiteSwitchboard\Auth\RoleCeiling::active_role() );
 
 		$server  = $this->fresh_rest_server();
 		$init    = $this->mcp( $server, 'initialize', array( 'protocolVersion' => '2025-06-18', 'capabilities' => new \stdClass(), 'clientInfo' => array( 'name' => 't', 'version' => '1' ) ) );
 		$session = (string) ( $init['headers']['Mcp-Session-Id'] ?? '' );
 		$names   = array_column( $this->mcp( $server, 'tools/list', array(), $session )['data']['result']['tools'] ?? array(), 'name' );
-		$this->assertContains( 'harbormaster-get-site-info', $names );
-		$this->assertContains( 'harbormaster-update-post', $names );
-		$this->assertNotContains( 'harbormaster-get-site-health', $names );
-		$this->assertNotContains( 'harbormaster-list-menus', $names );
+		$this->assertContains( 'site-switchboard-get-site-info', $names );
+		$this->assertContains( 'site-switchboard-update-post', $names );
+		$this->assertNotContains( 'site-switchboard-get-site-health', $names );
+		$this->assertNotContains( 'site-switchboard-list-menus', $names );
 	}
 
 	public function test_a_password_the_user_made_elsewhere_keeps_working_on_other_routes(): void {
@@ -266,7 +266,7 @@ class Test_App_Passwords extends TestCase {
 		$created = $this->connect_page_password();
 		$this->assertTrue( current_user_can( 'manage_options' ) );
 
-		$this->assertSame( $this->admin_id, $this->sign_in_with_app_password( $created['password'], '/wp-json/harbormaster/mcp' ) );
+		$this->assertSame( $this->admin_id, $this->sign_in_with_app_password( $created['password'], '/wp-json/site-switchboard/mcp' ) );
 		$this->assertTrue( AppPasswordAuth::ceiling_active() );
 		$this->assertFalse( current_user_can( 'manage_options' ) );
 		$this->assertFalse( current_user_can( 'unfiltered_upload' ) );
@@ -274,7 +274,7 @@ class Test_App_Passwords extends TestCase {
 		$this->assertTrue( Server::transport_permission_check(), 'the transport was checked against the real role' );
 
 		Settings::update( array( 'role_ceiling_default' => 'author' ) );
-		$this->sign_in_with_app_password( $created['password'], '/wp-json/harbormaster/mcp' );
+		$this->sign_in_with_app_password( $created['password'], '/wp-json/site-switchboard/mcp' );
 		$this->assertTrue( current_user_can( 'edit_others_posts' ), 'the password keeps the ceiling of its own profile, not the later site default' );
 
 		AppPasswordAuth::reset();
@@ -286,12 +286,12 @@ class Test_App_Passwords extends TestCase {
 	 */
 	public static function url_forms_reaching_the_mcp_route(): array {
 		return array(
-			'wp-json with rest_route'   => array( '/wp-json/?rest_route=/harbormaster/mcp', array( 'rest_route' => '/harbormaster/mcp' ), true ),
-			'index.php with rest_route' => array( '/index.php?rest_route=/harbormaster/mcp', array( 'rest_route' => '/harbormaster/mcp' ), true ),
-			'upper case path'           => array( '/wp-json/HARBORMASTER/mcp', array(), false ),
-			'mixed case path'           => array( '/wp-json/HarborMaster/MCP/', array(), false ),
-			'upper case prefix'         => array( '/WP-JSON/harbormaster/mcp', array(), false ),
-			'case variant rest_route'   => array( '/index.php?rest_route=/HARBORmaster/mcp', array( 'rest_route' => '/HARBORmaster/mcp' ), false ),
+			'wp-json with rest_route'   => array( '/wp-json/?rest_route=/site-switchboard/mcp', array( 'rest_route' => '/site-switchboard/mcp' ), true ),
+			'index.php with rest_route' => array( '/index.php?rest_route=/site-switchboard/mcp', array( 'rest_route' => '/site-switchboard/mcp' ), true ),
+			'upper case path'           => array( '/wp-json/SITE-SWITCHBOARD/mcp', array(), false ),
+			'mixed case path'           => array( '/wp-json/Site-Switchboard/MCP/', array(), false ),
+			'upper case prefix'         => array( '/WP-JSON/site-switchboard/mcp', array(), false ),
+			'case variant rest_route'   => array( '/index.php?rest_route=/SITE-switchboard/mcp', array( 'rest_route' => '/SITE-switchboard/mcp' ), false ),
 		);
 	}
 
@@ -327,8 +327,8 @@ class Test_App_Passwords extends TestCase {
 
 		$this->assertNull( $gate, 'the request reaches the MCP server' );
 		$this->assertTrue( AppPasswordAuth::ceiling_active(), 'the ceiling is on for ' . $uri );
-		$this->assertGreaterThan( 0, \RebelCode\Harbormaster\Profiles\Profiles::active_id(), 'the read-only profile is active for ' . $uri );
-		$this->assertFalse( \RebelCode\Harbormaster\Profiles\Profiles::allows( 'harbormaster/create-post' ) );
+		$this->assertGreaterThan( 0, \RebelCode\SiteSwitchboard\Profiles\Profiles::active_id(), 'the read-only profile is active for ' . $uri );
+		$this->assertFalse( \RebelCode\SiteSwitchboard\Profiles\Profiles::allows( 'site-switchboard/create-post' ) );
 		$this->assertFalse( current_user_can( 'manage_options' ) );
 		$_GET = array();
 	}
@@ -338,12 +338,12 @@ class Test_App_Passwords extends TestCase {
 	 */
 	public static function rest_route_forms(): array {
 		return array(
-			'query string'        => array( '/wp-json/?rest_route=/harbormaster/mcp', array( 'rest_route' => '/harbormaster/mcp' ), array(), true ),
-			'query string, slash' => array( '/index.php?rest_route=%2Fharbormaster%2Fmcp%2F', array( 'rest_route' => '/harbormaster/mcp/' ), array(), true ),
-			'query string, case'  => array( '/index.php?rest_route=/HARBORmaster/mcp', array( 'rest_route' => '/HARBORmaster/mcp' ), array(), false ),
-			'post body'           => array( '/wp-json/wp/v2/posts', array(), array( 'rest_route' => '/harbormaster/mcp' ), true ),
-			'post body, encoded'  => array( '/', array(), array( 'rest_route' => '%2Fharbormaster%2Fmcp' ), false ),
-			'path'                => array( '/wp-json/harbormaster/mcp/', array(), array(), true ),
+			'query string'        => array( '/wp-json/?rest_route=/site-switchboard/mcp', array( 'rest_route' => '/site-switchboard/mcp' ), array(), true ),
+			'query string, slash' => array( '/index.php?rest_route=%2Fsite-switchboard%2Fmcp%2F', array( 'rest_route' => '/site-switchboard/mcp/' ), array(), true ),
+			'query string, case'  => array( '/index.php?rest_route=/SITE-switchboard/mcp', array( 'rest_route' => '/SITE-switchboard/mcp' ), array(), false ),
+			'post body'           => array( '/wp-json/wp/v2/posts', array(), array( 'rest_route' => '/site-switchboard/mcp' ), true ),
+			'post body, encoded'  => array( '/', array(), array( 'rest_route' => '%2Fsite-switchboard%2Fmcp' ), false ),
+			'path'                => array( '/wp-json/site-switchboard/mcp/', array(), array(), true ),
 		);
 	}
 
@@ -379,9 +379,9 @@ class Test_App_Passwords extends TestCase {
 		kses_init();
 		$this->assertFalse( has_filter( 'content_save_pre', 'wp_filter_post_kses' ), 'a full administrator is unfiltered before the ceiling' );
 
-		$gate = AppPasswordAuth::restrict_routes( null, rest_get_server(), new \WP_REST_Request( 'POST', '/harbormaster/mcp' ) );
+		$gate = AppPasswordAuth::restrict_routes( null, rest_get_server(), new \WP_REST_Request( 'POST', '/site-switchboard/mcp' ) );
 		$this->assertWPError( $gate, 'the MCP route never runs with the full role' );
-		$this->assertSame( 'harbormaster_app_password_scope', $gate->get_error_code() );
+		$this->assertSame( 'site_switchboard_app_password_scope', $gate->get_error_code() );
 		$this->assertSame( 401, $gate->get_error_data()['status'] );
 		if ( is_multisite() ) {
 			revoke_super_admin( $this->admin_id );
@@ -393,11 +393,11 @@ class Test_App_Passwords extends TestCase {
 	 */
 	public static function routes_with_trailing_junk(): array {
 		return array(
-			'line feed'       => array( "/harbormaster/mcp\n" ),
-			'crlf'            => array( "/harbormaster/mcp\r\n" ),
-			'tab'             => array( "/harbormaster/mcp\t" ),
-			'space'           => array( '/harbormaster/mcp ' ),
-			'slash, line feed' => array( "/harbormaster/mcp/\n" ),
+			'line feed'       => array( "/site-switchboard/mcp\n" ),
+			'crlf'            => array( "/site-switchboard/mcp\r\n" ),
+			'tab'             => array( "/site-switchboard/mcp\t" ),
+			'space'           => array( '/site-switchboard/mcp ' ),
+			'slash, line feed' => array( "/site-switchboard/mcp/\n" ),
 		);
 	}
 
@@ -407,7 +407,7 @@ class Test_App_Passwords extends TestCase {
 	public function test_a_route_with_trailing_whitespace_is_classified_as_the_mcp_route_and_refused( string $route ): void {
 		$this->assertTrue( Server::is_server_route( $route ) );
 		$this->assertInstanceOf( \WP_Error::class, Server::reject_odd_route( null, rest_get_server(), new \WP_REST_Request( 'POST', $route ) ) );
-		$this->assertNull( Server::reject_odd_route( null, rest_get_server(), new \WP_REST_Request( 'POST', '/harbormaster/mcp/' ) ) );
+		$this->assertNull( Server::reject_odd_route( null, rest_get_server(), new \WP_REST_Request( 'POST', '/site-switchboard/mcp/' ) ) );
 	}
 
 	/**
@@ -424,32 +424,32 @@ class Test_App_Passwords extends TestCase {
 	public function test_each_application_password_is_its_own_client(): void {
 		$one = $this->connect_page_password();
 		$two = $this->connect_page_password();
-		$this->sign_in_with_app_password( $one['password'], '/wp-json/harbormaster/mcp' );
-		$first = \RebelCode\Harbormaster\Safety\Context::from_request( new \WP_REST_Request( 'POST', '/harbormaster/mcp' ) );
-		$this->sign_in_with_app_password( $two['password'], '/wp-json/harbormaster/mcp' );
-		$second = \RebelCode\Harbormaster\Safety\Context::from_request( new \WP_REST_Request( 'POST', '/harbormaster/mcp' ) );
+		$this->sign_in_with_app_password( $one['password'], '/wp-json/site-switchboard/mcp' );
+		$first = \RebelCode\SiteSwitchboard\Safety\Context::from_request( new \WP_REST_Request( 'POST', '/site-switchboard/mcp' ) );
+		$this->sign_in_with_app_password( $two['password'], '/wp-json/site-switchboard/mcp' );
+		$second = \RebelCode\SiteSwitchboard\Safety\Context::from_request( new \WP_REST_Request( 'POST', '/site-switchboard/mcp' ) );
 
 		$this->assertStringStartsWith( 'app-password:', $first->client_id() );
 		$this->assertNotSame( $first->client_id(), $second->client_id() );
-		$this->assertStringStartsWith( 'Application Password: ', \RebelCode\Harbormaster\Admin\Screens\Screens::client_label( $first->client_id(), $this->admin_id ) );
+		$this->assertStringStartsWith( 'Application Password: ', \RebelCode\SiteSwitchboard\Admin\Screens\Screens::client_label( $first->client_id(), $this->admin_id ) );
 	}
 
 	public function test_a_case_variant_of_the_mcp_route_is_the_mcp_route(): void {
-		$this->assertTrue( Server::is_server_route( '/HARBORMASTER/mcp' ) );
-		$this->assertTrue( Server::is_server_route( '/harbormaster/MCP/' ) );
-		$this->assertFalse( Server::is_server_route( '/harbormaster/mcp-other' ) );
-		$this->assertFalse( Server::is_server_route( '/harbormaster/probe' ) );
+		$this->assertTrue( Server::is_server_route( '/SITE-SWITCHBOARD/mcp' ) );
+		$this->assertTrue( Server::is_server_route( '/site-switchboard/MCP/' ) );
+		$this->assertFalse( Server::is_server_route( '/site-switchboard/mcp-other' ) );
+		$this->assertFalse( Server::is_server_route( '/site-switchboard/probe' ) );
 
-		$request = new \WP_REST_Request( 'POST', '/HARBORMASTER/mcp' );
-		\RebelCode\Harbormaster\Safety\Context::on_rest_request( null, array(), $request );
-		$this->assertNotNull( \RebelCode\Harbormaster\Safety\Context::current(), 'limits and the bridged-write gate see the call' );
-		\RebelCode\Harbormaster\Safety\Context::on_rest_response( null, array(), $request );
-		$this->assertNull( \RebelCode\Harbormaster\Safety\Context::current() );
+		$request = new \WP_REST_Request( 'POST', '/SITE-SWITCHBOARD/mcp' );
+		\RebelCode\SiteSwitchboard\Safety\Context::on_rest_request( null, array(), $request );
+		$this->assertNotNull( \RebelCode\SiteSwitchboard\Safety\Context::current(), 'limits and the bridged-write gate see the call' );
+		\RebelCode\SiteSwitchboard\Safety\Context::on_rest_response( null, array(), $request );
+		$this->assertNull( \RebelCode\SiteSwitchboard\Safety\Context::current() );
 	}
 
 	public function test_a_core_password_on_a_case_variant_route_gets_the_default_ceiling(): void {
 		list( $password ) = \WP_Application_Passwords::create_new_application_password( $this->admin_id, array( 'name' => 'their own' ) );
-		$this->sign_in_with_app_password( $password, '/wp-json/HARBORMASTER/mcp' );
+		$this->sign_in_with_app_password( $password, '/wp-json/SITE-SWITCHBOARD/mcp' );
 		$this->assertTrue( AppPasswordAuth::ceiling_active() );
 		$this->assertFalse( current_user_can( 'manage_options' ) );
 	}
@@ -465,7 +465,7 @@ class Test_App_Passwords extends TestCase {
 		AppPasswordAuth::reset();
 		$GLOBALS['wp_rest_application_password_uuid'] = null;
 		wp_set_current_user( $this->admin_id );
-		$this->assertNull( AppPasswordAuth::restrict_routes( null, rest_get_server(), new \WP_REST_Request( 'POST', '/harbormaster/mcp' ) ) );
+		$this->assertNull( AppPasswordAuth::restrict_routes( null, rest_get_server(), new \WP_REST_Request( 'POST', '/site-switchboard/mcp' ) ) );
 		$this->assertFalse( AppPasswordAuth::ceiling_active(), 'no Application Password, no ceiling' );
 	}
 
@@ -490,7 +490,7 @@ class Test_App_Passwords extends TestCase {
 		$GLOBALS['wp_rest_application_password_uuid'] = null;
 		$_SERVER['PHP_AUTH_USER'] = get_userdata( $this->admin_id )->user_login;
 		$_SERVER['PHP_AUTH_PW']   = $created['password'];
-		$_SERVER['REQUEST_URI']   = '/wp-json/harbormaster/mcp';
+		$_SERVER['REQUEST_URI']   = '/wp-json/site-switchboard/mcp';
 		unset( $_SERVER['HTTP_AUTHORIZATION'] );
 		$GLOBALS['current_user'] = null;
 
@@ -504,7 +504,7 @@ class Test_App_Passwords extends TestCase {
 	}
 
 	public function test_ceiling_never_exceeds_the_users_own_role(): void {
-		add_filter( 'harbormaster_transport_capability', static fn() => 'edit_posts' );
+		add_filter( 'site_switchboard_transport_capability', static fn() => 'edit_posts' );
 		$editor = self::factory()->user->create( array( 'role' => 'editor' ) );
 		list( $password ) = \WP_Application_Passwords::create_new_application_password( $editor, array( 'name' => 'agent' ) );
 		Settings::update( array( 'role_ceiling_default' => 'administrator' ) );
@@ -512,11 +512,11 @@ class Test_App_Passwords extends TestCase {
 		AppPasswordAuth::reset();
 		$_SERVER['PHP_AUTH_USER'] = get_userdata( $editor )->user_login;
 		$_SERVER['PHP_AUTH_PW']   = $password;
-		$_SERVER['REQUEST_URI']   = '/wp-json/harbormaster/mcp';
+		$_SERVER['REQUEST_URI']   = '/wp-json/site-switchboard/mcp';
 		unset( $_SERVER['HTTP_AUTHORIZATION'] );
 		$this->assertSame( $editor, apply_filters( 'determine_current_user', false ) );
 
-		$this->assertSame( 'editor', \RebelCode\Harbormaster\Auth\RoleCeiling::active_role() );
+		$this->assertSame( 'editor', \RebelCode\SiteSwitchboard\Auth\RoleCeiling::active_role() );
 	}
 
 	public function test_a_user_without_the_transport_capability_gets_no_ceiling_and_no_transport(): void {
@@ -525,7 +525,7 @@ class Test_App_Passwords extends TestCase {
 		AppPasswordAuth::reset();
 		$_SERVER['PHP_AUTH_USER'] = get_userdata( $editor )->user_login;
 		$_SERVER['PHP_AUTH_PW']   = $password;
-		$_SERVER['REQUEST_URI']   = '/wp-json/harbormaster/mcp';
+		$_SERVER['REQUEST_URI']   = '/wp-json/site-switchboard/mcp';
 		wp_set_current_user( (int) apply_filters( 'determine_current_user', false ) );
 
 		$this->assertFalse( AppPasswordAuth::ceiling_active() );

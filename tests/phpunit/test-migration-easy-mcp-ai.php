@@ -1,19 +1,19 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Admin\Screens\ActivityScreen;
-use RebelCode\Harbormaster\Admin\Screens\Actions;
-use RebelCode\Harbormaster\Admin\Screens\MigrateScreen;
-use RebelCode\Harbormaster\Admin\Screens\Screens;
-use RebelCode\Harbormaster\Migration\Importer;
-use RebelCode\Harbormaster\Migration\Plan;
-use RebelCode\Harbormaster\Migration\Registry;
-use RebelCode\Harbormaster\Migration\Sources\EasyMcpAi;
-use RebelCode\Harbormaster\Migration\State;
-use RebelCode\Harbormaster\Safety\Journal;
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Admin\Screens\ActivityScreen;
+use RebelCode\SiteSwitchboard\Admin\Screens\Actions;
+use RebelCode\SiteSwitchboard\Admin\Screens\MigrateScreen;
+use RebelCode\SiteSwitchboard\Admin\Screens\Screens;
+use RebelCode\SiteSwitchboard\Migration\Importer;
+use RebelCode\SiteSwitchboard\Migration\Plan;
+use RebelCode\SiteSwitchboard\Migration\Registry;
+use RebelCode\SiteSwitchboard\Migration\Sources\EasyMcpAi;
+use RebelCode\SiteSwitchboard\Migration\State;
+use RebelCode\SiteSwitchboard\Safety\Journal;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Settings;
 
 class Migrate_Redirected extends \RuntimeException {}
 
@@ -288,7 +288,7 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 	}
 
 	private function migrated_profile(): ?array {
-		foreach ( \RebelCode\Harbormaster\Profiles\Repository::all() as $profile ) {
+		foreach ( \RebelCode\SiteSwitchboard\Profiles\Repository::all() as $profile ) {
 			if ( 'migrated-easy-mcp-ai' === $profile['origin'] ) {
 				return $profile;
 			}
@@ -378,14 +378,14 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 		$this->source->run( $plan );
 		$off = Settings::get( 'disabled_abilities' );
 
-		$this->assertContains( 'harbormaster/update-post', $off );
-		$this->assertContains( 'harbormaster/create-post', $off );
-		$this->assertContains( 'harbormaster/update-acf-fields', $off );
-		$this->assertContains( 'harbormaster/get-acf-fields', $off, 'the acf group is not enabled in Easy MCP AI' );
-		$this->assertContains( 'harbormaster/update-post-seo', $off, 'the yoast group is not enabled either' );
-		$this->assertNotContains( 'harbormaster/moderate-comment', $off, 'only one of six comment tools was off' );
-		$this->assertNotContains( 'harbormaster/get-post', $off, 'get_post is off but get_post_full and get_page are not' );
-		$this->assertNotContains( 'harbormaster/list-posts', $off );
+		$this->assertContains( 'site-switchboard/update-post', $off );
+		$this->assertContains( 'site-switchboard/create-post', $off );
+		$this->assertContains( 'site-switchboard/update-acf-fields', $off );
+		$this->assertContains( 'site-switchboard/get-acf-fields', $off, 'the acf group is not enabled in Easy MCP AI' );
+		$this->assertContains( 'site-switchboard/update-post-seo', $off, 'the yoast group is not enabled either' );
+		$this->assertNotContains( 'site-switchboard/moderate-comment', $off, 'only one of six comment tools was off' );
+		$this->assertNotContains( 'site-switchboard/get-post', $off, 'get_post is off but get_post_full and get_page are not' );
+		$this->assertNotContains( 'site-switchboard/list-posts', $off );
 
 		$this->assertArrayHasKey( 'create_user', $plan->unmapped );
 		$this->assertArrayHasKey( 'update_user', $plan->unmapped );
@@ -394,7 +394,7 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 	public function test_an_ability_is_off_only_when_every_tool_behind_it_is_off(): void {
 		update_option( 'easy_mcp_ai_disabled_tools', array( 'get_post', 'wp_get_post_full', 'get_page', 'get_cpt_item' ) );
 		$this->source->run( $this->source->plan() );
-		$this->assertContains( 'harbormaster/get-post', Settings::get( 'disabled_abilities' ) );
+		$this->assertContains( 'site-switchboard/get-post', Settings::get( 'disabled_abilities' ) );
 	}
 
 	public function test_policy_choices_and_held_tools(): void {
@@ -415,29 +415,29 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 		);
 		$this->source->run( $this->source->plan() );
 		$off = Settings::get( 'disabled_abilities' );
-		$this->assertContains( 'harbormaster/list-users', $off, 'held and never switched on' );
-		$this->assertNotContains( 'harbormaster/get-user', $off, 'held but switched on by choice' );
-		$this->assertContains( 'harbormaster/list-media', $off );
-		$this->assertNotContains( 'harbormaster/list-themes', $off );
+		$this->assertContains( 'site-switchboard/list-users', $off, 'held and never switched on' );
+		$this->assertNotContains( 'site-switchboard/get-user', $off, 'held but switched on by choice' );
+		$this->assertContains( 'site-switchboard/list-media', $off );
+		$this->assertNotContains( 'site-switchboard/list-themes', $off );
 	}
 
 	public function test_allowed_tool_patterns_switch_off_everything_outside_them(): void {
 		update_option( 'easy_mcp_ai_allowed_tool_patterns', array( 'get_*', 'list_*' ) );
 		$this->source->run( $this->source->plan() );
 		$off = Settings::get( 'disabled_abilities' );
-		$this->assertContains( 'harbormaster/update-post', $off );
-		$this->assertContains( 'harbormaster/create-term', $off );
-		$this->assertNotContains( 'harbormaster/get-media', $off );
-		$this->assertNotContains( 'harbormaster/list-posts', $off );
+		$this->assertContains( 'site-switchboard/update-post', $off );
+		$this->assertContains( 'site-switchboard/create-term', $off );
+		$this->assertNotContains( 'site-switchboard/get-media', $off );
+		$this->assertNotContains( 'site-switchboard/list-posts', $off );
 	}
 
 	public function test_tool_switches_merge_with_what_is_already_off(): void {
-		Settings::update( array( 'disabled_abilities' => array( 'harbormaster/trash-post' ) ) );
+		Settings::update( array( 'disabled_abilities' => array( 'site-switchboard/trash-post' ) ) );
 		update_option( 'easy_mcp_ai_disabled_tools', array( 'wp_update_post', 'wp_update_page', 'wp_update_cpt_item' ) );
 		$this->source->run( $this->source->plan() );
 		$off = Settings::get( 'disabled_abilities' );
-		$this->assertContains( 'harbormaster/trash-post', $off );
-		$this->assertContains( 'harbormaster/update-post', $off );
+		$this->assertContains( 'site-switchboard/trash-post', $off );
+		$this->assertContains( 'site-switchboard/update-post', $off );
 	}
 
 	private function register_bridged(): void {
@@ -488,25 +488,25 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 		$this->assertTrue( Settings::get( 'bridge_public_abilities' ) );
 		$this->assertContains( 'other-plugin/not-allowed', Settings::get( 'disabled_abilities' ) );
 		$this->assertNotContains( 'other-plugin/allowed-one', Settings::get( 'disabled_abilities' ) );
-		$this->assertContains( 'other-plugin/allowed-one', \RebelCode\Harbormaster\Server::candidate_tools() );
-		$this->assertNotContains( 'other-plugin/not-allowed', array_diff( \RebelCode\Harbormaster\Server::candidate_tools(), Settings::get( 'disabled_abilities' ) ) );
+		$this->assertContains( 'other-plugin/allowed-one', \RebelCode\SiteSwitchboard\Server::candidate_tools() );
+		$this->assertNotContains( 'other-plugin/not-allowed', array_diff( \RebelCode\SiteSwitchboard\Server::candidate_tools(), Settings::get( 'disabled_abilities' ) ) );
 	}
 
 	public function test_allowlisted_abilities_are_released_from_the_schema_gate(): void {
 		Settings::update( array( 'abilities_baselined' => true, 'known_abilities' => array(), 'held_abilities' => array() ) );
-		\RebelCode\Harbormaster\ToolGate\Gate::reset();
+		\RebelCode\SiteSwitchboard\ToolGate\Gate::reset();
 		$this->register_bridged();
-		\RebelCode\Harbormaster\Server::tools();
-		$this->assertContains( 'other-plugin/allowed-one', \RebelCode\Harbormaster\ToolGate\Gate::held(), 'arrived after the baseline, so held' );
+		\RebelCode\SiteSwitchboard\Server::tools();
+		$this->assertContains( 'other-plugin/allowed-one', \RebelCode\SiteSwitchboard\ToolGate\Gate::held(), 'arrived after the baseline, so held' );
 
 		update_option( 'easy_mcp_ai_enabled_abilities', array( 'other-plugin/allowed-one' ) );
 		$report = $this->source->run( $this->source->plan() );
 
-		$held = \RebelCode\Harbormaster\ToolGate\Gate::held();
+		$held = \RebelCode\SiteSwitchboard\ToolGate\Gate::held();
 		$this->assertNotContains( 'other-plugin/allowed-one', $held );
 		$this->assertContains( 'other-plugin/not-allowed', $held, 'not on the allowlist, stays held' );
-		\RebelCode\Harbormaster\Server::tools();
-		$this->assertNotContains( 'other-plugin/allowed-one', \RebelCode\Harbormaster\ToolGate\Gate::held(), 'a later sync does not hold it again' );
+		\RebelCode\SiteSwitchboard\Server::tools();
+		$this->assertNotContains( 'other-plugin/allowed-one', \RebelCode\SiteSwitchboard\ToolGate\Gate::held(), 'a later sync does not hold it again' );
 		$notes = $report->sections[ Plan::SECTION_TOOLS ]['notes'];
 		$this->assertStringContainsString( 'other-plugin/allowed-one', implode( ' ', $notes ) );
 	}
@@ -617,7 +617,7 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 		}
 		$slept = false;
 		$slow  = static function ( $query ) use ( &$slept ) {
-			if ( ! $slept && false !== strpos( $query, 'INSERT INTO' ) && false !== strpos( $query, 'harbormaster_audit' ) ) {
+			if ( ! $slept && false !== strpos( $query, 'INSERT INTO' ) && false !== strpos( $query, 'site_switchboard_audit' ) ) {
 				$slept = true;
 				sleep( 1 );
 			}
@@ -649,7 +649,7 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 
 		$this->source->run( $plan );
 		$this->assertSame( 1, $this->count_rows( 'audit', "event = 'imported_tool_call'" ) );
-		\RebelCode\Harbormaster\Safety\Retention::prune();
+		\RebelCode\SiteSwitchboard\Safety\Retention::prune();
 		$this->assertSame( 1, $this->count_rows( 'audit', "event = 'imported_tool_call'" ), 'the next prune does not delete what was just imported' );
 	}
 
@@ -763,16 +763,16 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 
 	public function test_the_name_map_only_points_at_our_abilities_or_provisional_ones(): void {
 		foreach ( EasyMcpAi::tool_map() as $tool => $entry ) {
-			$this->assertStringStartsWith( 'harbormaster/', $entry['ability'] );
+			$this->assertStringStartsWith( 'site-switchboard/', $entry['ability'] );
 			if ( ! $entry['provisional'] ) {
 				$this->assertTrue( wp_has_ability( $entry['ability'] ), $tool . ' -> ' . $entry['ability'] . ' must be registered' );
 			}
 		}
-		$this->assertSame( 'harbormaster/replace-in-post', EasyMcpAi::tool_map()['replace_in_post']['ability'] );
+		$this->assertSame( 'site-switchboard/replace-in-post', EasyMcpAi::tool_map()['replace_in_post']['ability'] );
 	}
 
 	public function test_the_migrate_screen_and_notice(): void {
-		set_current_screen( 'harbormaster_page_harbormaster-activity' );
+		set_current_screen( 'site_switchboard_page_site-switchboard-activity' );
 		ob_start();
 		MigrateScreen::maybe_notice();
 		$notice = (string) ob_get_clean();
@@ -783,7 +783,7 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 		MigrateScreen::maybe_notice();
 		$this->assertSame( '', (string) ob_get_clean(), 'only our own screens show it' );
 
-		set_current_screen( 'harbormaster_page_harbormaster-migrate' );
+		set_current_screen( 'site_switchboard_page_site-switchboard-migrate' );
 		ob_start();
 		MigrateScreen::maybe_notice();
 		$this->assertSame( '', (string) ob_get_clean(), 'not on the Migrate screen itself' );
@@ -801,12 +801,12 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 		Screens::boot();
 		$this->run_action( Actions::DISMISS_MIGRATE );
 		$this->assertTrue( State::is_dismissed( $this->admin_id ) );
-		set_current_screen( 'harbormaster_page_harbormaster-activity' );
+		set_current_screen( 'site_switchboard_page_site-switchboard-activity' );
 		ob_start();
 		MigrateScreen::maybe_notice();
 		$this->assertSame( '', (string) ob_get_clean() );
 
-		delete_user_meta( $this->admin_id, 'harbormaster_migrate_dismissed' );
+		delete_user_meta( $this->admin_id, 'site_switchboard_migrate_dismissed' );
 		$this->source->run( $this->source->plan() );
 		ob_start();
 		MigrateScreen::maybe_notice();
@@ -841,16 +841,16 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 		$this->audit();
 
 		$location = $this->run_action( Actions::RUN_MIGRATION, array( 'source' => 'easy-mcp-ai', 'sections' => array( 'settings' ), 'plan' => $this->source->plan()->digest() ) );
-		$this->assertStringContainsString( 'harbormaster_notice=migrated', $location );
+		$this->assertStringContainsString( 'site_switchboard_notice=migrated', $location );
 		$this->assertSame( 120, Settings::get( 'calls_per_minute' ) );
 		$this->assertSame( array(), Settings::get( 'disabled_abilities' ) );
 		$this->assertSame( 0, $this->count_rows( 'audit', "event = 'imported_tool_call'" ) );
 
 		$location = $this->run_action( Actions::RUN_MIGRATION, array( 'source' => 'easy-mcp-ai', 'sections' => array(), 'plan' => $this->source->plan()->digest() ) );
-		$this->assertStringContainsString( 'harbormaster_notice=migrate_nothing', $location );
+		$this->assertStringContainsString( 'site_switchboard_notice=migrate_nothing', $location );
 
 		$location = $this->run_action( Actions::RUN_MIGRATION, array( 'source' => 'nope', 'sections' => array( 'settings' ) ) );
-		$this->assertStringContainsString( 'harbormaster_notice=migrate_failed', $location );
+		$this->assertStringContainsString( 'site_switchboard_notice=migrate_failed', $location );
 	}
 
 	public function test_deactivating_the_source_deactivates_only(): void {
@@ -864,7 +864,7 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 
 		$location = $this->run_action( Actions::DEACTIVATE_SRC, array( 'source' => 'easy-mcp-ai' ) );
 
-		$this->assertStringContainsString( 'harbormaster_notice=source_off', $location );
+		$this->assertStringContainsString( 'site_switchboard_notice=source_off', $location );
 		$this->assertNotContains( 'easy-mcp-ai/easy-mcp-ai.php', (array) get_option( 'active_plugins' ) );
 		$this->assertSame( $before, $this->source_snapshot(), 'deactivating deletes nothing' );
 		$this->assertSame( 1, (int) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM ' . $this->tbl( 'audit_log' ) ) );
@@ -884,9 +884,9 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 
 	public function test_the_plan_names_each_ability_it_releases_from_the_hold(): void {
 		Settings::update( array( 'abilities_baselined' => true, 'known_abilities' => array(), 'held_abilities' => array() ) );
-		\RebelCode\Harbormaster\ToolGate\Gate::reset();
+		\RebelCode\SiteSwitchboard\ToolGate\Gate::reset();
 		$this->register_bridged();
-		\RebelCode\Harbormaster\Server::tools();
+		\RebelCode\SiteSwitchboard\Server::tools();
 		update_option( 'easy_mcp_ai_enabled_abilities', array( 'other-plugin/allowed-one' ) );
 
 		$plan  = $this->source->plan();
@@ -896,7 +896,7 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 		$this->assertSame( 'released', $items['other-plugin/allowed-one']['to'] ?? null );
 		$this->assertSame( 'held for review', $items['other-plugin/allowed-one']['from'] );
 		$this->assertStringContainsString( 'Released from hold: other-plugin/allowed-one.', implode( ' ', $plan->sections[ Plan::SECTION_TOOLS ]['notes'] ) );
-		$this->assertContains( 'other-plugin/allowed-one', \RebelCode\Harbormaster\ToolGate\Gate::held(), 'planning releases nothing' );
+		$this->assertContains( 'other-plugin/allowed-one', \RebelCode\SiteSwitchboard\ToolGate\Gate::held(), 'planning releases nothing' );
 
 		Screens::boot();
 		ob_start();
@@ -925,15 +925,15 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 
 		update_option( 'easy_mcp_ai_rate_limit_per_minute', 900 );
 		$location = $this->run_action( Actions::RUN_MIGRATION, array( 'source' => 'easy-mcp-ai', 'sections' => array( 'settings' ), 'plan' => $reviewed ) );
-		$this->assertStringContainsString( 'harbormaster_notice=migrate_changed', $location );
+		$this->assertStringContainsString( 'site_switchboard_notice=migrate_changed', $location );
 		$this->assertSame( 60, Settings::get( 'calls_per_minute' ), 'nothing was imported' );
 
 		$location = $this->run_action( Actions::RUN_MIGRATION, array( 'source' => 'easy-mcp-ai', 'sections' => array( 'settings' ) ) );
-		$this->assertStringContainsString( 'harbormaster_notice=migrate_changed', $location, 'a form without the plan is refused' );
+		$this->assertStringContainsString( 'site_switchboard_notice=migrate_changed', $location, 'a form without the plan is refused' );
 		$this->assertSame( 60, Settings::get( 'calls_per_minute' ) );
 
 		$location = $this->run_action( Actions::RUN_MIGRATION, array( 'source' => 'easy-mcp-ai', 'sections' => array( 'settings' ), 'plan' => $this->source->plan()->digest() ) );
-		$this->assertStringContainsString( 'harbormaster_notice=migrated', $location );
+		$this->assertStringContainsString( 'site_switchboard_notice=migrated', $location );
 		$this->assertSame( 900, Settings::get( 'calls_per_minute' ) );
 	}
 
@@ -959,7 +959,7 @@ class Test_Migration_Easy_Mcp_Ai extends TestCase {
 		ob_start();
 		MigrateScreen::render();
 		$html = (string) ob_get_clean();
-		$this->assertStringContainsString( '<p class="description harbormaster-migrate-warning"><strong>Importing Settings turns off approval for edits to published content', str_replace( '&quot;', '"', $html ) );
+		$this->assertStringContainsString( '<p class="description site-switchboard-migrate-warning"><strong>Importing Settings turns off approval for edits to published content', str_replace( '&quot;', '"', $html ) );
 
 		update_option( 'easy_mcp_ai_approval_required', true );
 		$this->assertSame( array(), $this->source->plan()->warnings, 'no warning when the source held edits' );

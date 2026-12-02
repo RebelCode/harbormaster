@@ -1,9 +1,9 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Abilities\Redact;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Abilities\Redact;
+use RebelCode\SiteSwitchboard\Settings;
 
 class Test_Pii_Redaction extends AbilitiesTestCase {
 
@@ -88,14 +88,14 @@ class Test_Pii_Redaction extends AbilitiesTestCase {
 		$this->assertSame( $this->sample(), Redact::personal( $this->sample(), array(), true ) );
 
 		add_filter(
-			'harbormaster_share_customer_contact',
+			'site_switchboard_share_customer_contact',
 			static function ( bool $share, $profile ): bool {
 				return $share && null === $profile;
 			},
 			10,
 			2
 		);
-		$this->assertNotNull( \RebelCode\Harbormaster\Profiles\Profiles::active() );
+		$this->assertNotNull( \RebelCode\SiteSwitchboard\Profiles\Profiles::active() );
 		$this->assertSame( 'j***@e***.com', Redact::personal( $this->sample() )['billing']['email'], 'the filter sees the active profile' );
 	}
 
@@ -396,8 +396,8 @@ class Test_Pii_Redaction extends AbilitiesTestCase {
 	public function test_post_content_and_meta_mask_contact_details_unless_shared(): void {
 		$content = '<p>Write to jane.doe@example.com or ping 203.0.113.42.</p>';
 		$id      = self::factory()->post->create( array( 'post_content' => $content ) );
-		update_post_meta( $id, 'harbormaster_contact', 'jane.doe@example.com' );
-		update_post_meta( $id, 'harbormaster_note', 'Call from 198.51.100.7 by sam@example.org' );
+		update_post_meta( $id, 'site_switchboard_contact', 'jane.doe@example.com' );
+		update_post_meta( $id, 'site_switchboard_note', 'Call from 198.51.100.7 by sam@example.org' );
 
 		$post = $this->assertOk( $this->run_ability( 'get-post', array( 'post_id' => $id, 'fields' => array( 'content', 'meta' ) ) ) );
 		$meta = $this->assertOk( $this->run_ability( 'get-post-meta', array( 'post_id' => $id ) ) );
@@ -408,11 +408,11 @@ class Test_Pii_Redaction extends AbilitiesTestCase {
 		}
 		$this->assertStringContainsString( 'j***@e***.com', $post['content'] );
 		$this->assertStringContainsString( '203.0.x.x', $post['content'] );
-		$this->assertSame( 'j***@e***.com', $meta['meta']->harbormaster_contact );
+		$this->assertSame( 'j***@e***.com', $meta['meta']->site_switchboard_contact );
 
 		Settings::update( array( 'share_customer_contact' => true ) );
 		$this->assertSame( $content, $this->assertOk( $this->run_ability( 'get-post', array( 'post_id' => $id, 'fields' => array( 'content' ) ) ) )['content'] );
-		$this->assertSame( 'jane.doe@example.com', $this->assertOk( $this->run_ability( 'get-post-meta', array( 'post_id' => $id ) ) )['meta']->harbormaster_contact );
+		$this->assertSame( 'jane.doe@example.com', $this->assertOk( $this->run_ability( 'get-post-meta', array( 'post_id' => $id ) ) )['meta']->site_switchboard_contact );
 	}
 
 	public function test_a_value_read_masked_cannot_be_written_back_over_the_real_one(): void {
@@ -422,13 +422,13 @@ class Test_Pii_Redaction extends AbilitiesTestCase {
 
 		$back = $this->run_ability( 'update-post', array( 'post_id' => $id, 'content' => str_replace( 'today', 'tomorrow', $read['content'] ) ) );
 		$this->assertWPError( $back );
-		$this->assertSame( 'harbormaster_masked_value', $back->get_error_code() );
+		$this->assertSame( 'site_switchboard_masked_value', $back->get_error_code() );
 		$this->assertSame( $content, get_post( $id )->post_content );
 
-		update_post_meta( $id, 'harbormaster_contact', 'jane.doe@example.com' );
-		$meta = $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'harbormaster_contact' => 'j***@e***.com' ) ) );
-		$this->assertSame( 'harbormaster_masked_value', $meta->get_error_code() );
-		$this->assertSame( 'jane.doe@example.com', get_post_meta( $id, 'harbormaster_contact', true ) );
+		update_post_meta( $id, 'site_switchboard_contact', 'jane.doe@example.com' );
+		$meta = $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'site_switchboard_contact' => 'j***@e***.com' ) ) );
+		$this->assertSame( 'site_switchboard_masked_value', $meta->get_error_code() );
+		$this->assertSame( 'jane.doe@example.com', get_post_meta( $id, 'site_switchboard_contact', true ) );
 
 		$this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'today', 'replace' => 'tomorrow' ) ) );
 		$this->assertSame( '<p>Write to jane.doe@example.com tomorrow.</p>', get_post( $id )->post_content, 'control: a targeted edit keeps the address' );
@@ -444,24 +444,24 @@ class Test_Pii_Redaction extends AbilitiesTestCase {
 	}
 
 	public function test_private_post_types_need_the_owners_opt_in(): void {
-		register_post_type( 'harbormaster_entry', array( 'public' => false, 'show_ui' => true, 'show_in_rest' => false ) );
-		register_post_type( 'harbormaster_rest', array( 'public' => false, 'show_ui' => true, 'show_in_rest' => true ) );
-		$entry = self::factory()->post->create( array( 'post_type' => 'harbormaster_entry', 'post_content' => 'Form entry' ) );
-		$rest  = self::factory()->post->create( array( 'post_type' => 'harbormaster_rest', 'post_content' => 'Visible' ) );
+		register_post_type( 'site_switchboard_entry', array( 'public' => false, 'show_ui' => true, 'show_in_rest' => false ) );
+		register_post_type( 'site_switchboard_rest', array( 'public' => false, 'show_ui' => true, 'show_in_rest' => true ) );
+		$entry = self::factory()->post->create( array( 'post_type' => 'site_switchboard_entry', 'post_content' => 'Form entry' ) );
+		$rest  = self::factory()->post->create( array( 'post_type' => 'site_switchboard_rest', 'post_content' => 'Visible' ) );
 
 		$this->assertWPError( $this->run_ability( 'get-post', array( 'post_id' => $entry ) ) );
 		$this->assertWPError( $this->run_ability( 'get-post-meta', array( 'post_id' => $entry ) ) );
-		$this->assertWPError( $this->run_ability( 'list-posts', array( 'post_type' => 'harbormaster_entry' ) ) );
+		$this->assertWPError( $this->run_ability( 'list-posts', array( 'post_type' => 'site_switchboard_entry' ) ) );
 		$this->assertOk( $this->run_ability( 'get-post', array( 'post_id' => $rest ) ) );
 
 		$allow = static function () {
-			return array( 'harbormaster_entry' );
+			return array( 'site_switchboard_entry' );
 		};
-		add_filter( 'harbormaster_private_post_types', $allow );
+		add_filter( 'site_switchboard_private_post_types', $allow );
 		$this->assertSame( 'Form entry', $this->assertOk( $this->run_ability( 'get-post', array( 'post_id' => $entry ) ) )['content'] );
-		remove_filter( 'harbormaster_private_post_types', $allow );
-		unregister_post_type( 'harbormaster_entry' );
-		unregister_post_type( 'harbormaster_rest' );
+		remove_filter( 'site_switchboard_private_post_types', $allow );
+		unregister_post_type( 'site_switchboard_entry' );
+		unregister_post_type( 'site_switchboard_rest' );
 	}
 
 	public function test_acf_values_are_masked_including_user_targets(): void {
@@ -469,11 +469,11 @@ class Test_Pii_Redaction extends AbilitiesTestCase {
 		$this->assertTrue( function_exists( 'acf_add_local_field_group' ), 'ACF is installed in the test site' );
 		acf_add_local_field_group(
 			array(
-				'key'      => 'group_harbormaster_pii',
-				'title'    => 'Harbormaster pii',
+				'key'      => 'group_site_switchboard_pii',
+				'title'    => 'Site Switchboard pii',
 				'fields'   => array(
-					array( 'key' => 'field_harbormaster_pii_backup', 'label' => 'Backup contact', 'name' => 'harbormaster_backup_contact', 'type' => 'text' ),
-					array( 'key' => 'field_harbormaster_pii_phone', 'label' => 'Phone', 'name' => 'harbormaster_phone', 'type' => 'text' ),
+					array( 'key' => 'field_site_switchboard_pii_backup', 'label' => 'Backup contact', 'name' => 'site_switchboard_backup_contact', 'type' => 'text' ),
+					array( 'key' => 'field_site_switchboard_pii_phone', 'label' => 'Phone', 'name' => 'site_switchboard_phone', 'type' => 'text' ),
 				),
 				'location' => array(
 					array( array( 'param' => 'post_type', 'operator' => '==', 'value' => 'post' ) ),
@@ -482,23 +482,23 @@ class Test_Pii_Redaction extends AbilitiesTestCase {
 			)
 		);
 		$user = self::factory()->user->create( array( 'role' => 'author' ) );
-		update_field( 'field_harbormaster_pii_backup', 'Reach me at rob@example.net from 192.0.2.55', 'user_' . $user );
-		update_field( 'field_harbormaster_pii_phone', '+356 2123 4567', 'user_' . $user );
+		update_field( 'field_site_switchboard_pii_backup', 'Reach me at rob@example.net from 192.0.2.55', 'user_' . $user );
+		update_field( 'field_site_switchboard_pii_phone', '+356 2123 4567', 'user_' . $user );
 		$post = self::factory()->post->create();
-		update_field( 'field_harbormaster_pii_backup', 'owner@example.com', $post );
+		update_field( 'field_site_switchboard_pii_backup', 'owner@example.com', $post );
 
 		$on_user = $this->assertOk( $this->run_ability( 'get-acf-fields', array( 'user_id' => $user ) ) );
-		$on_post = $this->assertOk( $this->run_ability( 'get-acf-fields', array( 'post_id' => $post, 'fields' => array( 'harbormaster_backup_contact' ) ) ) );
+		$on_post = $this->assertOk( $this->run_ability( 'get-acf-fields', array( 'post_id' => $post, 'fields' => array( 'site_switchboard_backup_contact' ) ) ) );
 		$encoded = (string) wp_json_encode( array( $on_user, $on_post ) );
 		foreach ( array( 'rob@example.net', '192.0.2.55', '2123 4567', 'owner@example.com' ) as $secret ) {
 			$this->assertStringNotContainsString( $secret, $encoded, $secret );
 		}
-		$this->assertSame( '***67', $on_user['values']->harbormaster_phone );
+		$this->assertSame( '***67', $on_user['values']->site_switchboard_phone );
 
 		Settings::update( array( 'share_customer_contact' => true ) );
 		$shared = $this->assertOk( $this->run_ability( 'get-acf-fields', array( 'user_id' => $user ) ) );
-		$this->assertSame( '+356 2123 4567', $shared['values']->harbormaster_phone );
-		acf_remove_local_field_group( 'group_harbormaster_pii' );
+		$this->assertSame( '+356 2123 4567', $shared['values']->site_switchboard_phone );
+		acf_remove_local_field_group( 'group_site_switchboard_pii' );
 	}
 
 	public function test_logins_and_slugs_keep_only_their_first_character_unless_shared(): void {
@@ -531,7 +531,7 @@ class Test_Pii_Redaction extends AbilitiesTestCase {
 	}
 
 	public function test_error_log_masks_dumps_hashes_auth_values_and_contact_details(): void {
-		$file = wp_tempnam( 'harbormaster-log' );
+		$file = wp_tempnam( 'site-switchboard-log' );
 		$log  = $file . '.log';
 		rename( $file, $log );
 		$lines = array(
@@ -555,7 +555,7 @@ class Test_Pii_Redaction extends AbilitiesTestCase {
 		$path = static function () use ( $log ) {
 			return $log;
 		};
-		add_filter( 'harbormaster_error_log_path', $path );
+		add_filter( 'site_switchboard_error_log_path', $path );
 
 		$out  = $this->assertOk( $this->run_ability( 'get-error-log', array( 'lines' => 50 ) ) );
 		$text = implode( "\n", $out['lines'] );
@@ -570,7 +570,7 @@ class Test_Pii_Redaction extends AbilitiesTestCase {
 		$shared = implode( "\n", $this->assertOk( $this->run_ability( 'get-error-log', array( 'lines' => 50 ) ) )['lines'] );
 		$this->assertStringContainsString( 'mary@example.com', $shared );
 		$this->assertStringNotContainsString( 'hunter2-print-r', $shared, 'credentials stay masked when contact details are shared' );
-		remove_filter( 'harbormaster_error_log_path', $path );
+		remove_filter( 'site_switchboard_error_log_path', $path );
 		unlink( $log );
 	}
 
@@ -584,7 +584,7 @@ class Test_Pii_Redaction extends AbilitiesTestCase {
 
 		$out = $this->run_ability( 'get-user', array( 'user_id' => $outsider ) );
 		$this->assertWPError( $out );
-		$this->assertSame( 'harbormaster_not_found', $out->get_error_code() );
+		$this->assertSame( 'site_switchboard_not_found', $out->get_error_code() );
 		$this->assertOk( $this->run_ability( 'get-user', array( 'user_id' => $member ) ) );
 	}
 }

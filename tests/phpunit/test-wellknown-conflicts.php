@@ -1,13 +1,13 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Admin\Connect\Page;
-use RebelCode\Harbormaster\Admin\Screens\MigrateScreen;
-use RebelCode\Harbormaster\Auth\Endpoints;
-use RebelCode\Harbormaster\Doctor\Checks;
-use RebelCode\Harbormaster\Doctor\Doctor;
-use RebelCode\Harbormaster\Doctor\WellKnownConflicts;
+use RebelCode\SiteSwitchboard\Admin\Connect\Page;
+use RebelCode\SiteSwitchboard\Admin\Screens\MigrateScreen;
+use RebelCode\SiteSwitchboard\Auth\Endpoints;
+use RebelCode\SiteSwitchboard\Doctor\Checks;
+use RebelCode\SiteSwitchboard\Doctor\Doctor;
+use RebelCode\SiteSwitchboard\Doctor\WellKnownConflicts;
 
 class Test_WellKnown_Conflicts extends TestCase {
 
@@ -43,7 +43,7 @@ class Test_WellKnown_Conflicts extends TestCase {
 
 	public function test_a_rewrite_rule_that_is_not_ours_is_a_conflict(): void {
 		$this->assertTrue( WellKnownConflicts::rules_conflict( array( '^\.well-known/oauth-authorization-server/?$' => 'index.php?other=1' ) ) );
-		$this->assertFalse( WellKnownConflicts::rules_conflict( array( '^\.well-known/oauth-authorization-server(/.*)?/?$' => 'index.php?harbormaster_well_known=asm' ) ) );
+		$this->assertFalse( WellKnownConflicts::rules_conflict( array( '^\.well-known/oauth-authorization-server(/.*)?/?$' => 'index.php?site_switchboard_well_known=asm' ) ) );
 		$this->assertFalse( WellKnownConflicts::rules_conflict( array( '^category/(.+)/?$' => 'index.php?category_name=$matches[1]' ) ) );
 	}
 
@@ -137,7 +137,7 @@ class Test_WellKnown_Conflicts extends TestCase {
 
 		$this->assertSame( 0, $calls );
 		$this->assertStringContainsString( 'Deactivate Easy MCP AI before connecting OAuth clients; Application Passwords work meanwhile.', $html );
-		$this->assertStringNotContainsString( 'harbormaster_deactivate_source', $html );
+		$this->assertStringNotContainsString( 'site_switchboard_deactivate_source', $html );
 	}
 
 	public function test_migrate_screen_warns_and_offers_the_deactivate_button(): void {
@@ -148,8 +148,8 @@ class Test_WellKnown_Conflicts extends TestCase {
 
 		$html = $this->render( array( MigrateScreen::class, 'render' ) );
 		$this->assertStringContainsString( 'Deactivate Easy MCP AI before connecting OAuth clients; Application Passwords work meanwhile.', $html );
-		$this->assertStringContainsString( 'harbormaster-wk-conflict', $html );
-		$this->assertGreaterThanOrEqual( 2, substr_count( $html, 'harbormaster_deactivate_source' ), 'one button beside the warning, one in the migration card' );
+		$this->assertStringContainsString( 'site-switchboard-wk-conflict', $html );
+		$this->assertGreaterThanOrEqual( 2, substr_count( $html, 'site_switchboard_deactivate_source' ), 'one button beside the warning, one in the migration card' );
 	}
 
 	public function test_an_editor_never_sees_the_deactivate_button(): void {
@@ -159,7 +159,7 @@ class Test_WellKnown_Conflicts extends TestCase {
 
 		$html = $this->render( static fn() => WellKnownConflicts::render_notice( true ) );
 		$this->assertStringContainsString( 'before connecting OAuth clients', $html );
-		$this->assertStringNotContainsString( 'harbormaster_deactivate_source', $html );
+		$this->assertStringNotContainsString( 'site_switchboard_deactivate_source', $html );
 	}
 
 	private function mock_wellknown( string $issuer, string $resource = '' ): void {

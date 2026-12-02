@@ -2,11 +2,11 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Admin\Screens;
+namespace RebelCode\SiteSwitchboard\Admin\Screens;
 
-use RebelCode\Harbormaster\Migration\Importer;
-use RebelCode\Harbormaster\Packs\Packs;
-use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\SiteSwitchboard\Migration\Importer;
+use RebelCode\SiteSwitchboard\Packs\Packs;
+use RebelCode\SiteSwitchboard\Safety\Journal;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -33,7 +33,7 @@ final class Diff {
 			case Journal::BRIDGED:
 				return self::bridged( $after );
 			default:
-				return self::field_row( __( 'Data', 'harbormaster' ), self::pretty( $before ), self::pretty( $after ) );
+				return self::field_row( __( 'Data', 'site-switchboard' ), self::pretty( $before ), self::pretty( $after ) );
 		}
 	}
 
@@ -81,17 +81,17 @@ final class Diff {
 	private static function post( $before, $after ): string {
 		if ( ! is_array( $before ) && is_array( $after ) ) {
 			$fields = (array) ( $after['fields'] ?? array() );
-			return self::note( __( 'Created', 'harbormaster' ) )
+			return self::note( __( 'Created', 'site-switchboard' ) )
 				. self::field_row( self::label( 'post_title' ), '', (string) ( $fields['post_title'] ?? '' ) )
 				. self::field_row( self::label( 'post_status' ), '', (string) ( $fields['post_status'] ?? '' ) );
 		}
 		if ( is_array( $before ) && ! is_array( $after ) ) {
 			$fields = (array) ( $before['fields'] ?? array() );
-			return self::note( __( 'Removed', 'harbormaster' ) )
+			return self::note( __( 'Removed', 'site-switchboard' ) )
 				. self::field_row( self::label( 'post_title' ), (string) ( $fields['post_title'] ?? '' ), '' );
 		}
 		if ( ! is_array( $before ) || ! is_array( $after ) ) {
-			return self::field_row( __( 'Data', 'harbormaster' ), self::pretty( $before ), self::pretty( $after ) );
+			return self::field_row( __( 'Data', 'site-switchboard' ), self::pretty( $before ), self::pretty( $after ) );
 		}
 
 		$old_fields = (array) ( $before['fields'] ?? array() );
@@ -106,15 +106,15 @@ final class Diff {
 				continue;
 			}
 			if ( 'post_password' === $key ) {
-				$html .= self::field_row( __( 'Password', 'harbormaster' ), '', '' === $old ? __( 'set', 'harbormaster' ) : ( '' === $new ? __( 'removed', 'harbormaster' ) : __( 'changed', 'harbormaster' ) ) );
+				$html .= self::field_row( __( 'Password', 'site-switchboard' ), '', '' === $old ? __( 'set', 'site-switchboard' ) : ( '' === $new ? __( 'removed', 'site-switchboard' ) : __( 'changed', 'site-switchboard' ) ) );
 				continue;
 			}
 			$html .= self::field_row( self::label( (string) $key ), self::flat( $old ), self::flat( $new ) );
 		}
 
 		$parts = array(
-			'meta'  => __( 'Custom fields', 'harbormaster' ),
-			'terms' => __( 'Terms', 'harbormaster' ),
+			'meta'  => __( 'Custom fields', 'site-switchboard' ),
+			'terms' => __( 'Terms', 'site-switchboard' ),
 		);
 		foreach ( $parts as $part => $label ) {
 			$old = array_diff_key( (array) ( $before[ $part ] ?? array() ), array_flip( array( '_pingme', '_encloseme' ) ) );
@@ -127,7 +127,7 @@ final class Diff {
 			}
 		}
 
-		return '' !== $html ? $html : self::note( __( 'No visible difference.', 'harbormaster' ) );
+		return '' !== $html ? $html : self::note( __( 'No visible difference.', 'site-switchboard' ) );
 	}
 
 	/**
@@ -145,10 +145,10 @@ final class Diff {
 				continue;
 			}
 			if ( null !== $was ) {
-				$before[ $key ] = __( '(hidden)', 'harbormaster' );
+				$before[ $key ] = __( '(hidden)', 'site-switchboard' );
 			}
 			if ( null !== $now ) {
-				$after[ $key ] = $was === $now ? __( '(hidden)', 'harbormaster' ) : __( '(hidden, changed)', 'harbormaster' );
+				$after[ $key ] = $was === $now ? __( '(hidden)', 'site-switchboard' ) : __( '(hidden, changed)', 'site-switchboard' );
 			}
 		}
 		return array( $before, $after );
@@ -163,7 +163,7 @@ final class Diff {
 		$new  = is_array( $after ) && ! empty( $after['exists'] ) ? self::pretty( $after['value'] ?? null ) : '';
 		$html = '';
 		if ( is_array( $before ) && empty( $before['exists'] ) ) {
-			$html .= self::note( __( 'Option did not exist before.', 'harbormaster' ) );
+			$html .= self::note( __( 'Option did not exist before.', 'site-switchboard' ) );
 		}
 		return $html . self::field_row( $name, $old, $new );
 	}
@@ -173,7 +173,7 @@ final class Diff {
 	 * @param mixed $after
 	 */
 	private static function imported( $before, $after ): string {
-		$html = self::note( __( 'History imported from another plugin. Kept for reference; it cannot be undone from here.', 'harbormaster' ) );
+		$html = self::note( __( 'History imported from another plugin. Kept for reference; it cannot be undone from here.', 'site-switchboard' ) );
 		if ( is_array( $before ) && is_array( $after ) ) {
 			foreach ( array_unique( array_merge( array_keys( $before ), array_keys( $after ) ) ) as $key ) {
 				$old = $before[ $key ] ?? '';
@@ -184,7 +184,7 @@ final class Diff {
 			}
 			return $html;
 		}
-		return $html . self::field_row( __( 'Data', 'harbormaster' ), self::pretty( $before ), self::pretty( $after ) );
+		return $html . self::field_row( __( 'Data', 'site-switchboard' ), self::pretty( $before ), self::pretty( $after ) );
 	}
 
 	/**
@@ -192,44 +192,44 @@ final class Diff {
 	 */
 	private static function bridged( $after ): string {
 		$after = is_array( $after ) ? $after : array();
-		return self::note( __( 'Run by another plugin\'s tool. Recorded for reference; it cannot be undone from here.', 'harbormaster' ) )
-			. self::field_row( __( 'Input', 'harbormaster' ), '', self::pretty( $after['input'] ?? null ) )
-			. ( ! empty( $after['failed'] ) ? self::field_row( __( 'Failed with', 'harbormaster' ), '', self::pretty( $after['error'] ?? null ) ) : self::field_row( __( 'Result', 'harbormaster' ), '', self::pretty( $after['result'] ?? null ) ) );
+		return self::note( __( 'Run by another plugin\'s tool. Recorded for reference; it cannot be undone from here.', 'site-switchboard' ) )
+			. self::field_row( __( 'Input', 'site-switchboard' ), '', self::pretty( $after['input'] ?? null ) )
+			. ( ! empty( $after['failed'] ) ? self::field_row( __( 'Failed with', 'site-switchboard' ), '', self::pretty( $after['error'] ?? null ) ) : self::field_row( __( 'Result', 'site-switchboard' ), '', self::pretty( $after['result'] ?? null ) ) );
 	}
 
 	private static function field_row( string $label, string $old, string $new ): string {
-		$html = '<div class="harbormaster-field"><div class="harbormaster-field-label">' . esc_html( $label ) . '</div>';
+		$html = '<div class="site-switchboard-field"><div class="site-switchboard-field-label">' . esc_html( $label ) . '</div>';
 		if ( '' === $old && '' === $new ) {
-			$html .= '<div class="harbormaster-field-value">' . esc_html__( '(empty)', 'harbormaster' ) . '</div>';
+			$html .= '<div class="site-switchboard-field-value">' . esc_html__( '(empty)', 'site-switchboard' ) . '</div>';
 		} elseif ( '' === $old || '' === $new ) {
-			$html .= '<div class="harbormaster-field-value">' . ( '' === $old ? '<ins>' . esc_html( self::clip( $new ) ) . '</ins>' : '<del>' . esc_html( self::clip( $old ) ) . '</del>' ) . '</div>';
+			$html .= '<div class="site-switchboard-field-value">' . ( '' === $old ? '<ins>' . esc_html( self::clip( $new ) ) . '</ins>' : '<del>' . esc_html( self::clip( $old ) ) . '</del>' ) . '</div>';
 		} elseif ( mb_strlen( $old ) < 50 && mb_strlen( $new ) < 50 && false === strpos( $old . $new, "\n" ) ) {
-			$html .= '<div class="harbormaster-field-value"><del>' . esc_html( $old ) . '</del> <span aria-hidden="true">&rarr;</span> <ins>' . esc_html( $new ) . '</ins></div>';
+			$html .= '<div class="site-switchboard-field-value"><del>' . esc_html( $old ) . '</del> <span aria-hidden="true">&rarr;</span> <ins>' . esc_html( $new ) . '</ins></div>';
 		} else {
 			$diff  = wp_text_diff(
 				$old,
 				$new,
 				array(
-					'title_left'  => esc_html__( 'Before', 'harbormaster' ),
-					'title_right' => esc_html__( 'After', 'harbormaster' ),
+					'title_left'  => esc_html__( 'Before', 'site-switchboard' ),
+					'title_right' => esc_html__( 'After', 'site-switchboard' ),
 				)
 			);
-			$html .= '<div class="harbormaster-field-value">' . ( '' !== $diff ? $diff : esc_html__( 'No visible difference.', 'harbormaster' ) ) . '</div>';
+			$html .= '<div class="site-switchboard-field-value">' . ( '' !== $diff ? $diff : esc_html__( 'No visible difference.', 'site-switchboard' ) ) . '</div>';
 		}
 		return $html . '</div>';
 	}
 
 	private static function note( string $text ): string {
-		return '<p class="harbormaster-note">' . esc_html( $text ) . '</p>';
+		return '<p class="site-switchboard-note">' . esc_html( $text ) . '</p>';
 	}
 
 	private static function label( string $key ): string {
 		$labels = array(
-			'post_title'   => __( 'Title', 'harbormaster' ),
-			'post_content' => __( 'Content', 'harbormaster' ),
-			'post_excerpt' => __( 'Excerpt', 'harbormaster' ),
-			'post_status'  => __( 'Status', 'harbormaster' ),
-			'post_name'    => __( 'Slug', 'harbormaster' ),
+			'post_title'   => __( 'Title', 'site-switchboard' ),
+			'post_content' => __( 'Content', 'site-switchboard' ),
+			'post_excerpt' => __( 'Excerpt', 'site-switchboard' ),
+			'post_status'  => __( 'Status', 'site-switchboard' ),
+			'post_name'    => __( 'Slug', 'site-switchboard' ),
 		);
 		return $labels[ $key ] ?? $key;
 	}

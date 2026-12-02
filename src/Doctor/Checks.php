@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Doctor;
+namespace RebelCode\SiteSwitchboard\Doctor;
 
-use RebelCode\Harbormaster\Server;
+use RebelCode\SiteSwitchboard\Server;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -57,13 +57,13 @@ final class Checks {
 
 		if ( $blocked ) {
 			foreach ( array(
-				'rest'       => __( 'REST API reachable', 'harbormaster' ),
-				'initialize' => __( 'MCP route answers initialize', 'harbormaster' ),
-				'auth'       => __( 'Authorization header reaches PHP', 'harbormaster' ),
-				'wellknown'  => __( 'OAuth discovery paths (/.well-known)', 'harbormaster' ),
-				'cache'      => __( 'Page cache leaves our routes alone', 'harbormaster' ),
+				'rest'       => __( 'REST API reachable', 'site-switchboard' ),
+				'initialize' => __( 'MCP route answers initialize', 'site-switchboard' ),
+				'auth'       => __( 'Authorization header reaches PHP', 'site-switchboard' ),
+				'wellknown'  => __( 'OAuth discovery paths (/.well-known)', 'site-switchboard' ),
+				'cache'      => __( 'Page cache leaves our routes alone', 'site-switchboard' ),
 			) as $id => $label ) {
-				$results[] = self::result( $id, $label, self::WARN, __( 'Not tested, because this server cannot call itself. External clients may still connect; fix the loopback problem above to run this check.', 'harbormaster' ) );
+				$results[] = self::result( $id, $label, self::WARN, __( 'Not tested, because this server cannot call itself. External clients may still connect; fix the loopback problem above to run this check.', 'site-switchboard' ) );
 			}
 		} else {
 			$results[] = self::rest_reachable( Http::request( rest_url() ), (string) get_option( 'permalink_structure' ) );
@@ -84,21 +84,21 @@ final class Checks {
 	 * @return array<string,mixed>
 	 */
 	public static function loopback( array $home ): array {
-		$label = __( 'This server can reach itself', 'harbormaster' );
+		$label = __( 'This server can reach itself', 'site-switchboard' );
 
 		if ( '' !== $home['error'] ) {
 			$steps = array(
-				__( 'Loopback requests fail on some hosts when the site address resolves to a CDN or a closed port. Ask your host to let the server reach its own domain, or add the domain to the server\'s hosts file pointing at 127.0.0.1.', 'harbormaster' ),
+				__( 'Loopback requests fail on some hosts when the site address resolves to a CDN or a closed port. Ask your host to let the server reach its own domain, or add the domain to the server\'s hosts file pointing at 127.0.0.1.', 'site-switchboard' ),
 			);
 			if ( defined( 'WP_HTTP_BLOCK_EXTERNAL' ) && WP_HTTP_BLOCK_EXTERNAL ) {
-				$steps[] = __( 'WP_HTTP_BLOCK_EXTERNAL is on in wp-config.php. Add this site\'s domain to WP_ACCESSIBLE_HOSTS.', 'harbormaster' );
+				$steps[] = __( 'WP_HTTP_BLOCK_EXTERNAL is on in wp-config.php. Add this site\'s domain to WP_ACCESSIBLE_HOSTS.', 'site-switchboard' );
 			}
 			return self::result(
 				'loopback',
 				$label,
 				self::FAIL,
 				/* translators: %s: error message from the HTTP request */
-				sprintf( __( 'The request to %1$s failed: %2$s', 'harbormaster' ), home_url( '/' ), $home['error'] ),
+				sprintf( __( 'The request to %1$s failed: %2$s', 'site-switchboard' ), home_url( '/' ), $home['error'] ),
 				array( 'steps' => $steps )
 			);
 		}
@@ -109,29 +109,29 @@ final class Checks {
 				$label,
 				self::WARN,
 				/* translators: %d: HTTP status code */
-				sprintf( __( 'The site answered its own request with HTTP %d. A firewall or bot screen may be challenging server-to-server requests.', 'harbormaster' ), $home['code'] )
+				sprintf( __( 'The site answered its own request with HTTP %d. A firewall or bot screen may be challenging server-to-server requests.', 'site-switchboard' ), $home['code'] )
 			);
 		}
 
 		/* translators: %d: HTTP status code */
-		return self::result( 'loopback', $label, self::PASS, sprintf( __( 'The site answered its own request (HTTP %d).', 'harbormaster' ), $home['code'] ) );
+		return self::result( 'loopback', $label, self::PASS, sprintf( __( 'The site answered its own request (HTTP %d).', 'site-switchboard' ), $home['code'] ) );
 	}
 
 	/**
 	 * @return array<string,mixed>
 	 */
 	public static function permalinks( string $structure ): array {
-		$label = __( 'Permalinks are not "Plain"', 'harbormaster' );
+		$label = __( 'Permalinks are not "Plain"', 'site-switchboard' );
 		if ( '' === $structure ) {
 			return self::result(
 				'permalinks',
 				$label,
 				self::FAIL,
-				__( 'The site uses Plain permalinks. The REST API then lives at ?rest_route=, which firewalls often block, and /.well-known paths cannot be served.', 'harbormaster' ),
-				array( 'steps' => array( __( 'Open Settings, then Permalinks, choose "Post name" and save.', 'harbormaster' ) ) )
+				__( 'The site uses Plain permalinks. The REST API then lives at ?rest_route=, which firewalls often block, and /.well-known paths cannot be served.', 'site-switchboard' ),
+				array( 'steps' => array( __( 'Open Settings, then Permalinks, choose "Post name" and save.', 'site-switchboard' ) ) )
 			);
 		}
-		return self::result( 'permalinks', $label, self::PASS, __( 'Pretty permalinks are on.', 'harbormaster' ) );
+		return self::result( 'permalinks', $label, self::PASS, __( 'Pretty permalinks are on.', 'site-switchboard' ) );
 	}
 
 	/**
@@ -139,7 +139,7 @@ final class Checks {
 	 * @return array<string,mixed>
 	 */
 	public static function https( string $home, string $siteurl, array $server, bool $local ): array {
-		$label       = __( 'HTTPS and site address', 'harbormaster' );
+		$label       = __( 'HTTPS and site address', 'site-switchboard' );
 		$home_https  = 'https' === wp_parse_url( $home, PHP_URL_SCHEME );
 		$site_https  = 'https' === wp_parse_url( $siteurl, PHP_URL_SCHEME );
 		$https_value = isset( $server['HTTPS'] ) && is_string( $server['HTTPS'] ) ? strtolower( $server['HTTPS'] ) : '';
@@ -150,12 +150,12 @@ final class Checks {
 
 		if ( $home_https && ! $request_ssl ) {
 			$flexible = false !== strpos( $cf_visitor, '"scheme":"https"' ) && 'https' !== $forwarded;
-			$message  = __( 'The site address is HTTPS, but WordPress sees this request as plain HTTP. A proxy or CDN terminates SSL and does not tell WordPress. Sign-in redirects and metadata URLs can come out with the wrong scheme.', 'harbormaster' );
+			$message  = __( 'The site address is HTTPS, but WordPress sees this request as plain HTTP. A proxy or CDN terminates SSL and does not tell WordPress. Sign-in redirects and metadata URLs can come out with the wrong scheme.', 'site-switchboard' );
 			$steps    = array(
-				__( 'If the proxy sends X-Forwarded-Proto, add the lines below to wp-config.php above the "stop editing" comment.', 'harbormaster' ),
+				__( 'If the proxy sends X-Forwarded-Proto, add the lines below to wp-config.php above the "stop editing" comment.', 'site-switchboard' ),
 			);
 			if ( $flexible || '' !== $cf_visitor ) {
-				$steps[] = __( 'On Cloudflare, set SSL/TLS to Full or Full (strict). Flexible mode talks to your server over plain HTTP.', 'harbormaster' );
+				$steps[] = __( 'On Cloudflare, set SSL/TLS to Full or Full (strict). Flexible mode talks to your server over plain HTTP.', 'site-switchboard' );
 			}
 			return self::result( 'https', $label, self::FAIL, $message, array( 'steps' => $steps, 'snippet' => $snippet ) );
 		}
@@ -166,9 +166,9 @@ final class Checks {
 				$label,
 				$local ? self::WARN : self::FAIL,
 				$local
-					? __( 'The site address is HTTP. That works for a client on the same machine; Claude.ai and ChatGPT need a public HTTPS address.', 'harbormaster' )
-					: __( 'The site address is HTTP. Claude.ai and ChatGPT only connect to HTTPS addresses, and OAuth sign-in over HTTP is unsafe.', 'harbormaster' ),
-				array( 'steps' => array( __( 'Install an SSL certificate, then set both WordPress Address and Site Address to https:// under Settings, then General.', 'harbormaster' ) ) )
+					? __( 'The site address is HTTP. That works for a client on the same machine; Claude.ai and ChatGPT need a public HTTPS address.', 'site-switchboard' )
+					: __( 'The site address is HTTP. Claude.ai and ChatGPT only connect to HTTPS addresses, and OAuth sign-in over HTTP is unsafe.', 'site-switchboard' ),
+				array( 'steps' => array( __( 'Install an SSL certificate, then set both WordPress Address and Site Address to https:// under Settings, then General.', 'site-switchboard' ) ) )
 			);
 		}
 
@@ -177,12 +177,12 @@ final class Checks {
 				'https',
 				$label,
 				self::WARN,
-				__( 'The WordPress Address and Site Address use different schemes. Metadata URLs may point at the wrong one.', 'harbormaster' ),
-				array( 'steps' => array( __( 'Set both to https:// under Settings, then General.', 'harbormaster' ) ) )
+				__( 'The WordPress Address and Site Address use different schemes. Metadata URLs may point at the wrong one.', 'site-switchboard' ),
+				array( 'steps' => array( __( 'Set both to https:// under Settings, then General.', 'site-switchboard' ) ) )
 			);
 		}
 
-		return self::result( 'https', $label, self::PASS, __( 'Both addresses use HTTPS and WordPress sees the request as HTTPS.', 'harbormaster' ) );
+		return self::result( 'https', $label, self::PASS, __( 'Both addresses use HTTPS and WordPress sees the request as HTTPS.', 'site-switchboard' ) );
 	}
 
 	/**
@@ -190,38 +190,38 @@ final class Checks {
 	 * @return array<string,mixed>
 	 */
 	public static function rest_reachable( array $response, string $structure ): array {
-		$label = __( 'REST API reachable', 'harbormaster' );
+		$label = __( 'REST API reachable', 'site-switchboard' );
 
 		if ( '' !== $response['error'] ) {
 			/* translators: %s: error message */
-			return self::result( 'rest', $label, self::FAIL, sprintf( __( 'The REST API request failed: %s', 'harbormaster' ), $response['error'] ) );
+			return self::result( 'rest', $label, self::FAIL, sprintf( __( 'The REST API request failed: %s', 'site-switchboard' ), $response['error'] ) );
 		}
 		if ( 200 === $response['code'] && is_array( $response['json'] ) && isset( $response['json']['namespaces'] ) ) {
-			return self::result( 'rest', $label, self::PASS, __( 'The REST API answers with JSON.', 'harbormaster' ) );
+			return self::result( 'rest', $label, self::PASS, __( 'The REST API answers with JSON.', 'site-switchboard' ) );
 		}
 		if ( 404 === $response['code'] && '' !== $structure ) {
 			return self::result(
 				'rest',
 				$label,
 				self::FAIL,
-				__( 'The REST API returned 404 although pretty permalinks are on. The rewrite rules are probably stale or the server is not passing /wp-json to WordPress.', 'harbormaster' ),
+				__( 'The REST API returned 404 although pretty permalinks are on. The rewrite rules are probably stale or the server is not passing /wp-json to WordPress.', 'site-switchboard' ),
 				array(
 					'fixes' => array( Fixes::FLUSH ),
-					'steps' => array( __( 'Flush the rewrite rules. If it still returns 404, nginx needs try_files $uri $uri/ /index.php?$args; in the server block.', 'harbormaster' ) ),
+					'steps' => array( __( 'Flush the rewrite rules. If it still returns 404, nginx needs try_files $uri $uri/ /index.php?$args; in the server block.', 'site-switchboard' ) ),
 				)
 			);
 		}
 		if ( in_array( $response['code'], array( 301, 302, 307, 308 ), true ) ) {
 			/* translators: %s: redirect target */
-			return self::result( 'rest', $label, self::WARN, sprintf( __( 'The REST API redirects to %s. Clients that do not follow redirects on POST will fail. Make sure the site address matches the address you give to clients.', 'harbormaster' ), esc_url_raw( $response['headers']['location'] ?? '' ) ) );
+			return self::result( 'rest', $label, self::WARN, sprintf( __( 'The REST API redirects to %s. Clients that do not follow redirects on POST will fail. Make sure the site address matches the address you give to clients.', 'site-switchboard' ), esc_url_raw( $response['headers']['location'] ?? '' ) ) );
 		}
 		if ( in_array( $response['code'], array( 401, 403 ), true ) && is_array( $response['json'] ) ) {
 			return self::result(
 				'rest',
 				$label,
 				self::FAIL,
-				__( 'The REST API refuses anonymous requests. A plugin that restricts the REST API (a security plugin, or "Disable REST API") blocks MCP clients too.', 'harbormaster' ),
-				array( 'steps' => array( __( 'Allow the namespace harbormaster in that plugin, or turn its REST restriction off.', 'harbormaster' ) ) )
+				__( 'The REST API refuses anonymous requests. A plugin that restricts the REST API (a security plugin, or "Disable REST API") blocks MCP clients too.', 'site-switchboard' ),
+				array( 'steps' => array( __( 'Allow the namespace site-switchboard in that plugin, or turn its REST restriction off.', 'site-switchboard' ) ) )
 			);
 		}
 		if ( $response['is_html'] || null === $response['json'] ) {
@@ -230,13 +230,13 @@ final class Checks {
 				$label,
 				self::FAIL,
 				/* translators: %d: HTTP status code */
-				sprintf( __( 'The REST API returned a web page instead of JSON (HTTP %d). A firewall, CDN challenge, cache or maintenance plugin is answering before WordPress.', 'harbormaster' ), $response['code'] ),
-				array( 'steps' => array( __( 'See the firewall and CDN findings below.', 'harbormaster' ) ) )
+				sprintf( __( 'The REST API returned a web page instead of JSON (HTTP %d). A firewall, CDN challenge, cache or maintenance plugin is answering before WordPress.', 'site-switchboard' ), $response['code'] ),
+				array( 'steps' => array( __( 'See the firewall and CDN findings below.', 'site-switchboard' ) ) )
 			);
 		}
 
 		/* translators: %d: HTTP status code */
-		return self::result( 'rest', $label, self::FAIL, sprintf( __( 'The REST API returned HTTP %d.', 'harbormaster' ), $response['code'] ) );
+		return self::result( 'rest', $label, self::FAIL, sprintf( __( 'The REST API returned HTTP %d.', 'site-switchboard' ), $response['code'] ) );
 	}
 
 	/**
@@ -275,8 +275,8 @@ final class Checks {
 							'protocolVersion' => '2025-06-18',
 							'capabilities'    => new \stdClass(),
 							'clientInfo'      => array(
-								'name'    => 'harbormaster-doctor',
-								'version' => HARBORMASTER_VERSION,
+								'name'    => 'site-switchboard-doctor',
+								'version' => SITE_SWITCHBOARD_VERSION,
 							),
 						),
 					)
@@ -290,11 +290,11 @@ final class Checks {
 	 * @return array<string,mixed>
 	 */
 	public static function mcp_initialize( array $response ): array {
-		$label = __( 'MCP route answers initialize', 'harbormaster' );
+		$label = __( 'MCP route answers initialize', 'site-switchboard' );
 
 		if ( '' !== $response['error'] ) {
 			/* translators: %s: error message */
-			return self::result( 'initialize', $label, self::FAIL, sprintf( __( 'The request failed: %s', 'harbormaster' ), $response['error'] ) );
+			return self::result( 'initialize', $label, self::FAIL, sprintf( __( 'The request failed: %s', 'site-switchboard' ), $response['error'] ) );
 		}
 
 		$json = $response['json'];
@@ -304,35 +304,35 @@ final class Checks {
 
 		if ( is_array( $json ) && isset( $json['result']['protocolVersion'] ) ) {
 			/* translators: %s: MCP protocol version */
-			return self::result( 'initialize', $label, self::PASS, sprintf( __( 'The server answered initialize (protocol %s).', 'harbormaster' ), sanitize_text_field( (string) $json['result']['protocolVersion'] ) ) );
+			return self::result( 'initialize', $label, self::PASS, sprintf( __( 'The server answered initialize (protocol %s).', 'site-switchboard' ), sanitize_text_field( (string) $json['result']['protocolVersion'] ) ) );
 		}
 		if ( 404 === $response['code'] ) {
 			return self::result(
 				'initialize',
 				$label,
 				self::FAIL,
-				__( 'The MCP route does not exist (404). Either the bundled MCP adapter did not load, or the REST routes are not reaching WordPress.', 'harbormaster' ),
+				__( 'The MCP route does not exist (404). Either the bundled MCP adapter did not load, or the REST routes are not reaching WordPress.', 'site-switchboard' ),
 				array(
 					'fixes' => array( Fixes::FLUSH ),
-					'steps' => array( __( 'Check that no other plugin loads an older copy of the MCP adapter, then flush the rewrite rules.', 'harbormaster' ) ),
+					'steps' => array( __( 'Check that no other plugin loads an older copy of the MCP adapter, then flush the rewrite rules.', 'site-switchboard' ) ),
 				)
 			);
 		}
 		if ( in_array( $response['code'], array( 401, 403 ), true ) && is_array( $json ) ) {
 			$challenge = $response['headers']['www-authenticate'] ?? '';
 			if ( 401 === $response['code'] && false !== stripos( $challenge, 'resource_metadata' ) ) {
-				return self::result( 'initialize', $label, self::PASS, __( 'The MCP route answers and asks for sign-in (401), and the challenge points clients to the OAuth metadata.', 'harbormaster' ) );
+				return self::result( 'initialize', $label, self::PASS, __( 'The MCP route answers and asks for sign-in (401), and the challenge points clients to the OAuth metadata.', 'site-switchboard' ) );
 			}
-			if ( class_exists( '\RebelCode\Harbormaster\Auth\Endpoints' ) ) {
+			if ( class_exists( '\RebelCode\SiteSwitchboard\Auth\Endpoints' ) ) {
 				return self::result(
 					'initialize',
 					$label,
 					self::WARN,
-					__( 'The MCP route answers and asks for sign-in, but the 401 carries no WWW-Authenticate header with a resource_metadata address. OAuth clients cannot discover where to sign in; a proxy or security plugin may be removing the header.', 'harbormaster' ),
+					__( 'The MCP route answers and asks for sign-in, but the 401 carries no WWW-Authenticate header with a resource_metadata address. OAuth clients cannot discover where to sign in; a proxy or security plugin may be removing the header.', 'site-switchboard' ),
 					array( 'fixes' => array( Fixes::FALLBACK_ON ) )
 				);
 			}
-			return self::result( 'initialize', $label, self::PASS, __( 'The MCP route answers and asks for sign-in. The doctor tests anonymously, so initialize itself is not run.', 'harbormaster' ) );
+			return self::result( 'initialize', $label, self::PASS, __( 'The MCP route answers and asks for sign-in. The doctor tests anonymously, so initialize itself is not run.', 'site-switchboard' ) );
 		}
 		if ( $response['is_html'] || null === $json ) {
 			return self::result(
@@ -340,13 +340,13 @@ final class Checks {
 				$label,
 				self::FAIL,
 				/* translators: %d: HTTP status code */
-				sprintf( __( 'The MCP route returned a web page instead of JSON (HTTP %d). A firewall, CDN challenge or cache is answering before WordPress.', 'harbormaster' ), $response['code'] ),
-				array( 'steps' => array( __( 'See the firewall and CDN findings below.', 'harbormaster' ) ) )
+				sprintf( __( 'The MCP route returned a web page instead of JSON (HTTP %d). A firewall, CDN challenge or cache is answering before WordPress.', 'site-switchboard' ), $response['code'] ),
+				array( 'steps' => array( __( 'See the firewall and CDN findings below.', 'site-switchboard' ) ) )
 			);
 		}
 
 		/* translators: %d: HTTP status code */
-		return self::result( 'initialize', $label, self::FAIL, sprintf( __( 'The MCP route answered with an error (HTTP %d).', 'harbormaster' ), $response['code'] ) );
+		return self::result( 'initialize', $label, self::FAIL, sprintf( __( 'The MCP route answered with an error (HTTP %d).', 'site-switchboard' ), $response['code'] ) );
 	}
 
 	/**
@@ -354,7 +354,7 @@ final class Checks {
 	 * @return array<string,mixed>
 	 */
 	public static function auth_header( array $response, bool $applied, bool $writable, bool $apache ): array {
-		$label = __( 'Authorization header reaches PHP', 'harbormaster' );
+		$label = __( 'Authorization header reaches PHP', 'site-switchboard' );
 		$json  = $response['json'];
 
 		if ( '' !== $response['error'] || ! is_array( $json ) || ! isset( $json['authorization'] ) ) {
@@ -362,12 +362,12 @@ final class Checks {
 				'auth',
 				$label,
 				self::FAIL,
-				__( 'The test route did not answer with JSON, so the header could not be checked. See the REST API result above.', 'harbormaster' )
+				__( 'The test route did not answer with JSON, so the header could not be checked. See the REST API result above.', 'site-switchboard' )
 			);
 		}
 
 		if ( 'received' === $json['authorization'] && 'direct' === ( $json['via'] ?? '' ) ) {
-			return self::result( 'auth', $label, self::PASS, __( 'A test Authorization header arrived in PHP unchanged.', 'harbormaster' ) );
+			return self::result( 'auth', $label, self::PASS, __( 'A test Authorization header arrived in PHP unchanged.', 'site-switchboard' ) );
 		}
 
 		$fixes = array();
@@ -380,13 +380,13 @@ final class Checks {
 		}
 		$nginx = "location ~ \\.php\$ {\n\tfastcgi_param HTTP_AUTHORIZATION \$http_authorization;\n}";
 		if ( $apache && ! $applied && ! $writable ) {
-			$steps[] = __( 'The .htaccess file is not writable. Ask your host to make it writable, or add the lines shown on this page to it yourself.', 'harbormaster' );
+			$steps[] = __( 'The .htaccess file is not writable. Ask your host to make it writable, or add the lines shown on this page to it yourself.', 'site-switchboard' );
 		}
 		if ( $applied ) {
-			$steps[] = __( 'The rule is in .htaccess and the header is still lost, so something above .htaccess strips it: nginx in front of Apache, a reverse proxy, or PHP running as CGI. Ask your host to pass the Authorization header to PHP.', 'harbormaster' );
+			$steps[] = __( 'The rule is in .htaccess and the header is still lost, so something above .htaccess strips it: nginx in front of Apache, a reverse proxy, or PHP running as CGI. Ask your host to pass the Authorization header to PHP.', 'site-switchboard' );
 		}
 		if ( ! $apache ) {
-			$steps[] = __( 'This does not look like Apache, so .htaccess is not used. On nginx, pass the header to PHP-FPM with the snippet below.', 'harbormaster' );
+			$steps[] = __( 'This does not look like Apache, so .htaccess is not used. On nginx, pass the header to PHP-FPM with the snippet below.', 'site-switchboard' );
 		}
 
 		if ( 'received' === $json['authorization'] ) {
@@ -394,7 +394,7 @@ final class Checks {
 				'auth',
 				$label,
 				self::WARN,
-				__( 'The header only arrives as REDIRECT_HTTP_AUTHORIZATION. Many plugins read only HTTP_AUTHORIZATION, so sign-in can still fail.', 'harbormaster' ),
+				__( 'The header only arrives as REDIRECT_HTTP_AUTHORIZATION. Many plugins read only HTTP_AUTHORIZATION, so sign-in can still fail.', 'site-switchboard' ),
 				array(
 					'fixes'   => $fixes,
 					'steps'   => $steps,
@@ -407,7 +407,7 @@ final class Checks {
 			'auth',
 			$label,
 			self::FAIL,
-			__( 'The server removed the Authorization header before PHP saw it. Application Passwords and OAuth tokens both travel in that header, so every sign-in fails with "unauthorized" or an endless re-login.', 'harbormaster' ),
+			__( 'The server removed the Authorization header before PHP saw it. Application Passwords and OAuth tokens both travel in that header, so every sign-in fails with "unauthorized" or an endless re-login.', 'site-switchboard' ),
 			array(
 				'fixes'   => $fixes,
 				'steps'   => $steps,
@@ -420,13 +420,13 @@ final class Checks {
 	 * @return array<string,string>
 	 */
 	public static function wellknown_urls(): array {
-		if ( class_exists( '\RebelCode\Harbormaster\Auth\Endpoints' ) ) {
+		if ( class_exists( '\RebelCode\SiteSwitchboard\Auth\Endpoints' ) ) {
 			$urls = array(
-				'resource' => \RebelCode\Harbormaster\Auth\Endpoints::resource_metadata_url(),
-				'server'   => \RebelCode\Harbormaster\Auth\Endpoints::authorization_server_metadata_url(),
+				'resource' => \RebelCode\SiteSwitchboard\Auth\Endpoints::resource_metadata_url(),
+				'server'   => \RebelCode\SiteSwitchboard\Auth\Endpoints::authorization_server_metadata_url(),
 			);
-			if ( method_exists( '\RebelCode\Harbormaster\Auth\Endpoints', 'fallback_resource_metadata_url' ) ) {
-				$urls['fallback'] = \RebelCode\Harbormaster\Auth\Endpoints::fallback_resource_metadata_url();
+			if ( method_exists( '\RebelCode\SiteSwitchboard\Auth\Endpoints', 'fallback_resource_metadata_url' ) ) {
+				$urls['fallback'] = \RebelCode\SiteSwitchboard\Auth\Endpoints::fallback_resource_metadata_url();
 			}
 			return $urls;
 		}
@@ -454,8 +454,8 @@ final class Checks {
 		$responses = self::wellknown_responses();
 		$foreign   = WellKnownConflicts::foreign_json( $responses );
 		WellKnownConflicts::remember( $foreign );
-		if ( isset( $responses['resource'] ) && class_exists( '\RebelCode\Harbormaster\Auth\DiscoveryProbe' ) ) {
-			\RebelCode\Harbormaster\Auth\DiscoveryProbe::record( $responses['resource'] );
+		if ( isset( $responses['resource'] ) && class_exists( '\RebelCode\SiteSwitchboard\Auth\DiscoveryProbe' ) ) {
+			\RebelCode\SiteSwitchboard\Auth\DiscoveryProbe::record( $responses['resource'] );
 		}
 		return self::wellknown( $responses, $fallback_on, $structure, $foreign ? array_values( WellKnownConflicts::detected() ) : array() );
 	}
@@ -466,7 +466,7 @@ final class Checks {
 	 * @return array<string,mixed>
 	 */
 	public static function wellknown( array $responses, bool $fallback_on, string $structure, array $foreign = array() ): array {
-		$label  = __( 'OAuth discovery paths (/.well-known)', 'harbormaster' );
+		$label  = __( 'OAuth discovery paths (/.well-known)', 'site-switchboard' );
 		$bad    = array();
 		$all_ok = true;
 		foreach ( array( 'resource', 'server' ) as $key ) {
@@ -484,12 +484,12 @@ final class Checks {
 				$label,
 				self::WARN,
 				/* translators: %s: plugin names */
-				sprintf( __( 'The /.well-known sign-in discovery addresses are answered by %s, not by this plugin, so OAuth clients find that server. Deactivate it before connecting OAuth clients; Application Passwords work meanwhile.', 'harbormaster' ), implode( ', ', $foreign ) )
+				sprintf( __( 'The /.well-known sign-in discovery addresses are answered by %s, not by this plugin, so OAuth clients find that server. Deactivate it before connecting OAuth clients; Application Passwords work meanwhile.', 'site-switchboard' ), implode( ', ', $foreign ) )
 			);
 		}
 
 		if ( $all_ok ) {
-			return self::result( 'wellknown', $label, self::PASS, __( 'Both OAuth metadata documents are served as JSON.', 'harbormaster' ) );
+			return self::result( 'wellknown', $label, self::PASS, __( 'Both OAuth metadata documents are served as JSON.', 'site-switchboard' ) );
 		}
 
 		$html = false;
@@ -507,7 +507,7 @@ final class Checks {
 				'wellknown',
 				$label,
 				self::WARN,
-				__( 'The /.well-known paths are not served as JSON, but the REST-route fallback is switched on, so clients are pointed at /wp-json instead.', 'harbormaster' ),
+				__( 'The /.well-known paths are not served as JSON, but the REST-route fallback is switched on, so clients are pointed at /wp-json instead.', 'site-switchboard' ),
 				array( 'fixes' => array( Fixes::FALLBACK_OFF ) )
 			);
 		}
@@ -522,18 +522,18 @@ final class Checks {
 			$label,
 			self::FAIL,
 			$html
-				? __( 'A /.well-known address returned a web page (usually a 404 page or a bot challenge) instead of JSON. Claude and ChatGPT read these documents to find the sign-in server, and fail with errors such as "Unrecognized token <".', 'harbormaster' )
-				: __( 'A /.well-known address did not return JSON metadata. Clients cannot discover how to sign in.', 'harbormaster' ),
+				? __( 'A /.well-known address returned a web page (usually a 404 page or a bot challenge) instead of JSON. Claude and ChatGPT read these documents to find the sign-in server, and fail with errors such as "Unrecognized token <".', 'site-switchboard' )
+				: __( 'A /.well-known address did not return JSON metadata. Clients cannot discover how to sign in.', 'site-switchboard' ),
 			array(
 				'fixes' => $fixes,
 				'steps' => array_values(
 					array_filter(
 						array(
-							__( 'Flush the rewrite rules first. If the address still returns a web page, the host answers /.well-known itself before WordPress (SiteGround and some nginx setups do), and .htaccess cannot change that.', 'harbormaster' ),
+							__( 'Flush the rewrite rules first. If the address still returns a web page, the host answers /.well-known itself before WordPress (SiteGround and some nginx setups do), and .htaccess cannot change that.', 'site-switchboard' ),
 							$fallback_works || ! isset( $responses['fallback'] )
-								? __( 'Switch to the REST-route fallback. It points clients at a metadata URL under /wp-json, which hosts do not intercept.', 'harbormaster' )
-								: __( 'The REST-route fallback address did not answer either, so check the REST API result first.', 'harbormaster' ),
-							__( 'Application Password sign-in does not use these paths and keeps working.', 'harbormaster' ),
+								? __( 'Switch to the REST-route fallback. It points clients at a metadata URL under /wp-json, which hosts do not intercept.', 'site-switchboard' )
+								: __( 'The REST-route fallback address did not answer either, so check the REST API result first.', 'site-switchboard' ),
+							__( 'Application Password sign-in does not use these paths and keeps working.', 'site-switchboard' ),
 						)
 					)
 				),
@@ -547,7 +547,7 @@ final class Checks {
 	 * @return array<int,array<string,mixed>>
 	 */
 	public static function cache_responses(): array {
-		$url = add_query_arg( 'harbormaster_cache_test', wp_generate_password( 12, false ), Probe::url() );
+		$url = add_query_arg( 'site_switchboard_cache_test', wp_generate_password( 12, false ), Probe::url() );
 		return array( Http::request( $url ), Http::request( $url ) );
 	}
 
@@ -556,10 +556,10 @@ final class Checks {
 	 * @return array<string,mixed>
 	 */
 	public static function cache( array $responses ): array {
-		$label  = __( 'Page cache leaves our routes alone', 'harbormaster' );
+		$label  = __( 'Page cache leaves our routes alone', 'site-switchboard' );
 		$second = $responses[1] ?? ( $responses[0] ?? null );
 		if ( ! is_array( $second ) || '' !== $second['error'] ) {
-			return self::result( 'cache', $label, self::WARN, __( 'The cache test request failed, so caching could not be checked.', 'harbormaster' ) );
+			return self::result( 'cache', $label, self::WARN, __( 'The cache test request failed, so caching could not be checked.', 'site-switchboard' ) );
 		}
 
 		$headers = $second['headers'];
@@ -579,11 +579,11 @@ final class Checks {
 				$label,
 				self::FAIL,
 				/* translators: %s: cache response headers */
-				sprintf( __( 'A cache answered the repeat request from storage (%s). Cached API responses give clients stale or someone else\'s data, and break sign-in.', 'harbormaster' ), implode( ', ', $hit ) ),
+				sprintf( __( 'A cache answered the repeat request from storage (%s). Cached API responses give clients stale or someone else\'s data, and break sign-in.', 'site-switchboard' ), implode( ', ', $hit ) ),
 				array(
 					'steps' => array(
 						/* translators: %s: REST namespace */
-						sprintf( __( 'Exclude /wp-json/%s/ and /.well-known/ from your page cache, CDN cache and host cache. The guidance for your stack is below.', 'harbormaster' ), Server::NAMESPACE ),
+						sprintf( __( 'Exclude /wp-json/%s/ and /.well-known/ from your page cache, CDN cache and host cache. The guidance for your stack is below.', 'site-switchboard' ), Server::NAMESPACE ),
 					),
 				)
 			);
@@ -591,10 +591,10 @@ final class Checks {
 
 		$cache_control = strtolower( $headers['cache-control'] ?? '' );
 		if ( false !== strpos( $cache_control, 'public' ) || preg_match( '/max-age=([1-9]\d*)/', $cache_control ) ) {
-			return self::result( 'cache', $label, self::WARN, __( 'The route is sent with Cache-Control that allows caching. Something upstream is overriding the no-store header this plugin sets.', 'harbormaster' ), array( 'steps' => array( __( 'Remove the cache rule or header override that matches /wp-json/harbormaster/.', 'harbormaster' ) ) ) );
+			return self::result( 'cache', $label, self::WARN, __( 'The route is sent with Cache-Control that allows caching. Something upstream is overriding the no-store header this plugin sets.', 'site-switchboard' ), array( 'steps' => array( __( 'Remove the cache rule or header override that matches /wp-json/site-switchboard/.', 'site-switchboard' ) ) ) );
 		}
 
-		return self::result( 'cache', $label, self::PASS, __( 'No cache answered a repeat request, and the route is sent with no-store.', 'harbormaster' ) );
+		return self::result( 'cache', $label, self::PASS, __( 'No cache answered a repeat request, and the route is sent with no-store.', 'site-switchboard' ) );
 	}
 
 	/**
@@ -603,7 +603,7 @@ final class Checks {
 	 */
 	public static function vendors( array $detected ): array {
 		if ( ! $detected ) {
-			return array( self::result( 'vendors', __( 'Firewalls and CDNs', 'harbormaster' ), self::PASS, __( 'No Cloudflare, SiteGround, Wordfence, LiteSpeed, Sucuri or Solid Security signs found.', 'harbormaster' ) ) );
+			return array( self::result( 'vendors', __( 'Firewalls and CDNs', 'site-switchboard' ), self::PASS, __( 'No Cloudflare, SiteGround, Wordfence, LiteSpeed, Sucuri or Solid Security signs found.', 'site-switchboard' ) ) );
 		}
 
 		$labels  = Vendors::labels();
@@ -618,7 +618,7 @@ final class Checks {
 				'vendor_' . $vendor,
 				$labels[ $vendor ] ?? $vendor,
 				$info['challenge'] ? self::FAIL : self::WARN,
-				( $info['challenge'] ? __( 'A challenge or block page was returned to a server request.', 'harbormaster' ) . ' ' : '' ) . $guide['message'],
+				( $info['challenge'] ? __( 'A challenge or block page was returned to a server request.', 'site-switchboard' ) . ' ' : '' ) . $guide['message'],
 				array(
 					'fixes'   => $fixes,
 					'steps'   => $guide['steps'],

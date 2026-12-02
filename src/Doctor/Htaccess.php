@@ -2,13 +2,13 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Doctor;
+namespace RebelCode\SiteSwitchboard\Doctor;
 
 defined( 'ABSPATH' ) || exit;
 
 final class Htaccess {
 
-	public const MARKER = 'Harbormaster';
+	public const MARKER = 'Site Switchboard';
 
 	public static function path(): string {
 		if ( ! function_exists( 'get_home_path' ) ) {
@@ -19,7 +19,7 @@ final class Htaccess {
 		 *
 		 * @param string $path
 		 */
-		return (string) apply_filters( 'harbormaster_htaccess_path', get_home_path() . '.htaccess' );
+		return (string) apply_filters( 'site_switchboard_htaccess_path', get_home_path() . '.htaccess' );
 	}
 
 	/**

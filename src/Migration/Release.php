@@ -2,10 +2,10 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Migration;
+namespace RebelCode\SiteSwitchboard\Migration;
 
-use RebelCode\Harbormaster\Server;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Server;
+use RebelCode\SiteSwitchboard\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -38,15 +38,15 @@ final class Release {
 		foreach ( $held as $name ) {
 			$items[] = array(
 				'label' => $name,
-				'from'  => __( 'held for review', 'harbormaster' ),
-				'to'    => __( 'released', 'harbormaster' ),
+				'from'  => __( 'held for review', 'site-switchboard' ),
+				'to'    => __( 'released', 'site-switchboard' ),
 				'state' => 'change',
 			);
 		}
 		return array(
 			'items' => $items,
 			/* translators: %s: comma-separated ability names */
-			'notes' => $held ? array( sprintf( __( 'Released from hold: %s. They are on the source\'s allowlist, so the Schema Gate stops holding them for your review.', 'harbormaster' ), implode( ', ', $held ) ) ) : array(),
+			'notes' => $held ? array( sprintf( __( 'Released from hold: %s. They are on the source\'s allowlist, so the Schema Gate stops holding them for your review.', 'site-switchboard' ), implode( ', ', $held ) ) ) : array(),
 		);
 	}
 

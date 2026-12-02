@@ -2,13 +2,13 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Packs\Bundled;
+namespace RebelCode\SiteSwitchboard\Packs\Bundled;
 
-use RebelCode\Harbormaster\Abilities\Registry;
-use RebelCode\Harbormaster\Abilities\Support;
-use RebelCode\Harbormaster\Abilities\Write;
-use RebelCode\Harbormaster\Safety\Journal;
-use RebelCode\Harbormaster\Schema;
+use RebelCode\SiteSwitchboard\Abilities\Registry;
+use RebelCode\SiteSwitchboard\Abilities\Support;
+use RebelCode\SiteSwitchboard\Abilities\Write;
+use RebelCode\SiteSwitchboard\Safety\Journal;
+use RebelCode\SiteSwitchboard\Schema;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -35,53 +35,53 @@ final class WooCommerceBulk {
 					'type'    => 'integer',
 					'minimum' => 1,
 				),
-				'description' => __( 'Product or variation IDs.', 'harbormaster' ),
+				'description' => __( 'Product or variation IDs.', 'site-switchboard' ),
 			),
 			'categories'         => array(
 				'type'        => 'array',
 				'items'       => array( 'type' => 'string' ),
-				'description' => __( 'Product category slugs.', 'harbormaster' ),
+				'description' => __( 'Product category slugs.', 'site-switchboard' ),
 			),
 			'tags'               => array(
 				'type'        => 'array',
 				'items'       => array( 'type' => 'string' ),
-				'description' => __( 'Product tag slugs.', 'harbormaster' ),
+				'description' => __( 'Product tag slugs.', 'site-switchboard' ),
 			),
 			'skus'               => array(
 				'type'        => 'array',
 				'items'       => array( 'type' => 'string' ),
-				'description' => __( 'Exact SKUs of products or variations.', 'harbormaster' ),
+				'description' => __( 'Exact SKUs of products or variations.', 'site-switchboard' ),
 			),
 			'search'             => array(
 				'type'        => 'string',
-				'description' => __( 'A search term for product names, descriptions and SKUs.', 'harbormaster' ),
+				'description' => __( 'A search term for product names, descriptions and SKUs.', 'site-switchboard' ),
 			),
 			'include_variations' => array(
 				'type'        => 'boolean',
-				'description' => __( 'Also select the variations of every variable product in the selection. Defaults to true.', 'harbormaster' ),
+				'description' => __( 'Also select the variations of every variable product in the selection. Defaults to true.', 'site-switchboard' ),
 			),
 		);
 		$confirm   = array(
 			'confirm' => array(
 				'type'        => 'boolean',
-				'description' => __( 'Apply the change. Needs the token from the preview.', 'harbormaster' ),
+				'description' => __( 'Apply the change. Needs the token from the preview.', 'site-switchboard' ),
 			),
 			'token'   => array(
 				'type'        => 'string',
-				'description' => __( 'The token the preview returned. It only works for the same selection and the same change, and only while nothing in the selection has changed.', 'harbormaster' ),
+				'description' => __( 'The token the preview returned. It only works for the same selection and the same change, and only while nothing in the selection has changed.', 'site-switchboard' ),
 			),
 		);
 		$date      = array(
 			'type'        => 'string',
-			'description' => __( 'YYYY-MM-DD or a full date and time in the site timezone. Empty clears it.', 'harbormaster' ),
+			'description' => __( 'YYYY-MM-DD or a full date and time in the site timezone. Empty clears it.', 'site-switchboard' ),
 		);
 
 		return array(
 			'bulk-update-prices' => array(
-				'label'        => __( 'Bulk update WooCommerce prices', 'harbormaster' ),
+				'label'        => __( 'Bulk update WooCommerce prices', 'site-switchboard' ),
 				'description'  => sprintf(
 					/* translators: %d: maximum number of items */
-					__( 'Change the regular or sale price of many products and variations at once. Select by product_ids, categories, tags, skus or search (several selectors must all match; at most %d items). mode is set, increase_percent, decrease_percent, increase_amount or decrease_amount, with a value. field is regular_price (default) or sale_price; a sale price changes relative to the current sale price, or to the regular price when there is none. Round with round_decimals, or round_ending such as .99 for the nearest price with that ending. sale_from and sale_to schedule the sale; clear_sale ends it. Variable products are skipped and their variations used. Two steps: a call without confirm only previews every item as old to new price, with the skipped ones and why, and returns a token. Repeat the same call with confirm true and the token to apply it; the token expires, and is refused if anything in the selection changed since the preview. Changing published products waits for the site owner\'s approval. Every change is recorded: the site owner can undo single products or the whole batch (batch_id).', 'harbormaster' ),
+					__( 'Change the regular or sale price of many products and variations at once. Select by product_ids, categories, tags, skus or search (several selectors must all match; at most %d items). mode is set, increase_percent, decrease_percent, increase_amount or decrease_amount, with a value. field is regular_price (default) or sale_price; a sale price changes relative to the current sale price, or to the regular price when there is none. Round with round_decimals, or round_ending such as .99 for the nearest price with that ending. sale_from and sale_to schedule the sale; clear_sale ends it. Variable products are skipped and their variations used. Two steps: a call without confirm only previews every item as old to new price, with the skipped ones and why, and returns a token. Repeat the same call with confirm true and the token to apply it; the token expires, and is refused if anything in the selection changed since the preview. Changing published products waits for the site owner\'s approval. Every change is recorded: the site owner can undo single products or the whole batch (batch_id).', 'site-switchboard' ),
 					self::MAX_ITEMS
 				),
 				'input'        => array_merge(
@@ -98,7 +98,7 @@ final class WooCommerceBulk {
 						'value'          => array(
 							'type'        => 'number',
 							'minimum'     => 0,
-							'description' => __( 'A price for set, a percentage for the percent modes, an amount for the amount modes.', 'harbormaster' ),
+							'description' => __( 'A price for set, a percentage for the percent modes, an amount for the amount modes.', 'site-switchboard' ),
 						),
 						'round_decimals' => array(
 							'type'    => 'integer',
@@ -107,13 +107,13 @@ final class WooCommerceBulk {
 						),
 						'round_ending'   => array(
 							'type'        => 'string',
-							'description' => __( 'Round to the nearest price ending in this, such as .99 or .95.', 'harbormaster' ),
+							'description' => __( 'Round to the nearest price ending in this, such as .99 or .95.', 'site-switchboard' ),
 						),
 						'sale_from'      => $date,
 						'sale_to'        => $date,
 						'clear_sale'     => array(
 							'type'        => 'boolean',
-							'description' => __( 'End the sale: empties the sale price and the sale dates. Cannot be combined with mode.', 'harbormaster' ),
+							'description' => __( 'End the sale: empties the sale price and the sale dates. Cannot be combined with mode.', 'site-switchboard' ),
 						),
 					),
 					$confirm
@@ -126,10 +126,10 @@ final class WooCommerceBulk {
 				'self_guarded' => true,
 			),
 			'bulk-update-stock'  => array(
-				'label'        => __( 'Bulk update WooCommerce stock', 'harbormaster' ),
+				'label'        => __( 'Bulk update WooCommerce stock', 'site-switchboard' ),
 				'description'  => sprintf(
 					/* translators: %d: maximum number of items */
-					__( 'Change the stock of many products and variations at once. Select by product_ids, categories, tags, skus or search (several selectors must all match; at most %d items). mode is set, add or subtract, with a quantity, for products that track stock. manage_stock true starts tracking (with a mode and quantity), false stops it. stock_status applies to products that do not track stock. A result below zero is skipped. Two steps: a call without confirm only previews every item as old to new, with the skipped ones and why, and returns a token. Repeat the same call with confirm true and the token to apply it; the token expires, and is refused if anything in the selection changed since the preview. Changing published products waits for the site owner\'s approval. Every change is recorded: the site owner can undo single products or the whole batch (batch_id).', 'harbormaster' ),
+					__( 'Change the stock of many products and variations at once. Select by product_ids, categories, tags, skus or search (several selectors must all match; at most %d items). mode is set, add or subtract, with a quantity, for products that track stock. manage_stock true starts tracking (with a mode and quantity), false stops it. stock_status applies to products that do not track stock. A result below zero is skipped. Two steps: a call without confirm only previews every item as old to new, with the skipped ones and why, and returns a token. Repeat the same call with confirm true and the token to apply it; the token expires, and is refused if anything in the selection changed since the preview. Changing published products waits for the site owner\'s approval. Every change is recorded: the site owner can undo single products or the whole batch (batch_id).', 'site-switchboard' ),
 					self::MAX_ITEMS
 				),
 				'input'        => array_merge(
@@ -219,7 +219,7 @@ final class WooCommerceBulk {
 			return null;
 		}
 		return self::approval_preview(
-			__( 'Bulk price change', 'harbormaster' ),
+			__( 'Bulk price change', 'site-switchboard' ),
 			$input,
 			static function ( \WC_Product $product ) use ( $params ) {
 				return self::evaluate_price( $product, $params );
@@ -240,7 +240,7 @@ final class WooCommerceBulk {
 			return null;
 		}
 		return self::approval_preview(
-			__( 'Bulk stock change', 'harbormaster' ),
+			__( 'Bulk stock change', 'site-switchboard' ),
 			$input,
 			static function ( \WC_Product $product ) use ( $params ) {
 				return self::evaluate_stock( $product, $params );
@@ -272,17 +272,17 @@ final class WooCommerceBulk {
 		}
 		if ( $count > count( $rows ) ) {
 			/* translators: %d: number of products not listed */
-			$rows[] = sprintf( __( 'and %d more', 'harbormaster' ), $count - count( $rows ) );
+			$rows[] = sprintf( __( 'and %d more', 'site-switchboard' ), $count - count( $rows ) );
 		}
 		return array(
 			'kind'  => 'woo_bulk',
 			'title' => $title,
 			'facts' => array(
-				array( __( 'Products to change', 'harbormaster' ), (string) $count ),
-				array( __( 'Of those live', 'harbormaster' ), (string) $live ),
-				array( __( 'Skipped', 'harbormaster' ), (string) count( $plan['skipped'] ) ),
+				array( __( 'Products to change', 'site-switchboard' ), (string) $count ),
+				array( __( 'Of those live', 'site-switchboard' ), (string) $live ),
+				array( __( 'Skipped', 'site-switchboard' ), (string) count( $plan['skipped'] ) ),
 			),
-			'lists' => array( array( __( 'Changes', 'harbormaster' ), $rows ) ),
+			'lists' => array( array( __( 'Changes', 'site-switchboard' ), $rows ) ),
 		);
 	}
 
@@ -291,19 +291,19 @@ final class WooCommerceBulk {
 	 */
 	private static function change_text( array $changes ): string {
 		$labels = array(
-			'regular_price'  => __( 'regular price', 'harbormaster' ),
-			'sale_price'     => __( 'sale price', 'harbormaster' ),
-			'sale_from'      => __( 'sale from', 'harbormaster' ),
-			'sale_to'        => __( 'sale to', 'harbormaster' ),
-			'manage_stock'   => __( 'tracked', 'harbormaster' ),
-			'stock_quantity' => __( 'quantity', 'harbormaster' ),
-			'stock_status'   => __( 'stock status', 'harbormaster' ),
+			'regular_price'  => __( 'regular price', 'site-switchboard' ),
+			'sale_price'     => __( 'sale price', 'site-switchboard' ),
+			'sale_from'      => __( 'sale from', 'site-switchboard' ),
+			'sale_to'        => __( 'sale to', 'site-switchboard' ),
+			'manage_stock'   => __( 'tracked', 'site-switchboard' ),
+			'stock_quantity' => __( 'quantity', 'site-switchboard' ),
+			'stock_status'   => __( 'stock status', 'site-switchboard' ),
 		);
 		$show   = static function ( $value ): string {
 			if ( is_bool( $value ) ) {
-				return $value ? __( 'yes', 'harbormaster' ) : __( 'no', 'harbormaster' );
+				return $value ? __( 'yes', 'site-switchboard' ) : __( 'no', 'site-switchboard' );
 			}
-			return null === $value || '' === $value ? __( 'none', 'harbormaster' ) : (string) $value;
+			return null === $value || '' === $value ? __( 'none', 'site-switchboard' ) : (string) $value;
 		};
 		$parts  = array();
 		foreach ( $changes as $key => $change ) {
@@ -324,26 +324,26 @@ final class WooCommerceBulk {
 		$field     = isset( $input['field'] ) ? (string) $input['field'] : 'regular_price';
 
 		if ( '' === $mode && ! $clear && ! $has_dates ) {
-			return Support::error( 'nothing_to_change', __( 'Pass mode and value, sale_from or sale_to, or clear_sale.', 'harbormaster' ) );
+			return Support::error( 'nothing_to_change', __( 'Pass mode and value, sale_from or sale_to, or clear_sale.', 'site-switchboard' ) );
 		}
 		if ( $clear && ( '' !== $mode || $has_dates ) ) {
-			return Support::error( 'bad_value', __( 'clear_sale ends the sale, so it cannot be combined with mode, sale_from or sale_to.', 'harbormaster' ) );
+			return Support::error( 'bad_value', __( 'clear_sale ends the sale, so it cannot be combined with mode, sale_from or sale_to.', 'site-switchboard' ) );
 		}
 		if ( ! in_array( $field, array( 'regular_price', 'sale_price' ), true ) ) {
-			return Support::error( 'bad_value', __( 'field must be regular_price or sale_price.', 'harbormaster' ) );
+			return Support::error( 'bad_value', __( 'field must be regular_price or sale_price.', 'site-switchboard' ) );
 		}
 		if ( '' !== $mode ) {
 			if ( ! in_array( $mode, self::PRICE_MODES, true ) ) {
-				return Support::error( 'bad_value', __( 'mode must be set, increase_percent, decrease_percent, increase_amount or decrease_amount.', 'harbormaster' ) );
+				return Support::error( 'bad_value', __( 'mode must be set, increase_percent, decrease_percent, increase_amount or decrease_amount.', 'site-switchboard' ) );
 			}
 			if ( ! isset( $input['value'] ) || ! is_numeric( $input['value'] ) || (float) $input['value'] < 0 ) {
-				return Support::error( 'bad_value', __( 'value must be a number of zero or more.', 'harbormaster' ) );
+				return Support::error( 'bad_value', __( 'value must be a number of zero or more.', 'site-switchboard' ) );
 			}
 		}
 
 		$ending = isset( $input['round_ending'] ) ? trim( (string) $input['round_ending'] ) : '';
 		if ( '' !== $ending && 1 !== preg_match( '/^\.\d{2}$/', $ending ) ) {
-			return Support::error( 'bad_value', __( 'round_ending must look like .99 or .95.', 'harbormaster' ) );
+			return Support::error( 'bad_value', __( 'round_ending must look like .99 or .95.', 'site-switchboard' ) );
 		}
 		$decimals = isset( $input['round_decimals'] ) ? max( 0, min( 4, (int) $input['round_decimals'] ) ) : wc_get_price_decimals();
 
@@ -362,7 +362,7 @@ final class WooCommerceBulk {
 			$dates[ $key ] = null === $date ? '' : $date;
 		}
 		if ( ! empty( $dates['sale_from'] ) && ! empty( $dates['sale_to'] ) && strtotime( $dates['sale_to'] ) < strtotime( $dates['sale_from'] ) ) {
-			return Support::error( 'bad_date', __( 'sale_to is before sale_from.', 'harbormaster' ) );
+			return Support::error( 'bad_date', __( 'sale_to is before sale_from.', 'site-switchboard' ) );
 		}
 
 		return array(
@@ -386,22 +386,22 @@ final class WooCommerceBulk {
 		$status = isset( $input['stock_status'] ) ? (string) $input['stock_status'] : '';
 
 		if ( '' !== $mode && ! in_array( $mode, self::STOCK_MODES, true ) ) {
-			return Support::error( 'bad_value', __( 'mode must be set, add or subtract.', 'harbormaster' ) );
+			return Support::error( 'bad_value', __( 'mode must be set, add or subtract.', 'site-switchboard' ) );
 		}
 		if ( '' !== $mode && ! isset( $input['quantity'] ) ) {
-			return Support::error( 'bad_value', __( 'mode needs a quantity.', 'harbormaster' ) );
+			return Support::error( 'bad_value', __( 'mode needs a quantity.', 'site-switchboard' ) );
 		}
 		if ( '' === $mode && isset( $input['quantity'] ) ) {
-			return Support::error( 'bad_value', __( 'quantity needs a mode: set, add or subtract.', 'harbormaster' ) );
+			return Support::error( 'bad_value', __( 'quantity needs a mode: set, add or subtract.', 'site-switchboard' ) );
 		}
 		if ( '' === $mode && null === $manage && '' === $status ) {
-			return Support::error( 'nothing_to_change', __( 'Pass mode and quantity, manage_stock or stock_status.', 'harbormaster' ) );
+			return Support::error( 'nothing_to_change', __( 'Pass mode and quantity, manage_stock or stock_status.', 'site-switchboard' ) );
 		}
 		if ( true === $manage && '' === $mode ) {
-			return Support::error( 'bad_value', __( 'Starting stock tracking needs a mode and quantity.', 'harbormaster' ) );
+			return Support::error( 'bad_value', __( 'Starting stock tracking needs a mode and quantity.', 'site-switchboard' ) );
 		}
 		if ( false === $manage && '' !== $mode ) {
-			return Support::error( 'bad_value', __( 'A quantity cannot be set while stock tracking is turned off.', 'harbormaster' ) );
+			return Support::error( 'bad_value', __( 'A quantity cannot be set while stock tracking is turned off.', 'site-switchboard' ) );
 		}
 
 		return array(
@@ -428,14 +428,14 @@ final class WooCommerceBulk {
 		}
 
 		if ( empty( $input['token'] ) ) {
-			return Support::error( 'preview_required', __( 'Run the call without confirm first and pass the token it returns.', 'harbormaster' ) );
+			return Support::error( 'preview_required', __( 'Run the call without confirm first and pass the token it returns.', 'site-switchboard' ) );
 		}
 		$refused = self::check_token( $ability, $digest, (string) $input['token'] );
 		if ( $refused ) {
 			return $refused;
 		}
 		if ( ! $plan['items'] ) {
-			return Support::error( 'nothing_to_change', __( 'Nothing in the selection would change.', 'harbormaster' ) );
+			return Support::error( 'nothing_to_change', __( 'Nothing in the selection would change.', 'site-switchboard' ) );
 		}
 
 		$denied = Write::guard( Registry::PREFIX . $ability, $input, $plan['live'], false, count( $plan['items'] ) + 1 );
@@ -502,14 +502,14 @@ final class WooCommerceBulk {
 			'skipped'       => $plan['skipped'],
 		);
 		if ( ! $rows ) {
-			$out['message'] = __( 'Nothing in the selection would change.', 'harbormaster' );
+			$out['message'] = __( 'Nothing in the selection would change.', 'site-switchboard' );
 			return $out;
 		}
 
-		$expires           = time() + (int) apply_filters( 'harbormaster_woo_bulk_preview_seconds', self::PREVIEW_SECONDS );
+		$expires           = time() + (int) apply_filters( 'site_switchboard_woo_bulk_preview_seconds', self::PREVIEW_SECONDS );
 		$out['token']      = $expires . '.' . self::sign( $ability, $digest, $expires );
 		$out['expires_at'] = gmdate( 'c', $expires );
-		$out['message']    = __( 'Nothing has changed yet. Repeat the same call with confirm true and this token to apply it.', 'harbormaster' );
+		$out['message']    = __( 'Nothing has changed yet. Repeat the same call with confirm true and this token to apply it.', 'site-switchboard' );
 		return $out;
 	}
 
@@ -521,15 +521,15 @@ final class WooCommerceBulk {
 		$parts = explode( '.', $token );
 		if ( 2 !== count( $parts ) || ! ctype_digit( $parts[0] ) || ! hash_equals( self::sign( $ability, $digest, (int) $parts[0] ), $parts[1] ) ) {
 			return new \WP_Error(
-				'harbormaster_preview_changed',
-				__( 'The selection or the prices or stock in it changed since the preview, or this token belongs to another call. Nothing was changed. Run the call again without confirm for a new preview.', 'harbormaster' ),
+				'site_switchboard_preview_changed',
+				__( 'The selection or the prices or stock in it changed since the preview, or this token belongs to another call. Nothing was changed. Run the call again without confirm for a new preview.', 'site-switchboard' ),
 				array( 'status' => 409 )
 			);
 		}
 		if ( (int) $parts[0] < time() ) {
 			return new \WP_Error(
-				'harbormaster_preview_expired',
-				__( 'The preview has expired. Nothing was changed. Run the call again without confirm for a new preview.', 'harbormaster' ),
+				'site_switchboard_preview_expired',
+				__( 'The preview has expired. Nothing was changed. Run the call again without confirm for a new preview.', 'site-switchboard' ),
 				array( 'status' => 409 )
 			);
 		}
@@ -554,7 +554,7 @@ final class WooCommerceBulk {
 			if ( null === $loaded ) {
 				$failed[] = array(
 					'id'    => $id,
-					'error' => __( 'The product no longer exists.', 'harbormaster' ),
+					'error' => __( 'The product no longer exists.', 'site-switchboard' ),
 				);
 				continue;
 			}
@@ -694,7 +694,7 @@ final class WooCommerceBulk {
 				$missing[] = array(
 					'id'      => $id,
 					'reason'  => 'not_found',
-					'message' => __( 'No product or variation with this ID.', 'harbormaster' ),
+					'message' => __( 'No product or variation with this ID.', 'site-switchboard' ),
 				);
 			}
 			$sets[] = $found;
@@ -710,7 +710,7 @@ final class WooCommerceBulk {
 				$missing[] = array(
 					'sku'     => $sku,
 					'reason'  => 'not_found',
-					'message' => __( 'No product or variation with this SKU.', 'harbormaster' ),
+					'message' => __( 'No product or variation with this SKU.', 'site-switchboard' ),
 				);
 			}
 			$sets[] = $found;
@@ -738,7 +738,7 @@ final class WooCommerceBulk {
 			$sets[] = array_map( 'intval', (array) \WC_Data_Store::load( 'product' )->search_products( sanitize_text_field( (string) $input['search'] ), '', true, true, self::MAX_ITEMS + 1 ) );
 		}
 		if ( ! $sets ) {
-			return Support::error( 'no_selection', __( 'Select products with product_ids, categories, tags, skus or search.', 'harbormaster' ) );
+			return Support::error( 'no_selection', __( 'Select products with product_ids, categories, tags, skus or search.', 'site-switchboard' ) );
 		}
 
 		$ids = array_shift( $sets );
@@ -750,7 +750,7 @@ final class WooCommerceBulk {
 			return self::too_many( count( $ids ) );
 		}
 		if ( ! $ids ) {
-			$error = Support::error( 'nothing_selected', __( 'No product matches the selection.', 'harbormaster' ), 404 );
+			$error = Support::error( 'nothing_selected', __( 'No product matches the selection.', 'site-switchboard' ), 404 );
 			$error->add_data(
 				array(
 					'status'  => 404,
@@ -789,10 +789,10 @@ final class WooCommerceBulk {
 
 	private static function too_many( int $count ): \WP_Error {
 		return new \WP_Error(
-			'harbormaster_too_many_items',
+			'site_switchboard_too_many_items',
 			sprintf(
 				/* translators: 1: number of items selected, 2: maximum */
-				__( 'The selection has %1$d items and one call changes at most %2$d. Narrow the selection, or split it by category or SKU, and nothing was changed.', 'harbormaster' ),
+				__( 'The selection has %1$d items and one call changes at most %2$d. Narrow the selection, or split it by category or SKU, and nothing was changed.', 'site-switchboard' ),
 				$count,
 				self::MAX_ITEMS
 			),
@@ -856,11 +856,11 @@ final class WooCommerceBulk {
 	 */
 	private static function unavailable( \WC_Product $product ): ?array {
 		if ( ! in_array( $product->get_status( 'edit' ), self::STATUSES, true ) ) {
-			return self::skip( 'status_not_editable', __( 'Only published, draft, pending and private products are changed.', 'harbormaster' ) );
+			return self::skip( 'status_not_editable', __( 'Only published, draft, pending and private products are changed.', 'site-switchboard' ) );
 		}
 		$id = $product->get_id();
 		if ( ! current_user_can( 'edit_post', $id ) || ( $product->is_type( 'variation' ) && ! current_user_can( 'edit_post', (int) $product->get_parent_id() ) ) ) {
-			return self::skip( 'forbidden', __( 'You are not allowed to edit this product.', 'harbormaster' ) );
+			return self::skip( 'forbidden', __( 'You are not allowed to edit this product.', 'site-switchboard' ) );
 		}
 		return null;
 	}
@@ -883,10 +883,10 @@ final class WooCommerceBulk {
 	 */
 	private static function evaluate_price( \WC_Product $product, array $params ): array {
 		if ( $product->is_type( 'variable' ) ) {
-			return self::skip( 'variable_parent', __( 'A variable product takes its prices from its variations. Change the variations.', 'harbormaster' ) );
+			return self::skip( 'variable_parent', __( 'A variable product takes its prices from its variations. Change the variations.', 'site-switchboard' ) );
 		}
 		if ( $product->is_type( 'grouped' ) ) {
-			return self::skip( 'grouped', __( 'A grouped product takes its price from its children.', 'harbormaster' ) );
+			return self::skip( 'grouped', __( 'A grouped product takes its price from its children.', 'site-switchboard' ) );
 		}
 
 		$old_regular = (string) $product->get_regular_price( 'edit' );
@@ -899,7 +899,7 @@ final class WooCommerceBulk {
 
 		if ( $params['clear'] ) {
 			if ( '' === $old_sale && ! $old_from && ! $old_to ) {
-				return self::skip( 'no_sale', __( 'There is no sale to end.', 'harbormaster' ) );
+				return self::skip( 'no_sale', __( 'There is no sale to end.', 'site-switchboard' ) );
 			}
 			$sale  = '';
 			$dates = array(
@@ -915,11 +915,11 @@ final class WooCommerceBulk {
 				$base = $old_regular;
 			}
 			if ( 'set' !== $params['mode'] && ! is_numeric( $base ) ) {
-				return self::skip( 'no_base_price', __( 'There is no current price to change.', 'harbormaster' ) );
+				return self::skip( 'no_base_price', __( 'There is no current price to change.', 'site-switchboard' ) );
 			}
 			$new = self::round_price( self::compute( (float) $base, $params['mode'], $params['value'] ), $params['decimals'], $params['ending'] );
 			if ( $new <= 0 ) {
-				return self::skip( 'bad_price', __( 'The new price would be zero or negative.', 'harbormaster' ) );
+				return self::skip( 'bad_price', __( 'The new price would be zero or negative.', 'site-switchboard' ) );
 			}
 			$formatted = number_format( $new, $params['decimals'], '.', '' );
 			if ( 'regular_price' === $field ) {
@@ -931,16 +931,16 @@ final class WooCommerceBulk {
 
 		if ( $params['dates'] ) {
 			if ( '' === $sale ) {
-				return self::skip( 'no_sale', __( 'There is no sale price to schedule.', 'harbormaster' ) );
+				return self::skip( 'no_sale', __( 'There is no sale price to schedule.', 'site-switchboard' ) );
 			}
 			$dates = $params['dates'];
 		}
 
 		if ( '' !== $sale && ( ! is_numeric( $regular ) || (float) $regular <= 0 ) ) {
-			return self::skip( 'no_regular_price', __( 'There is no regular price to put the sale price below.', 'harbormaster' ) );
+			return self::skip( 'no_regular_price', __( 'There is no regular price to put the sale price below.', 'site-switchboard' ) );
 		}
 		if ( '' !== $sale && (float) $sale >= (float) $regular ) {
-			return self::skip( 'sale_not_below_regular', __( 'The sale price would not be lower than the regular price.', 'harbormaster' ) );
+			return self::skip( 'sale_not_below_regular', __( 'The sale price would not be lower than the regular price.', 'site-switchboard' ) );
 		}
 
 		$changes = array();
@@ -972,7 +972,7 @@ final class WooCommerceBulk {
 			}
 		}
 		if ( ! $changes ) {
-			return self::skip( 'unchanged', __( 'The result is the same as it is now.', 'harbormaster' ) );
+			return self::skip( 'unchanged', __( 'The result is the same as it is now.', 'site-switchboard' ) );
 		}
 
 		$main = 'sale_price' === $params['field'] || $params['clear'] ? 'sale_price' : 'regular_price';
@@ -1026,11 +1026,11 @@ final class WooCommerceBulk {
 	 */
 	private static function evaluate_stock( \WC_Product $product, array $params ): array {
 		if ( $product->is_type( 'grouped' ) ) {
-			return self::skip( 'grouped', __( 'A grouped product has no stock of its own.', 'harbormaster' ) );
+			return self::skip( 'grouped', __( 'A grouped product has no stock of its own.', 'site-switchboard' ) );
 		}
 
 		if ( 'parent' === $product->get_manage_stock() && true !== $params['manage'] ) {
-			return self::skip( 'stock_on_parent', __( 'This variation takes its stock from its parent product. Change the parent.', 'harbormaster' ) );
+			return self::skip( 'stock_on_parent', __( 'This variation takes its stock from its parent product. Change the parent.', 'site-switchboard' ) );
 		}
 
 		$managed = true === $product->get_manage_stock( 'edit' );
@@ -1044,7 +1044,7 @@ final class WooCommerceBulk {
 			$quantity = $params['quantity'];
 			$target   = 'set' === $params['mode'] ? $quantity : ( 'add' === $params['mode'] ? $base + $quantity : $base - $quantity );
 			if ( $target < 0 ) {
-				return self::skip( 'negative_stock', __( 'The new quantity would be below zero.', 'harbormaster' ) );
+				return self::skip( 'negative_stock', __( 'The new quantity would be below zero.', 'site-switchboard' ) );
 			}
 			$input['stock_quantity'] = $target;
 		}
@@ -1054,7 +1054,7 @@ final class WooCommerceBulk {
 
 		$setter = WooCommerce::stock_setter( $product, $input );
 		if ( is_wp_error( $setter ) ) {
-			return self::skip( preg_replace( '/^harbormaster_/', '', $setter->get_error_code() ), $setter->get_error_message() );
+			return self::skip( preg_replace( '/^site_switchboard_/', '', $setter->get_error_code() ), $setter->get_error_message() );
 		}
 		$preview = clone $product;
 		$setter( $preview );
@@ -1071,7 +1071,7 @@ final class WooCommerceBulk {
 			}
 		}
 		if ( ! $changes ) {
-			return self::skip( 'unchanged', __( 'The result is the same as it is now.', 'harbormaster' ) );
+			return self::skip( 'unchanged', __( 'The result is the same as it is now.', 'site-switchboard' ) );
 		}
 
 		return array(

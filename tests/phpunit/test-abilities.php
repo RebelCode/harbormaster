@@ -1,11 +1,11 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Abilities\GetSiteInfo;
-use RebelCode\Harbormaster\Abilities\UpdatePost;
-use RebelCode\Harbormaster\Safety\Journal;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Abilities\GetSiteInfo;
+use RebelCode\SiteSwitchboard\Abilities\UpdatePost;
+use RebelCode\SiteSwitchboard\Safety\Journal;
+use RebelCode\SiteSwitchboard\Settings;
 
 class Test_Abilities extends TestCase {
 
@@ -15,11 +15,11 @@ class Test_Abilities extends TestCase {
 
 		$this->assertNotNull( $read );
 		$this->assertNotNull( $write );
-		$this->assertSame( 'harbormaster-site', $read->get_category() );
-		$this->assertSame( 'harbormaster-content', $write->get_category() );
+		$this->assertSame( 'site-switchboard-site', $read->get_category() );
+		$this->assertSame( 'site-switchboard-content', $write->get_category() );
 		$this->assertTrue( $read->get_meta()['annotations']['readonly'] );
 		$this->assertFalse( $write->get_meta()['annotations']['readonly'] );
-		$this->assertTrue( wp_has_ability_category( 'harbormaster-safety' ) );
+		$this->assertTrue( wp_has_ability_category( 'site-switchboard-safety' ) );
 	}
 
 	public function test_get_site_info_returns_site_facts_and_writes_no_journal(): void {
@@ -28,7 +28,7 @@ class Test_Abilities extends TestCase {
 
 		$this->assertIsArray( $result );
 		$this->assertSame( 'Test Site', $result['name'] );
-		$this->assertSame( HARBORMASTER_VERSION, $result['plugin_version'] );
+		$this->assertSame( SITE_SWITCHBOARD_VERSION, $result['plugin_version'] );
 		$this->assertSame( 0, $this->count_rows( 'changes' ) );
 	}
 
@@ -67,7 +67,7 @@ class Test_Abilities extends TestCase {
 		);
 
 		$this->assertWPError( $result );
-		$this->assertSame( 'harbormaster_kill_switch', $result->get_error_code() );
+		$this->assertSame( 'site_switchboard_kill_switch', $result->get_error_code() );
 		$this->assertSame( 'Before', get_post( $post_id )->post_title );
 		$this->assertSame( 0, $this->count_rows( 'changes' ) );
 	}

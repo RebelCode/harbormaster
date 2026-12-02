@@ -1,17 +1,17 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Migration\Sources\AgentAbilitiesForMcp;
-use RebelCode\Harbormaster\Migration\Sources\AiEngine;
-use RebelCode\Harbormaster\Migration\Sources\CowboyMcp;
-use RebelCode\Harbormaster\Migration\Sources\EasyMcpAi;
-use RebelCode\Harbormaster\Migration\Sources\EnableAbilitiesForMcp;
-use RebelCode\Harbormaster\Migration\Sources\MiniorangeSecureMcpServer;
-use RebelCode\Harbormaster\Migration\Sources\RoyalMcp;
-use RebelCode\Harbormaster\Migration\Sources\StifliFlexMcp;
-use RebelCode\Harbormaster\Migration\Sources\WpVibe;
-use RebelCode\Harbormaster\Migration\Sources\WspMcpAiAgentsConnector;
+use RebelCode\SiteSwitchboard\Migration\Sources\AgentAbilitiesForMcp;
+use RebelCode\SiteSwitchboard\Migration\Sources\AiEngine;
+use RebelCode\SiteSwitchboard\Migration\Sources\CowboyMcp;
+use RebelCode\SiteSwitchboard\Migration\Sources\EasyMcpAi;
+use RebelCode\SiteSwitchboard\Migration\Sources\EnableAbilitiesForMcp;
+use RebelCode\SiteSwitchboard\Migration\Sources\MiniorangeSecureMcpServer;
+use RebelCode\SiteSwitchboard\Migration\Sources\RoyalMcp;
+use RebelCode\SiteSwitchboard\Migration\Sources\StifliFlexMcp;
+use RebelCode\SiteSwitchboard\Migration\Sources\WpVibe;
+use RebelCode\SiteSwitchboard\Migration\Sources\WspMcpAiAgentsConnector;
 
 class Test_Migration_Maps extends TestCase {
 
@@ -65,8 +65,8 @@ class Test_Migration_Maps extends TestCase {
 	}
 
 	public function test_the_check_catches_a_rotted_target(): void {
-		$this->assertFalse( wp_has_ability( 'harbormaster/no-such-ability' ), 'control' );
-		$this->assertTrue( wp_has_ability( 'harbormaster/get-site-info' ), 'control' );
+		$this->assertFalse( wp_has_ability( 'site-switchboard/no-such-ability' ), 'control' );
+		$this->assertTrue( wp_has_ability( 'site-switchboard/get-site-info' ), 'control' );
 	}
 
 	public function test_easy_mcp_ai_maps_the_tools_wp_mayor_uses(): void {
@@ -74,17 +74,17 @@ class Test_Migration_Maps extends TestCase {
 		foreach ( array( 'get_error_log', 'get_site_info', 'list_cpt_items', 'get_cpt_item', 'create_cpt_item', 'update_cpt_item', 'delete_cpt_item', 'get_site_health' ) as $tool ) {
 			$this->assertArrayHasKey( $tool, $map, $tool );
 		}
-		$this->assertSame( 'harbormaster/get-error-log', $map['get_error_log']['ability'] );
-		$this->assertSame( 'harbormaster/get-site-info', $map['get_site_info']['ability'] );
-		$this->assertSame( 'harbormaster/list-posts', $map['list_cpt_items']['ability'] );
-		$this->assertSame( 'harbormaster/create-post', $map['create_cpt_item']['ability'] );
-		$this->assertSame( 'harbormaster/update-post', $map['update_cpt_item']['ability'] );
-		$this->assertSame( 'harbormaster/trash-post', $map['delete_cpt_item']['ability'] );
+		$this->assertSame( 'site-switchboard/get-error-log', $map['get_error_log']['ability'] );
+		$this->assertSame( 'site-switchboard/get-site-info', $map['get_site_info']['ability'] );
+		$this->assertSame( 'site-switchboard/list-posts', $map['list_cpt_items']['ability'] );
+		$this->assertSame( 'site-switchboard/create-post', $map['create_cpt_item']['ability'] );
+		$this->assertSame( 'site-switchboard/update-post', $map['update_cpt_item']['ability'] );
+		$this->assertSame( 'site-switchboard/trash-post', $map['delete_cpt_item']['ability'] );
 	}
 
 	public function test_easy_mcp_ai_revisions_are_mapped_and_generic_rest_writes_are_not(): void {
 		$map = EasyMcpAi::tool_map();
-		$this->assertSame( 'harbormaster/list-revisions', $map['list_revisions']['ability'] );
+		$this->assertSame( 'site-switchboard/list-revisions', $map['list_revisions']['ability'] );
 		$this->assertArrayNotHasKey( 'rest_write', $map );
 	}
 }

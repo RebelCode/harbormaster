@@ -2,13 +2,13 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Safety;
+namespace RebelCode\SiteSwitchboard\Safety;
 
-use RebelCode\Harbormaster\Abilities\Catalog;
-use RebelCode\Harbormaster\Abilities\Posts;
-use RebelCode\Harbormaster\Abilities\Registry;
-use RebelCode\Harbormaster\Abilities\Write;
-use RebelCode\Harbormaster\Packs\Packs;
+use RebelCode\SiteSwitchboard\Abilities\Catalog;
+use RebelCode\SiteSwitchboard\Abilities\Posts;
+use RebelCode\SiteSwitchboard\Abilities\Registry;
+use RebelCode\SiteSwitchboard\Abilities\Write;
+use RebelCode\SiteSwitchboard\Packs\Packs;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -20,7 +20,7 @@ defined( 'ABSPATH' ) || exit;
  * and the agent has to ask again.
  *
  * Pack abilities give a `state_version` callable; other plugins can answer
- * through the `harbormaster_approval_state_version` filter. An empty version means
+ * through the `site_switchboard_approval_state_version` filter. An empty version means
  * the ability doesn't track one.
  */
 final class StateVersion {
@@ -44,7 +44,7 @@ final class StateVersion {
 		 * @param string              $ability Full ability name.
 		 * @param array<string,mixed> $input   The call's input.
 		 */
-		$version = (string) apply_filters( 'harbormaster_approval_state_version', $version, $ability, $input );
+		$version = (string) apply_filters( 'site_switchboard_approval_state_version', $version, $ability, $input );
 		return '' === $version ? '' : hash( 'sha256', $version );
 	}
 

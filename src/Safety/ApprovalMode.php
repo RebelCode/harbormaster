@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Safety;
+namespace RebelCode\SiteSwitchboard\Safety;
 
-use RebelCode\Harbormaster\Profiles\Profiles;
+use RebelCode\SiteSwitchboard\Profiles\Profiles;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -39,10 +39,10 @@ final class ApprovalMode {
 
 	public static function label( string $mode ): string {
 		$labels = array(
-			'default'            => __( 'Site setting', 'harbormaster' ),
-			self::ASK            => __( 'Ask before destructive changes', 'harbormaster' ),
-			self::ASK_ALL_WRITES => __( 'Ask before every change', 'harbormaster' ),
-			self::TRUSTED_SESSION => __( 'Trusted session', 'harbormaster' ),
+			'default'            => __( 'Site setting', 'site-switchboard' ),
+			self::ASK            => __( 'Ask before destructive changes', 'site-switchboard' ),
+			self::ASK_ALL_WRITES => __( 'Ask before every change', 'site-switchboard' ),
+			self::TRUSTED_SESSION => __( 'Trusted session', 'site-switchboard' ),
 		);
 		return $labels[ $mode ] ?? $mode;
 	}

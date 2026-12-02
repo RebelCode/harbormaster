@@ -1,13 +1,13 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Migration\Importer;
-use RebelCode\Harbormaster\Migration\Sources\CowboyMcp;
-use RebelCode\Harbormaster\Migration\Sources\Shared\LegacySource;
-use RebelCode\Harbormaster\Migration\State;
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Migration\Importer;
+use RebelCode\SiteSwitchboard\Migration\Sources\CowboyMcp;
+use RebelCode\SiteSwitchboard\Migration\Sources\Shared\LegacySource;
+use RebelCode\SiteSwitchboard\Migration\State;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Settings;
 
 require_once __DIR__ . '/class-legacy-source-testcase.php';
 
@@ -212,13 +212,13 @@ class Test_Migration_Cowboy_Mcp extends Legacy_Source_TestCase {
 		$this->source->run( $this->source->plan() );
 		$off = Settings::get( 'disabled_abilities' );
 
-		$this->assertContains( 'harbormaster/update-post', $off );
-		$this->assertContains( 'harbormaster/trash-post', $off );
-		$this->assertContains( 'harbormaster/replace-in-post', $off );
-		$this->assertNotContains( 'harbormaster/list-posts', $off );
-		$this->assertNotContains( 'harbormaster/get-post', $off );
-		$this->assertNotContains( 'harbormaster/list-comments', $off );
-		$this->assertNotContains( 'harbormaster/moderate-comment', $off, 'wp_update_comment is allowed even though wp_delete_comment is not' );
+		$this->assertContains( 'site-switchboard/update-post', $off );
+		$this->assertContains( 'site-switchboard/trash-post', $off );
+		$this->assertContains( 'site-switchboard/replace-in-post', $off );
+		$this->assertNotContains( 'site-switchboard/list-posts', $off );
+		$this->assertNotContains( 'site-switchboard/get-post', $off );
+		$this->assertNotContains( 'site-switchboard/list-comments', $off );
+		$this->assertNotContains( 'site-switchboard/moderate-comment', $off, 'wp_update_comment is allowed even though wp_delete_comment is not' );
 	}
 
 	public function test_all_and_an_empty_list_switch_nothing_off(): void {
@@ -256,7 +256,7 @@ class Test_Migration_Cowboy_Mcp extends Legacy_Source_TestCase {
 		$this->assertSame( $this->a_day_ago, $row['created_at'] );
 		$data = json_decode( $row['data'], true );
 		$this->assertSame( 'wp_search_replace', $data['tool'] );
-		$this->assertSame( 'harbormaster/replace-in-post', $data['ability'] );
+		$this->assertSame( 'site-switchboard/replace-in-post', $data['ability'] );
 		$this->assertSame( 'error', $data['status'] );
 		$this->assertSame( $id, $data['source_id'] );
 		foreach ( array( '203.0.113.9', 'abc123def456', 'Desk key', 'sess-1' ) as $left_behind ) {
@@ -389,9 +389,9 @@ class Test_Migration_Cowboy_Mcp extends Legacy_Source_TestCase {
 
 	public function test_the_names_in_the_map_are_the_plugins_own_tools(): void {
 		$map = CowboyMcp::tool_map();
-		$this->assertSame( 'harbormaster/replace-in-post', $map['wp_search_replace']['ability'] );
-		$this->assertSame( 'harbormaster/update-acf-fields', $map['wp_acf_update_field']['ability'] );
-		$this->assertSame( 'harbormaster/list-rest-routes', $map['wp_get_rest_routes']['ability'] );
+		$this->assertSame( 'site-switchboard/replace-in-post', $map['wp_search_replace']['ability'] );
+		$this->assertSame( 'site-switchboard/update-acf-fields', $map['wp_acf_update_field']['ability'] );
+		$this->assertSame( 'site-switchboard/list-rest-routes', $map['wp_get_rest_routes']['ability'] );
 		foreach ( array_keys( $map ) as $name ) {
 			$this->assertMatchesRegularExpression( '/^wp_[a-z_]+$/', $name );
 		}

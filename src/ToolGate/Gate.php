@@ -2,26 +2,26 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\ToolGate;
+namespace RebelCode\SiteSwitchboard\ToolGate;
 
-use RebelCode\Harbormaster\Abilities\Catalog;
-use RebelCode\Harbormaster\Abilities\Registry;
-use RebelCode\Harbormaster\Compat;
-use RebelCode\Harbormaster\Auth\RoleCeiling;
-use RebelCode\Harbormaster\Packs\Packs;
-use RebelCode\Harbormaster\Profiles\Profiles;
-use RebelCode\Harbormaster\Profiles\Repository;
-use RebelCode\Harbormaster\Safety\Audit;
-use RebelCode\Harbormaster\Safety\Context;
-use RebelCode\Harbormaster\Server;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Abilities\Catalog;
+use RebelCode\SiteSwitchboard\Abilities\Registry;
+use RebelCode\SiteSwitchboard\Compat;
+use RebelCode\SiteSwitchboard\Auth\RoleCeiling;
+use RebelCode\SiteSwitchboard\Packs\Packs;
+use RebelCode\SiteSwitchboard\Profiles\Profiles;
+use RebelCode\SiteSwitchboard\Profiles\Repository;
+use RebelCode\SiteSwitchboard\Safety\Audit;
+use RebelCode\SiteSwitchboard\Safety\Context;
+use RebelCode\SiteSwitchboard\Server;
+use RebelCode\SiteSwitchboard\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
 final class Gate {
 
-	public const CONNECTIONS_OPTION = 'harbormaster_tool_connections';
-	public const LOGGED_OPTION      = 'harbormaster_quarantine_logged';
+	public const CONNECTIONS_OPTION = 'site_switchboard_tool_connections';
+	public const LOGGED_OPTION      = 'site_switchboard_quarantine_logged';
 
 	private const MAX_CONNECTIONS = 100;
 	private const TOUCH_INTERVAL  = 300;
@@ -48,7 +48,7 @@ final class Gate {
 	 */
 	public static function evaluate( array $names ): array {
 		self::$cache = self::$cache ?? array();
-		$flatten     = (bool) apply_filters( 'harbormaster_schema_flatten_unions', false );
+		$flatten     = (bool) apply_filters( 'site_switchboard_schema_flatten_unions', false );
 		$result      = array(
 			'ok'          => array(),
 			'quarantined' => array(),
@@ -76,7 +76,7 @@ final class Gate {
 	private static function evaluate_one( string $name, bool $flatten ): array {
 		$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( $name ) : null;
 		if ( ! $ability instanceof \WP_Ability ) {
-			return array( 'reason' => __( 'The ability is not registered.', 'harbormaster' ) );
+			return array( 'reason' => __( 'The ability is not registered.', 'site-switchboard' ) );
 		}
 
 		try {
@@ -84,16 +84,16 @@ final class Gate {
 			$output = SchemaNormalizer::normalize( $ability->get_output_schema(), $flatten );
 			$empty  = array() === (array) $ability->get_output_schema();
 		} catch ( \Throwable $e ) {
-			return array( 'reason' => __( 'The schema could not be read.', 'harbormaster' ) );
+			return array( 'reason' => __( 'The schema could not be read.', 'site-switchboard' ) );
 		}
 
 		if ( $input['errors'] ) {
 			/* translators: %s: first schema problem */
-			return array( 'reason' => sprintf( __( 'Input schema: %s', 'harbormaster' ), $input['errors'][0] ) );
+			return array( 'reason' => sprintf( __( 'Input schema: %s', 'site-switchboard' ), $input['errors'][0] ) );
 		}
 		if ( ! $empty && $output['errors'] ) {
 			/* translators: %s: first schema problem */
-			return array( 'reason' => sprintf( __( 'Output schema: %s', 'harbormaster' ), $output['errors'][0] ) );
+			return array( 'reason' => sprintf( __( 'Output schema: %s', 'site-switchboard' ), $output['errors'][0] ) );
 		}
 
 		return array(
