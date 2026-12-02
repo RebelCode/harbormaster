@@ -45,8 +45,8 @@ class Test_Content_Limits extends AbilitiesTestCase {
 				'post_name'    => 'export_personal_data',
 			)
 		);
-		register_post_type( 'site_switchboard_hidden', array( 'public' => false, 'show_ui' => false ) );
-		$hidden = self::factory()->post->create( array( 'post_type' => 'site_switchboard_hidden' ) );
+		register_post_type( 'ssw_hidden', array( 'public' => false, 'show_ui' => false ) );
+		$hidden = self::factory()->post->create( array( 'post_type' => 'ssw_hidden' ) );
 
 		foreach ( array( $request, $hidden ) as $id ) {
 			$this->assertWPError( $this->run_ability( 'get-post', array( 'post_id' => $id ) ) );
@@ -62,6 +62,6 @@ class Test_Content_Limits extends AbilitiesTestCase {
 
 		$page = self::factory()->post->create( array( 'post_type' => 'page' ) );
 		$this->assertOk( $this->run_ability( 'get-post', array( 'post_id' => $page ) ) );
-		_unregister_post_type( 'site_switchboard_hidden' );
+		_unregister_post_type( 'ssw_hidden' );
 	}
 }

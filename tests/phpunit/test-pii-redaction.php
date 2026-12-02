@@ -444,24 +444,24 @@ class Test_Pii_Redaction extends AbilitiesTestCase {
 	}
 
 	public function test_private_post_types_need_the_owners_opt_in(): void {
-		register_post_type( 'site_switchboard_entry', array( 'public' => false, 'show_ui' => true, 'show_in_rest' => false ) );
-		register_post_type( 'site_switchboard_rest', array( 'public' => false, 'show_ui' => true, 'show_in_rest' => true ) );
-		$entry = self::factory()->post->create( array( 'post_type' => 'site_switchboard_entry', 'post_content' => 'Form entry' ) );
-		$rest  = self::factory()->post->create( array( 'post_type' => 'site_switchboard_rest', 'post_content' => 'Visible' ) );
+		register_post_type( 'ssw_entry', array( 'public' => false, 'show_ui' => true, 'show_in_rest' => false ) );
+		register_post_type( 'ssw_rest', array( 'public' => false, 'show_ui' => true, 'show_in_rest' => true ) );
+		$entry = self::factory()->post->create( array( 'post_type' => 'ssw_entry', 'post_content' => 'Form entry' ) );
+		$rest  = self::factory()->post->create( array( 'post_type' => 'ssw_rest', 'post_content' => 'Visible' ) );
 
 		$this->assertWPError( $this->run_ability( 'get-post', array( 'post_id' => $entry ) ) );
 		$this->assertWPError( $this->run_ability( 'get-post-meta', array( 'post_id' => $entry ) ) );
-		$this->assertWPError( $this->run_ability( 'list-posts', array( 'post_type' => 'site_switchboard_entry' ) ) );
+		$this->assertWPError( $this->run_ability( 'list-posts', array( 'post_type' => 'ssw_entry' ) ) );
 		$this->assertOk( $this->run_ability( 'get-post', array( 'post_id' => $rest ) ) );
 
 		$allow = static function () {
-			return array( 'site_switchboard_entry' );
+			return array( 'ssw_entry' );
 		};
 		add_filter( 'site_switchboard_private_post_types', $allow );
 		$this->assertSame( 'Form entry', $this->assertOk( $this->run_ability( 'get-post', array( 'post_id' => $entry ) ) )['content'] );
 		remove_filter( 'site_switchboard_private_post_types', $allow );
-		unregister_post_type( 'site_switchboard_entry' );
-		unregister_post_type( 'site_switchboard_rest' );
+		unregister_post_type( 'ssw_entry' );
+		unregister_post_type( 'ssw_rest' );
 	}
 
 	public function test_acf_values_are_masked_including_user_targets(): void {

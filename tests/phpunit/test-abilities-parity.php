@@ -249,13 +249,13 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 
 	public function test_custom_post_type_uses_its_own_capabilities(): void {
 		register_post_type(
-			'site_switchboard_book',
+			'ssw_book',
 			array(
 				'label'           => 'Books',
 				'public'          => false,
 				'show_ui'         => true,
 				'show_in_rest'    => true,
-				'capability_type' => array( 'site_switchboard_book', 'site_switchboard_books' ),
+				'capability_type' => array( 'ssw_book', 'site_switchboard_books' ),
 				'map_meta_cap'    => true,
 				'supports'        => array( 'title', 'editor', 'custom-fields' ),
 			)
@@ -265,21 +265,21 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		}
 		wp_get_current_user()->get_role_caps();
 
-		$created = $this->assertOk( $this->run_ability( 'create-post', array( 'post_type' => 'site_switchboard_book', 'title' => 'Dune' ) ) );
-		$this->assertSame( 'site_switchboard_book', get_post_type( $created['id'] ) );
-		$list = $this->assertOk( $this->run_ability( 'list-posts', array( 'post_type' => 'site_switchboard_book' ) ) );
+		$created = $this->assertOk( $this->run_ability( 'create-post', array( 'post_type' => 'ssw_book', 'title' => 'Dune' ) ) );
+		$this->assertSame( 'ssw_book', get_post_type( $created['id'] ) );
+		$list = $this->assertOk( $this->run_ability( 'list-posts', array( 'post_type' => 'ssw_book' ) ) );
 		$this->assertSame( 'Dune', $list['items'][0]['title'] );
 		$this->assertOk( $this->run_ability( 'get-post', array( 'post_id' => $created['id'] ) ) );
 		$this->assertOk( $this->run_ability( 'update-post', array( 'post_id' => $created['id'], 'title' => 'Dune 2' ) ) );
 		$meta = $this->assertOk( $this->run_ability( 'update-post-meta', array( 'post_id' => $created['id'], 'meta' => array( 'isbn' => '123' ) ) ) );
 		$this->assertSame( '123', get_post_meta( $created['id'], 'isbn', true ) );
 		$this->assertSame( 'Dune 2', get_post( $created['id'] )->post_title );
-		$trashed = $this->assertOk( $this->run_ability( 'trash-post', array( 'post_id' => $created['id'], 'post_type' => 'site_switchboard_book' ) ) );
+		$trashed = $this->assertOk( $this->run_ability( 'trash-post', array( 'post_id' => $created['id'], 'post_type' => 'ssw_book' ) ) );
 		$this->assertSame( 'trash', get_post_status( $created['id'] ) );
 
-		$other = self::factory()->post->create( array( 'post_type' => 'site_switchboard_book' ) );
-		$this->assertDeniedFor( 'editor', 'list-posts', array( 'post_type' => 'site_switchboard_book' ) );
-		$this->assertDeniedFor( 'editor', 'create-post', array( 'post_type' => 'site_switchboard_book', 'title' => 'x' ) );
+		$other = self::factory()->post->create( array( 'post_type' => 'ssw_book' ) );
+		$this->assertDeniedFor( 'editor', 'list-posts', array( 'post_type' => 'ssw_book' ) );
+		$this->assertDeniedFor( 'editor', 'create-post', array( 'post_type' => 'ssw_book', 'title' => 'x' ) );
 		$this->assertDeniedFor( 'editor', 'update-post', array( 'post_id' => $other, 'title' => 'x' ) );
 		$this->assertDeniedFor( 'editor', 'get-post', array( 'post_id' => $other ) );
 		$this->assertDeniedFor( 'editor', 'trash-post', array( 'post_id' => $other ) );
@@ -287,7 +287,7 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 
 		$this->assertWPError( $this->run_ability( 'create-post', array( 'post_type' => 'nav_menu_item', 'title' => 'x' ) ) );
 		$this->assertTrue( isset( $meta['change_id'] ) && isset( $trashed['change_id'] ) );
-		unregister_post_type( 'site_switchboard_book' );
+		unregister_post_type( 'ssw_book' );
 		foreach ( array( 'edit_site_switchboard_books', 'edit_published_site_switchboard_books', 'edit_others_site_switchboard_books', 'publish_site_switchboard_books', 'read_private_site_switchboard_books', 'delete_site_switchboard_books', 'delete_others_site_switchboard_books', 'delete_published_site_switchboard_books', 'delete_private_site_switchboard_books', 'edit_private_site_switchboard_books' ) as $cap ) {
 			get_role( 'administrator' )->remove_cap( $cap );
 		}
