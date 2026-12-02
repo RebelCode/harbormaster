@@ -1,13 +1,13 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Admin\Screens\MigrateScreen;
-use RebelCode\Harbormaster\Migration\Registry;
-use RebelCode\Harbormaster\Migration\Sources\WpVibe;
-use RebelCode\Harbormaster\Migration\State;
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Admin\Screens\MigrateScreen;
+use RebelCode\SiteSwitchboard\Migration\Registry;
+use RebelCode\SiteSwitchboard\Migration\Sources\WpVibe;
+use RebelCode\SiteSwitchboard\Migration\State;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Settings;
 
 class Test_Migration_Wpvibe extends TestCase {
 
@@ -138,7 +138,7 @@ class Test_Migration_Wpvibe extends TestCase {
 		$this->assertSame( $when, $row['created_at'] );
 		$data = json_decode( $row['data'], true );
 		$this->assertSame( 'post delete', $data['tool'] );
-		$this->assertSame( 'harbormaster/trash-post', $data['ability'] );
+		$this->assertSame( 'site-switchboard/trash-post', $data['ability'] );
 		$this->assertSame( 'post delete 12 --force', $data['command'] );
 		$this->assertSame( 'Deleted post 12', $data['result'] );
 		$this->assertStringNotContainsString( 'will be deleted', $row['data'], 'the dry-run preview is not copied' );

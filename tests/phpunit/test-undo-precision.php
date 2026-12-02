@@ -1,13 +1,13 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Admin\Screens\Actions;
-use RebelCode\Harbormaster\Admin\Screens\ActivityScreen;
-use RebelCode\Harbormaster\Admin\Screens\Screens;
-use RebelCode\Harbormaster\Safety\Guard;
-use RebelCode\Harbormaster\Safety\Journal;
-use RebelCode\Harbormaster\Schema;
+use RebelCode\SiteSwitchboard\Admin\Screens\Actions;
+use RebelCode\SiteSwitchboard\Admin\Screens\ActivityScreen;
+use RebelCode\SiteSwitchboard\Admin\Screens\Screens;
+use RebelCode\SiteSwitchboard\Safety\Guard;
+use RebelCode\SiteSwitchboard\Safety\Journal;
+use RebelCode\SiteSwitchboard\Schema;
 
 class Test_Undo_Precision extends AbilitiesTestCase {
 
@@ -56,14 +56,6 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 		update_post_meta( $post_id, '_wp_old_date', '2020-01-01' );
 	}
 
-	private function run_search_replace( array $input ): array {
-		$first = $this->run_ability( 'search-replace-run', $input );
-		$this->assertWPError( $first );
-		$this->assertSame( 'harbormaster_approval_required', $first->get_error_code() );
-		$this->assertTrue( Guard::decide( (int) $first->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
-		return $this->assertOk( $this->run_ability( 'search-replace-run', $input ) );
-	}
-
 	private function meta( int $post_id, string $key ): string {
 		wp_cache_delete( $post_id, 'post_meta' );
 		return (string) get_post_meta( $post_id, $key, true );
@@ -99,7 +91,7 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 			array(
 				'session_id'  => 'test-session',
 				'client_id'   => 'x',
-				'ability'     => 'harbormaster/replace-in-post',
+				'ability'     => 'site-switchboard/replace-in-post',
 				'object_type' => 'post',
 				'object_id'   => (string) $id,
 				'before'      => wp_json_encode( $before ),
@@ -189,7 +181,7 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 
 		$held = $this->run_ability( 'update-post-blocks', $input );
 		$this->assertWPError( $held );
-		$this->assertSame( 'harbormaster_approval_required', $held->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $held->get_error_code() );
 		$this->core_churn( $id );
 		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
 
@@ -214,14 +206,14 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 		$this->require_approval();
 
 		$held = $this->run_ability( 'update-post-blocks', $input );
-		$this->assertSame( 'harbormaster_approval_required', $held->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $held->get_error_code() );
 		wp_update_post( array( 'ID' => $id, 'post_content' => '<!-- wp:paragraph --><p>A person rewrote it.</p><!-- /wp:paragraph -->' ) );
 		$this->core_churn( $id );
 		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
 
 		$conflict = $this->run_ability( 'update-post-blocks', $input );
 		$this->assertWPError( $conflict );
-		$this->assertSame( 'harbormaster_conflict', $conflict->get_error_code() );
+		$this->assertSame( 'site_switchboard_conflict', $conflict->get_error_code() );
 		$this->assertStringContainsString( 'A person rewrote it.', get_post( $id )->post_content );
 	}
 
@@ -232,7 +224,7 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 		$this->assertArrayNotHasKey( '_encloseme', Journal::snapshot_post( $id )['meta'] );
 
 		add_filter(
-			'harbormaster_journal_ignored_meta',
+			'site_switchboard_journal_ignored_meta',
 			static function ( array $keys ): array {
 				$keys[] = 'view_count';
 				return $keys;
@@ -242,38 +234,9 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 		$this->assertContains( '_wp_old_date', Journal::ignored_meta() );
 	}
 
-	public function test_preview_and_run_cover_the_same_tables_and_say_which(): void {
-		global $wpdb;
-		$id = $this->article( 7 );
-		wp_update_post( array( 'ID' => $id, 'post_content' => '<p>Buy at ' . self::GO_OLD . '7</p>' ) );
-		$input = array( 'search' => self::GO_OLD, 'replace' => self::GO_NEW );
-
-		$preview = $this->assertOk( $this->run_ability( 'search-replace-preview', $input ) );
-		$this->assertContains( $wpdb->posts, $preview['searched_tables'] );
-		$this->assertNotContains( $wpdb->postmeta, $preview['searched_tables'] );
-		$this->assertNotContains( $wpdb->options, $preview['searched_tables'] );
-
-		$run = $this->run_search_replace( $input );
-		$this->assertSame( $preview['searched_tables'], $run['searched_tables'] );
-		$this->assertSame( $preview['rows'], $run['rows'] );
-		$this->assertSame( array_keys( (array) $preview['tables'] ), array_keys( (array) $run['tables'] ) );
-		$this->assertStringContainsString( self::GO_NEW . '7', get_post( $id )->post_content );
-		$this->assertSame( self::GO_OLD . '7', $this->meta( $id, 'affiliate_url' ), 'the run stays out of tables the preview did not search' );
-
-		$named = array_merge( $input, array( 'tables' => array( $wpdb->postmeta ) ) );
-		$held  = $this->run_ability( 'search-replace-preview', $named );
-		$this->assertSame( 'harbormaster_approval_required', $held->get_error_code(), 'other tables have to be named and approved' );
-		$this->assertTrue( Guard::decide( (int) $held->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
-		$named_preview = $this->assertOk( $this->run_ability( 'search-replace-preview', $named ) );
-		$this->assertSame( array( $wpdb->postmeta ), $named_preview['searched_tables'] );
-		$named_run = $this->run_search_replace( $named );
-		$this->assertSame( $named_preview['rows'], $named_run['rows'] );
-		$this->assertSame( self::GO_NEW . '7', $this->meta( $id, 'affiliate_url' ) );
-	}
-
 	/**
-	 * The WP Mayor rehearsal: a session of 13 mixed changes with a search
-	 * and replace in the middle, a person editing afterwards, then Undo
+	 * The WP Mayor rehearsal: a session of 12 mixed changes, a person editing
+	 * afterwards, then Undo
 	 * whole session.
 	 */
 	public function test_session_undo_keeps_later_human_edits_and_reports_what_it_skips(): void {
@@ -297,19 +260,13 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 		$seo5  = $this->assertOk( $this->run_ability( 'update-post-seo', array( 'post_id' => $posts[5], 'description' => 'Agent description 5' ) ) )['change_id'];
 		$ids[] = $seo5;
 
-		$run = $this->run_search_replace( array( 'search' => self::GO_OLD, 'replace' => self::GO_NEW, 'tables' => array( $wpdb->postmeta ) ) );
-		$this->assertNotEmpty( $run['matches_hidden'], 'the meta table shows no count while contact details are hidden' );
-		$ids[]  = $run['change_id'];
-		$record = json_decode( Journal::get_change( $run['change_id'] )['before'], true );
-		$this->assertCount( 5, $record['cells'], 'the run keeps the exact cells it changed' );
-
 		$ids[]   = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $posts[5], 'find' => 'best pick', 'replace' => 'favourite' ) ) )['change_id'];
 		$ids[]   = $this->assertOk( $this->run_ability( 'update-post-meta', array( 'post_id' => $posts[2], 'meta' => array( 'tagline' => 'Agent tagline' ) ) ) )['change_id'];
 		$created = $this->assertOk( $this->run_ability( 'create-post', array( 'title' => 'Agent draft', 'status' => 'draft' ) ) );
 		$ids[]   = $created['change_id'];
 		$ids[]   = $this->assertOk( $this->run_ability( 'update-post', array( 'post_id' => $created['id'], 'title' => 'Agent draft, renamed' ) ) )['change_id'];
 		$ids[]   = $this->assertOk( $this->run_ability( 'update-post-meta', array( 'post_id' => $posts[4], 'meta' => array( 'verdict' => 'Agent verdict 4' ) ) ) )['change_id'];
-		$this->assertCount( 13, $ids );
+		$this->assertCount( 12, $ids );
 
 		foreach ( $posts as $id ) {
 			$this->core_churn( $id );
@@ -318,12 +275,12 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 		update_post_meta( $posts[5], '_yoast_wpseo_metadesc', 'Person description 5' );
 
 		$undone = Journal::undo_session( 'test-session' );
-		$this->assertCount( 12, $undone );
+		$this->assertCount( 11, $undone );
 		$this->assertSame( array( $seo5 ), array_column( Journal::last_skipped(), 'change_id' ) );
 		$this->assertSame( Journal::ERROR_CHANGED_SINCE, Journal::last_skipped()[0]['reason'] );
-		$this->assertSame( 'harbormaster/update-post-seo', Journal::last_skipped()[0]['ability'] );
+		$this->assertSame( 'site-switchboard/update-post-seo', Journal::last_skipped()[0]['ability'] );
 
-		$this->assertSame( 'Person verdict 5', $this->meta( $posts[5], 'verdict' ), 'the search-replace undo left the human edit alone' );
+		$this->assertSame( 'Person verdict 5', $this->meta( $posts[5], 'verdict' ), 'the undo left the human edit alone' );
 		$this->assertSame( 'Person description 5', $this->meta( $posts[5], '_yoast_wpseo_metadesc' ) );
 		foreach ( $posts as $n => $id ) {
 			clean_post_cache( $id );
@@ -339,48 +296,6 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 			}
 		}
 		$this->assertSame( 'trash', get_post_status( $created['id'] ) );
-	}
-
-	public function test_search_replace_undo_skips_when_a_cell_it_changed_was_edited_and_force_overrides(): void {
-		global $wpdb;
-		$a = $this->article( 1 );
-		$b = $this->article( 2 );
-
-		$run = $this->run_search_replace( array( 'search' => self::GO_OLD, 'replace' => self::GO_NEW, 'tables' => array( $wpdb->postmeta ) ) );
-		update_post_meta( $b, 'affiliate_url', 'https://person.example/2' );
-
-		$this->assertSame( array(), Journal::undo_session( 'test-session' ) );
-		$this->assertSame( Journal::ERROR_CHANGED_SINCE, Journal::last_error() );
-		$this->assertSame( array( $run['change_id'] ), array_column( Journal::last_skipped(), 'change_id' ) );
-		$this->assertSame( self::GO_NEW . '1', $this->meta( $a, 'affiliate_url' ), 'skipped as a whole' );
-		$this->assertSame( 'https://person.example/2', $this->meta( $b, 'affiliate_url' ) );
-
-		$this->assertTrue( Journal::undo_change( $run['change_id'], true ) );
-		$this->assertSame( self::GO_OLD . '1', $this->meta( $a, 'affiliate_url' ) );
-		$this->assertSame( self::GO_OLD . '2', $this->meta( $b, 'affiliate_url' ) );
-	}
-
-	public function test_search_replace_without_cells_falls_back_to_table_checksums(): void {
-		global $wpdb;
-		$a = $this->article( 1 );
-		add_filter( 'harbormaster_search_replace_row_undo_bytes', '__return_zero' );
-
-		$run    = $this->run_search_replace( array( 'search' => self::GO_OLD, 'replace' => self::GO_NEW, 'tables' => array( $wpdb->postmeta ) ) );
-		$change = Journal::get_change( $run['change_id'] );
-		$after  = json_decode( $change['after'], true );
-		$this->assertArrayNotHasKey( 'cells', $after );
-		$this->assertArrayHasKey( $wpdb->postmeta, $after['checksums'] );
-		$this->assertFalse( Journal::changed_since( $change, $after ) );
-
-		update_post_meta( $a, 'verdict', 'Person verdict' );
-		$this->assertTrue( Journal::changed_since( $change, $after ), 'a whole-table restore would revert this edit, so it is a conflict' );
-		$this->assertFalse( Journal::undo_change( $run['change_id'] ) );
-		$this->assertSame( Journal::ERROR_CHANGED_SINCE, Journal::last_error() );
-		$this->assertSame( 'Person verdict', $this->meta( $a, 'verdict' ) );
-
-		$legacy          = $change;
-		$legacy['after'] = wp_json_encode( array( 'run' => 'x', 'rows' => 1, 'replacements' => 1, 'tables' => array( $wpdb->postmeta ) ) );
-		$this->assertTrue( Journal::changed_since( $legacy, json_decode( $legacy['after'], true ) ), 'a record that cannot be checked needs a forced undo' );
 	}
 
 	/**
@@ -424,12 +339,12 @@ class Test_Undo_Precision extends AbilitiesTestCase {
 		update_post_meta( $id, 'verdict', 'Person verdict' );
 
 		$location = $this->run_action( Actions::UNDO_SESSION, array( 'session_id' => 'test-session' ) );
-		$this->assertStringContainsString( 'harbormaster_notice=session_partial', $location );
+		$this->assertStringContainsString( 'site_switchboard_notice=session_partial', $location );
 		$this->assertSame( 'Article 1', get_post( $id )->post_title );
 		$this->assertNotNull( Journal::get_change( $undone['change_id'] )['undone_at'] );
 		$this->assertSame( 'Person verdict', $this->meta( $id, 'verdict' ) );
 
-		$_GET['harbormaster_notice'] = 'session_partial';
+		$_GET['site_switchboard_notice'] = 'session_partial';
 		ob_start();
 		ActivityScreen::render();
 		$html = (string) ob_get_clean();

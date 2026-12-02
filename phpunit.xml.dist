@@ -6,7 +6,7 @@
 	beStrictAboutTestsThatDoNotTestAnything="true"
 	>
 	<testsuites>
-		<testsuite name="harbormaster">
+		<testsuite name="site-switchboard">
 			<directory prefix="test-" suffix=".php">./tests/phpunit/</directory>
 		</testsuite>
 	</testsuites>

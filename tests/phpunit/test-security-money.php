@@ -1,13 +1,13 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Profiles\Presets;
-use RebelCode\Harbormaster\Profiles\Profiles;
-use RebelCode\Harbormaster\Profiles\Repository;
-use RebelCode\Harbormaster\Safety\Guard;
-use RebelCode\Harbormaster\Safety\Preview;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Profiles\Presets;
+use RebelCode\SiteSwitchboard\Profiles\Profiles;
+use RebelCode\SiteSwitchboard\Profiles\Repository;
+use RebelCode\SiteSwitchboard\Safety\Guard;
+use RebelCode\SiteSwitchboard\Safety\Preview;
+use RebelCode\SiteSwitchboard\Settings;
 
 /**
  * Money on live WooCommerce items always waits for the owner, and what the
@@ -49,7 +49,7 @@ class Test_Security_Money extends TestCase {
 	 */
 	private function run_ability( string $name, array $input ) {
 		Guard::end_call();
-		$ability = wp_get_ability( 'harbormaster/' . $name );
+		$ability = wp_get_ability( 'site-switchboard/' . $name );
 		$this->assertNotNull( $ability, $name . ' is registered' );
 		return $ability->execute( $input );
 	}
@@ -59,7 +59,7 @@ class Test_Security_Money extends TestCase {
 	 */
 	private function assertAsks( $result, string $message = '' ): void {
 		$this->assertWPError( $result, $message );
-		$this->assertSame( 'harbormaster_approval_required', $result->get_error_code(), $message );
+		$this->assertSame( 'site_switchboard_approval_required', $result->get_error_code(), $message );
 	}
 
 	/**

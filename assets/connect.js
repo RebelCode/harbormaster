@@ -1,7 +1,7 @@
 ( function () {
 	'use strict';
 
-	var cfg = window.harbormasterConnect || {};
+	var cfg = window.siteSwitchboardConnect || {};
 
 	function copy( text, button ) {
 		var done = function () {
@@ -29,22 +29,22 @@
 		if ( ! button ) {
 			return;
 		}
-		if ( button.hasAttribute( 'data-harbormaster-copy' ) ) {
-			copy( button.getAttribute( 'data-harbormaster-copy' ), button );
-		} else if ( button.hasAttribute( 'data-harbormaster-copy-sibling' ) ) {
+		if ( button.hasAttribute( 'data-site-switchboard-copy' ) ) {
+			copy( button.getAttribute( 'data-site-switchboard-copy' ), button );
+		} else if ( button.hasAttribute( 'data-site-switchboard-copy-sibling' ) ) {
 			copy( button.parentNode.querySelector( 'pre' ).textContent, button );
 		}
 	} );
 
-	var create = document.getElementById( 'harbormaster-create-apppass' );
+	var create = document.getElementById( 'site-switchboard-create-apppass' );
 	if ( ! create ) {
 		return;
 	}
 
 	create.addEventListener( 'click', function () {
-		var error = document.getElementById( 'harbormaster-apppass-error' );
-		var picker = document.getElementById( 'harbormaster-apppass-profile' );
-		var body = new URLSearchParams( { action: 'harbormaster_app_password', nonce: cfg.nonce } );
+		var error = document.getElementById( 'site-switchboard-apppass-error' );
+		var picker = document.getElementById( 'site-switchboard-apppass-profile' );
+		var body = new URLSearchParams( { action: 'site_switchboard_app_password', nonce: cfg.nonce } );
 		if ( picker ) {
 			body.set( 'profile', picker.value );
 		}
@@ -63,11 +63,11 @@
 					return;
 				}
 				var data = payload.data;
-				document.getElementById( 'harbormaster-apppass-user' ).textContent = data.username;
-				document.getElementById( 'harbormaster-apppass-pass' ).textContent = data.password;
-				document.getElementById( 'harbormaster-apppass-header' ).textContent = 'Authorization: Basic ' + data.basic;
-				document.getElementById( 'harbormaster-apppass-result' ).hidden = false;
-				document.querySelectorAll( '[data-harbormaster-basic]' ).forEach( function ( pre ) {
+				document.getElementById( 'site-switchboard-apppass-user' ).textContent = data.username;
+				document.getElementById( 'site-switchboard-apppass-pass' ).textContent = data.password;
+				document.getElementById( 'site-switchboard-apppass-header' ).textContent = 'Authorization: Basic ' + data.basic;
+				document.getElementById( 'site-switchboard-apppass-result' ).hidden = false;
+				document.querySelectorAll( '[data-site-switchboard-basic]' ).forEach( function ( pre ) {
 					pre.textContent = pre.textContent.split( cfg.placeholder ).join( data.basic );
 				} );
 			} )

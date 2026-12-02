@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Abilities;
+namespace RebelCode\SiteSwitchboard\Abilities;
 
-use RebelCode\Harbormaster\McpErrorHandler;
+use RebelCode\SiteSwitchboard\McpErrorHandler;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -17,19 +17,19 @@ final class ErrorLog {
 		Support::register(
 			'get-error-log',
 			array(
-				'label'       => __( 'Get error log', 'harbormaster' ),
-				'description' => __( 'Read the last lines of the WordPress debug log when debug logging is on. Passwords, tokens and keys are masked. Administrators only.', 'harbormaster' ),
+				'label'       => __( 'Get error log', 'site-switchboard' ),
+				'description' => __( 'Read the last lines of the WordPress debug log when debug logging is on. Passwords, tokens and keys are masked. Administrators only.', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_SITE,
 				'properties'  => array(
 					'lines'  => array(
 						'type'        => 'integer',
 						'minimum'     => 1,
 						'maximum'     => 200,
-						'description' => __( 'How many lines from the end. Default 50.', 'harbormaster' ),
+						'description' => __( 'How many lines from the end. Default 50.', 'site-switchboard' ),
 					),
 					'search' => array(
 						'type'        => 'string',
-						'description' => __( 'Only lines containing this text.', 'harbormaster' ),
+						'description' => __( 'Only lines containing this text.', 'site-switchboard' ),
 					),
 				),
 				'exec'        => array( __CLASS__, 'read' ),
@@ -57,7 +57,7 @@ final class ErrorLog {
 		 *
 		 * @param string $path
 		 */
-		return (string) apply_filters( 'harbormaster_error_log_path', $path );
+		return (string) apply_filters( 'site_switchboard_error_log_path', $path );
 	}
 
 	private static function is_reportable( string $line ): bool {
@@ -78,18 +78,18 @@ final class ErrorLog {
 		$input = Support::arr( $input );
 		$path  = self::path();
 		if ( '' === $path ) {
-			return Support::error( 'log_off', __( 'Debug logging is turned off on this site (WP_DEBUG_LOG).', 'harbormaster' ), 404 );
+			return Support::error( 'log_off', __( 'Debug logging is turned off on this site (WP_DEBUG_LOG).', 'site-switchboard' ), 404 );
 		}
 		$real = realpath( $path );
 		if ( false === $real || ! is_file( $real ) || ! is_readable( $real ) || '.log' !== substr( $real, -4 ) ) {
-			return Support::error( 'log_missing', __( 'There is no readable debug log yet.', 'harbormaster' ), 404 );
+			return Support::error( 'log_missing', __( 'There is no readable debug log yet.', 'site-switchboard' ), 404 );
 		}
 
 		$size = (int) filesize( $real );
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 		$handle = fopen( $real, 'rb' );
 		if ( false === $handle ) {
-			return Support::error( 'log_unreadable', __( 'The debug log could not be read.', 'harbormaster' ), 500 );
+			return Support::error( 'log_unreadable', __( 'The debug log could not be read.', 'site-switchboard' ), 500 );
 		}
 		fseek( $handle, max( 0, $size - self::TAIL_BYTES ) );
 		$chunk = (string) stream_get_contents( $handle );

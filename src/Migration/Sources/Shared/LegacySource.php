@@ -2,16 +2,16 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Migration\Sources\Shared;
+namespace RebelCode\SiteSwitchboard\Migration\Sources\Shared;
 
-use RebelCode\Harbormaster\Migration\Importer;
-use RebelCode\Harbormaster\Migration\Plan;
-use RebelCode\Harbormaster\Migration\Report;
-use RebelCode\Harbormaster\Migration\Scrub;
-use RebelCode\Harbormaster\Migration\Source;
-use RebelCode\Harbormaster\Migration\State;
-use RebelCode\Harbormaster\Safety\Audit;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Migration\Importer;
+use RebelCode\SiteSwitchboard\Migration\Plan;
+use RebelCode\SiteSwitchboard\Migration\Report;
+use RebelCode\SiteSwitchboard\Migration\Scrub;
+use RebelCode\SiteSwitchboard\Migration\Source;
+use RebelCode\SiteSwitchboard\Migration\State;
+use RebelCode\SiteSwitchboard\Safety\Audit;
+use RebelCode\SiteSwitchboard\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -101,7 +101,7 @@ abstract class LegacySource implements Source {
 	 */
 	protected function history_notes(): array {
 		return array(
-			__( 'Imported entries keep their original time and show as imported. IP addresses and tool arguments that look like credentials are not copied.', 'harbormaster' ),
+			__( 'Imported entries keep their original time and show as imported. IP addresses and tool arguments that look like credentials are not copied.', 'site-switchboard' ),
 		);
 	}
 
@@ -115,7 +115,7 @@ abstract class LegacySource implements Source {
 			$cache = array();
 			foreach ( $raw as $tool => $entry ) {
 				$cache[ $tool ] = array(
-					'ability'     => 'harbormaster/' . $entry[0],
+					'ability'     => 'site-switchboard/' . $entry[0],
 					'group'       => $entry[1] ?? null,
 					'provisional' => ! empty( $entry[2] ),
 				);
@@ -168,11 +168,11 @@ abstract class LegacySource implements Source {
 			'retention' => $settings['values']['audit_retention_days'] ?? (int) Settings::get( 'audit_retention_days' ),
 		);
 
-		$plan->add_section( Plan::SECTION_SETTINGS, __( 'Settings', 'harbormaster' ), $settings['counts'], $settings['items'], $settings['notes'] );
-		$plan->add_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'harbormaster' ), $tools['counts'], $tools['items'], $tools['notes'] );
+		$plan->add_section( Plan::SECTION_SETTINGS, __( 'Settings', 'site-switchboard' ), $settings['counts'], $settings['items'], $settings['notes'] );
+		$plan->add_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'site-switchboard' ), $tools['counts'], $tools['items'], $tools['notes'] );
 
 		$history = $this->plan_history( (int) $plan->data['retention'] );
-		$plan->add_section( Plan::SECTION_HISTORY, __( 'History', 'harbormaster' ), $history['counts'], array(), $history['notes'] );
+		$plan->add_section( Plan::SECTION_HISTORY, __( 'History', 'site-switchboard' ), $history['counts'], array(), $history['notes'] );
 
 		$plan->unmapped  = $this->unmapped_tools();
 		$plan->reconnect = array(
@@ -181,7 +181,7 @@ abstract class LegacySource implements Source {
 		);
 		$plan->notes     = array(
 			/* translators: %s: plugin name */
-			sprintf( __( 'OAuth clients, access tokens and API keys are never copied. They were issued by %s, so each client connects again here.', 'harbormaster' ), $this->label() ),
+			sprintf( __( 'OAuth clients, access tokens and API keys are never copied. They were issued by %s, so each client connects again here.', 'site-switchboard' ), $this->label() ),
 		);
 
 		return $plan;
@@ -276,7 +276,7 @@ abstract class LegacySource implements Source {
 	 * @param mixed $value
 	 */
 	protected static function onoff( $value ): string {
-		return $value ? __( 'on', 'harbormaster' ) : __( 'off', 'harbormaster' );
+		return $value ? __( 'on', 'site-switchboard' ) : __( 'off', 'site-switchboard' );
 	}
 
 	/**
@@ -322,7 +322,7 @@ abstract class LegacySource implements Source {
 		$notes = $state['notes'];
 		if ( $left ) {
 			/* translators: %s: comma-separated list of setting names */
-			$notes[] = sprintf( __( 'Not carried over, set up again here if you still need them: %s.', 'harbormaster' ), implode( ', ', $left ) );
+			$notes[] = sprintf( __( 'Not carried over, set up again here if you still need them: %s.', 'site-switchboard' ), implode( ', ', $left ) );
 		}
 		return array(
 			'values' => $state['values'],
@@ -369,9 +369,9 @@ abstract class LegacySource implements Source {
 			$was_off  = in_array( $ability, $current_off, true );
 			$already += $was_off ? 1 : 0;
 			$items[]  = array(
-				'label' => $ability . ( ! empty( $provisional[ $ability ] ) ? ' ' . __( '(name provisional)', 'harbormaster' ) : '' ),
+				'label' => $ability . ( ! empty( $provisional[ $ability ] ) ? ' ' . __( '(name provisional)', 'site-switchboard' ) : '' ),
 				'from'  => self::onoff( ! $was_off ),
-				'to'    => __( 'off', 'harbormaster' ),
+				'to'    => __( 'off', 'site-switchboard' ),
 				'state' => $was_off ? 'same' : 'change',
 			);
 		}
@@ -379,7 +379,7 @@ abstract class LegacySource implements Source {
 		$bridge = $this->bridge_setting();
 		if ( null !== $bridge ) {
 			$items[] = array(
-				'label' => __( 'Abilities from other plugins', 'harbormaster' ),
+				'label' => __( 'Abilities from other plugins', 'site-switchboard' ),
 				'from'  => self::onoff( Settings::get( 'bridge_public_abilities' ) ),
 				'to'    => self::onoff( $bridge ),
 				'state' => (bool) Settings::get( 'bridge_public_abilities' ) === $bridge ? 'same' : 'change',
@@ -464,7 +464,7 @@ abstract class LegacySource implements Source {
 		$notes = array();
 		if ( ! $streams ) {
 			/* translators: %s: plugin name */
-			$notes[] = sprintf( __( 'No %s history tables were found.', 'harbormaster' ), $this->label() );
+			$notes[] = sprintf( __( 'No %s history tables were found.', 'site-switchboard' ), $this->label() );
 		} else {
 			$notes = $this->history_notes();
 		}
@@ -512,7 +512,7 @@ abstract class LegacySource implements Source {
 		if ( $values && ! $report->dry_run ) {
 			Settings::update( $values );
 		}
-		$report->set_section( Plan::SECTION_SETTINGS, __( 'Settings', 'harbormaster' ), count( $values ), $same, true );
+		$report->set_section( Plan::SECTION_SETTINGS, __( 'Settings', 'site-switchboard' ), count( $values ), $same, true );
 	}
 
 	private function run_tools( Plan $plan, Report $report ): void {
@@ -533,7 +533,7 @@ abstract class LegacySource implements Source {
 			}
 			Settings::update( $values );
 		}
-		$report->set_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'harbormaster' ), $changed, count( $disable ) - count( $added ), true );
+		$report->set_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'site-switchboard' ), $changed, count( $disable ) - count( $added ), true );
 	}
 
 	/**
@@ -545,7 +545,7 @@ abstract class LegacySource implements Source {
 		$notes   = array();
 
 		if ( $report->dry_run ) {
-			$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'harbormaster' ), (int) ( $counts['activity_to_import'] ?? 0 ) + (int) ( $counts['changes_to_import'] ?? 0 ), (int) ( $counts['activity_too_old'] ?? 0 ), false, $notes );
+			$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'site-switchboard' ), (int) ( $counts['activity_to_import'] ?? 0 ) + (int) ( $counts['changes_to_import'] ?? 0 ), (int) ( $counts['activity_too_old'] ?? 0 ), false, $notes );
 			return;
 		}
 
@@ -569,9 +569,9 @@ abstract class LegacySource implements Source {
 		}
 
 		if ( ! $complete ) {
-			$notes[] = __( 'Stopped at the time limit. Run it again to continue where it left off.', 'harbormaster' );
+			$notes[] = __( 'Stopped at the time limit. Run it again to continue where it left off.', 'site-switchboard' );
 		}
-		$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'harbormaster' ), $imported, $skipped, $complete, $notes );
+		$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'site-switchboard' ), $imported, $skipped, $complete, $notes );
 	}
 
 	/**

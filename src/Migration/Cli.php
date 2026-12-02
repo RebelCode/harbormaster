@@ -2,12 +2,12 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Migration;
+namespace RebelCode\SiteSwitchboard\Migration;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Manage Harbormaster.
+ * Manage Site Switchboard.
  */
 final class Cli {
 
@@ -36,8 +36,8 @@ final class Cli {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp harbormaster migrate easy-mcp-ai --dry-run
-	 *     wp harbormaster migrate easy-mcp-ai --only=settings,tools
+	 *     wp site-switchboard migrate easy-mcp-ai --dry-run
+	 *     wp site-switchboard migrate easy-mcp-ai --only=settings,tools
 	 *
 	 * @param array<int,string>   $args
 	 * @param array<string,mixed> $assoc

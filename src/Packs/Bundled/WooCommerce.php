@@ -2,12 +2,12 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Packs\Bundled;
+namespace RebelCode\SiteSwitchboard\Packs\Bundled;
 
-use RebelCode\Harbormaster\Abilities\Posts;
-use RebelCode\Harbormaster\Abilities\Redact;
-use RebelCode\Harbormaster\Abilities\Support;
-use RebelCode\Harbormaster\Abilities\Write;
+use RebelCode\SiteSwitchboard\Abilities\Posts;
+use RebelCode\SiteSwitchboard\Abilities\Redact;
+use RebelCode\SiteSwitchboard\Abilities\Support;
+use RebelCode\SiteSwitchboard\Abilities\Write;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -74,9 +74,9 @@ final class WooCommerce {
 
 		return array(
 			'api_version' => 1,
-			'label'       => __( 'WooCommerce', 'harbormaster' ),
-			'version'     => HARBORMASTER_VERSION,
-			'description' => __( 'Products and variations, stock and prices, orders and refunds, customers, coupons, sales reports and store settings. Products, variations, prices, stock, order status, order notes and coupons can be changed; refunds always wait for the site owner\'s approval. Nothing is deleted.', 'harbormaster' ),
+			'label'       => __( 'WooCommerce', 'site-switchboard' ),
+			'version'     => SITE_SWITCHBOARD_VERSION,
+			'description' => __( 'Products and variations, stock and prices, orders and refunds, customers, coupons, sales reports and store settings. Products, variations, prices, stock, order status, order notes and coupons can be changed; refunds always wait for the site owner\'s approval. Nothing is deleted.', 'site-switchboard' ),
 			'requires'    => array(
 				'plugin' => array( 'woocommerce/woocommerce.php' ),
 				'name'   => 'WooCommerce',
@@ -86,7 +86,7 @@ final class WooCommerce {
 			'pii'         => self::PII,
 			'skills'      => array(
 				WooCommerceWrites::skill(),
-				__( 'Read a product with get-woo-product and pass its version as expected when you change its price, stock or status, so a change made by a person in the meantime is not overwritten. Prices are strings in the store currency. Variable products carry prices and stock on their variations: list them with list-woo-products and parent_id. Orders can be read and given notes; a note marked customer_note is emailed to the customer, so it waits for approval. Everything else here only reads: variations, categories and attributes, customers (personal data), coupons, order refunds, get-woo-sales-report (a bounded range, at most 366 days) and the store settings, shipping zone, tax rate and payment gateway tools. Gateway settings are never returned.', 'harbormaster' ),
+				__( 'Read a product with get-woo-product and pass its version as expected when you change its price, stock or status, so a change made by a person in the meantime is not overwritten. Prices are strings in the store currency. Variable products carry prices and stock on their variations: list them with list-woo-products and parent_id. Orders can be read and given notes; a note marked customer_note is emailed to the customer, so it waits for approval. Everything else here only reads: variations, categories and attributes, customers (personal data), coupons, order refunds, get-woo-sales-report (a bounded range, at most 366 days) and the store settings, shipping zone, tax rate and payment gateway tools. Gateway settings are never returned.', 'site-switchboard' ),
 			),
 			'restore'     => array(
 				'woo_product' => array(
@@ -115,8 +115,8 @@ final class WooCommerce {
 			'abilities'   => array_merge(
 				array(
 					'list-woo-products'         => array(
-						'label'       => __( 'List WooCommerce products', 'harbormaster' ),
-						'description' => __( 'List products with price, stock and status. Filter by status, stock_status, a search term, SKU or category slug. Pass parent_id to list the variations of a variable product.', 'harbormaster' ),
+						'label'       => __( 'List WooCommerce products', 'site-switchboard' ),
+						'description' => __( 'List products with price, stock and status. Filter by status, stock_status, a search term, SKU or category slug. Pass parent_id to list the variations of a variable product.', 'site-switchboard' ),
 						'input'       => self::list_props(
 							array(
 								'status'       => array(
@@ -131,7 +131,7 @@ final class WooCommerce {
 								'sku'          => array( 'type' => 'string' ),
 								'category'     => array(
 									'type'        => 'string',
-									'description' => __( 'Product category slug.', 'harbormaster' ),
+									'description' => __( 'Product category slug.', 'site-switchboard' ),
 								),
 								'parent_id'    => $product_id,
 							)
@@ -142,8 +142,8 @@ final class WooCommerce {
 						'idempotent'  => true,
 					),
 					'get-woo-product'           => array(
-						'label'       => __( 'Get a WooCommerce product', 'harbormaster' ),
-						'description' => __( 'One product or variation with its prices, stock, status and a version to pass as expected when changing it.', 'harbormaster' ),
+						'label'       => __( 'Get a WooCommerce product', 'site-switchboard' ),
+						'description' => __( 'One product or variation with its prices, stock, status and a version to pass as expected when changing it.', 'site-switchboard' ),
 						'input'       => array( 'product_id' => $product_id ),
 						'required'    => array( 'product_id' ),
 						'execute'     => array( __CLASS__, 'get_product' ),
@@ -152,8 +152,8 @@ final class WooCommerce {
 						'idempotent'  => true,
 					),
 					'update-woo-product-price'  => array(
-						'label'       => __( 'Update a WooCommerce product price', 'harbormaster' ),
-						'description' => __( 'Set the regular price and, or, the sale price of a simple product or a variation. Prices are decimal strings in the store currency; an empty sale_price ends the sale. Variable products take their prices on their variations. Changing the price of a live product waits for the site owner\'s approval. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it.', 'harbormaster' ),
+						'label'       => __( 'Update a WooCommerce product price', 'site-switchboard' ),
+						'description' => __( 'Set the regular price and, or, the sale price of a simple product or a variation. Prices are decimal strings in the store currency; an empty sale_price ends the sale. Variable products take their prices on their variations. Changing the price of a live product waits for the site owner\'s approval. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it.', 'site-switchboard' ),
 						'input'       => array(
 							'product_id'    => $product_id,
 							'regular_price' => array( 'type' => 'string' ),
@@ -169,8 +169,8 @@ final class WooCommerce {
 						'versioned'   => true,
 					),
 					'update-woo-product-stock'  => array(
-						'label'       => __( 'Update WooCommerce product stock', 'harbormaster' ),
-						'description' => __( 'Set the stock of a product or variation: manage_stock and stock_quantity when WooCommerce tracks the quantity, or stock_status when it does not. While stock is tracked the status follows the quantity. Changing the stock of a live product waits for the site owner\'s approval. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it.', 'harbormaster' ),
+						'label'       => __( 'Update WooCommerce product stock', 'site-switchboard' ),
+						'description' => __( 'Set the stock of a product or variation: manage_stock and stock_quantity when WooCommerce tracks the quantity, or stock_status when it does not. While stock is tracked the status follows the quantity. Changing the stock of a live product waits for the site owner\'s approval. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it.', 'site-switchboard' ),
 						'input'       => array(
 							'product_id'     => $product_id,
 							'manage_stock'   => array( 'type' => 'boolean' ),
@@ -197,8 +197,8 @@ final class WooCommerce {
 						'versioned'   => true,
 					),
 					'update-woo-product-status' => array(
-						'label'       => __( 'Update a WooCommerce product status', 'harbormaster' ),
-						'description' => __( 'Publish a product, move it back to draft or pending, or make it private. Publishing or unpublishing changes what shoppers see, so it can wait for the site owner\'s approval. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it.', 'harbormaster' ),
+						'label'       => __( 'Update a WooCommerce product status', 'site-switchboard' ),
+						'description' => __( 'Publish a product, move it back to draft or pending, or make it private. Publishing or unpublishing changes what shoppers see, so it can wait for the site owner\'s approval. Pass expected (the version from get-woo-product) to refuse the change if the product changed since you read it. The change is recorded and the site owner can undo it.', 'site-switchboard' ),
 						'input'       => array(
 							'product_id' => $product_id,
 							'status'     => array(
@@ -216,8 +216,8 @@ final class WooCommerce {
 						'versioned'   => true,
 					),
 					'list-woo-orders'           => array(
-						'label'       => __( 'List WooCommerce orders', 'harbormaster' ),
-						'description' => __( 'List orders, newest first, with status, total and date. Filter by status (without the wc- prefix) or customer_id.', 'harbormaster' ),
+						'label'       => __( 'List WooCommerce orders', 'site-switchboard' ),
+						'description' => __( 'List orders, newest first, with status, total and date. Filter by status (without the wc- prefix) or customer_id.', 'site-switchboard' ),
 						'input'       => self::list_props(
 							array(
 								'status'      => array( 'type' => 'string' ),
@@ -233,8 +233,8 @@ final class WooCommerce {
 						'idempotent'  => true,
 					),
 					'get-woo-order'             => array(
-						'label'       => __( 'Get a WooCommerce order', 'harbormaster' ),
-						'description' => __( 'One order with its items, totals, billing contact and notes, and a version to pass as expected when adding a note.', 'harbormaster' ),
+						'label'       => __( 'Get a WooCommerce order', 'site-switchboard' ),
+						'description' => __( 'One order with its items, totals, billing contact and notes, and a version to pass as expected when adding a note.', 'site-switchboard' ),
 						'input'       => array( 'order_id' => $order_id ),
 						'required'    => array( 'order_id' ),
 						'execute'     => array( __CLASS__, 'get_order' ),
@@ -243,8 +243,8 @@ final class WooCommerce {
 						'idempotent'  => true,
 					),
 					'add-woo-order-note'        => array(
-						'label'       => __( 'Add a WooCommerce order note', 'harbormaster' ),
-						'description' => __( 'Add a private note to an order. With customer_note set to true the note is emailed to the customer, so that waits for the site owner\'s approval. Pass expected (the version from get-woo-order) to refuse the note if the order changed since you read it. The note is recorded and the site owner can undo it.', 'harbormaster' ),
+						'label'       => __( 'Add a WooCommerce order note', 'site-switchboard' ),
+						'description' => __( 'Add a private note to an order. With customer_note set to true the note is emailed to the customer, so that waits for the site owner\'s approval. Pass expected (the version from get-woo-order) to refuse the note if the order changed since you read it. The note is recorded and the site owner can undo it.', 'site-switchboard' ),
 						'input'       => array(
 							'order_id'      => $order_id,
 							'note'          => array(
@@ -506,7 +506,7 @@ final class WooCommerce {
 		$direct  = '__return_false';
 		add_filter( 'woocommerce_mail_callback', $silence, PHP_INT_MAX );
 		add_filter( 'woocommerce_defer_transactional_emails', $direct, PHP_INT_MAX );
-		$done = $order->update_status( $status, __( 'Status restored by an undo in Harbormaster.', 'harbormaster' ), true );
+		$done = $order->update_status( $status, __( 'Status restored by an undo in Site Switchboard.', 'site-switchboard' ), true );
 		remove_filter( 'woocommerce_mail_callback', $silence, PHP_INT_MAX );
 		remove_filter( 'woocommerce_defer_transactional_emails', $direct, PHP_INT_MAX );
 		return $done;
@@ -527,7 +527,7 @@ final class WooCommerce {
 		}
 		if ( ! self::is_plain_decimal( $price ) ) {
 			/* translators: %s: field name */
-			return Support::error( 'bad_price', sprintf( __( '%s must be a non-negative number such as 19.99.', 'harbormaster' ), $name ) );
+			return Support::error( 'bad_price', sprintf( __( '%s must be a non-negative number such as 19.99.', 'site-switchboard' ), $name ) );
 		}
 		return (string) wc_format_decimal( $price );
 	}
@@ -578,10 +578,10 @@ final class WooCommerce {
 	 */
 	public static function price_setter( \WC_Product $product, array $input ) {
 		if ( ! array_key_exists( 'regular_price', $input ) && ! array_key_exists( 'sale_price', $input ) ) {
-			return Support::error( 'nothing_to_change', __( 'Pass regular_price or sale_price.', 'harbormaster' ) );
+			return Support::error( 'nothing_to_change', __( 'Pass regular_price or sale_price.', 'site-switchboard' ) );
 		}
 		if ( $product->is_type( 'variable' ) || $product->is_type( 'grouped' ) ) {
-			return Support::error( 'price_on_variations', __( 'This product takes its price from its variations or children. Change the price on those.', 'harbormaster' ), 409 );
+			return Support::error( 'price_on_variations', __( 'This product takes its price from its variations or children. Change the price on those.', 'site-switchboard' ), 409 );
 		}
 
 		$regular = $product->get_regular_price( 'edit' );
@@ -599,7 +599,7 @@ final class WooCommerce {
 			}
 		}
 		if ( '' !== (string) $sale && (float) $sale >= (float) $regular ) {
-			return Support::error( 'bad_price', __( 'The sale price must be lower than the regular price.', 'harbormaster' ) );
+			return Support::error( 'bad_price', __( 'The sale price must be lower than the regular price.', 'site-switchboard' ) );
 		}
 
 		return static function ( \WC_Product $product ) use ( $input, $regular, $sale ): void {
@@ -646,21 +646,21 @@ final class WooCommerce {
 	public static function stock_setter( \WC_Product $product, array $input ) {
 		$keys = array( 'manage_stock', 'stock_quantity', 'stock_status', 'backorders' );
 		if ( ! array_intersect( $keys, array_keys( $input ) ) ) {
-			return Support::error( 'nothing_to_change', __( 'Pass at least one stock field.', 'harbormaster' ) );
+			return Support::error( 'nothing_to_change', __( 'Pass at least one stock field.', 'site-switchboard' ) );
 		}
 		if ( 'parent' === $product->get_manage_stock( 'edit' ) ) {
-			return Support::error( 'stock_on_parent', __( 'This variation takes its stock from its parent product. Change the parent.', 'harbormaster' ), 409 );
+			return Support::error( 'stock_on_parent', __( 'This variation takes its stock from its parent product. Change the parent.', 'site-switchboard' ), 409 );
 		}
 
 		$managed = array_key_exists( 'manage_stock', $input ) ? (bool) $input['manage_stock'] : (bool) $product->get_manage_stock( 'edit' );
 		if ( $managed && array_key_exists( 'stock_status', $input ) ) {
-			return Support::error( 'stock_status_derived', __( 'While stock is tracked, the stock status follows the quantity. Set stock_quantity instead, or turn manage_stock off.', 'harbormaster' ) );
+			return Support::error( 'stock_status_derived', __( 'While stock is tracked, the stock status follows the quantity. Set stock_quantity instead, or turn manage_stock off.', 'site-switchboard' ) );
 		}
 		if ( ! $managed && ( array_key_exists( 'stock_quantity', $input ) || array_key_exists( 'backorders', $input ) ) ) {
-			return Support::error( 'stock_not_tracked', __( 'Stock is not tracked for this product. Pass manage_stock as true to set a quantity or backorders.', 'harbormaster' ) );
+			return Support::error( 'stock_not_tracked', __( 'Stock is not tracked for this product. Pass manage_stock as true to set a quantity or backorders.', 'site-switchboard' ) );
 		}
 		if ( $managed && ! array_key_exists( 'stock_quantity', $input ) && ! $product->get_manage_stock( 'edit' ) ) {
-			return Support::error( 'stock_quantity_needed', __( 'Pass stock_quantity when turning stock tracking on.', 'harbormaster' ) );
+			return Support::error( 'stock_quantity_needed', __( 'Pass stock_quantity when turning stock tracking on.', 'site-switchboard' ) );
 		}
 
 		return static function ( \WC_Product $product ) use ( $input, $managed ): void {
@@ -714,7 +714,7 @@ final class WooCommerce {
 		}
 		$status = (string) ( $input['status'] ?? '' );
 		if ( ! in_array( $status, self::PRODUCT_STATUSES, true ) ) {
-			return Support::error( 'bad_value', __( 'status must be publish, draft, pending or private.', 'harbormaster' ) );
+			return Support::error( 'bad_value', __( 'status must be publish, draft, pending or private.', 'site-switchboard' ) );
 		}
 
 		return self::product_plan(
@@ -739,7 +739,7 @@ final class WooCommerce {
 		}
 		$note = trim( wp_kses_post( (string) ( $input['note'] ?? '' ) ) );
 		if ( '' === $note ) {
-			return Support::error( 'bad_value', __( 'The note is empty.', 'harbormaster' ) );
+			return Support::error( 'bad_value', __( 'The note is empty.', 'site-switchboard' ) );
 		}
 		$customer = ! empty( $input['customer_note'] );
 
@@ -760,7 +760,7 @@ final class WooCommerce {
 				$order   = self::order( $id );
 				$note_id = $order ? $order->add_order_note( $note, $customer ? 1 : 0, true ) : 0;
 				if ( ! $note_id ) {
-					return Support::error( 'note_failed', __( 'WooCommerce did not save the note.', 'harbormaster' ), 500 );
+					return Support::error( 'note_failed', __( 'WooCommerce did not save the note.', 'site-switchboard' ), 500 );
 				}
 				return array(
 					'order_id' => $id,

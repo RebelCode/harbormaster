@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Auth;
+namespace RebelCode\SiteSwitchboard\Auth;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -74,7 +74,7 @@ final class RedirectUri {
 		 *
 		 * @param array<int,string> $schemes
 		 */
-		$native = array_map( 'strtolower', array_filter( (array) apply_filters( 'harbormaster_oauth_native_schemes', self::NATIVE_SCHEMES ), 'is_string' ) );
+		$native = array_map( 'strtolower', array_filter( (array) apply_filters( 'site_switchboard_oauth_native_schemes', self::NATIVE_SCHEMES ), 'is_string' ) );
 		if ( in_array( $scheme, $native, true ) ) {
 			return true;
 		}

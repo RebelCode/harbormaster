@@ -2,11 +2,11 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Auth;
+namespace RebelCode\SiteSwitchboard\Auth;
 
-use RebelCode\Harbormaster\Abilities\RestRead;
-use RebelCode\Harbormaster\Profiles\Profiles;
-use RebelCode\Harbormaster\Server;
+use RebelCode\SiteSwitchboard\Abilities\RestRead;
+use RebelCode\SiteSwitchboard\Profiles\Profiles;
+use RebelCode\SiteSwitchboard\Server;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -29,8 +29,8 @@ final class BearerAuth {
 		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'restrict_to_mcp_route' ), 1, 3 );
 		add_filter( 'rest_post_dispatch', array( __CLASS__, 'add_challenge' ), 10, 3 );
 		add_filter( 'rest_exposed_cors_headers', array( __CLASS__, 'expose_headers' ) );
-		add_filter( 'harbormaster_context_client_id', array( __CLASS__, 'context_client_id' ), 10, 1 );
-		add_filter( 'harbormaster_transport_capability', array( __CLASS__, 'transport_capability' ), 999 );
+		add_filter( 'site_switchboard_context_client_id', array( __CLASS__, 'context_client_id' ), 10, 1 );
+		add_filter( 'site_switchboard_transport_capability', array( __CLASS__, 'transport_capability' ), 999 );
 	}
 
 	/**
@@ -78,7 +78,7 @@ final class BearerAuth {
 		if ( null === $profile ) {
 			return self::fail( 'The connection this token belongs to was revoked.' );
 		}
-		$capability = 'legacy' === $profile['origin'] ? (string) apply_filters( 'harbormaster_transport_capability', 'manage_options' ) : 'read';
+		$capability = 'legacy' === $profile['origin'] ? (string) apply_filters( 'site_switchboard_transport_capability', 'manage_options' ) : 'read';
 		if ( ! user_can( $user, $capability ) ) {
 			return self::fail( 'The user who authorized this token can no longer connect agents.' );
 		}
@@ -128,7 +128,7 @@ final class BearerAuth {
 			return true;
 		}
 		if ( '' !== self::$error ) {
-			return new \WP_Error( 'harbormaster_invalid_token', self::$error, array( 'status' => 401 ) );
+			return new \WP_Error( 'site_switchboard_invalid_token', self::$error, array( 'status' => 401 ) );
 		}
 		return $result;
 	}
@@ -252,7 +252,7 @@ final class BearerAuth {
 		if ( null === self::$token || Server::is_server_route( (string) $request->get_route() ) || RestRead::is_own_dispatch( $request ) ) {
 			return $result;
 		}
-		return new \WP_Error( 'harbormaster_wrong_audience', __( 'This access token only works on the MCP endpoint.', 'harbormaster' ), array( 'status' => 401 ) );
+		return new \WP_Error( 'site_switchboard_wrong_audience', __( 'This access token only works on the MCP endpoint.', 'site-switchboard' ), array( 'status' => 401 ) );
 	}
 
 	public static function is_mcp_request(): bool {

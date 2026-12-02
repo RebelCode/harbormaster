@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Abilities;
+namespace RebelCode\SiteSwitchboard\Abilities;
 
-use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\SiteSwitchboard\Safety\Journal;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -17,14 +17,14 @@ final class Posts {
 	public static function register(): void {
 		$type = array(
 			'type'        => 'string',
-			'description' => __( 'Post type slug. Default "post"; use "page" for pages or any custom post type that shows in the dashboard.', 'harbormaster' ),
+			'description' => __( 'Post type slug. Default "post"; use "page" for pages or any custom post type that shows in the dashboard.', 'site-switchboard' ),
 		);
 
 		Support::register(
 			'list-posts',
 			array(
-				'label'       => __( 'List posts', 'harbormaster' ),
-				'description' => __( 'List posts, pages or any public post type. Returns id, title, status, date and link by default; pass fields for more (slug, excerpt, content, author, modified, version, parent, meta, terms).', 'harbormaster' ),
+				'label'       => __( 'List posts', 'site-switchboard' ),
+				'description' => __( 'List posts, pages or any public post type. Returns id, title, status, date and link by default; pass fields for more (slug, excerpt, content, author, modified, version, parent, meta, terms).', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => Support::with_list_props(
 					array(
@@ -55,8 +55,8 @@ final class Posts {
 		Support::register(
 			'get-post',
 			array(
-				'label'       => __( 'Get post', 'harbormaster' ),
-				'description' => __( 'Get one post or page by ID. Returns the compact fields plus content and version unless you pass fields. Pass the version back as expected when you update the post.', 'harbormaster' ),
+				'label'       => __( 'Get post', 'site-switchboard' ),
+				'description' => __( 'Get one post or page by ID. Returns the compact fields plus content and version unless you pass fields. Pass the version back as expected when you update the post.', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'post_id' => array(
@@ -76,8 +76,8 @@ final class Posts {
 		Support::register(
 			'create-post',
 			array(
-				'label'       => __( 'Create post', 'harbormaster' ),
-				'description' => __( 'Create a post or page. It is saved as a draft unless you pass status explicitly. Publishing is a destructive action and may wait for the site owner\'s approval.', 'harbormaster' ),
+				'label'       => __( 'Create post', 'site-switchboard' ),
+				'description' => __( 'Create a post or page. It is saved as a draft unless you pass status explicitly. Publishing is a destructive action and may wait for the site owner\'s approval.', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'post_type' => $type,
@@ -89,12 +89,12 @@ final class Posts {
 					'status'    => array(
 						'type'        => 'string',
 						'enum'        => array( 'draft', 'pending', 'private', 'publish' ),
-						'description' => __( 'Defaults to draft.', 'harbormaster' ),
+						'description' => __( 'Defaults to draft.', 'site-switchboard' ),
 					),
 					'meta'      => array( 'type' => 'object' ),
 					'terms'     => array(
 						'type'        => 'object',
-						'description' => __( 'Taxonomy slug mapped to a list of term IDs.', 'harbormaster' ),
+						'description' => __( 'Taxonomy slug mapped to a list of term IDs.', 'site-switchboard' ),
 					),
 				),
 				'exec'        => array( __CLASS__, 'create_post' ),
@@ -106,8 +106,8 @@ final class Posts {
 		Support::register(
 			'trash-post',
 			array(
-				'label'       => __( 'Trash post', 'harbormaster' ),
-				'description' => __( 'Move a post or page to the trash. It can be brought back with restore-post.', 'harbormaster' ),
+				'label'       => __( 'Trash post', 'site-switchboard' ),
+				'description' => __( 'Move a post or page to the trash. It can be brought back with restore-post.', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'post_id'   => array(
@@ -128,8 +128,8 @@ final class Posts {
 		Support::register(
 			'restore-post',
 			array(
-				'label'       => __( 'Restore post', 'harbormaster' ),
-				'description' => __( 'Bring a trashed post or page back. WordPress restores it as a draft.', 'harbormaster' ),
+				'label'       => __( 'Restore post', 'site-switchboard' ),
+				'description' => __( 'Bring a trashed post or page back. WordPress restores it as a draft.', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'post_id'   => array(
@@ -154,7 +154,7 @@ final class Posts {
 	public static function post_type( array $input ) {
 		$slug = isset( $input['post_type'] ) ? sanitize_key( (string) $input['post_type'] ) : 'post';
 		if ( ! post_type_exists( $slug ) || ! self::type_allowed( $slug ) ) {
-			return Support::error( 'bad_post_type', __( 'That post type is not available.', 'harbormaster' ) );
+			return Support::error( 'bad_post_type', __( 'That post type is not available.', 'site-switchboard' ) );
 		}
 		return $slug;
 	}
@@ -185,7 +185,7 @@ final class Posts {
 		 *
 		 * @param array<int,string> $types
 		 */
-		return in_array( $type, (array) apply_filters( 'harbormaster_private_post_types', array() ), true );
+		return in_array( $type, (array) apply_filters( 'site_switchboard_private_post_types', array() ), true );
 	}
 
 	/**
@@ -497,7 +497,7 @@ final class Posts {
 			return Support::not_found( 'post' );
 		}
 		if ( isset( $input['post_type'] ) && sanitize_key( (string) $input['post_type'] ) !== $post->post_type ) {
-			return Support::error( 'wrong_post_type', __( 'That post is a different post type.', 'harbormaster' ) );
+			return Support::error( 'wrong_post_type', __( 'That post is a different post type.', 'site-switchboard' ) );
 		}
 		return $post;
 	}
@@ -513,9 +513,9 @@ final class Posts {
 			return $post;
 		}
 		if ( 'trash' === $post->post_status ) {
-			return Support::error( 'already_trashed', __( 'That post is already in the trash.', 'harbormaster' ), 409 );
+			return Support::error( 'already_trashed', __( 'That post is already in the trash.', 'site-switchboard' ), 409 );
 		}
-		return self::move( $post, 'trash-post', $input, true, 'wp_trash_post', 'trash_failed', __( 'The post could not be trashed.', 'harbormaster' ) );
+		return self::move( $post, 'trash-post', $input, true, 'wp_trash_post', 'trash_failed', __( 'The post could not be trashed.', 'site-switchboard' ) );
 	}
 
 	/**
@@ -529,9 +529,9 @@ final class Posts {
 			return $post;
 		}
 		if ( 'trash' !== $post->post_status ) {
-			return Support::error( 'not_trashed', __( 'That post is not in the trash.', 'harbormaster' ), 409 );
+			return Support::error( 'not_trashed', __( 'That post is not in the trash.', 'site-switchboard' ), 409 );
 		}
-		return self::move( $post, 'restore-post', $input, false, 'wp_untrash_post', 'restore_failed', __( 'The post could not be restored.', 'harbormaster' ) );
+		return self::move( $post, 'restore-post', $input, false, 'wp_untrash_post', 'restore_failed', __( 'The post could not be restored.', 'site-switchboard' ) );
 	}
 
 	/**

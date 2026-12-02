@@ -1,19 +1,19 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Auth\AppPasswordAuth;
-use RebelCode\Harbormaster\Auth\BearerAuth;
-use RebelCode\Harbormaster\Auth\RoleCeiling;
-use RebelCode\Harbormaster\Doctor\AppPassword;
-use RebelCode\Harbormaster\Lifecycle;
-use RebelCode\Harbormaster\Profiles\Admin;
-use RebelCode\Harbormaster\Profiles\Presets;
-use RebelCode\Harbormaster\Profiles\Profiles;
-use RebelCode\Harbormaster\Profiles\Repository;
-use RebelCode\Harbormaster\Profiles\Upgrade;
-use RebelCode\Harbormaster\Safety\Context;
-use RebelCode\Harbormaster\Server;
+use RebelCode\SiteSwitchboard\Auth\AppPasswordAuth;
+use RebelCode\SiteSwitchboard\Auth\BearerAuth;
+use RebelCode\SiteSwitchboard\Auth\RoleCeiling;
+use RebelCode\SiteSwitchboard\Doctor\AppPassword;
+use RebelCode\SiteSwitchboard\Lifecycle;
+use RebelCode\SiteSwitchboard\Profiles\Admin;
+use RebelCode\SiteSwitchboard\Profiles\Presets;
+use RebelCode\SiteSwitchboard\Profiles\Profiles;
+use RebelCode\SiteSwitchboard\Profiles\Repository;
+use RebelCode\SiteSwitchboard\Profiles\Upgrade;
+use RebelCode\SiteSwitchboard\Safety\Context;
+use RebelCode\SiteSwitchboard\Server;
 
 class Test_Auth_Hardening extends TestCase {
 
@@ -39,7 +39,7 @@ class Test_Auth_Hardening extends TestCase {
 		parent::tear_down();
 	}
 
-	private function sign_in( int $user_id, string $password, string $path = '/wp-json/harbormaster/mcp' ): int {
+	private function sign_in( int $user_id, string $password, string $path = '/wp-json/site-switchboard/mcp' ): int {
 		AppPasswordAuth::reset();
 		$GLOBALS['wp_rest_application_password_uuid'] = null;
 		$_SERVER['PHP_AUTH_USER'] = get_userdata( $user_id )->user_login;
@@ -76,7 +76,7 @@ class Test_Auth_Hardening extends TestCase {
 	}
 
 	private function network_activate( bool $on ): void {
-		$plugin = plugin_basename( HARBORMASTER_FILE );
+		$plugin = plugin_basename( SITE_SWITCHBOARD_FILE );
 		$active = (array) get_site_option( 'active_sitewide_plugins', array() );
 		if ( $on ) {
 			$active[ $plugin ] = time();
@@ -88,9 +88,9 @@ class Test_Auth_Hardening extends TestCase {
 
 	private function save_profile_form( int $user_id ): string {
 		$_POST                = array(
-			'action'         => 'harbormaster_profile_save',
+			'action'         => 'site_switchboard_profile_save',
 			'profile_id'     => '0',
-			'_wpnonce'       => wp_create_nonce( 'harbormaster_profile_save_0' ),
+			'_wpnonce'       => wp_create_nonce( 'site_switchboard_profile_save_0' ),
 			'name'           => 'Issued here',
 			'preset'         => Presets::FULL,
 			'ceiling_role'   => 'editor',
@@ -123,7 +123,7 @@ class Test_Auth_Hardening extends TestCase {
 		$this->network_activate( false );
 		$refused = AppPassword::create( wp_create_nonce( AppPassword::NONCE ), 'preset:read-only' );
 		$this->assertWPError( $refused );
-		$this->assertSame( 'harbormaster_network_password', $refused->get_error_code() );
+		$this->assertSame( 'site_switchboard_network_password', $refused->get_error_code() );
 		$this->assertStringContainsString( 'OAuth', $refused->get_error_message() );
 		$this->assertStringContainsString( 'network_password', $this->save_profile_form( $this->admin_id ) );
 		$this->assertSame( array(), $this->uuids( $this->admin_id ) );
@@ -143,7 +143,7 @@ class Test_Auth_Hardening extends TestCase {
 		$this->network_activate( false );
 		$result = Lifecycle::health_test();
 		$this->assertSame( 'recommended', $result['status'] );
-		$this->assertStringContainsString( get_userdata( $this->admin_id )->user_login . ': Harbormaster', $result['description'] );
+		$this->assertStringContainsString( get_userdata( $this->admin_id )->user_login . ': Site Switchboard', $result['description'] );
 		$this->assertNotEmpty( $created['password'] );
 
 		$this->network_activate( true );
@@ -154,9 +154,9 @@ class Test_Auth_Hardening extends TestCase {
 	/* H3 */
 
 	public function test_issuing_needs_the_right_to_edit_the_target_user(): void {
-		$manager_role = add_role( 'harbormaster_site_manager', 'Site manager', array( 'read' => true, 'manage_options' => true ) );
+		$manager_role = add_role( 'site_switchboard_site_manager', 'Site manager', array( 'read' => true, 'manage_options' => true ) );
 		$this->assertNotNull( $manager_role );
-		$manager = self::factory()->user->create( array( 'role' => 'harbormaster_site_manager' ) );
+		$manager = self::factory()->user->create( array( 'role' => 'site_switchboard_site_manager' ) );
 		wp_set_current_user( $manager );
 		if ( is_multisite() ) {
 			$this->network_activate( true );
@@ -164,7 +164,7 @@ class Test_Auth_Hardening extends TestCase {
 
 		$forbidden = AppPassword::may_issue( get_userdata( $this->admin_id ) );
 		$this->assertWPError( $forbidden );
-		$this->assertSame( 'harbormaster_forbidden', $forbidden->get_error_code() );
+		$this->assertSame( 'site_switchboard_forbidden', $forbidden->get_error_code() );
 		$this->assertStringContainsString( 'password_forbidden', $this->save_profile_form( $this->admin_id ) );
 		$this->assertSame( array(), $this->uuids( $this->admin_id ) );
 		$this->assertTrue( AppPassword::may_issue( get_userdata( $manager ) ), 'control: for themselves' );
@@ -172,7 +172,7 @@ class Test_Auth_Hardening extends TestCase {
 		wp_set_current_user( $this->admin_id );
 		$this->grant_network_power();
 		$this->assertTrue( AppPassword::may_issue( get_userdata( $manager ) ), 'control: someone who may edit users' );
-		remove_role( 'harbormaster_site_manager' );
+		remove_role( 'site_switchboard_site_manager' );
 		if ( is_multisite() ) {
 			$this->network_activate( false );
 		}
@@ -237,9 +237,9 @@ class Test_Auth_Hardening extends TestCase {
 		$other = self::factory()->user->create( array( 'role' => 'editor' ) );
 
 		switch_to_blog( $site_b );
-		\RebelCode\Harbormaster\Schema::install();
+		\RebelCode\SiteSwitchboard\Schema::install();
 		global $wpdb;
-		$wpdb->query( 'DELETE FROM `' . \RebelCode\Harbormaster\Schema::table( 'profiles' ) . '`' );
+		$wpdb->query( 'DELETE FROM `' . \RebelCode\SiteSwitchboard\Schema::table( 'profiles' ) . '`' );
 		$on_b = 0;
 		while ( $on_b < $profile_id ) {
 			$on_b = Repository::create(
@@ -277,7 +277,7 @@ class Test_Auth_Hardening extends TestCase {
 		add_user_to_blog( $site_b, $this->admin_id, 'administrator' );
 
 		switch_to_blog( $site_b );
-		\RebelCode\Harbormaster\Schema::install();
+		\RebelCode\SiteSwitchboard\Schema::install();
 		$same_id = Repository::create(
 			array(
 				'name'    => 'Unrelated profile on site B',
@@ -304,7 +304,7 @@ class Test_Auth_Hardening extends TestCase {
 		list( $gone_profile ) = $this->issued( $this->admin_id );
 		list( $revoked_profile ) = $this->issued( $this->admin_id );
 		list( , $own ) = \WP_Application_Passwords::create_new_application_password( $this->admin_id, array( 'name' => 'their own' ) );
-		$wpdb->delete( \RebelCode\Harbormaster\Schema::table( 'profiles' ), array( 'id' => $gone_profile ) );
+		$wpdb->delete( \RebelCode\SiteSwitchboard\Schema::table( 'profiles' ), array( 'id' => $gone_profile ) );
 		Repository::set_status( $revoked_profile, Repository::STATUS_REVOKED );
 		$this->assertCount( 4, $this->uuids( $this->admin_id ) );
 
@@ -316,7 +316,7 @@ class Test_Auth_Hardening extends TestCase {
 		$this->assertCount( 2, $left );
 		$this->assertContains( $own['uuid'], $left );
 		$this->assertSame( array( $kept_profile ), array_values( AppPasswordAuth::profile_map( $this->admin_id ) ) );
-		$this->assertSame( HARBORMASTER_VERSION, get_option( Lifecycle::SWEPT_OPTION ) );
+		$this->assertSame( SITE_SWITCHBOARD_VERSION, get_option( Lifecycle::SWEPT_OPTION ) );
 		$this->assertSame( array(), Lifecycle::orphaned_passwords() );
 		if ( ! is_multisite() ) {
 			$this->assertSame( 'good', Lifecycle::health_test()['status'] );
@@ -345,16 +345,16 @@ class Test_Auth_Hardening extends TestCase {
 		$this->assertSame( array( $own['uuid'] ), $this->uuids( $this->admin_id ) );
 		$this->assertSame( array(), $this->uuids( $editor ) );
 		$this->assertSame( array(), AppPasswordAuth::entries( $this->admin_id ) );
-		$this->assertSame( HARBORMASTER_VERSION, get_option( Lifecycle::SWEPT_OPTION ) );
+		$this->assertSame( SITE_SWITCHBOARD_VERSION, get_option( Lifecycle::SWEPT_OPTION ) );
 	}
 
 	public function test_the_sweep_runs_once_per_version(): void {
 		list( $profile_id ) = $this->issued( $this->admin_id );
-		update_option( Lifecycle::SWEPT_OPTION, HARBORMASTER_VERSION );
+		update_option( Lifecycle::SWEPT_OPTION, SITE_SWITCHBOARD_VERSION );
 		Repository::set_status( $profile_id, Repository::STATUS_REVOKED );
 		Lifecycle::maybe_sweep();
 		$this->assertCount( 1, $this->uuids( $this->admin_id ), 'already swept for this version' );
-		$this->assertNotFalse( has_action( 'harbormaster_schema_install', array( Lifecycle::class, 'sweep' ) ), 'activation runs it through the schema install' );
+		$this->assertNotFalse( has_action( 'site_switchboard_schema_install', array( Lifecycle::class, 'sweep' ) ), 'activation runs it through the schema install' );
 	}
 
 	/* Password change */
@@ -404,7 +404,7 @@ class Test_Auth_Hardening extends TestCase {
 	/* Context fail-closed */
 
 	public function test_the_transport_refuses_a_dispatched_request_with_no_context(): void {
-		$request = new \WP_REST_Request( 'POST', '/HARBORMASTER/mcp' );
+		$request = new \WP_REST_Request( 'POST', '/SITE-SWITCHBOARD/mcp' );
 		Context::set( null );
 		$this->assertFalse( Server::transport_permission_check( $request ) );
 		Context::on_rest_request( null, array(), $request );
@@ -416,15 +416,15 @@ class Test_Auth_Hardening extends TestCase {
 
 	public function test_the_dispatched_route_is_read_the_way_wordpress_reads_it(): void {
 		$cases = array(
-			array( '/wp-json/harbormaster/mcp', array(), array(), '/harbormaster/mcp' ),
-			array( '/wp-json/harbormaster/mcp/', array(), array(), '/harbormaster/mcp' ),
-			array( '/sample-page/?rest_route=/harbormaster/mcp', array( 'rest_route' => '/harbormaster/mcp' ), array(), '/harbormaster/mcp' ),
-			array( '/', array(), array( 'rest_route' => '/harbormaster/mcp' ), '/harbormaster/mcp' ),
-			array( '/wp-json/harbormaster/mcp', array(), array( 'rest_route' => '/wp/v2/users' ), '/wp/v2/users' ),
+			array( '/wp-json/site-switchboard/mcp', array(), array(), '/site-switchboard/mcp' ),
+			array( '/wp-json/site-switchboard/mcp/', array(), array(), '/site-switchboard/mcp' ),
+			array( '/sample-page/?rest_route=/site-switchboard/mcp', array( 'rest_route' => '/site-switchboard/mcp' ), array(), '/site-switchboard/mcp' ),
+			array( '/', array(), array( 'rest_route' => '/site-switchboard/mcp' ), '/site-switchboard/mcp' ),
+			array( '/wp-json/site-switchboard/mcp', array(), array( 'rest_route' => '/wp/v2/users' ), '/wp/v2/users' ),
 			array( '/?rest_route=/a', array( 'rest_route' => '/a' ), array( 'rest_route' => '/b' ), '' ),
-			array( '/wp-admin/admin-ajax.php', array(), array( 'rest_route' => '/harbormaster/mcp' ), '' ),
-			array( '/wp-login.php?rest_route=/harbormaster/mcp', array( 'rest_route' => '/harbormaster/mcp' ), array(), '' ),
-			array( '/index.php?rest_route=/harbormaster/mcp', array( 'rest_route' => '/harbormaster/mcp' ), array(), '/harbormaster/mcp' ),
+			array( '/wp-admin/admin-ajax.php', array(), array( 'rest_route' => '/site-switchboard/mcp' ), '' ),
+			array( '/wp-login.php?rest_route=/site-switchboard/mcp', array( 'rest_route' => '/site-switchboard/mcp' ), array(), '' ),
+			array( '/index.php?rest_route=/site-switchboard/mcp', array( 'rest_route' => '/site-switchboard/mcp' ), array(), '/site-switchboard/mcp' ),
 		);
 		foreach ( $cases as $case ) {
 			list( $uri, $get, $post, $expected ) = $case;

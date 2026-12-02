@@ -2,13 +2,13 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Migration\Sources;
+namespace RebelCode\SiteSwitchboard\Migration\Sources;
 
-use RebelCode\Harbormaster\Abilities\Registry as Abilities;
-use RebelCode\Harbormaster\Migration\Scrub;
-use RebelCode\Harbormaster\Migration\Source;
-use RebelCode\Harbormaster\Migration\Sources\Support\SourceKit;
-use RebelCode\Harbormaster\Server;
+use RebelCode\SiteSwitchboard\Abilities\Registry as Abilities;
+use RebelCode\SiteSwitchboard\Migration\Scrub;
+use RebelCode\SiteSwitchboard\Migration\Source;
+use RebelCode\SiteSwitchboard\Migration\Sources\Support\SourceKit;
+use RebelCode\SiteSwitchboard\Server;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -56,14 +56,14 @@ final class AgentAbilitiesForMcp implements Source {
 		if ( self::truthy( $this->option( 'aafm_pause_all' ) ) ) {
 			$candidates[] = array(
 				'key'   => 'kill_switch',
-				'label' => __( 'Kill switch', 'harbormaster' ),
+				'label' => __( 'Kill switch', 'site-switchboard' ),
 				'value' => true,
 			);
 		}
 		if ( self::truthy( $this->option( 'aafm_read_only_mode' ) ) ) {
 			$candidates[] = array(
 				'key'   => 'read_only_mode',
-				'label' => __( 'Read-only mode', 'harbormaster' ),
+				'label' => __( 'Read-only mode', 'site-switchboard' ),
 				'value' => true,
 			);
 		}
@@ -72,7 +72,7 @@ final class AgentAbilitiesForMcp implements Source {
 		if ( is_numeric( $rate ) && (int) $rate >= 1 && (int) $rate <= 1000 ) {
 			$candidates[] = array(
 				'key'   => 'calls_per_minute',
-				'label' => __( 'Calls per minute', 'harbormaster' ),
+				'label' => __( 'Calls per minute', 'site-switchboard' ),
 				'value' => (int) $rate,
 			);
 		}
@@ -81,7 +81,7 @@ final class AgentAbilitiesForMcp implements Source {
 		if ( is_numeric( $retention ) && (int) $retention >= 1 && (int) $retention <= 365 ) {
 			$candidates[] = array(
 				'key'   => 'audit_retention_days',
-				'label' => __( 'Audit log retention (days)', 'harbormaster' ),
+				'label' => __( 'Audit log retention (days)', 'site-switchboard' ),
 				'value' => (int) $retention,
 			);
 		}
@@ -100,7 +100,7 @@ final class AgentAbilitiesForMcp implements Source {
 			return array();
 		}
 		/* translators: %s: comma-separated list of setting names */
-		return array( sprintf( __( 'Not carried over, set up again here if you still need them: %s.', 'harbormaster' ), implode( ', ', $left ) ) );
+		return array( sprintf( __( 'Not carried over, set up again here if you still need them: %s.', 'site-switchboard' ), implode( ', ', $left ) ) );
 	}
 
 	/**
@@ -126,7 +126,7 @@ final class AgentAbilitiesForMcp implements Source {
 
 	protected function tool_notes(): array {
 		if ( ! self::string_list( $this->option( 'aafm_enabled_abilities' ) ) ) {
-			return array( __( 'Agent Abilities for MCP has no abilities switched on, so none are switched off here.', 'harbormaster' ) );
+			return array( __( 'Agent Abilities for MCP has no abilities switched on, so none are switched off here.', 'site-switchboard' ) );
 		}
 		return array();
 	}
@@ -144,7 +144,7 @@ final class AgentAbilitiesForMcp implements Source {
 			return array(
 				'bridge'  => false,
 				'disable' => array(),
-				'notes'   => array( __( 'Agent Abilities for MCP exposed no abilities from other plugins, so bridging them is switched off here.', 'harbormaster' ) ),
+				'notes'   => array( __( 'Agent Abilities for MCP exposed no abilities from other plugins, so bridging them is switched off here.', 'site-switchboard' ) ),
 			);
 		}
 
@@ -171,11 +171,11 @@ final class AgentAbilitiesForMcp implements Source {
 		$missing = array_values( array_diff( $allowed, array_keys( $seen ) ) );
 		if ( $missing ) {
 			/* translators: %d: number of abilities */
-			$notes[] = sprintf( _n( '%d allowed ability is not registered right now. Abilities other plugins add later are bridged unless you switch them off under Tools.', '%d allowed abilities are not registered right now. Abilities other plugins add later are bridged unless you switch them off under Tools.', count( $missing ), 'harbormaster' ), count( $missing ) );
+			$notes[] = sprintf( _n( '%d allowed ability is not registered right now. Abilities other plugins add later are bridged unless you switch them off under Tools.', '%d allowed abilities are not registered right now. Abilities other plugins add later are bridged unless you switch them off under Tools.', count( $missing ), 'site-switchboard' ), count( $missing ) );
 		}
 		if ( $unbridged ) {
 			/* translators: %s: comma-separated ability names */
-			$notes[] = sprintf( __( 'Not offered to MCP clients by their own plugin, so they stay unavailable: %s.', 'harbormaster' ), implode( ', ', $unbridged ) );
+			$notes[] = sprintf( __( 'Not offered to MCP clients by their own plugin, so they stay unavailable: %s.', 'site-switchboard' ), implode( ', ', $unbridged ) );
 		}
 		return array(
 			'bridge'  => true,
@@ -232,7 +232,7 @@ final class AgentAbilitiesForMcp implements Source {
 
 	protected function plan_notes(): array {
 		return array(
-			__( 'OAuth clients and grants are never copied. They were issued by Agent Abilities for MCP, so each client connects again here. Application passwords on its agent user stay as they are until you revoke them from that user\'s profile.', 'harbormaster' ),
+			__( 'OAuth clients and grants are never copied. They were issued by Agent Abilities for MCP, so each client connects again here. Application passwords on its agent user stay as they are until you revoke them from that user\'s profile.', 'site-switchboard' ),
 		);
 	}
 }

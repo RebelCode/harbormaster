@@ -1,11 +1,11 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Packs\Packs;
-use RebelCode\Harbormaster\Safety\Audit;
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Packs\Packs;
+use RebelCode\SiteSwitchboard\Safety\Audit;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Settings;
 
 class Test_Packs_WooCommerce_Reads extends AbilitiesTestCase {
 
@@ -31,7 +31,7 @@ class Test_Packs_WooCommerce_Reads extends AbilitiesTestCase {
 		if ( ! class_exists( 'WooCommerce' ) ) {
 			$this->fail( 'WooCommerce must be installed in the test site for these tests.' );
 		}
-		if ( getenv( 'HARBORMASTER_WOO_HPOS' ) ) {
+		if ( getenv( 'SITE_SWITCHBOARD_WOO_HPOS' ) ) {
 			update_option( 'woocommerce_custom_orders_table_enabled', 'yes' );
 		}
 	}
@@ -180,9 +180,9 @@ class Test_Packs_WooCommerce_Reads extends AbilitiesTestCase {
 		$simple->save();
 		$list = $this->run_ability( 'list-woo-product-variations', array( 'product_id' => $simple->get_id() ) );
 		$this->assertWPError( $list );
-		$this->assertSame( 'harbormaster_not_variable', $list->get_error_code() );
-		$this->assertSame( 'harbormaster_not_found', $this->run_ability( 'list-woo-product-variations', array( 'product_id' => 999999 ) )->get_error_code() );
-		$this->assertSame( 'harbormaster_not_found', $this->run_ability( 'get-woo-product-variation', array( 'variation_id' => $simple->get_id() ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_not_variable', $list->get_error_code() );
+		$this->assertSame( 'site_switchboard_not_found', $this->run_ability( 'list-woo-product-variations', array( 'product_id' => 999999 ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_not_found', $this->run_ability( 'get-woo-product-variation', array( 'variation_id' => $simple->get_id() ) )->get_error_code() );
 		$this->assertWPError( $this->run_ability( 'list-woo-product-variations', array( 'product_id' => 0 ) ) );
 		$this->assertWPError( $this->run_ability( 'list-woo-product-variations', array( 'product_id' => $simple->get_id(), 'limit' => 101 ) ) );
 	}
@@ -215,7 +215,7 @@ class Test_Packs_WooCommerce_Reads extends AbilitiesTestCase {
 
 		$one = $this->assertOk( $this->run_ability( 'list-woo-product-attributes', array( 'attribute_id' => $attribute_id ) ) );
 		$this->assertEqualsCanonicalizing( array( 'Red', 'Blue' ), array_column( $one['terms']['items'], 'name' ) );
-		$this->assertSame( 'harbormaster_not_found', $this->run_ability( 'list-woo-product-attributes', array( 'attribute_id' => 999999 ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_not_found', $this->run_ability( 'list-woo-product-attributes', array( 'attribute_id' => 999999 ) )->get_error_code() );
 	}
 
 	public function test_customers_list_get_and_pii_is_masked_in_the_audit_log(): void {
@@ -239,8 +239,8 @@ class Test_Packs_WooCommerce_Reads extends AbilitiesTestCase {
 		$this->assertSame( '[redacted]', $one['shipping_address']['postcode'] );
 		$this->assertSame( 1, $one['order_count'] );
 
-		$this->assertSame( 'harbormaster_not_found', $this->run_ability( 'get-woo-customer', array( 'customer_id' => $admin ) )->get_error_code(), 'a non-customer account is not exposed' );
-		$this->assertSame( 'harbormaster_not_found', $this->run_ability( 'get-woo-customer', array( 'customer_id' => 999999 ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_not_found', $this->run_ability( 'get-woo-customer', array( 'customer_id' => $admin ) )->get_error_code(), 'a non-customer account is not exposed' );
+		$this->assertSame( 'site_switchboard_not_found', $this->run_ability( 'get-woo-customer', array( 'customer_id' => 999999 ) )->get_error_code() );
 
 		Audit::log( 'woo_customer_read', $one );
 		global $wpdb;
@@ -290,9 +290,9 @@ class Test_Packs_WooCommerce_Reads extends AbilitiesTestCase {
 		$by_code = $this->assertOk( $this->run_ability( 'get-woo-coupon', array( 'code' => 'spring10' ) ) );
 		$this->assertSame( $by_id['id'], $by_code['id'] );
 
-		$this->assertSame( 'harbormaster_missing_argument', $this->run_ability( 'get-woo-coupon', array() )->get_error_code() );
-		$this->assertSame( 'harbormaster_not_found', $this->run_ability( 'get-woo-coupon', array( 'code' => 'nope' ) )->get_error_code() );
-		$this->assertSame( 'harbormaster_not_found', $this->run_ability( 'get-woo-coupon', array( 'coupon_id' => $this->admin_id ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_missing_argument', $this->run_ability( 'get-woo-coupon', array() )->get_error_code() );
+		$this->assertSame( 'site_switchboard_not_found', $this->run_ability( 'get-woo-coupon', array( 'code' => 'nope' ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_not_found', $this->run_ability( 'get-woo-coupon', array( 'coupon_id' => $this->admin_id ) )->get_error_code() );
 
 		$audit = Audit::class;
 		$audit::log( 'woo_coupon_read', $by_id );
@@ -334,7 +334,7 @@ class Test_Packs_WooCommerce_Reads extends AbilitiesTestCase {
 		$this->assertSame( '20', $result['total_refunded'] );
 		$this->assertCount( 1, wc_get_order( $order->get_id() )->get_refunds(), 'reading created nothing' );
 
-		$this->assertSame( 'harbormaster_not_found', $this->run_ability( 'list-woo-order-refunds', array( 'order_id' => 999999 ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_not_found', $this->run_ability( 'list-woo-order-refunds', array( 'order_id' => 999999 ) )->get_error_code() );
 	}
 
 	public function test_sales_report_totals_buckets_refunds_and_top_products(): void {
@@ -404,13 +404,13 @@ class Test_Packs_WooCommerce_Reads extends AbilitiesTestCase {
 	}
 
 	public function test_sales_report_rejects_bad_ranges_and_dates(): void {
-		$this->assertSame( 'harbormaster_range_too_long', $this->run_ability( 'get-woo-sales-report', array( 'from' => '2025-01-01', 'to' => '2026-03-31' ) )->get_error_code() );
-		$this->assertSame( 'harbormaster_bad_range', $this->run_ability( 'get-woo-sales-report', array( 'from' => '2026-03-31', 'to' => '2026-03-01' ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_range_too_long', $this->run_ability( 'get-woo-sales-report', array( 'from' => '2025-01-01', 'to' => '2026-03-31' ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_bad_range', $this->run_ability( 'get-woo-sales-report', array( 'from' => '2026-03-31', 'to' => '2026-03-01' ) )->get_error_code() );
 		$this->assertWPError( $this->run_ability( 'get-woo-sales-report', array( 'from' => '2026-02-31', 'to' => '2026-03-01' ) ) );
 		$this->assertWPError( $this->run_ability( 'get-woo-sales-report', array( 'from' => 'yesterday', 'to' => '2026-03-01' ) ) );
 		$this->assertWPError( $this->run_ability( 'get-woo-sales-report', array( 'from' => '2026-03-01' ) ) );
 		$this->assertWPError( $this->run_ability( 'get-woo-sales-report', array( 'from' => '2026-03-01', 'to' => '2026-03-02', 'interval' => 'year' ) ) );
-		$this->assertSame( 'harbormaster_bad_status', $this->run_ability( 'get-woo-sales-report', array( 'from' => '2026-03-01', 'to' => '2026-03-02', 'status' => array( 'nonsense' ) ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_bad_status', $this->run_ability( 'get-woo-sales-report', array( 'from' => '2026-03-01', 'to' => '2026-03-02', 'status' => array( 'nonsense' ) ) )->get_error_code() );
 		$this->assertOk( $this->run_ability( 'get-woo-sales-report', array( 'from' => '2026-01-01', 'to' => '2026-12-31' ) ) );
 	}
 
@@ -468,7 +468,7 @@ class Test_Packs_WooCommerce_Reads extends AbilitiesTestCase {
 		$reduced = $this->assertOk( $this->run_ability( 'list-woo-tax-rates', array( 'tax_class' => 'reduced-rate' ) ) );
 		$this->assertSame( array( 'VAT reduced' ), array_column( $reduced['items'], 'name' ) );
 		$this->assertSame( '5.0000', $reduced['items'][0]['rate'] );
-		$this->assertSame( 'harbormaster_not_found', $this->run_ability( 'list-woo-tax-rates', array( 'tax_class' => 'unknown-class' ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_not_found', $this->run_ability( 'list-woo-tax-rates', array( 'tax_class' => 'unknown-class' ) )->get_error_code() );
 	}
 
 	public function test_gateways_expose_id_title_and_enabled_and_never_their_settings(): void {

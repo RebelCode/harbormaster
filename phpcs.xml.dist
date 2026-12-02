@@ -1,12 +1,12 @@
 <?xml version="1.0"?>
-<ruleset name="Harbormaster">
-	<description>Coding standards for Harbormaster.</description>
+<ruleset name="Site Switchboard">
+	<description>Coding standards for Site Switchboard.</description>
 
 	<file>.</file>
 	<exclude-pattern>*/vendor/*</exclude-pattern>
 	<exclude-pattern>*/tests/*</exclude-pattern>
 	<exclude-pattern>*/node_modules/*</exclude-pattern>
-	<exclude-pattern>*/harbormaster-build/*</exclude-pattern>
+	<exclude-pattern>*/site-switchboard-build/*</exclude-pattern>
 
 	<arg name="extensions" value="php"/>
 	<arg name="basepath" value="."/>
@@ -29,8 +29,8 @@
 	<rule ref="WordPress.NamingConventions.PrefixAllGlobals">
 		<properties>
 			<property name="prefixes" type="array">
-				<element value="harbormaster"/>
-				<element value="RebelCode\Harbormaster"/>
+				<element value="site-switchboard"/>
+				<element value="RebelCode\SiteSwitchboard"/>
 			</property>
 		</properties>
 	</rule>
@@ -63,7 +63,7 @@
 	<rule ref="WordPress.WP.I18n">
 		<properties>
 			<property name="text_domain" type="array">
-				<element value="harbormaster"/>
+				<element value="site-switchboard"/>
 			</property>
 		</properties>
 	</rule>

@@ -2,10 +2,10 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Safety;
+namespace RebelCode\SiteSwitchboard\Safety;
 
-use RebelCode\Harbormaster\Auth\Store;
-use RebelCode\Harbormaster\Schema;
+use RebelCode\SiteSwitchboard\Auth\Store;
+use RebelCode\SiteSwitchboard\Schema;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -22,7 +22,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Privacy {
 
-	public const ID = 'harbormaster';
+	public const ID = 'site-switchboard';
 
 	private const PAGE = 100;
 
@@ -85,7 +85,7 @@ final class Privacy {
 	public static function register_exporter( $exporters ): array {
 		$exporters             = (array) $exporters;
 		$exporters[ self::ID ] = array(
-			'exporter_friendly_name' => __( 'Harbormaster', 'harbormaster' ),
+			'exporter_friendly_name' => __( 'Site Switchboard', 'site-switchboard' ),
 			'callback'               => array( __CLASS__, 'export' ),
 		);
 		return $exporters;
@@ -98,7 +98,7 @@ final class Privacy {
 	public static function register_eraser( $erasers ): array {
 		$erasers             = (array) $erasers;
 		$erasers[ self::ID ] = array(
-			'eraser_friendly_name' => __( 'Harbormaster', 'harbormaster' ),
+			'eraser_friendly_name' => __( 'Site Switchboard', 'site-switchboard' ),
 			'callback'             => array( __CLASS__, 'erase' ),
 		);
 		return $erasers;
@@ -323,13 +323,13 @@ final class Privacy {
 	 */
 	private static function item( string $name, array $table, array $row, string $email ): array {
 		$labels = array(
-			'audit'        => __( 'Audit log entry', 'harbormaster' ),
-			'changes'      => __( 'Change made by an AI agent', 'harbormaster' ),
-			'approvals'      => __( 'Approval request', 'harbormaster' ),
-			'approval_links' => __( 'Approval email link', 'harbormaster' ),
-			'grants'       => __( 'Approval grant', 'harbormaster' ),
-			'oauth_grants' => __( 'App connection', 'harbormaster' ),
-			'oauth_codes'  => __( 'App authorization code', 'harbormaster' ),
+			'audit'        => __( 'Audit log entry', 'site-switchboard' ),
+			'changes'      => __( 'Change made by an AI agent', 'site-switchboard' ),
+			'approvals'      => __( 'Approval request', 'site-switchboard' ),
+			'approval_links' => __( 'Approval email link', 'site-switchboard' ),
+			'grants'       => __( 'Approval grant', 'site-switchboard' ),
+			'oauth_grants' => __( 'App connection', 'site-switchboard' ),
+			'oauth_codes'  => __( 'App authorization code', 'site-switchboard' ),
 		);
 		$time   = $table['time'] ?? 'created_at';
 		$when   = (string) $row[ $time ];
@@ -338,34 +338,34 @@ final class Privacy {
 		}
 		$data = array(
 			array(
-				'name'  => __( 'Record', 'harbormaster' ),
+				'name'  => __( 'Record', 'site-switchboard' ),
 				'value' => $labels[ $name ],
 			),
 			array(
-				'name'  => 'expires_at' === $time ? __( 'Expires (UTC)', 'harbormaster' ) : __( 'Date (UTC)', 'harbormaster' ),
+				'name'  => 'expires_at' === $time ? __( 'Expires (UTC)', 'site-switchboard' ) : __( 'Date (UTC)', 'site-switchboard' ),
 				'value' => $when,
 			),
 			array(
-				'name'  => in_array( $name, array( 'oauth_grants', 'oauth_codes' ), true ) ? __( 'App', 'harbormaster' ) : __( 'Action', 'harbormaster' ),
+				'name'  => in_array( $name, array( 'oauth_grants', 'oauth_codes' ), true ) ? __( 'App', 'site-switchboard' ) : __( 'Action', 'site-switchboard' ),
 				'value' => (string) $row[ $table['action'] ],
 			),
 		);
 		if ( 'changes' === $name ) {
 			$data[] = array(
-				'name'  => __( 'Object', 'harbormaster' ),
+				'name'  => __( 'Object', 'site-switchboard' ),
 				'value' => $row['object_type'] . ' ' . $row['object_id'],
 			);
 		}
 		if ( 'approvals' === $name ) {
 			$data[] = array(
-				'name'  => __( 'Status', 'harbormaster' ),
+				'name'  => __( 'Status', 'site-switchboard' ),
 				'value' => (string) $row['status'],
 			);
 		}
 		foreach ( $table['emails'] ?? array() as $column ) {
 			if ( 0 === strcasecmp( (string) $row[ $column ], $email ) ) {
 				$data[] = array(
-					'name'  => 'approval_links' === $name ? __( 'Sent to', 'harbormaster' ) : __( 'Decided by email', 'harbormaster' ),
+					'name'  => 'approval_links' === $name ? __( 'Sent to', 'site-switchboard' ) : __( 'Decided by email', 'site-switchboard' ),
 					'value' => (string) $row[ $column ],
 				);
 			}
@@ -381,7 +381,7 @@ final class Privacy {
 		}
 		return array(
 			'group_id'    => self::ID,
-			'group_label' => __( 'Harbormaster activity', 'harbormaster' ),
+			'group_label' => __( 'Site Switchboard activity', 'site-switchboard' ),
 			'item_id'     => self::ID . '-' . $name . '-' . (int) $row['id'],
 			'data'        => $data,
 		);

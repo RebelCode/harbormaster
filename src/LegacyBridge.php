@@ -2,12 +2,12 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster;
+namespace RebelCode\SiteSwitchboard;
 
-use RebelCode\Harbormaster\Profiles\Profiles;
-use RebelCode\Harbormaster\Safety\Context;
-use RebelCode\Harbormaster\ToolGate\Gate;
-use RebelCode\Harbormaster\ToolGate\SchemaNormalizer;
+use RebelCode\SiteSwitchboard\Profiles\Profiles;
+use RebelCode\SiteSwitchboard\Safety\Context;
+use RebelCode\SiteSwitchboard\ToolGate\Gate;
+use RebelCode\SiteSwitchboard\ToolGate\SchemaNormalizer;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -49,7 +49,7 @@ final class LegacyBridge {
 		}
 
 		if ( isset( $body[0] ) || array_filter( array_keys( $body ), 'is_int' ) ) {
-			return self::refuse( null, __( 'Batch requests are not supported.', 'harbormaster' ) );
+			return self::refuse( null, __( 'Batch requests are not supported.', 'site-switchboard' ) );
 		}
 
 		$id = $body['id'] ?? null;
@@ -62,15 +62,15 @@ final class LegacyBridge {
 
 		$params = $body['params'] ?? null;
 		if ( ! is_array( $params ) || array_key_exists( 'params', $params ) || array_filter( array_keys( $params ), 'is_int' ) || ! isset( $params['name'] ) || ! is_string( $params['name'] ) || '' === $params['name'] ) {
-			return self::refuse( $id, __( 'This tool call is not formed as expected.', 'harbormaster' ) );
+			return self::refuse( $id, __( 'This tool call is not formed as expected.', 'site-switchboard' ) );
 		}
 		if ( isset( $params['arguments'] ) && ! is_array( $params['arguments'] ) ) {
-			return self::refuse( $id, __( 'This tool call is not formed as expected.', 'harbormaster' ) );
+			return self::refuse( $id, __( 'This tool call is not formed as expected.', 'site-switchboard' ) );
 		}
 
 		$server = Compat::server();
 		if ( null === $server || '' === Compat::ability_of( Compat::tool( $server, $params['name'] ) ) ) {
-			return self::refuse( $id, __( 'This tool is not available.', 'harbormaster' ) );
+			return self::refuse( $id, __( 'This tool is not available.', 'site-switchboard' ) );
 		}
 
 		return $result;

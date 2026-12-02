@@ -1,13 +1,13 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Abilities\GetSiteInfo;
-use RebelCode\Harbormaster\Abilities\UpdatePost;
-use RebelCode\Harbormaster\Safety\Context;
-use RebelCode\Harbormaster\Safety\Guard;
-use RebelCode\Harbormaster\Safety\GuardException;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Abilities\GetSiteInfo;
+use RebelCode\SiteSwitchboard\Abilities\UpdatePost;
+use RebelCode\SiteSwitchboard\Safety\Context;
+use RebelCode\SiteSwitchboard\Safety\Guard;
+use RebelCode\SiteSwitchboard\Safety\GuardException;
+use RebelCode\SiteSwitchboard\Settings;
 
 class Test_Guard_Limits extends AbilitiesTestCase {
 
@@ -51,7 +51,7 @@ class Test_Guard_Limits extends AbilitiesTestCase {
 		Context::set( new Context( 'second', 'client-a', $this->admin_id ) );
 		$result = UpdatePost::execute( array( 'post_id' => $post_id, 'title' => 'three' ) );
 		$this->assertWPError( $result );
-		$this->assertSame( 'harbormaster_rate_limited', $result->get_error_code() );
+		$this->assertSame( 'site_switchboard_rate_limited', $result->get_error_code() );
 
 		Context::set( new Context( 'third', 'client-b', $this->admin_id ) );
 		$this->agent_edit( $post_id, 'other client' );

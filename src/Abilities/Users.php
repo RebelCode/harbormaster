@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Abilities;
+namespace RebelCode\SiteSwitchboard\Abilities;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -14,8 +14,8 @@ final class Users {
 		Support::register(
 			'list-users',
 			array(
-				'label'       => __( 'List users', 'harbormaster' ),
-				'description' => __( 'List site users. Returns id, name, login and roles by default; pass fields for url, registered, description, or email when your account can list users. Names and emails are masked unless the site owner shares contact details.', 'harbormaster' ),
+				'label'       => __( 'List users', 'site-switchboard' ),
+				'description' => __( 'List site users. Returns id, name, login and roles by default; pass fields for url, registered, description, or email when your account can list users. Names and emails are masked unless the site owner shares contact details.', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_USERS,
 				'properties'  => Support::with_list_props(
 					array(
@@ -35,8 +35,8 @@ final class Users {
 		Support::register(
 			'get-user',
 			array(
-				'label'       => __( 'Get user', 'harbormaster' ),
-				'description' => __( 'Get one user by ID. Email is only returned to accounts that can list users.', 'harbormaster' ),
+				'label'       => __( 'Get user', 'site-switchboard' ),
+				'description' => __( 'Get one user by ID. Email is only returned to accounts that can list users.', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_USERS,
 				'properties'  => array(
 					'user_id' => array(

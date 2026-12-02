@@ -1,18 +1,18 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Admin\Connect\Clients;
-use RebelCode\Harbormaster\Admin\Connect\Page;
-use RebelCode\Harbormaster\Doctor\AppPassword;
-use RebelCode\Harbormaster\Doctor\Checks;
-use RebelCode\Harbormaster\Doctor\Doctor;
-use RebelCode\Harbormaster\Doctor\Fixes;
-use RebelCode\Harbormaster\Doctor\Htaccess;
-use RebelCode\Harbormaster\Doctor\Http;
-use RebelCode\Harbormaster\Doctor\Probe;
-use RebelCode\Harbormaster\Doctor\Vendors;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Admin\Connect\Clients;
+use RebelCode\SiteSwitchboard\Admin\Connect\Page;
+use RebelCode\SiteSwitchboard\Doctor\AppPassword;
+use RebelCode\SiteSwitchboard\Doctor\Checks;
+use RebelCode\SiteSwitchboard\Doctor\Doctor;
+use RebelCode\SiteSwitchboard\Doctor\Fixes;
+use RebelCode\SiteSwitchboard\Doctor\Htaccess;
+use RebelCode\SiteSwitchboard\Doctor\Http;
+use RebelCode\SiteSwitchboard\Doctor\Probe;
+use RebelCode\SiteSwitchboard\Doctor\Vendors;
+use RebelCode\SiteSwitchboard\Settings;
 
 class Test_Doctor extends TestCase {
 
@@ -23,15 +23,15 @@ class Test_Doctor extends TestCase {
 		delete_option( Doctor::OPTION );
 		add_filter( 'wp_is_application_passwords_available', '__return_true' );
 		if ( is_multisite() ) {
-			update_site_option( 'active_sitewide_plugins', array( plugin_basename( HARBORMASTER_FILE ) => time() ) );
+			update_site_option( 'active_sitewide_plugins', array( plugin_basename( SITE_SWITCHBOARD_FILE ) => time() ) );
 		}
 		$this->htaccess = wp_tempnam( 'htaccess' );
 		file_put_contents( $this->htaccess, "# BEGIN WordPress\nRewriteEngine On\n# END WordPress\n" );
-		add_filter( 'harbormaster_htaccess_path', array( $this, 'htaccess_path' ) );
+		add_filter( 'site_switchboard_htaccess_path', array( $this, 'htaccess_path' ) );
 	}
 
 	public function tear_down(): void {
-		remove_filter( 'harbormaster_htaccess_path', array( $this, 'htaccess_path' ) );
+		remove_filter( 'site_switchboard_htaccess_path', array( $this, 'htaccess_path' ) );
 		if ( is_file( $this->htaccess ) ) {
 			unlink( $this->htaccess );
 		}
@@ -98,18 +98,18 @@ class Test_Doctor extends TestCase {
 	private function healthy_handler(): callable {
 		return function ( string $url, array $args ): array {
 			$url = rawurldecode( $url );
-			if ( false !== strpos( $url, 'harbormaster/probe' ) ) {
+			if ( false !== strpos( $url, 'site-switchboard/probe' ) ) {
 				$received = isset( $args['headers']['Authorization'] );
 				return array( 200, array( 'cache-control' => 'no-store' ), wp_json_encode( array( 'authorization' => $received ? 'received' : 'missing', 'via' => $received ? 'direct' : '' ) ) );
 			}
-			if ( false !== strpos( $url, 'harbormaster/mcp' ) ) {
+			if ( false !== strpos( $url, 'site-switchboard/mcp' ) ) {
 				return array( 200, array(), wp_json_encode( array( 'jsonrpc' => '2.0', 'id' => 1, 'result' => array( 'protocolVersion' => '2025-06-18' ) ) ) );
 			}
 			if ( false !== strpos( $url, '.well-known/oauth-protected-resource' ) ) {
-				return array( 200, array(), wp_json_encode( array( 'resource' => \RebelCode\Harbormaster\Auth\Endpoints::resource() ) ) );
+				return array( 200, array(), wp_json_encode( array( 'resource' => \RebelCode\SiteSwitchboard\Auth\Endpoints::resource() ) ) );
 			}
 			if ( false !== strpos( $url, '.well-known' ) ) {
-				return array( 200, array(), wp_json_encode( array( 'issuer' => \RebelCode\Harbormaster\Auth\Endpoints::issuer() ) ) );
+				return array( 200, array(), wp_json_encode( array( 'issuer' => \RebelCode\SiteSwitchboard\Auth\Endpoints::issuer() ) ) );
 			}
 			if ( false !== strpos( $url, 'wp-json' ) || false !== strpos( $url, 'rest_route' ) ) {
 				return array( 200, array(), wp_json_encode( array( 'namespaces' => array( 'wp/v2' ) ) ) );
@@ -207,7 +207,7 @@ class Test_Doctor extends TestCase {
 		$challenge = array( 'www-authenticate' => 'Bearer resource_metadata="https://a.test/.well-known/oauth-protected-resource"' );
 		$this->assertSame( 'pass', Checks::mcp_initialize( $this->resp( 401, array( 'code' => 'rest_forbidden' ), $challenge ) )['status'] );
 		$no_header = Checks::mcp_initialize( $this->resp( 401, array( 'code' => 'rest_forbidden' ) ) )['status'];
-		$this->assertSame( class_exists( '\RebelCode\Harbormaster\Auth\Endpoints' ) ? 'warn' : 'pass', $no_header );
+		$this->assertSame( class_exists( '\RebelCode\SiteSwitchboard\Auth\Endpoints' ) ? 'warn' : 'pass', $no_header );
 		$this->assertSame( 'fail', Checks::mcp_initialize( $this->html( 403 ) )['status'] );
 		$this->assertSame( 'fail', Checks::mcp_initialize( $this->resp( 0, null, array(), '', 'refused' ) )['status'] );
 		$this->assertSame( 'fail', Checks::mcp_initialize( $this->resp( 500, array( 'error' => 'x' ) ) )['status'] );
@@ -246,10 +246,10 @@ class Test_Doctor extends TestCase {
 	}
 
 	public function test_probe_inspect_and_route(): void {
-		$this->assertWPError( Probe::respond( new \WP_REST_Request( 'GET', '/harbormaster/probe' ) ), 'no hash, no answer' );
-		$with = new \WP_REST_Request( 'GET', '/harbormaster/probe' );
+		$this->assertWPError( Probe::respond( new \WP_REST_Request( 'GET', '/site-switchboard/probe' ) ), 'no hash, no answer' );
+		$with = new \WP_REST_Request( 'GET', '/site-switchboard/probe' );
 		$with->set_param( 'h', hash( 'sha256', 'x' ) );
-		$this->assertSame( 'harbormaster', Probe::respond( $with )->get_data()['plugin'] );
+		$this->assertSame( 'site-switchboard', Probe::respond( $with )->get_data()['plugin'] );
 		$value = Probe::test_value( 'abc123' );
 		$hash  = hash( 'sha256', $value );
 		$this->assertSame( 'missing', Probe::inspect( array(), $hash )['state'] );
@@ -259,7 +259,7 @@ class Test_Doctor extends TestCase {
 
 		wp_set_current_user( 0 );
 		$_SERVER['HTTP_AUTHORIZATION'] = $value;
-		$request = new \WP_REST_Request( 'GET', '/harbormaster/probe' );
+		$request = new \WP_REST_Request( 'GET', '/site-switchboard/probe' );
 		$request->set_param( 'h', $hash );
 		$ok = rest_do_request( $request );
 		unset( $_SERVER['HTTP_AUTHORIZATION'] );
@@ -267,7 +267,7 @@ class Test_Doctor extends TestCase {
 
 		$this->assertSame( 'received', $ok->get_data()['authorization'] );
 		$this->assertSame( 'missing', $missing->get_data()['authorization'] );
-		$filtered = apply_filters( 'rest_post_dispatch', $missing, rest_get_server(), new \WP_REST_Request( 'GET', '/harbormaster/probe' ) );
+		$filtered = apply_filters( 'rest_post_dispatch', $missing, rest_get_server(), new \WP_REST_Request( 'GET', '/site-switchboard/probe' ) );
 		$this->assertStringContainsString( 'no-store', $filtered->get_headers()['Cache-Control'] ?? '' );
 		$other = apply_filters( 'rest_post_dispatch', new \WP_REST_Response( array() ), rest_get_server(), new \WP_REST_Request( 'GET', '/wp/v2/posts' ) );
 		$this->assertStringNotContainsString( 'no-store', $other->get_headers()['Cache-Control'] ?? '' );
@@ -283,12 +283,12 @@ class Test_Doctor extends TestCase {
 		);
 		Probe::mark_uncacheable( null, rest_get_server(), new \WP_REST_Request( 'GET', '/wp/v2/posts' ) );
 		$this->assertSame( 0, $fired );
-		Probe::mark_uncacheable( null, rest_get_server(), new \WP_REST_Request( 'POST', '/harbormaster/mcp' ) );
+		Probe::mark_uncacheable( null, rest_get_server(), new \WP_REST_Request( 'POST', '/site-switchboard/mcp' ) );
 		$this->assertSame( 1, $fired );
 		$this->assertTrue( defined( 'DONOTCACHEPAGE' ) );
 
 		$uris = apply_filters( 'rocket_cache_reject_uri', array( '/x' ) );
-		$this->assertContains( '/wp-json/harbormaster/(.*)', $uris );
+		$this->assertContains( '/wp-json/site-switchboard/(.*)', $uris );
 		$this->assertContains( '/.well-known/oauth-(.*)', $uris );
 	}
 
@@ -385,18 +385,18 @@ class Test_Doctor extends TestCase {
 
 		$this->assertTrue( Htaccess::add() );
 		$content = (string) file_get_contents( $this->htaccess );
-		$this->assertStringContainsString( '# BEGIN Harbormaster', $content );
+		$this->assertStringContainsString( '# BEGIN Site Switchboard', $content );
 		$this->assertStringContainsString( 'SetEnvIf Authorization', $content );
 		$this->assertStringContainsString( '# BEGIN WordPress', $content );
 		$this->assertTrue( Htaccess::is_applied() );
 
 		Htaccess::add();
-		$this->assertSame( 1, substr_count( (string) file_get_contents( $this->htaccess ), '# BEGIN Harbormaster' ) );
+		$this->assertSame( 1, substr_count( (string) file_get_contents( $this->htaccess ), '# BEGIN Site Switchboard' ) );
 
 		$this->assertTrue( Htaccess::remove() );
 		$content = (string) file_get_contents( $this->htaccess );
 		$this->assertStringNotContainsString( 'SetEnvIf', $content );
-		$this->assertStringNotContainsString( 'Harbormaster', $content );
+		$this->assertStringNotContainsString( 'Site Switchboard', $content );
 		$this->assertStringContainsString( "# BEGIN WordPress\nRewriteEngine On\n# END WordPress", $content );
 		$this->assertFalse( Htaccess::is_applied() );
 	}
@@ -408,7 +408,7 @@ class Test_Doctor extends TestCase {
 		}
 		$this->assertFalse( Htaccess::can_write() );
 		$this->assertFalse( Htaccess::add() );
-		$this->assertStringNotContainsString( 'Harbormaster', (string) file_get_contents( $this->htaccess ) );
+		$this->assertStringNotContainsString( 'Site Switchboard', (string) file_get_contents( $this->htaccess ) );
 	}
 
 	// Fixes: capability, nonce, behaviour.
@@ -417,7 +417,7 @@ class Test_Doctor extends TestCase {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 		$result = Fixes::process( Fixes::HTACCESS_ADD, wp_create_nonce( Fixes::NONCE ) );
 		$this->assertWPError( $result );
-		$this->assertSame( 'harbormaster_forbidden', $result->get_error_code() );
+		$this->assertSame( 'site_switchboard_forbidden', $result->get_error_code() );
 		$this->assertFalse( Htaccess::is_applied() );
 	}
 
@@ -425,7 +425,7 @@ class Test_Doctor extends TestCase {
 		foreach ( array( '', 'nonsense', wp_create_nonce( 'other_action' ) ) as $nonce ) {
 			$result = Fixes::process( Fixes::FALLBACK_ON, $nonce );
 			$this->assertWPError( $result );
-			$this->assertSame( 'harbormaster_bad_nonce', $result->get_error_code() );
+			$this->assertSame( 'site_switchboard_bad_nonce', $result->get_error_code() );
 		}
 		$this->assertFalse( Fixes::fallback_forced() );
 		$this->assertFalse( Htaccess::is_applied() );
@@ -433,7 +433,7 @@ class Test_Doctor extends TestCase {
 
 	public function test_fix_rejects_unknown_action(): void {
 		$result = Fixes::process( 'rm_rf', wp_create_nonce( Fixes::NONCE ) );
-		$this->assertSame( 'harbormaster_unknown_action', $result->get_error_code() );
+		$this->assertSame( 'site_switchboard_unknown_action', $result->get_error_code() );
 	}
 
 	public function test_fixes_apply(): void {
@@ -477,11 +477,11 @@ class Test_Doctor extends TestCase {
 		$nonce = wp_create_nonce( AppPassword::NONCE );
 
 		$bad = AppPassword::create( 'nope' );
-		$this->assertSame( 'harbormaster_bad_nonce', $bad->get_error_code() );
+		$this->assertSame( 'site_switchboard_bad_nonce', $bad->get_error_code() );
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 		$denied = AppPassword::create( wp_create_nonce( AppPassword::NONCE ) );
-		$this->assertSame( 'harbormaster_forbidden', $denied->get_error_code() );
+		$this->assertSame( 'site_switchboard_forbidden', $denied->get_error_code() );
 		$this->assertSame( array(), \WP_Application_Passwords::get_user_application_passwords( get_current_user_id() ) );
 
 		wp_set_current_user( $this->admin_id );
@@ -495,7 +495,7 @@ class Test_Doctor extends TestCase {
 		remove_filter( 'wp_is_application_passwords_available', '__return_true' );
 		add_filter( 'wp_is_application_passwords_available', '__return_false' );
 		$result = AppPassword::create( wp_create_nonce( AppPassword::NONCE ) );
-		$this->assertSame( 'harbormaster_unavailable', $result->get_error_code() );
+		$this->assertSame( 'site_switchboard_unavailable', $result->get_error_code() );
 		remove_filter( 'wp_is_application_passwords_available', '__return_false' );
 	}
 
@@ -521,7 +521,7 @@ class Test_Doctor extends TestCase {
 		$healthy = $this->healthy_handler();
 		$this->mock_http(
 			function ( string $url, array $args ) use ( $healthy ) {
-				if ( false !== strpos( rawurldecode( $url ), 'harbormaster/probe' ) && isset( $args['headers']['Authorization'] ) ) {
+				if ( false !== strpos( rawurldecode( $url ), 'site-switchboard/probe' ) && isset( $args['headers']['Authorization'] ) ) {
 					return array( 200, array(), wp_json_encode( array( 'authorization' => 'missing', 'via' => '' ) ) );
 				}
 				if ( false !== strpos( $url, '.well-known' ) ) {
@@ -599,9 +599,9 @@ class Test_Doctor extends TestCase {
 			if ( isset( $call['args']['headers']['Authorization'] ) ) {
 				++$sent_auth;
 				$value = $call['args']['headers']['Authorization'];
-				$this->assertMatchesRegularExpression( '/^Bearer harbormaster-[A-Za-z0-9]{24}$/', $value );
+				$this->assertMatchesRegularExpression( '/^Bearer site-switchboard-[A-Za-z0-9]{24}$/', $value );
 				$this->assertStringContainsString( hash( 'sha256', $value ), $call['url'] );
-				$this->assertStringContainsString( '/harbormaster/probe', rawurldecode( $call['url'] ) );
+				$this->assertStringContainsString( '/site-switchboard/probe', rawurldecode( $call['url'] ) );
 			}
 		}
 		$this->assertSame( 1, $sent_auth );
@@ -612,7 +612,7 @@ class Test_Doctor extends TestCase {
 		Page::render();
 		$html = (string) ob_get_clean();
 		$this->assertStringContainsString( 'No checks have been run yet.', $html );
-		$this->assertStringContainsString( 'claude mcp add --transport http harbormaster', $html );
+		$this->assertStringContainsString( 'claude mcp add --transport http site-switchboard', $html );
 
 		$this->assertSame(
 			array( 'pass' => 1, 'warn' => 1, 'fail' => 2 ),
@@ -628,14 +628,14 @@ class Test_Doctor extends TestCase {
 	}
 
 	public function test_clients_cover_all_six_with_sources(): void {
-		$clients = Clients::all( 'https://a.test/wp-json/harbormaster/mcp' );
+		$clients = Clients::all( 'https://a.test/wp-json/site-switchboard/mcp' );
 		$this->assertSame( array( 'claude-ai', 'claude-desktop', 'claude-code', 'chatgpt', 'cursor', 'vscode' ), array_column( $clients, 'id' ) );
 		foreach ( $clients as $client ) {
 			$this->assertStringStartsWith( 'https://', $client['source'] );
 			$this->assertNotEmpty( $client['steps'] );
 		}
 		$by_id = array_column( $clients, null, 'id' );
-		$this->assertSame( 'claude mcp add --transport http harbormaster https://a.test/wp-json/harbormaster/mcp', $by_id['claude-code']['snippet'] );
+		$this->assertSame( 'claude mcp add --transport http site-switchboard https://a.test/wp-json/site-switchboard/mcp', $by_id['claude-code']['snippet'] );
 		$this->assertStringContainsString( '"mcpServers"', $by_id['cursor']['snippet'] );
 		$this->assertStringContainsString( '"servers"', $by_id['vscode']['snippet'] );
 		$this->assertNotNull( json_decode( $by_id['cursor']['basic'] ) );

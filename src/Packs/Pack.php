@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Packs;
+namespace RebelCode\SiteSwitchboard\Packs;
 
 defined( 'ABSPATH' ) || exit;
 

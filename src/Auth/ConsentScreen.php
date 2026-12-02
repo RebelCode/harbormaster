@@ -2,11 +2,11 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Auth;
+namespace RebelCode\SiteSwitchboard\Auth;
 
-use RebelCode\Harbormaster\Profiles\Profiles;
-use RebelCode\Harbormaster\Profiles\Repository;
-use RebelCode\Harbormaster\Safety\Audit;
+use RebelCode\SiteSwitchboard\Profiles\Profiles;
+use RebelCode\SiteSwitchboard\Profiles\Repository;
+use RebelCode\SiteSwitchboard\Safety\Audit;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -21,7 +21,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class ConsentScreen {
 
-	public const SLUG = 'harbormaster-authorize';
+	public const SLUG = 'site-switchboard-authorize';
 
 	private const PARAMS = array( 'client_id', 'redirect_uri', 'response_type', 'state', 'code_challenge', 'code_challenge_method', 'resource', 'scope' );
 
@@ -41,8 +41,8 @@ final class ConsentScreen {
 	public static function register(): void {
 		$hook = add_submenu_page(
 			'',
-			__( 'Connect an app', 'harbormaster' ),
-			__( 'Connect an app', 'harbormaster' ),
+			__( 'Connect an app', 'site-switchboard' ),
+			__( 'Connect an app', 'site-switchboard' ),
 			self::capability(),
 			self::SLUG,
 			array( __CLASS__, 'render' )
@@ -53,10 +53,10 @@ final class ConsentScreen {
 	}
 
 	public static function handle(): void {
-		$GLOBALS['title'] = __( 'Connect an app', 'harbormaster' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- hidden admin pages have no menu title for the admin header.
+		$GLOBALS['title'] = __( 'Connect an app', 'site-switchboard' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- hidden admin pages have no menu title for the admin header.
 
 		if ( ! current_user_can( self::capability() ) || empty( Profiles::consent_choices( wp_get_current_user() ) ) ) {
-			wp_die( esc_html__( 'You are not allowed to connect apps to this site. Ask a site administrator to set up a connection for you.', 'harbormaster' ), 403 );
+			wp_die( esc_html__( 'You are not allowed to connect apps to this site. Ask a site administrator to set up a connection for you.', 'site-switchboard' ), 403 );
 		}
 
 		$is_post = isset( $_SERVER['REQUEST_METHOD'] ) && 'POST' === $_SERVER['REQUEST_METHOD'];
@@ -85,7 +85,7 @@ final class ConsentScreen {
 			return;
 		}
 
-		check_admin_referer( 'harbormaster_authorize_' . $request['client']['client_id'] );
+		check_admin_referer( 'site_switchboard_authorize_' . $request['client']['client_id'] );
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified above.
 		$decision = isset( $_POST['decision'] ) ? sanitize_key( wp_unslash( $_POST['decision'] ) ) : '';
@@ -101,7 +101,7 @@ final class ConsentScreen {
 		$choice = isset( $_POST['profile'] ) ? sanitize_text_field( wp_unslash( $_POST['profile'] ) ) : '';
 		if ( '' !== $role && ! isset( RoleCeiling::allowed_roles( $user )[ $role ] ) ) {
 			self::$request = $request;
-			self::$error   = __( 'Choose a role from the list.', 'harbormaster' );
+			self::$error   = __( 'Choose a role from the list.', 'site-switchboard' );
 			return;
 		}
 
@@ -109,7 +109,7 @@ final class ConsentScreen {
 		$profile    = Repository::get( $profile_id );
 		if ( null === $profile ) {
 			self::$request = $request;
-			self::$error   = __( 'Choose one of the profiles in the list.', 'harbormaster' );
+			self::$error   = __( 'Choose one of the profiles in the list.', 'site-switchboard' );
 			return;
 		}
 
@@ -117,18 +117,18 @@ final class ConsentScreen {
 	}
 
 	public static function render(): void {
-		echo '<div class="wrap harbormaster-consent" style="max-width:640px">';
+		echo '<div class="wrap site-switchboard-consent" style="max-width:640px">';
 
 		if ( null === self::$request ) {
-			echo '<h1>' . esc_html__( 'Connect an app', 'harbormaster' ) . '</h1>';
-			echo '<div class="notice notice-error inline"><p>' . esc_html( '' !== self::$error ? self::$error : __( 'This link is missing the details of the app to connect. Start the connection again from the app.', 'harbormaster' ) ) . '</p></div>';
+			echo '<h1>' . esc_html__( 'Connect an app', 'site-switchboard' ) . '</h1>';
+			echo '<div class="notice notice-error inline"><p>' . esc_html( '' !== self::$error ? self::$error : __( 'This link is missing the details of the app to connect. Start the connection again from the app.', 'site-switchboard' ) ) . '</p></div>';
 			if ( '' !== self::$return_url ) {
 				$host = (string) wp_parse_url( self::$return_url, PHP_URL_HOST );
 				printf(
 					'<p><a class="button" href="%1$s" rel="noopener noreferrer">%2$s</a></p>',
 					esc_url( self::$return_url, array( strtolower( (string) wp_parse_url( self::$return_url, PHP_URL_SCHEME ) ) ) ),
 					/* translators: %s: host name of the app's return address */
-					esc_html( sprintf( __( 'Return to %s', 'harbormaster' ), '' !== $host ? $host : __( 'the app', 'harbormaster' ) ) )
+					esc_html( sprintf( __( 'Return to %s', 'site-switchboard' ), '' !== $host ? $host : __( 'the app', 'site-switchboard' ) ) )
 				);
 			}
 			echo '</div>';
@@ -144,31 +144,31 @@ final class ConsentScreen {
 		$site     = wp_specialchars_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES );
 
 		/* translators: 1: app name, 2: site name */
-		echo '<h1>' . esc_html( sprintf( __( 'Connect %1$s to %2$s?', 'harbormaster' ), $client['client_name'], $site ) ) . '</h1>';
+		echo '<h1>' . esc_html( sprintf( __( 'Connect %1$s to %2$s?', 'site-switchboard' ), $client['client_name'], $site ) ) . '</h1>';
 
 		if ( '' !== self::$error ) {
 			echo '<div class="notice notice-error inline"><p>' . esc_html( self::$error ) . '</p></div>';
 		}
 
-		echo '<p class="harbormaster-consent-destination" style="font-size:1.3em;margin:1em 0">' . esc_html__( 'Access goes to:', 'harbormaster' ) . ' <strong>' . esc_html( self::destination( (string) $request['redirect_uri'] ) ) . '</strong></p>';
+		echo '<p class="site-switchboard-consent-destination" style="font-size:1.3em;margin:1em 0">' . esc_html__( 'Access goes to:', 'site-switchboard' ) . ' <strong>' . esc_html( self::destination( (string) $request['redirect_uri'] ) ) . '</strong></p>';
 
-		echo '<p>' . esc_html__( 'An AI app is asking to work on this site as you, through MCP. Only approve it if you started this connection yourself.', 'harbormaster' ) . ' ' . esc_html__( 'Once approved, the app manages this site from outside it, with your permissions and within the profile you choose below.', 'harbormaster' ) . '</p>';
+		echo '<p>' . esc_html__( 'An AI app is asking to work on this site as you, through MCP. Only approve it if you started this connection yourself.', 'site-switchboard' ) . ' ' . esc_html__( 'Once approved, the app manages this site from outside it, with your permissions and within the profile you choose below.', 'site-switchboard' ) . '</p>';
 
 		echo '<table class="form-table" role="presentation"><tbody>';
-		echo '<tr><th scope="row">' . esc_html__( 'App', 'harbormaster' ) . '</th><td><strong>' . esc_html( $client['client_name'] ) . '</strong> <span class="harbormaster-unverified" style="border:1px solid #d63638;border-radius:3px;color:#d63638;font-size:12px;padding:0 6px">' . esc_html__( 'Unverified', 'harbormaster' ) . '</span><p class="description">' . esc_html__( 'The app registered itself, so its name hasn\'t been checked. Check where access goes, shown above.', 'harbormaster' ) . '</p></td></tr>';
-		echo '<tr><th scope="row">' . esc_html__( 'Sends you back to', 'harbormaster' ) . '</th><td><code>' . esc_html( (string) $request['redirect_uri'] ) . '</code>';
+		echo '<tr><th scope="row">' . esc_html__( 'App', 'site-switchboard' ) . '</th><td><strong>' . esc_html( $client['client_name'] ) . '</strong> <span class="site-switchboard-unverified" style="border:1px solid #d63638;border-radius:3px;color:#d63638;font-size:12px;padding:0 6px">' . esc_html__( 'Unverified', 'site-switchboard' ) . '</span><p class="description">' . esc_html__( 'The app registered itself, so its name hasn\'t been checked. Check where access goes, shown above.', 'site-switchboard' ) . '</p></td></tr>';
+		echo '<tr><th scope="row">' . esc_html__( 'Sends you back to', 'site-switchboard' ) . '</th><td><code>' . esc_html( (string) $request['redirect_uri'] ) . '</code>';
 		if ( RedirectUri::is_loopback( (string) $request['redirect_uri'] ) ) {
-			echo '<p class="description">' . esc_html__( 'An app running on your own computer.', 'harbormaster' ) . '</p>';
+			echo '<p class="description">' . esc_html__( 'An app running on your own computer.', 'site-switchboard' ) . '</p>';
 		} else {
 			/* translators: %s: host name */
-			echo '<p class="description">' . esc_html( sprintf( __( 'The approval is delivered to %s.', 'harbormaster' ), $host ) ) . '</p>';
+			echo '<p class="description">' . esc_html( sprintf( __( 'The approval is delivered to %s.', 'site-switchboard' ), $host ) ) . '</p>';
 		}
 		echo '</td></tr>';
-		echo '<tr><th scope="row">' . esc_html__( 'Acting as', 'harbormaster' ) . '</th><td>' . esc_html( $user->display_name ) . '</td></tr>';
+		echo '<tr><th scope="row">' . esc_html__( 'Acting as', 'site-switchboard' ) . '</th><td>' . esc_html( $user->display_name ) . '</td></tr>';
 		echo '</tbody></table>';
 
 		echo '<form method="post" action="' . esc_url( Endpoints::authorization_url() ) . '">';
-		wp_nonce_field( 'harbormaster_authorize_' . $client['client_id'] );
+		wp_nonce_field( 'site_switchboard_authorize_' . $client['client_id'] );
 
 		$hidden = array(
 			'client_id'             => (string) $client['client_id'],
@@ -184,8 +184,8 @@ final class ConsentScreen {
 			echo '<input type="hidden" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '">';
 		}
 
-		echo '<h2>' . esc_html__( 'What it can do', 'harbormaster' ) . '</h2>';
-		echo '<fieldset class="harbormaster-profile-choices">';
+		echo '<h2>' . esc_html__( 'What it can do', 'site-switchboard' ) . '</h2>';
+		echo '<fieldset class="site-switchboard-profile-choices">';
 		$first = true;
 		foreach ( $choices as $key => $choice ) {
 			echo '<p><label><input type="radio" name="profile" value="' . esc_attr( (string) $key ) . '"' . checked( $first, true, false ) . '> <strong>' . esc_html( (string) $choice['label'] ) . '</strong></label><br>';
@@ -195,19 +195,19 @@ final class ConsentScreen {
 		}
 		echo '</fieldset>';
 
-		echo '<table class="form-table" role="presentation"><tbody><tr><th scope="row"><label for="harbormaster-ceiling">' . esc_html__( 'Most it can do', 'harbormaster' ) . '</label></th><td>';
-		echo '<select id="harbormaster-ceiling" name="ceiling_role">';
-		echo '<option value="">' . esc_html__( 'As set by the profile', 'harbormaster' ) . '</option>';
+		echo '<table class="form-table" role="presentation"><tbody><tr><th scope="row"><label for="site-switchboard-ceiling">' . esc_html__( 'Most it can do', 'site-switchboard' ) . '</label></th><td>';
+		echo '<select id="site-switchboard-ceiling" name="ceiling_role">';
+		echo '<option value="">' . esc_html__( 'As set by the profile', 'site-switchboard' ) . '</option>';
 		foreach ( $roles as $role => $label ) {
 			echo '<option value="' . esc_attr( $role ) . '">' . esc_html( $label ) . '</option>';
 		}
 		echo '</select>';
-		echo '<p class="description">' . esc_html__( 'The app gets your access, limited to the profile and to this role. Every change it makes is recorded and can be undone, and you can disconnect it any time under Harbormaster > Connections.', 'harbormaster' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'The app gets your access, limited to the profile and to this role. Every change it makes is recorded and can be undone, and you can disconnect it any time under Site Switchboard > Connections.', 'site-switchboard' ) . '</p>';
 		echo '</td></tr></tbody></table>';
 
 		echo '<p class="submit">';
-		echo '<button type="submit" name="decision" value="approve" class="button button-primary">' . esc_html__( 'Approve', 'harbormaster' ) . '</button> ';
-		echo '<button type="submit" name="decision" value="deny" class="button">' . esc_html__( 'Deny', 'harbormaster' ) . '</button>';
+		echo '<button type="submit" name="decision" value="approve" class="button button-primary">' . esc_html__( 'Approve', 'site-switchboard' ) . '</button> ';
+		echo '<button type="submit" name="decision" value="deny" class="button">' . esc_html__( 'Deny', 'site-switchboard' ) . '</button>';
 		echo '</p></form></div>';
 	}
 
@@ -220,13 +220,13 @@ final class ConsentScreen {
 		if ( RedirectUri::is_loopback( $uri ) ) {
 			$port = (int) wp_parse_url( $uri, PHP_URL_PORT );
 			/* translators: %s: host and port, such as 127.0.0.1:33418 */
-			return sprintf( __( 'an app on this computer (%s)', 'harbormaster' ), $host . ( $port > 0 ? ':' . $port : '' ) );
+			return sprintf( __( 'an app on this computer (%s)', 'site-switchboard' ), $host . ( $port > 0 ? ':' . $port : '' ) );
 		}
 		if ( 'https' === $scheme ) {
 			return $host;
 		}
 		/* translators: %s: the app's URL scheme, such as cursor:// */
-		return sprintf( __( 'the app that opens %s links on your device', 'harbormaster' ), $scheme . '://' . $host );
+		return sprintf( __( 'the app that opens %s links on your device', 'site-switchboard' ), $scheme . '://' . $host );
 	}
 
 	/**

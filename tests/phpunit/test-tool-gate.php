@@ -1,17 +1,17 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Admin\Screens\Actions;
-use RebelCode\Harbormaster\Admin\Screens\ToolsScreen;
-use RebelCode\Harbormaster\Profiles\Profiles;
-use RebelCode\Harbormaster\Profiles\Repository;
-use RebelCode\Harbormaster\Safety\Context;
-use RebelCode\Harbormaster\Server;
-use RebelCode\Harbormaster\Settings;
-use RebelCode\Harbormaster\ToolGate\Gate;
-use RebelCode\Harbormaster\ToolGate\SchemaNormalizer;
-use RebelCode\Harbormaster\ToolGate\SiteHealth;
+use RebelCode\SiteSwitchboard\Admin\Screens\Actions;
+use RebelCode\SiteSwitchboard\Admin\Screens\ToolsScreen;
+use RebelCode\SiteSwitchboard\Profiles\Profiles;
+use RebelCode\SiteSwitchboard\Profiles\Repository;
+use RebelCode\SiteSwitchboard\Safety\Context;
+use RebelCode\SiteSwitchboard\Server;
+use RebelCode\SiteSwitchboard\Settings;
+use RebelCode\SiteSwitchboard\ToolGate\Gate;
+use RebelCode\SiteSwitchboard\ToolGate\SchemaNormalizer;
+use RebelCode\SiteSwitchboard\ToolGate\SiteHealth;
 
 class Test_Tool_Gate extends TestCase {
 
@@ -138,7 +138,7 @@ class Test_Tool_Gate extends TestCase {
 		$tools = Server::tools();
 		$this->assertNotContains( 'gate-bad/broken', $tools );
 		$this->assertContains( 'gate-bad/fine', $tools );
-		$this->assertContains( 'harbormaster/get-site-info', $tools );
+		$this->assertContains( 'site-switchboard/get-site-info', $tools );
 
 		$set_aside = Gate::evaluate( Server::candidate_tools() )['quarantined'];
 		$this->assertArrayHasKey( 'gate-bad/broken', $set_aside );
@@ -186,7 +186,7 @@ class Test_Tool_Gate extends TestCase {
 		$this->assertContains( 'gate-old/existing', Server::tools() );
 		$this->assertNotContains( 'gate-old/existing', Gate::held() );
 		foreach ( Gate::held() as $name ) {
-			$this->assertFalse( \RebelCode\Harbormaster\Abilities\Catalog::is_readonly( $name ), $name . ' is held only because it is not read-only' );
+			$this->assertFalse( \RebelCode\SiteSwitchboard\Abilities\Catalog::is_readonly( $name ), $name . ' is held only because it is not read-only' );
 		}
 	}
 
@@ -217,7 +217,7 @@ class Test_Tool_Gate extends TestCase {
 
 	public function test_our_own_abilities_are_never_held(): void {
 		$this->baseline();
-		$this->assertSame( array(), array_filter( Gate::held(), static fn( $n ) => 0 === strpos( $n, 'harbormaster/' ) ) );
+		$this->assertSame( array(), array_filter( Gate::held(), static fn( $n ) => 0 === strpos( $n, 'site-switchboard/' ) ) );
 	}
 
 	public function test_held_and_known_entries_for_removed_abilities_are_dropped(): void {
@@ -270,7 +270,7 @@ class Test_Tool_Gate extends TestCase {
 
 		list( $session, $names ) = $this->connect_and_list();
 		$this->assertContains( 'gate-list-one', $names );
-		$this->assertContains( 'harbormaster-get-site-info', $names );
+		$this->assertContains( 'site-switchboard-get-site-info', $names );
 
 		$connections = Gate::connections();
 		$this->assertArrayHasKey( $session, $connections );
@@ -283,7 +283,7 @@ class Test_Tool_Gate extends TestCase {
 		$this->assertArrayHasKey( $session, Gate::stale_connections() );
 		Context::set( new Context( $session, 'app-password', $this->admin_id ) );
 		$this->assertTrue( Gate::session_is_stale() );
-		$info = wp_get_ability( 'harbormaster/get-site-info' )->execute( array() );
+		$info = wp_get_ability( 'site-switchboard/get-site-info' )->execute( array() );
 		$this->assertArrayHasKey( 'tool_list_notice', $info );
 		$this->assertStringContainsString( 'refresh its tool list', $info['tool_list_notice'] );
 
@@ -300,11 +300,11 @@ class Test_Tool_Gate extends TestCase {
 		list( $session, $names ) = $this->connect_and_list();
 		Profiles::deactivate();
 
-		$this->assertNotContains( 'harbormaster-create-post', $names, 'control: the profile narrowed the list' );
+		$this->assertNotContains( 'site-switchboard-create-post', $names, 'control: the profile narrowed the list' );
 		$this->assertNotSame( Gate::current_fingerprint(), Gate::connections()[ $session ]['fingerprint'], 'control: it differs from the list an unprofiled viewer gets' );
 		$this->assertSame( array(), Gate::stale_connections() );
 
-		Settings::update( array( 'disabled_abilities' => array( 'harbormaster/get-site-info' ) ) );
+		Settings::update( array( 'disabled_abilities' => array( 'site-switchboard/get-site-info' ) ) );
 		Gate::reset();
 		$this->assertArrayHasKey( $session, Gate::stale_connections(), 'a real change still shows' );
 	}
@@ -336,7 +336,7 @@ class Test_Tool_Gate extends TestCase {
 		$names = array_column( $this->mcp_rpc( $server, 'tools/list', array(), $session )['data']['result']['tools'], 'name' );
 
 		$this->assertNotContains( 'gate-held-late', $names );
-		$this->assertContains( 'harbormaster-get-site-info', $names );
+		$this->assertContains( 'site-switchboard-get-site-info', $names );
 	}
 
 	public function test_budget_warns_when_the_list_is_too_large(): void {
@@ -394,6 +394,6 @@ class Test_Tool_Gate extends TestCase {
 		$this->assertStringContainsString( 'gate-health/broken', $result['description'] );
 
 		$tests = apply_filters( 'site_status_tests', array( 'direct' => array() ) );
-		$this->assertArrayHasKey( 'harbormaster_tool_list', $tests['direct'] );
+		$this->assertArrayHasKey( 'site_switchboard_tool_list', $tests['direct'] );
 	}
 }

@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Abilities;
+namespace RebelCode\SiteSwitchboard\Abilities;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -30,8 +30,8 @@ final class ReplaceInPost {
 		Support::register(
 			'replace-in-post',
 			array(
-				'label'       => __( 'Replace text in a post', 'harbormaster' ),
-				'description' => __( 'Find and replace text in one post\'s content, and optionally its title or excerpt. The match is literal unless regex is true. A literal match only changes text: it skips block delimiter comments such as <!-- wp:paragraph --> with their attributes, HTML tags with their attribute values, and character entities, so counts reflect visible content. A find that itself contains < or a regex targets markup on purpose. Pass expected_count to refuse the change when the number of matches differs, and dry_run to preview without saving. A change that would break the block markup or change the post\'s block structure is refused; use update-post-blocks for that. Pass expected (the version from get-post) to refuse the change if the post was edited since you read it. The change is recorded and the site owner can undo it.', 'harbormaster' ),
+				'label'       => __( 'Replace text in a post', 'site-switchboard' ),
+				'description' => __( 'Find and replace text in one post\'s content, and optionally its title or excerpt. The match is literal unless regex is true. A literal match only changes text: it skips block delimiter comments such as <!-- wp:paragraph --> with their attributes, HTML tags with their attribute values, and character entities, so counts reflect visible content. A find that itself contains < or a regex targets markup on purpose. Pass expected_count to refuse the change when the number of matches differs, and dry_run to preview without saving. A change that would break the block markup or change the post\'s block structure is refused; use update-post-blocks for that. Pass expected (the version from get-post) to refuse the change if the post was edited since you read it. The change is recorded and the site owner can undo it.', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'post_id'        => array(
@@ -41,7 +41,7 @@ final class ReplaceInPost {
 					'find'           => array( 'type' => 'string' ),
 					'replace'        => array(
 						'type'        => 'string',
-						'description' => __( 'Replacement text. With regex, $1 style references work.', 'harbormaster' ),
+						'description' => __( 'Replacement text. With regex, $1 style references work.', 'site-switchboard' ),
 					),
 					'fields'         => array(
 						'type'        => 'array',
@@ -49,11 +49,11 @@ final class ReplaceInPost {
 							'type' => 'string',
 							'enum' => array_keys( self::FIELDS ),
 						),
-						'description' => __( 'Where to replace. Default: content only.', 'harbormaster' ),
+						'description' => __( 'Where to replace. Default: content only.', 'site-switchboard' ),
 					),
 					'regex'          => array(
 						'type'        => 'boolean',
-						'description' => __( 'Treat find as a regular expression body, without delimiters. Patterns that risk catastrophic backtracking are refused.', 'harbormaster' ),
+						'description' => __( 'Treat find as a regular expression body, without delimiters. Patterns that risk catastrophic backtracking are refused.', 'site-switchboard' ),
 					),
 					'case_sensitive' => array(
 						'type'    => 'boolean',
@@ -62,7 +62,7 @@ final class ReplaceInPost {
 					'expected_count' => array(
 						'type'        => 'integer',
 						'minimum'     => 0,
-						'description' => __( 'Total matches you expect across the chosen fields.', 'harbormaster' ),
+						'description' => __( 'Total matches you expect across the chosen fields.', 'site-switchboard' ),
 					),
 					'dry_run'        => array( 'type' => 'boolean' ),
 				),
@@ -81,13 +81,13 @@ final class ReplaceInPost {
 	private static function pattern( string $find, bool $regex, bool $case_sensitive ) {
 		if ( $regex ) {
 			if ( strlen( $find ) > self::MAX_PATTERN || false !== strpos( $find, self::DELIM ) ) {
-				return Support::error( 'unsafe_pattern', __( 'The pattern is too long or contains control characters.', 'harbormaster' ) );
+				return Support::error( 'unsafe_pattern', __( 'The pattern is too long or contains control characters.', 'site-switchboard' ) );
 			}
 			if ( 1 === preg_match( '/\((?:[^()\\\\]|\\\\.)*[+*}](?:[^()\\\\]|\\\\.)*\)\s*[+*{]/', $find ) || 1 === preg_match( '/\(\?(?:R|\d|&|P>)/', $find ) || self::repeats_alternation( $find ) ) {
-				return Support::error( 'unsafe_pattern', __( 'That pattern nests repeating groups, repeats a group with alternatives or more than five times, or recurses, which can hang the server. Simplify it.', 'harbormaster' ) );
+				return Support::error( 'unsafe_pattern', __( 'That pattern nests repeating groups, repeats a group with alternatives or more than five times, or recurses, which can hang the server. Simplify it.', 'site-switchboard' ) );
 			}
 			if ( self::too_many_choices( $find ) ) {
-				return Support::error( 'unsafe_pattern', __( 'That pattern has too many open-ended or wide repeats, or alternatives next to a repeat, which can hang the server. Simplify it.', 'harbormaster' ) );
+				return Support::error( 'unsafe_pattern', __( 'That pattern has too many open-ended or wide repeats, or alternatives next to a repeat, which can hang the server. Simplify it.', 'site-switchboard' ) );
 			}
 			$body = $find;
 		} else {
@@ -97,10 +97,10 @@ final class ReplaceInPost {
 		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 		$empty = @preg_match( $pattern, '' );
 		if ( false === $empty ) {
-			return Support::error( 'bad_pattern', __( 'That is not a valid pattern.', 'harbormaster' ) );
+			return Support::error( 'bad_pattern', __( 'That is not a valid pattern.', 'site-switchboard' ) );
 		}
 		if ( 1 === $empty ) {
-			return Support::error( 'unsafe_pattern', __( 'That pattern matches empty text, so it would insert the replacement everywhere. Make it match at least one character.', 'harbormaster' ) );
+			return Support::error( 'unsafe_pattern', __( 'That pattern matches empty text, so it would insert the replacement everywhere. Make it match at least one character.', 'site-switchboard' ) );
 		}
 		return $pattern;
 	}
@@ -233,11 +233,11 @@ final class ReplaceInPost {
 	 */
 	private static function apply( string $pattern, bool $regex, string $replace, string $text, bool $text_only = false, bool $masking = false ) {
 		if ( $regex && strlen( $text ) > self::MAX_TEXT ) {
-			return Support::error( 'text_too_large', __( 'This field is too long for a regular expression. Use a plain find instead.', 'harbormaster' ), 413 );
+			return Support::error( 'text_too_large', __( 'This field is too long for a regular expression. Use a plain find instead.', 'site-switchboard' ), 413 );
 		}
 		$work = $masking ? self::hide_contacts( $text ) : $text;
 		if ( null === $work ) {
-			return Support::error( 'pattern_failed', __( 'The pattern could not be run on this text.', 'harbormaster' ) );
+			return Support::error( 'pattern_failed', __( 'The pattern could not be run on this text.', 'site-switchboard' ) );
 		}
 		$limit = ini_get( 'pcre.backtrack_limit' );
 		// phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.IniSet.Risky
@@ -250,7 +250,7 @@ final class ReplaceInPost {
 			$hits = $found[0];
 			foreach ( $hits as $hit ) {
 				if ( '' === $hit[0] ) {
-					return Support::error( 'unsafe_pattern', __( 'That pattern matches empty text, so it would insert the replacement everywhere. Make it match at least one character.', 'harbormaster' ) );
+					return Support::error( 'unsafe_pattern', __( 'That pattern matches empty text, so it would insert the replacement everywhere. Make it match at least one character.', 'site-switchboard' ) );
 				}
 			}
 			if ( $text_only && $count > 0 ) {
@@ -310,9 +310,9 @@ final class ReplaceInPost {
 
 	private static function run_failed(): \WP_Error {
 		if ( in_array( preg_last_error(), array( PREG_BACKTRACK_LIMIT_ERROR, PREG_RECURSION_LIMIT_ERROR, PREG_JIT_STACKLIMIT_ERROR ), true ) ) {
-			return Support::error( 'unsafe_pattern', __( 'That pattern takes too long to run on this text, so it was stopped. Simplify it or use a plain find.', 'harbormaster' ) );
+			return Support::error( 'unsafe_pattern', __( 'That pattern takes too long to run on this text, so it was stopped. Simplify it or use a plain find.', 'site-switchboard' ) );
 		}
-		return Support::error( 'pattern_failed', __( 'The pattern could not be run on this text.', 'harbormaster' ) );
+		return Support::error( 'pattern_failed', __( 'The pattern could not be run on this text.', 'site-switchboard' ) );
 	}
 
 	/**
@@ -397,7 +397,7 @@ final class ReplaceInPost {
 		}
 		$find = (string) ( $input['find'] ?? '' );
 		if ( '' === $find ) {
-			return Support::error( 'empty_find', __( 'Pass the text to find.', 'harbormaster' ) );
+			return Support::error( 'empty_find', __( 'Pass the text to find.', 'site-switchboard' ) );
 		}
 		$regex   = ! empty( $input['regex'] );
 		$pattern = self::pattern( $find, $regex, ! array_key_exists( 'case_sensitive', $input ) || ! empty( $input['case_sensitive'] ) );
@@ -410,7 +410,7 @@ final class ReplaceInPost {
 		}
 		$replace = (string) ( $input['replace'] ?? '' );
 		if ( false !== strpos( $find . $replace, self::HIDDEN ) ) {
-			return Support::error( 'bad_value', __( 'find and replace cannot contain control characters.', 'harbormaster' ) );
+			return Support::error( 'bad_value', __( 'find and replace cannot contain control characters.', 'site-switchboard' ) );
 		}
 		$masking = ! Redact::shares_contact_details();
 		if ( Redact::refuses_search( $find ) || Redact::refuses_search( $replace ) ) {
@@ -421,7 +421,7 @@ final class ReplaceInPost {
 		}
 		$text_only = ! $regex && false === strpos( $find, '<' );
 		if ( $text_only && ( false !== strpos( $replace, '<!--' ) || false !== strpos( $replace, '-->' ) ) ) {
-			return Support::error( 'breaks_blocks', __( 'A text replacement cannot add comment markers such as <!-- or -->. To change block markup, include it in find or use update-post-blocks.', 'harbormaster' ) );
+			return Support::error( 'breaks_blocks', __( 'A text replacement cannot add comment markers such as <!-- or -->. To change block markup, include it in find or use update-post-blocks.', 'site-switchboard' ) );
 		}
 		$chosen = ! empty( $input['fields'] ) && is_array( $input['fields'] ) ? array_values( array_intersect( array_keys( self::FIELDS ), $input['fields'] ) ) : array( 'content' );
 
@@ -447,7 +447,7 @@ final class ReplaceInPost {
 				}
 			}
 			if ( 'content' === $name && ! BlockMarkup::keeps_structure( $post->post_content, $new, $text_only ) ) {
-				return Support::error( 'breaks_blocks', __( 'That replacement would break the block markup or change the post\'s block structure, so nothing was changed. Use update-post-blocks to change blocks.', 'harbormaster' ) );
+				return Support::error( 'breaks_blocks', __( 'That replacement would break the block markup or change the post\'s block structure, so nothing was changed. Use update-post-blocks to change blocks.', 'site-switchboard' ) );
 			}
 			$total          += $count;
 			$updates[ $column ] = $new;
@@ -459,9 +459,9 @@ final class ReplaceInPost {
 
 		if ( isset( $input['expected_count'] ) && (int) $input['expected_count'] !== $total ) {
 			return new \WP_Error(
-				'harbormaster_count_mismatch',
+				'site_switchboard_count_mismatch',
 				/* translators: 1: expected number, 2: actual number */
-				sprintf( __( 'Expected %1$d matches but found %2$d, so nothing was changed.', 'harbormaster' ), (int) $input['expected_count'], $total ),
+				sprintf( __( 'Expected %1$d matches but found %2$d, so nothing was changed.', 'site-switchboard' ), (int) $input['expected_count'], $total ),
 				array(
 					'status' => 409,
 					'found'  => $total,

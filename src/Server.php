@@ -2,21 +2,21 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster;
+namespace RebelCode\SiteSwitchboard;
 
-use RebelCode\Harbormaster\Abilities\Catalog;
-use RebelCode\Harbormaster\Abilities\Registry;
-use RebelCode\Harbormaster\Abilities\Support;
-use RebelCode\Harbormaster\Auth\RoleCeiling;
-use RebelCode\Harbormaster\Profiles\Profiles;
-use RebelCode\Harbormaster\Safety\Context;
-use RebelCode\Harbormaster\ToolGate\Gate;
+use RebelCode\SiteSwitchboard\Abilities\Catalog;
+use RebelCode\SiteSwitchboard\Abilities\Registry;
+use RebelCode\SiteSwitchboard\Abilities\Support;
+use RebelCode\SiteSwitchboard\Auth\RoleCeiling;
+use RebelCode\SiteSwitchboard\Profiles\Profiles;
+use RebelCode\SiteSwitchboard\Safety\Context;
+use RebelCode\SiteSwitchboard\ToolGate\Gate;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
  * Boots the bundled `wordpress/mcp-adapter` and serves our abilities at
- * `/wp-json/harbormaster/mcp`.
+ * `/wp-json/site-switchboard/mcp`.
  *
  * The adapter's default server (`/wp-json/mcp/mcp-adapter-default-server`) is
  * turned off only when this plugin is the one booting the adapter. Other
@@ -28,8 +28,8 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Server {
 
-	public const SERVER_ID = 'harbormaster';
-	public const NAMESPACE = 'harbormaster';
+	public const SERVER_ID = 'site-switchboard';
+	public const NAMESPACE = 'site-switchboard';
 	public const ROUTE     = 'mcp';
 
 	private static bool $we_booted_adapter = false;
@@ -89,7 +89,7 @@ final class Server {
 			return;
 		}
 		$adapter = new \ReflectionClass( '\WP\MCP\Core\McpAdapter' );
-		if ( 0 === strpos( wp_normalize_path( (string) $adapter->getFileName() ), wp_normalize_path( HARBORMASTER_DIR ) ) && $adapter->hasConstant( 'VERSION' ) ) {
+		if ( 0 === strpos( wp_normalize_path( (string) $adapter->getFileName() ), wp_normalize_path( SITE_SWITCHBOARD_DIR ) ) && $adapter->hasConstant( 'VERSION' ) ) {
 			// The MCP Adapter reads this exact constant to know it was bundled, so it can't carry our prefix.
 			define( 'WP_MCP_VERSION', (string) $adapter->getConstant( 'VERSION' ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound
 		}
@@ -167,7 +167,7 @@ final class Server {
 
 	public static function reject_odd_route( $result, $server, $request ) {
 		if ( $request instanceof \WP_REST_Request && self::is_server_route( (string) $request->get_route() ) && 1 === preg_match( '/[\x00-\x20\x7f]/', (string) $request->get_route() ) ) {
-			return new \WP_Error( 'harbormaster_bad_route', __( 'That is not a valid MCP endpoint address.', 'harbormaster' ), array( 'status' => 400 ) );
+			return new \WP_Error( 'site_switchboard_bad_route', __( 'That is not a valid MCP endpoint address.', 'site-switchboard' ), array( 'status' => 400 ) );
 		}
 		return $result;
 	}
@@ -186,9 +186,9 @@ final class Server {
 			self::SERVER_ID,
 			self::NAMESPACE,
 			self::ROUTE,
-			__( 'Harbormaster', 'harbormaster' ),
+			__( 'Site Switchboard', 'site-switchboard' ),
 			self::description(),
-			HARBORMASTER_VERSION,
+			SITE_SWITCHBOARD_VERSION,
 			array( \WP\MCP\Transport\HttpTransport::class ),
 			McpErrorHandler::class,
 			\WP\MCP\Infrastructure\Observability\NullMcpObservabilityHandler::class,
@@ -200,14 +200,14 @@ final class Server {
 	}
 
 	public static function description(): string {
-		$description = __( 'Work on this WordPress site: read content and settings, and make changes. Every change is recorded and can be undone by the site owner. Some changes wait for the owner\'s approval; when a tool says so, tell the user and repeat the same call once it is approved.', 'harbormaster' );
+		$description = __( 'Work on this WordPress site: read content and settings, and make changes. Every change is recorded and can be undone by the site owner. Some changes wait for the owner\'s approval; when a tool says so, tell the user and repeat the same call once it is approved.', 'site-switchboard' );
 
 		/**
 		 * Filters the instructions an MCP client receives from this server.
 		 *
 		 * @param string $description
 		 */
-		return (string) apply_filters( 'harbormaster_server_description', $description );
+		return (string) apply_filters( 'site_switchboard_server_description', $description );
 	}
 
 	/**
@@ -286,7 +286,7 @@ final class Server {
 		 *
 		 * @param array<int,string> $names
 		 */
-		$names = array_values( array_unique( array_filter( (array) apply_filters( 'harbormaster_server_tools', $names ), 'is_string' ) ) );
+		$names = array_values( array_unique( array_filter( (array) apply_filters( 'site_switchboard_server_tools', $names ), 'is_string' ) ) );
 
 		Gate::sync( array_values( array_unique( array_merge( $third_party, array_filter( $names, array( Gate::class, 'is_third_party' ) ) ) ) ) );
 
@@ -309,7 +309,7 @@ final class Server {
 		 *
 		 * @param string $capability
 		 */
-		return current_user_can( (string) apply_filters( 'harbormaster_transport_capability', 'manage_options' ) );
+		return current_user_can( (string) apply_filters( 'site_switchboard_transport_capability', 'manage_options' ) );
 	}
 
 	public static function is_bridgeable( \WP_Ability $ability ): bool {
@@ -349,7 +349,7 @@ final class Server {
 	}
 
 	private static function autoload_path(): string {
-		return HARBORMASTER_DIR . 'vendor/autoload.php';
+		return SITE_SWITCHBOARD_DIR . 'vendor/autoload.php';
 	}
 
 	/**

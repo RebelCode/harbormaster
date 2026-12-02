@@ -2,27 +2,27 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Admin\Connect;
+namespace RebelCode\SiteSwitchboard\Admin\Connect;
 
-use RebelCode\Harbormaster\Admin\Menu;
-use RebelCode\Harbormaster\Doctor\AppPassword;
-use RebelCode\Harbormaster\Doctor\Doctor;
-use RebelCode\Harbormaster\Doctor\Fixes;
-use RebelCode\Harbormaster\Doctor\WellKnownConflicts;
-use RebelCode\Harbormaster\Profiles\Presets;
-use RebelCode\Harbormaster\Profiles\Profiles;
-use RebelCode\Harbormaster\Server;
-use RebelCode\Harbormaster\ToolGate\Notice;
+use RebelCode\SiteSwitchboard\Admin\Menu;
+use RebelCode\SiteSwitchboard\Doctor\AppPassword;
+use RebelCode\SiteSwitchboard\Doctor\Doctor;
+use RebelCode\SiteSwitchboard\Doctor\Fixes;
+use RebelCode\SiteSwitchboard\Doctor\WellKnownConflicts;
+use RebelCode\SiteSwitchboard\Profiles\Presets;
+use RebelCode\SiteSwitchboard\Profiles\Profiles;
+use RebelCode\SiteSwitchboard\Server;
+use RebelCode\SiteSwitchboard\ToolGate\Notice;
 
 defined( 'ABSPATH' ) || exit;
 
 final class Page {
 
 	public static function boot(): void {
-		add_action( 'harbormaster_admin_page_' . Menu::SLUG, array( __CLASS__, 'render' ) );
+		add_action( 'site_switchboard_admin_page_' . Menu::SLUG, array( __CLASS__, 'render' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue' ) );
-		add_action( 'admin_post_harbormaster_doctor', array( __CLASS__, 'handle_fix' ) );
-		add_action( 'wp_ajax_harbormaster_app_password', array( __CLASS__, 'handle_app_password' ) );
+		add_action( 'admin_post_site_switchboard_doctor', array( __CLASS__, 'handle_fix' ) );
+		add_action( 'wp_ajax_site_switchboard_app_password', array( __CLASS__, 'handle_app_password' ) );
 	}
 
 	public static function url( array $args = array() ): string {
@@ -34,25 +34,25 @@ final class Page {
 		if ( ! isset( $_GET['page'] ) || Menu::SLUG !== sanitize_key( wp_unslash( $_GET['page'] ) ) ) {
 			return;
 		}
-		wp_enqueue_style( 'harbormaster-connect', HARBORMASTER_URL . 'assets/connect.css', array(), HARBORMASTER_VERSION );
-		wp_enqueue_script( 'harbormaster-connect', HARBORMASTER_URL . 'assets/connect.js', array(), HARBORMASTER_VERSION, true );
+		wp_enqueue_style( 'site-switchboard-connect', SITE_SWITCHBOARD_URL . 'assets/connect.css', array(), SITE_SWITCHBOARD_VERSION );
+		wp_enqueue_script( 'site-switchboard-connect', SITE_SWITCHBOARD_URL . 'assets/connect.js', array(), SITE_SWITCHBOARD_VERSION, true );
 		wp_localize_script(
-			'harbormaster-connect',
-			'harbormasterConnect',
+			'site-switchboard-connect',
+			'siteSwitchboardConnect',
 			array(
 				'ajaxUrl'     => admin_url( 'admin-ajax.php' ),
 				'nonce'       => wp_create_nonce( AppPassword::NONCE ),
 				'placeholder' => Clients::BASIC_PLACEHOLDER,
-				'copied'      => __( 'Copied', 'harbormaster' ),
-				'copy'        => __( 'Copy', 'harbormaster' ),
-				'failed'      => __( 'Could not create a password.', 'harbormaster' ),
+				'copied'      => __( 'Copied', 'site-switchboard' ),
+				'copy'        => __( 'Copy', 'site-switchboard' ),
+				'failed'      => __( 'Could not create a password.', 'site-switchboard' ),
 			)
 		);
 	}
 
 	public static function handle_fix(): void {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Fixes::process() verifies the nonce passed in and the capability before acting.
-		$action = isset( $_POST['harbormaster_action'] ) ? sanitize_key( wp_unslash( $_POST['harbormaster_action'] ) ) : '';
+		$action = isset( $_POST['site_switchboard_action'] ) ? sanitize_key( wp_unslash( $_POST['site_switchboard_action'] ) ) : '';
 		$nonce  = isset( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 
@@ -64,10 +64,10 @@ final class Page {
 		wp_safe_redirect(
 			self::url(
 				array(
-					'harbormaster_done' => $action,
-					'harbormaster_ok'   => $result['ok'] ? '1' : '0',
+					'site_switchboard_done' => $action,
+					'site_switchboard_ok'   => $result['ok'] ? '1' : '0',
 				)
-			) . '#harbormaster-doctor'
+			) . '#site-switchboard-doctor'
 		);
 		exit;
 	}
@@ -89,22 +89,22 @@ final class Page {
 
 		$url = Server::endpoint_url();
 
-		echo '<div class="wrap harbormaster-connect">';
-		echo '<h1>' . esc_html__( 'Connect an AI client', 'harbormaster' ) . '</h1>';
+		echo '<div class="wrap site-switchboard-connect">';
+		echo '<h1>' . esc_html__( 'Connect an AI client', 'site-switchboard' ) . '</h1>';
 
 		self::render_notice();
 		Notice::render_stale();
 		WellKnownConflicts::render_notice( false );
 
-		echo '<section class="harbormaster-card harbormaster-endpoint">';
-		echo '<h2>' . esc_html__( 'Endpoint URL', 'harbormaster' ) . '</h2>';
-		echo '<div class="harbormaster-copyrow"><code id="harbormaster-endpoint">' . esc_html( $url ) . '</code>';
-		echo '<button type="button" class="button" data-harbormaster-copy="' . esc_attr( $url ) . '">' . esc_html__( 'Copy', 'harbormaster' ) . '</button></div>';
-		echo '<p class="description">' . esc_html__( 'Every client below connects to this address. Run the checks further down if one of them fails to connect.', 'harbormaster' ) . '</p>';
+		echo '<section class="site-switchboard-card site-switchboard-endpoint">';
+		echo '<h2>' . esc_html__( 'Endpoint URL', 'site-switchboard' ) . '</h2>';
+		echo '<div class="site-switchboard-copyrow"><code id="site-switchboard-endpoint">' . esc_html( $url ) . '</code>';
+		echo '<button type="button" class="button" data-site-switchboard-copy="' . esc_attr( $url ) . '">' . esc_html__( 'Copy', 'site-switchboard' ) . '</button></div>';
+		echo '<p class="description">' . esc_html__( 'Every client below connects to this address. Run the checks further down if one of them fails to connect.', 'site-switchboard' ) . '</p>';
 		echo '</section>';
 
-		echo '<section class="harbormaster-card">';
-		echo '<h2>' . esc_html__( 'Set up your client', 'harbormaster' ) . '</h2>';
+		echo '<section class="site-switchboard-card">';
+		echo '<h2>' . esc_html__( 'Set up your client', 'site-switchboard' ) . '</h2>';
 		foreach ( Clients::all( $url ) as $i => $client ) {
 			self::render_client( $client, 0 === $i );
 		}
@@ -118,11 +118,11 @@ final class Page {
 
 	private static function render_notice(): void {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended
-		if ( ! isset( $_GET['harbormaster_done'], $_GET['harbormaster_ok'] ) ) {
+		if ( ! isset( $_GET['site_switchboard_done'], $_GET['site_switchboard_ok'] ) ) {
 			return;
 		}
-		$action = sanitize_key( wp_unslash( $_GET['harbormaster_done'] ) );
-		$ok     = '1' === sanitize_text_field( wp_unslash( $_GET['harbormaster_ok'] ) );
+		$action = sanitize_key( wp_unslash( $_GET['site_switchboard_done'] ) );
+		$ok     = '1' === sanitize_text_field( wp_unslash( $_GET['site_switchboard_ok'] ) );
 		// phpcs:enable
 		$labels = Fixes::labels();
 		if ( ! isset( $labels[ $action ] ) ) {
@@ -132,7 +132,7 @@ final class Page {
 			'<div class="notice %1$s is-dismissible"><p>%2$s: %3$s</p></div>',
 			esc_attr( $ok ? 'notice-success' : 'notice-error' ),
 			esc_html( $labels[ $action ] ),
-			esc_html( $ok ? __( 'done.', 'harbormaster' ) : __( 'could not be completed.', 'harbormaster' ) )
+			esc_html( $ok ? __( 'done.', 'site-switchboard' ) : __( 'could not be completed.', 'site-switchboard' ) )
 		);
 	}
 
@@ -140,9 +140,9 @@ final class Page {
 	 * @param array<string,mixed> $client
 	 */
 	private static function render_client( array $client, bool $open ): void {
-		echo '<details class="harbormaster-client"' . ( $open ? ' open' : '' ) . ' id="harbormaster-client-' . esc_attr( $client['id'] ) . '">';
+		echo '<details class="site-switchboard-client"' . ( $open ? ' open' : '' ) . ' id="site-switchboard-client-' . esc_attr( $client['id'] ) . '">';
 		echo '<summary>' . esc_html( $client['label'] ) . '</summary>';
-		echo '<div class="harbormaster-client-body"><ol>';
+		echo '<div class="site-switchboard-client-body"><ol>';
 		foreach ( $client['steps'] as $step ) {
 			echo '<li>' . esc_html( $step ) . '</li>';
 		}
@@ -155,32 +155,32 @@ final class Page {
 			echo '<p class="description">' . esc_html( $note ) . '</p>';
 		}
 		if ( '' !== $client['basic'] ) {
-			echo '<h4>' . esc_html__( 'Application Password', 'harbormaster' ) . '</h4>';
+			echo '<h4>' . esc_html__( 'Application Password', 'site-switchboard' ) . '</h4>';
 			self::code_block( $client['basic'], true );
 		}
-		echo '<p class="harbormaster-source"><a href="' . esc_url( $client['source'] ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Official documentation', 'harbormaster' ) . '</a></p>';
+		echo '<p class="site-switchboard-source"><a href="' . esc_url( $client['source'] ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Official documentation', 'site-switchboard' ) . '</a></p>';
 		echo '</div></details>';
 	}
 
 	private static function code_block( string $code, bool $with_basic = false ): void {
-		echo '<div class="harbormaster-code"><pre' . ( $with_basic ? ' data-harbormaster-basic' : '' ) . '>' . esc_html( $code ) . '</pre>';
-		echo '<button type="button" class="button button-small" data-harbormaster-copy-sibling>' . esc_html__( 'Copy', 'harbormaster' ) . '</button></div>';
+		echo '<div class="site-switchboard-code"><pre' . ( $with_basic ? ' data-site-switchboard-basic' : '' ) . '>' . esc_html( $code ) . '</pre>';
+		echo '<button type="button" class="button button-small" data-site-switchboard-copy-sibling>' . esc_html__( 'Copy', 'site-switchboard' ) . '</button></div>';
 	}
 
 	private static function render_app_password(): void {
-		echo '<section class="harbormaster-card" id="harbormaster-apppass">';
-		echo '<h2>' . esc_html__( 'Application Password', 'harbormaster' ) . '</h2>';
-		echo '<p>' . esc_html__( 'Clients that cannot sign in with OAuth use a username and an Application Password instead. Create one here, and the snippets above fill in the Authorization header for you.', 'harbormaster' ) . '</p>';
-		echo '<p>' . esc_html__( 'It works only on the MCP endpoint. The agent acts as you, with the tools, role ceiling and limits of the profile you pick.', 'harbormaster' ) . '</p>';
+		echo '<section class="site-switchboard-card" id="site-switchboard-apppass">';
+		echo '<h2>' . esc_html__( 'Application Password', 'site-switchboard' ) . '</h2>';
+		echo '<p>' . esc_html__( 'Clients that cannot sign in with OAuth use a username and an Application Password instead. Create one here, and the snippets above fill in the Authorization header for you.', 'site-switchboard' ) . '</p>';
+		echo '<p>' . esc_html__( 'It works only on the MCP endpoint. The agent acts as you, with the tools, role ceiling and limits of the profile you pick.', 'site-switchboard' ) . '</p>';
 		self::render_profile_picker();
-		echo '<p><button type="button" class="button button-primary" id="harbormaster-create-apppass">' . esc_html__( 'Create one for me', 'harbormaster' ) . '</button></p>';
-		echo '<div id="harbormaster-apppass-result" hidden>';
-		echo '<p>' . esc_html__( 'Shown once. Copy it now; WordPress cannot show it again.', 'harbormaster' ) . '</p>';
-		echo '<dl class="harbormaster-kv"><dt>' . esc_html__( 'Username', 'harbormaster' ) . '</dt><dd><code id="harbormaster-apppass-user"></code></dd>';
-		echo '<dt>' . esc_html__( 'Password', 'harbormaster' ) . '</dt><dd><code id="harbormaster-apppass-pass"></code></dd>';
-		echo '<dt>' . esc_html__( 'Authorization header', 'harbormaster' ) . '</dt><dd><code id="harbormaster-apppass-header"></code></dd></dl>';
-		echo '</div><p class="description" id="harbormaster-apppass-error" hidden></p>';
-		echo '<p class="description">' . esc_html__( 'You can revoke it any time under Users, then Profile, in the Application Passwords list.', 'harbormaster' ) . '</p>';
+		echo '<p><button type="button" class="button button-primary" id="site-switchboard-create-apppass">' . esc_html__( 'Create one for me', 'site-switchboard' ) . '</button></p>';
+		echo '<div id="site-switchboard-apppass-result" hidden>';
+		echo '<p>' . esc_html__( 'Shown once. Copy it now; WordPress cannot show it again.', 'site-switchboard' ) . '</p>';
+		echo '<dl class="site-switchboard-kv"><dt>' . esc_html__( 'Username', 'site-switchboard' ) . '</dt><dd><code id="site-switchboard-apppass-user"></code></dd>';
+		echo '<dt>' . esc_html__( 'Password', 'site-switchboard' ) . '</dt><dd><code id="site-switchboard-apppass-pass"></code></dd>';
+		echo '<dt>' . esc_html__( 'Authorization header', 'site-switchboard' ) . '</dt><dd><code id="site-switchboard-apppass-header"></code></dd></dl>';
+		echo '</div><p class="description" id="site-switchboard-apppass-error" hidden></p>';
+		echo '<p class="description">' . esc_html__( 'You can revoke it any time under Users, then Profile, in the Application Passwords list.', 'site-switchboard' ) . '</p>';
 		echo '</section>';
 	}
 
@@ -197,13 +197,13 @@ final class Page {
 				$presets .= $option;
 			}
 		}
-		echo '<p class="harbormaster-profile-pick"><label for="harbormaster-apppass-profile"><strong>' . esc_html__( 'Profile', 'harbormaster' ) . '</strong></label> ';
-		echo '<select id="harbormaster-apppass-profile">';
+		echo '<p class="site-switchboard-profile-pick"><label for="site-switchboard-apppass-profile"><strong>' . esc_html__( 'Profile', 'site-switchboard' ) . '</strong></label> ';
+		echo '<select id="site-switchboard-apppass-profile">';
 		if ( '' !== $presets ) {
-			echo '<optgroup label="' . esc_attr__( 'New profile from a preset', 'harbormaster' ) . '">' . wp_kses( $presets, array( 'option' => array( 'value' => true, 'selected' => true ) ) ) . '</optgroup>';
+			echo '<optgroup label="' . esc_attr__( 'New profile from a preset', 'site-switchboard' ) . '">' . wp_kses( $presets, array( 'option' => array( 'value' => true, 'selected' => true ) ) ) . '</optgroup>';
 		}
 		if ( '' !== $existing ) {
-			echo '<optgroup label="' . esc_attr__( 'Existing profile', 'harbormaster' ) . '">' . wp_kses( $existing, array( 'option' => array( 'value' => true, 'selected' => true ) ) ) . '</optgroup>';
+			echo '<optgroup label="' . esc_attr__( 'Existing profile', 'site-switchboard' ) . '">' . wp_kses( $existing, array( 'option' => array( 'value' => true, 'selected' => true ) ) ) . '</optgroup>';
 		}
 		echo '</select></p>';
 	}
@@ -211,25 +211,25 @@ final class Page {
 	private static function render_doctor(): void {
 		$last = Doctor::last();
 
-		echo '<section class="harbormaster-card" id="harbormaster-doctor">';
-		echo '<h2>' . esc_html__( 'Connection doctor', 'harbormaster' ) . '</h2>';
-		echo '<p>' . esc_html__( 'Sends test requests from this server to its own address and tells you what would stop an AI client from connecting.', 'harbormaster' ) . '</p>';
+		echo '<section class="site-switchboard-card" id="site-switchboard-doctor">';
+		echo '<h2>' . esc_html__( 'Connection doctor', 'site-switchboard' ) . '</h2>';
+		echo '<p>' . esc_html__( 'Sends test requests from this server to its own address and tells you what would stop an AI client from connecting.', 'site-switchboard' ) . '</p>';
 		self::fix_form( Fixes::RUN, true );
 
 		if ( null === $last ) {
-			echo '<p class="description">' . esc_html__( 'No checks have been run yet.', 'harbormaster' ) . '</p></section>';
+			echo '<p class="description">' . esc_html__( 'No checks have been run yet.', 'site-switchboard' ) . '</p></section>';
 			return;
 		}
 
 		$counts = Doctor::counts( $last['results'] );
-		echo '<p class="harbormaster-summary">';
+		echo '<p class="site-switchboard-summary">';
 		/* translators: %s: time difference such as "5 minutes" */
-		echo esc_html( sprintf( __( 'Last run %s ago.', 'harbormaster' ), human_time_diff( (int) $last['time'] ) ) ) . ' ';
+		echo esc_html( sprintf( __( 'Last run %s ago.', 'site-switchboard' ), human_time_diff( (int) $last['time'] ) ) ) . ' ';
 		/* translators: 1: passed count, 2: warning count, 3: failed count */
-		echo esc_html( sprintf( __( '%1$d passed, %2$d warnings, %3$d failed.', 'harbormaster' ), $counts['pass'], $counts['warn'], $counts['fail'] ) );
+		echo esc_html( sprintf( __( '%1$d passed, %2$d warnings, %3$d failed.', 'site-switchboard' ), $counts['pass'], $counts['warn'], $counts['fail'] ) );
 		echo '</p>';
 
-		echo '<ul class="harbormaster-results">';
+		echo '<ul class="site-switchboard-results">';
 		foreach ( $last['results'] as $result ) {
 			self::render_result( $result );
 		}
@@ -242,18 +242,18 @@ final class Page {
 	private static function render_result( array $result ): void {
 		$status = in_array( $result['status'], array( 'pass', 'warn', 'fail' ), true ) ? $result['status'] : 'warn';
 		$names  = array(
-			'pass' => __( 'Pass', 'harbormaster' ),
-			'warn' => __( 'Warning', 'harbormaster' ),
-			'fail' => __( 'Fail', 'harbormaster' ),
+			'pass' => __( 'Pass', 'site-switchboard' ),
+			'warn' => __( 'Warning', 'site-switchboard' ),
+			'fail' => __( 'Fail', 'site-switchboard' ),
 		);
 
-		echo '<li class="harbormaster-result harbormaster-' . esc_attr( $status ) . '" data-check="' . esc_attr( $result['id'] ) . '">';
-		echo '<div class="harbormaster-result-head"><span class="harbormaster-badge">' . esc_html( $names[ $status ] ) . '</span><strong>' . esc_html( $result['label'] ) . '</strong></div>';
+		echo '<li class="site-switchboard-result site-switchboard-' . esc_attr( $status ) . '" data-check="' . esc_attr( $result['id'] ) . '">';
+		echo '<div class="site-switchboard-result-head"><span class="site-switchboard-badge">' . esc_html( $names[ $status ] ) . '</span><strong>' . esc_html( $result['label'] ) . '</strong></div>';
 		echo '<p>' . esc_html( $result['message'] ) . '</p>';
 
 		if ( 'pass' !== $status ) {
 			if ( $result['steps'] ) {
-				echo '<ul class="harbormaster-steps">';
+				echo '<ul class="site-switchboard-steps">';
 				foreach ( $result['steps'] as $step ) {
 					echo '<li>' . esc_html( $step ) . '</li>';
 				}
@@ -264,14 +264,14 @@ final class Page {
 			}
 			$buttons = array_filter( (array) $result['fixes'], array( Fixes::class, 'applicable' ) );
 			if ( $buttons ) {
-				echo '<div class="harbormaster-fixes">';
+				echo '<div class="site-switchboard-fixes">';
 				foreach ( $buttons as $action ) {
 					self::fix_form( (string) $action, false );
 				}
 				echo '</div>';
 			}
 			if ( $result['docs'] ) {
-				echo '<p class="harbormaster-source">';
+				echo '<p class="site-switchboard-source">';
 				$links = array();
 				foreach ( $result['docs'] as $doc ) {
 					$links[] = '<a href="' . esc_url( $doc[1] ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $doc[0] ) . '</a>';
@@ -294,9 +294,9 @@ final class Page {
 
 	private static function fix_form( string $action, bool $primary ): void {
 		$labels = Fixes::labels();
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="harbormaster-inline">';
-		echo '<input type="hidden" name="action" value="harbormaster_doctor" />';
-		echo '<input type="hidden" name="harbormaster_action" value="' . esc_attr( $action ) . '" />';
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="site-switchboard-inline">';
+		echo '<input type="hidden" name="action" value="site_switchboard_doctor" />';
+		echo '<input type="hidden" name="site_switchboard_action" value="' . esc_attr( $action ) . '" />';
 		wp_nonce_field( Fixes::NONCE );
 		echo '<button type="submit" class="button' . ( $primary ? ' button-primary' : '' ) . '">' . esc_html( $labels[ $action ] ) . '</button>';
 		echo '</form>';

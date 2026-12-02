@@ -2,11 +2,11 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Safety;
+namespace RebelCode\SiteSwitchboard\Safety;
 
-use RebelCode\Harbormaster\Abilities\Catalog;
-use RebelCode\Harbormaster\Compat;
-use RebelCode\Harbormaster\Profiles\Profiles;
+use RebelCode\SiteSwitchboard\Abilities\Catalog;
+use RebelCode\SiteSwitchboard\Compat;
+use RebelCode\SiteSwitchboard\Profiles\Profiles;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -43,7 +43,7 @@ final class CallGuard {
 				Guard::count_call( $ability );
 			}
 			if ( '' !== $ability && ! Profiles::allows( $ability ) ) {
-				throw new GuardException( GuardException::FORBIDDEN, __( 'This connection is not allowed to use this tool.', 'harbormaster' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- returned to the MCP client as a JSON error, never printed as HTML.
+				throw new GuardException( GuardException::FORBIDDEN, __( 'This connection is not allowed to use this tool.', 'site-switchboard' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- returned to the MCP client as a JSON error, never printed as HTML.
 			}
 			if ( '' !== $ability && ! Catalog::is_ours( $ability ) ) {
 				$object = Catalog::ability( $ability );

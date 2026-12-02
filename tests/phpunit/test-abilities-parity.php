@@ -1,11 +1,11 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Abilities\ErrorLog;
-use RebelCode\Harbormaster\Abilities\PostMeta;
-use RebelCode\Harbormaster\Safety\Journal;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Abilities\ErrorLog;
+use RebelCode\SiteSwitchboard\Abilities\PostMeta;
+use RebelCode\SiteSwitchboard\Safety\Journal;
+use RebelCode\SiteSwitchboard\Settings;
 
 class Test_Abilities_Parity extends AbilitiesTestCase {
 
@@ -34,7 +34,7 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		$changes = $this->count_rows( 'changes' );
 		$wrong   = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'old', 'replace' => 'x', 'expected_count' => 5 ) );
 		$this->assertWPError( $wrong );
-		$this->assertSame( 'harbormaster_count_mismatch', $wrong->get_error_code() );
+		$this->assertSame( 'site_switchboard_count_mismatch', $wrong->get_error_code() );
 		$dry = $this->assertOk( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'old', 'replace' => 'x', 'dry_run' => true ) ) );
 		$this->assertSame( 2, $dry['replaced'] );
 		$this->assertSame( self::BLOCKS, get_post( $id )->post_content );
@@ -60,7 +60,7 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		}
 		$broken = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '<!-- /wp:paragraph -->', 'replace' => '' ) );
 		$this->assertWPError( $broken );
-		$this->assertSame( 'harbormaster_breaks_blocks', $broken->get_error_code() );
+		$this->assertSame( 'site_switchboard_breaks_blocks', $broken->get_error_code() );
 		$this->assertSame( self::BLOCKS, get_post( $id )->post_content );
 		$this->assertWPError( $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => '' ) ) );
 	}
@@ -73,9 +73,9 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		$this->require_approval();
 		$blocked = $this->run_ability( 'replace-in-post', array( 'post_id' => $id, 'find' => 'old', 'replace' => 'x' ) );
 		$this->assertWPError( $blocked );
-		$this->assertSame( 'harbormaster_approval_required', $blocked->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $blocked->get_error_code() );
 		$this->assertSame( self::BLOCKS, get_post( $id )->post_content );
-		$this->assertTrue( wp_get_ability( 'harbormaster/replace-in-post' )->get_meta()['annotations']['destructive'] );
+		$this->assertTrue( wp_get_ability( 'site-switchboard/replace-in-post' )->get_meta()['annotations']['destructive'] );
 	}
 
 	public function test_post_meta_read_write_delete_undo(): void {
@@ -121,7 +121,7 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		$this->assertFalse( PostMeta::looks_secret( 'passage' ) );
 
 		add_filter(
-			'harbormaster_post_meta_allowed_keys',
+			'site_switchboard_post_meta_allowed_keys',
 			static function () {
 				return array( '_allowed_internal' );
 			}
@@ -143,7 +143,7 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		$this->assertOk( $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'color' => 'green' ) ) ) );
 		$blocked = $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'color' => null ) ) );
 		$this->assertWPError( $blocked );
-		$this->assertSame( 'harbormaster_approval_required', $blocked->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $blocked->get_error_code() );
 		$this->assertSame( 'green', get_post_meta( $id, 'color', true ) );
 	}
 
@@ -219,7 +219,7 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		$this->require_approval();
 		$blocked = $this->run_ability( 'update-post-blocks', array( 'post_id' => $id, 'blocks' => array( array( 'blockName' => 'core/paragraph', 'innerHTML' => '<p>Only</p>' ) ) ) );
 		$this->assertWPError( $blocked );
-		$this->assertSame( 'harbormaster_approval_required', $blocked->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $blocked->get_error_code() );
 
 		$this->trust_all();
 		$result = $this->assertOk(
@@ -249,37 +249,37 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 
 	public function test_custom_post_type_uses_its_own_capabilities(): void {
 		register_post_type(
-			'harbormaster_book',
+			'ssw_book',
 			array(
 				'label'           => 'Books',
 				'public'          => false,
 				'show_ui'         => true,
 				'show_in_rest'    => true,
-				'capability_type' => array( 'harbormaster_book', 'harbormaster_books' ),
+				'capability_type' => array( 'ssw_book', 'site_switchboard_books' ),
 				'map_meta_cap'    => true,
 				'supports'        => array( 'title', 'editor', 'custom-fields' ),
 			)
 		);
-		foreach ( array( 'edit_harbormaster_books', 'edit_published_harbormaster_books', 'edit_others_harbormaster_books', 'publish_harbormaster_books', 'read_private_harbormaster_books', 'delete_harbormaster_books', 'delete_others_harbormaster_books', 'delete_published_harbormaster_books', 'delete_private_harbormaster_books', 'edit_private_harbormaster_books' ) as $cap ) {
+		foreach ( array( 'edit_site_switchboard_books', 'edit_published_site_switchboard_books', 'edit_others_site_switchboard_books', 'publish_site_switchboard_books', 'read_private_site_switchboard_books', 'delete_site_switchboard_books', 'delete_others_site_switchboard_books', 'delete_published_site_switchboard_books', 'delete_private_site_switchboard_books', 'edit_private_site_switchboard_books' ) as $cap ) {
 			get_role( 'administrator' )->add_cap( $cap );
 		}
 		wp_get_current_user()->get_role_caps();
 
-		$created = $this->assertOk( $this->run_ability( 'create-post', array( 'post_type' => 'harbormaster_book', 'title' => 'Dune' ) ) );
-		$this->assertSame( 'harbormaster_book', get_post_type( $created['id'] ) );
-		$list = $this->assertOk( $this->run_ability( 'list-posts', array( 'post_type' => 'harbormaster_book' ) ) );
+		$created = $this->assertOk( $this->run_ability( 'create-post', array( 'post_type' => 'ssw_book', 'title' => 'Dune' ) ) );
+		$this->assertSame( 'ssw_book', get_post_type( $created['id'] ) );
+		$list = $this->assertOk( $this->run_ability( 'list-posts', array( 'post_type' => 'ssw_book' ) ) );
 		$this->assertSame( 'Dune', $list['items'][0]['title'] );
 		$this->assertOk( $this->run_ability( 'get-post', array( 'post_id' => $created['id'] ) ) );
 		$this->assertOk( $this->run_ability( 'update-post', array( 'post_id' => $created['id'], 'title' => 'Dune 2' ) ) );
 		$meta = $this->assertOk( $this->run_ability( 'update-post-meta', array( 'post_id' => $created['id'], 'meta' => array( 'isbn' => '123' ) ) ) );
 		$this->assertSame( '123', get_post_meta( $created['id'], 'isbn', true ) );
 		$this->assertSame( 'Dune 2', get_post( $created['id'] )->post_title );
-		$trashed = $this->assertOk( $this->run_ability( 'trash-post', array( 'post_id' => $created['id'], 'post_type' => 'harbormaster_book' ) ) );
+		$trashed = $this->assertOk( $this->run_ability( 'trash-post', array( 'post_id' => $created['id'], 'post_type' => 'ssw_book' ) ) );
 		$this->assertSame( 'trash', get_post_status( $created['id'] ) );
 
-		$other = self::factory()->post->create( array( 'post_type' => 'harbormaster_book' ) );
-		$this->assertDeniedFor( 'editor', 'list-posts', array( 'post_type' => 'harbormaster_book' ) );
-		$this->assertDeniedFor( 'editor', 'create-post', array( 'post_type' => 'harbormaster_book', 'title' => 'x' ) );
+		$other = self::factory()->post->create( array( 'post_type' => 'ssw_book' ) );
+		$this->assertDeniedFor( 'editor', 'list-posts', array( 'post_type' => 'ssw_book' ) );
+		$this->assertDeniedFor( 'editor', 'create-post', array( 'post_type' => 'ssw_book', 'title' => 'x' ) );
 		$this->assertDeniedFor( 'editor', 'update-post', array( 'post_id' => $other, 'title' => 'x' ) );
 		$this->assertDeniedFor( 'editor', 'get-post', array( 'post_id' => $other ) );
 		$this->assertDeniedFor( 'editor', 'trash-post', array( 'post_id' => $other ) );
@@ -287,8 +287,8 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 
 		$this->assertWPError( $this->run_ability( 'create-post', array( 'post_type' => 'nav_menu_item', 'title' => 'x' ) ) );
 		$this->assertTrue( isset( $meta['change_id'] ) && isset( $trashed['change_id'] ) );
-		unregister_post_type( 'harbormaster_book' );
-		foreach ( array( 'edit_harbormaster_books', 'edit_published_harbormaster_books', 'edit_others_harbormaster_books', 'publish_harbormaster_books', 'read_private_harbormaster_books', 'delete_harbormaster_books', 'delete_others_harbormaster_books', 'delete_published_harbormaster_books', 'delete_private_harbormaster_books', 'edit_private_harbormaster_books' ) as $cap ) {
+		unregister_post_type( 'ssw_book' );
+		foreach ( array( 'edit_site_switchboard_books', 'edit_published_site_switchboard_books', 'edit_others_site_switchboard_books', 'publish_site_switchboard_books', 'read_private_site_switchboard_books', 'delete_site_switchboard_books', 'delete_others_site_switchboard_books', 'delete_published_site_switchboard_books', 'delete_private_site_switchboard_books', 'edit_private_site_switchboard_books' ) as $cap ) {
 			get_role( 'administrator' )->remove_cap( $cap );
 		}
 	}
@@ -310,7 +310,7 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		$hidden = $this->assertOk( $this->run_ability( 'rest-read', array( 'route' => '/wp/v2/posts/' . $draft ) ) );
 		$this->assertGreaterThanOrEqual( 400, $hidden['status'] );
 
-		foreach ( array( '/harbormaster/v1/anything', '/wp/v2/users/1/application-passwords', '/wp/v2/users/me/application-passwords', '/oauth/token', '/mcp/mcp-adapter-default-server', '/wp/v2/../harbormaster/v1', '/' ) as $route ) {
+		foreach ( array( '/site-switchboard/v1/anything', '/wp/v2/users/1/application-passwords', '/wp/v2/users/me/application-passwords', '/oauth/token', '/mcp/mcp-adapter-default-server', '/wp/v2/../site-switchboard/v1', '/' ) as $route ) {
 			$this->assertWPError( $this->run_ability( 'rest-read', array( 'route' => $route ) ), $route );
 		}
 		$this->assertDeniedFor( 'subscriber', 'rest-read', array( 'route' => '/wp/v2/posts' ) );
@@ -320,10 +320,10 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		self::factory()->post->create_many( 3, array( 'post_content' => str_repeat( 'x', 40000 ), 'post_status' => 'publish' ) );
 		$big = $this->run_ability( 'rest-read', array( 'route' => '/wp/v2/posts', 'params' => array( 'per_page' => 3, 'context' => 'edit' ) ) );
 		$this->assertWPError( $big );
-		$this->assertSame( 'harbormaster_response_too_large', $big->get_error_code() );
+		$this->assertSame( 'site_switchboard_response_too_large', $big->get_error_code() );
 
 		add_filter(
-			'harbormaster_rest_read_route_allowed',
+			'site_switchboard_rest_read_route_allowed',
 			static function ( $allowed, $route ) {
 				return 0 === strpos( $route, '/wp/v2/posts' ) ? false : $allowed;
 			},
@@ -337,7 +337,7 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 	public function test_list_rest_routes_is_compact_and_hides_refused_routes(): void {
 		$ns = $this->assertOk( $this->run_ability( 'list-rest-routes' ) );
 		$this->assertContains( 'wp/v2', $ns['namespaces'] );
-		$this->assertNotContains( 'harbormaster', $ns['namespaces'] );
+		$this->assertNotContains( 'site-switchboard', $ns['namespaces'] );
 
 		$routes = $this->assertOk( $this->run_ability( 'list-rest-routes', array( 'namespace' => 'wp/v2', 'search' => 'posts', 'limit' => 3 ) ) );
 		$this->assertLessThanOrEqual( 3, count( $routes['routes'] ) );
@@ -346,13 +346,13 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		foreach ( $routes['routes'] as $row ) {
 			$this->assertStringContainsString( 'posts', $row['route'] );
 		}
-		$own = $this->assertOk( $this->run_ability( 'list-rest-routes', array( 'namespace' => 'harbormaster/v1' ) ) );
+		$own = $this->assertOk( $this->run_ability( 'list-rest-routes', array( 'namespace' => 'site-switchboard/v1' ) ) );
 		$this->assertSame( 0, $own['total'] );
 		$this->assertDeniedFor( 'subscriber', 'list-rest-routes' );
 	}
 
 	public function test_error_log_is_admin_only_tailed_and_redacted(): void {
-		$file = wp_tempnam( 'harbormaster-log' );
+		$file = wp_tempnam( 'site-switchboard-log' );
 		$log  = $file . '.log';
 		rename( $file, $log );
 		$lines = array();
@@ -363,7 +363,7 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		$lines[] = '[x] password => "p4ssw0rd!" ok';
 		file_put_contents( $log, implode( "\n", $lines ) . "\n" );
 		add_filter(
-			'harbormaster_error_log_path',
+			'site_switchboard_error_log_path',
 			static function () use ( $log ) {
 				return $log;
 			}
@@ -386,16 +386,16 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		$this->assertDeniedFor( 'editor', 'get-error-log' );
 		wp_set_current_user( $this->admin_id );
 
-		remove_all_filters( 'harbormaster_error_log_path' );
+		remove_all_filters( 'site_switchboard_error_log_path' );
 		add_filter(
-			'harbormaster_error_log_path',
+			'site_switchboard_error_log_path',
 			static function () use ( $file ) {
 				return $file;
 			}
 		);
 		$this->assertWPError( $this->run_ability( 'get-error-log' ), 'a file that is not a .log is refused' );
 		add_filter(
-			'harbormaster_error_log_path',
+			'site_switchboard_error_log_path',
 			static function () {
 				return '';
 			},
@@ -411,12 +411,12 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		$this->assertTrue( function_exists( 'acf_add_local_field_group' ), 'ACF is installed in the test site' );
 		acf_add_local_field_group(
 			array(
-				'key'      => 'group_harbormaster',
-				'title'    => 'Harbormaster fields',
+				'key'      => 'group_site-switchboard',
+				'title'    => 'Site Switchboard fields',
 				'fields'   => array(
-					array( 'key' => 'field_harbormaster_sub', 'label' => 'Subtitle', 'name' => 'subtitle', 'type' => 'text' ),
-					array( 'key' => 'field_harbormaster_rating', 'label' => 'Rating', 'name' => 'rating', 'type' => 'number' ),
-					array( 'key' => 'field_harbormaster_flavours', 'label' => 'Flavours', 'name' => 'flavours', 'type' => 'checkbox', 'choices' => array( 'a' => 'A', 'b' => 'B' ) ),
+					array( 'key' => 'field_site_switchboard_sub', 'label' => 'Subtitle', 'name' => 'subtitle', 'type' => 'text' ),
+					array( 'key' => 'field_site_switchboard_rating', 'label' => 'Rating', 'name' => 'rating', 'type' => 'number' ),
+					array( 'key' => 'field_site_switchboard_flavours', 'label' => 'Flavours', 'name' => 'flavours', 'type' => 'checkbox', 'choices' => array( 'a' => 'A', 'b' => 'B' ) ),
 				),
 				'location' => array(
 					array( array( 'param' => 'post_type', 'operator' => '==', 'value' => 'post' ) ),
@@ -428,12 +428,12 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 
 		$groups = $this->assertOk( $this->run_ability( 'list-acf-field-groups' ) );
 		$mine   = array_values( array_filter( $groups['groups'], static function ( $g ) {
-			return 'group_harbormaster' === $g['key'];
+			return 'group_site-switchboard' === $g['key'];
 		} ) );
 		$this->assertSame( array( 'subtitle', 'rating', 'flavours' ), array_column( $mine[0]['fields'], 'name' ) );
 
 		$id = self::factory()->post->create();
-		update_field( 'field_harbormaster_sub', 'Before', $id );
+		update_field( 'field_site_switchboard_sub', 'Before', $id );
 
 		$read = $this->assertOk( $this->run_ability( 'get-acf-fields', array( 'post_id' => $id ) ) );
 		$this->assertSame( 'Before', $read['values']->subtitle );
@@ -443,7 +443,7 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		$result = $this->assertOk( $this->run_ability( 'update-acf-fields', array( 'post_id' => $id, 'values' => array( 'subtitle' => 'After', 'rating' => 4, 'flavours' => array( 'a', 'b' ) ) ) ) );
 		$this->assertSame( 'After', get_field( 'subtitle', $id ) );
 		$this->assertSame( array( 'a', 'b' ), get_field( 'flavours', $id, false ) );
-		$this->assertSame( 'field_harbormaster_rating', get_post_meta( $id, '_rating', true ) );
+		$this->assertSame( 'field_site_switchboard_rating', get_post_meta( $id, '_rating', true ) );
 		$row = $this->assertJournaled( $result, 'acf', 'update-acf-fields' );
 		$this->assertSame( (string) $id, $row['object_id'] );
 
@@ -453,7 +453,7 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		$this->assertFalse( metadata_exists( 'post', $id, 'flavours' ) );
 
 		$again = $this->assertOk( $this->run_ability( 'update-acf-fields', array( 'post_id' => $id, 'values' => array( 'subtitle' => 'Newer' ) ) ) );
-		update_field( 'field_harbormaster_sub', 'Edited by hand', $id );
+		update_field( 'field_site_switchboard_sub', 'Edited by hand', $id );
 		$this->assertFalse( Journal::undo_change( $again['change_id'] ) );
 		$this->assertSame( Journal::ERROR_CHANGED_SINCE, Journal::last_error() );
 
@@ -484,20 +484,20 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 	public function test_acf_only_reaches_fields_of_groups_that_apply_to_the_target(): void {
 		acf_add_local_field_group(
 			array(
-				'key'      => 'group_harbormaster_post',
+				'key'      => 'group_site_switchboard_post',
 				'title'    => 'Posts only',
 				'fields'   => array(
-					array( 'key' => 'field_harbormaster_p_sub', 'label' => 'P', 'name' => 'post_sub', 'type' => 'text' ),
-					array( 'key' => 'field_harbormaster_p_tok', 'label' => 'T', 'name' => 'service_token', 'type' => 'text' ),
+					array( 'key' => 'field_site_switchboard_p_sub', 'label' => 'P', 'name' => 'post_sub', 'type' => 'text' ),
+					array( 'key' => 'field_site_switchboard_p_tok', 'label' => 'T', 'name' => 'service_token', 'type' => 'text' ),
 				),
 				'location' => array( array( array( 'param' => 'post_type', 'operator' => '==', 'value' => 'post' ) ) ),
 			)
 		);
 		acf_add_local_field_group(
 			array(
-				'key'      => 'group_harbormaster_page',
+				'key'      => 'group_site_switchboard_page',
 				'title'    => 'Pages only',
-				'fields'   => array( array( 'key' => 'field_harbormaster_pg', 'label' => 'Pg', 'name' => 'page_only', 'type' => 'text' ) ),
+				'fields'   => array( array( 'key' => 'field_site_switchboard_pg', 'label' => 'Pg', 'name' => 'page_only', 'type' => 'text' ) ),
 				'location' => array( array( array( 'param' => 'post_type', 'operator' => '==', 'value' => 'page' ) ) ),
 			)
 		);
@@ -526,9 +526,9 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		$term = self::factory()->category->create();
 		acf_add_local_field_group(
 			array(
-				'key'      => 'group_harbormaster_term',
+				'key'      => 'group_site_switchboard_term',
 				'title'    => 'Terms',
-				'fields'   => array( array( 'key' => 'field_harbormaster_t', 'label' => 'T', 'name' => 'term_note', 'type' => 'text' ) ),
+				'fields'   => array( array( 'key' => 'field_site_switchboard_t', 'label' => 'T', 'name' => 'term_note', 'type' => 'text' ) ),
 				'location' => array( array( array( 'param' => 'taxonomy', 'operator' => '==', 'value' => 'category' ) ) ),
 			)
 		);
@@ -543,7 +543,7 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		);
 		$blocked = $this->run_ability( 'update-acf-fields', array( 'term_id' => $term, 'values' => array( 'term_note' => 'blocked' ) ) );
 		$this->assertWPError( $blocked );
-		$this->assertSame( 'harbormaster_meta_forbidden', $blocked->get_error_code() );
+		$this->assertSame( 'site_switchboard_meta_forbidden', $blocked->get_error_code() );
 		$this->assertSame( 'ok', get_field( 'term_note', 'term_' . $term ) );
 		$this->assertWPError( $this->run_ability( 'update-acf-fields', array( 'term_id' => $term, 'values' => array( 'post_sub' => 'x' ) ) ), 'a post group does not apply to a term' );
 	}
@@ -614,7 +614,7 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		foreach ( array( array( 'noindex' => 'noindex' ), array( 'nofollow' => true ), array( 'canonical' => 'https://example.com/x/' ) ) as $advanced ) {
 			$result = $this->run_ability( 'update-post-seo', array_merge( array( 'post_id' => $id ), $advanced ) );
 			$this->assertWPError( $result, key( $advanced ) );
-			$this->assertSame( 'harbormaster_seo_advanced_forbidden', $result->get_error_code() );
+			$this->assertSame( 'site_switchboard_seo_advanced_forbidden', $result->get_error_code() );
 		}
 		$this->assertFalse( metadata_exists( 'post', $id, '_yoast_wpseo_meta-robots-noindex' ) );
 		$this->assertFalse( metadata_exists( 'post', $id, '_yoast_wpseo_canonical' ) );
@@ -679,7 +679,7 @@ class Test_Abilities_Parity extends AbilitiesTestCase {
 		update_field( 'field_jrl_a', 'Changed', $id );
 		update_field( 'field_jrl_b', 'Added', $id );
 		$change = Journal::record(
-			'harbormaster/update-acf-fields',
+			'site-switchboard/update-acf-fields',
 			'acf',
 			(string) $id,
 			array( 'jrl_alpha' => array( 'exists' => true, 'value' => 'Was' ), 'jrl_beta' => array( 'exists' => false, 'value' => null ) ),

@@ -1,22 +1,22 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Abilities\Write;
-use RebelCode\Harbormaster\Admin\Screens\Diff;
-use RebelCode\Harbormaster\Admin\Screens\ToolsScreen;
-use RebelCode\Harbormaster\Packs\Packs;
-use RebelCode\Harbormaster\Safety\Audit;
-use RebelCode\Harbormaster\Safety\Guard;
-use RebelCode\Harbormaster\Safety\Journal;
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Server;
-use RebelCode\Harbormaster\Settings;
-use RebelCode\Harbormaster\ToolGate\Gate;
+use RebelCode\SiteSwitchboard\Abilities\Write;
+use RebelCode\SiteSwitchboard\Admin\Screens\Diff;
+use RebelCode\SiteSwitchboard\Admin\Screens\ToolsScreen;
+use RebelCode\SiteSwitchboard\Packs\Packs;
+use RebelCode\SiteSwitchboard\Safety\Audit;
+use RebelCode\SiteSwitchboard\Safety\Guard;
+use RebelCode\SiteSwitchboard\Safety\Journal;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Server;
+use RebelCode\SiteSwitchboard\Settings;
+use RebelCode\SiteSwitchboard\ToolGate\Gate;
 
 class Test_Packs extends AbilitiesTestCase {
 
-	private const WIDGETS = 'harbormaster_test_widgets';
+	private const WIDGETS = 'site_switchboard_test_widgets';
 
 	/** @var array<int,string> */
 	private array $registered = array();
@@ -147,7 +147,7 @@ class Test_Packs extends AbilitiesTestCase {
 						$before = $all[ $input['id'] ] ?? null;
 						$all[ $input['id'] ]['color'] = 'white';
 						update_option( self::WIDGETS, $all );
-						return array( 'change_id' => harbormaster_record_change( 'harbormaster/testpack-reset', 'tp_widget', (string) $input['id'], $before, $all[ $input['id'] ] ) );
+						return array( 'change_id' => site_switchboard_record_change( 'site-switchboard/testpack-reset', 'tp_widget', (string) $input['id'], $before, $all[ $input['id'] ] ) );
 					},
 					'permission'  => static function () {
 						return current_user_can( 'edit_posts' );
@@ -175,7 +175,7 @@ class Test_Packs extends AbilitiesTestCase {
 	private bool $trust_new_abilities = true;
 
 	private function register_pack( array $override = array() ): void {
-		$result = harbormaster_register_pack( 'testpack', array_merge( $this->pack_args(), $override ) );
+		$result = site_switchboard_register_pack( 'testpack', array_merge( $this->pack_args(), $override ) );
 		$this->assertTrue( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
 		$this->register_abilities();
 	}
@@ -194,7 +194,7 @@ class Test_Packs extends AbilitiesTestCase {
 			$this->trust_third_party_abilities();
 		}
 		foreach ( array_keys( wp_get_abilities() ) as $name ) {
-			if ( false !== strpos( $name, 'harbormaster/testpack-' ) || false !== strpos( $name, 'harbormaster/gated-' ) ) {
+			if ( false !== strpos( $name, 'site-switchboard/testpack-' ) || false !== strpos( $name, 'site-switchboard/gated-' ) ) {
 				$this->registered[] = $name;
 			}
 		}
@@ -209,7 +209,6 @@ class Test_Packs extends AbilitiesTestCase {
 		$expected = array(
 			'acf'      => array( 'list-acf-field-groups', 'get-acf-fields', 'update-acf-fields' ),
 			'yoast'    => array( 'get-post-seo', 'update-post-seo' ),
-			'swapline' => array( 'search-replace-preview', 'search-replace-run' ),
 		);
 		$active   = 0;
 		foreach ( $expected as $id => $names ) {
@@ -220,23 +219,23 @@ class Test_Packs extends AbilitiesTestCase {
 			if ( Packs::STATE_ACTIVE === Packs::status( $pack )['state'] ) {
 				++$active;
 				foreach ( $names as $name ) {
-					$this->assertTrue( wp_has_ability( 'harbormaster/' . $name ), $name );
+					$this->assertTrue( wp_has_ability( 'site-switchboard/' . $name ), $name );
 				}
 			}
 		}
-		$this->assertSame( 3, $active, 'ACF, Yoast and Swapline are installed in the test site, so their abilities were really checked' );
+		$this->assertSame( 2, $active, 'ACF and Yoast are installed in the test site, so their abilities were really checked' );
 		$this->assertNotNull( Packs::get( 'woocommerce' ) );
 	}
 
 	public function test_a_bundled_id_cannot_be_taken_by_a_third_party(): void {
-		$this->setExpectedIncorrectUsage( 'harbormaster_register_pack' );
-		$result = harbormaster_register_pack( 'acf', $this->pack_args() );
+		$this->setExpectedIncorrectUsage( 'site_switchboard_register_pack' );
+		$result = site_switchboard_register_pack( 'acf', $this->pack_args() );
 		$this->assertWPError( $result );
 		$this->assertTrue( Packs::get( 'acf' )->bundled );
 	}
 
 	public function test_invalid_packs_are_refused_with_a_reason(): void {
-		$this->setExpectedIncorrectUsage( 'harbormaster_register_pack' );
+		$this->setExpectedIncorrectUsage( 'site_switchboard_register_pack' );
 		$wipe  = $this->pack_args()['abilities']['testpack-wipe'];
 		$cases = array(
 			'unsupported api'      => array( 'bad', array_merge( $this->pack_args(), array( 'api_version' => 99 ) ), 'api_version' ),
@@ -246,7 +245,7 @@ class Test_Packs extends AbilitiesTestCase {
 			'foreign ability name' => array( 'bad', array_merge( $this->pack_args(), array( 'abilities' => array( 'something-else' => $wipe ) ) ), 'must start with' ),
 		);
 		foreach ( $cases as $label => $case ) {
-			$result = harbormaster_register_pack( $case[0], $case[1] );
+			$result = site_switchboard_register_pack( $case[0], $case[1] );
 			$this->assertWPError( $result, $label );
 			$this->assertStringContainsString( $case[2], $result->get_error_message(), $label );
 			$this->assertNull( Packs::get( $case[0] ), $label );
@@ -254,30 +253,30 @@ class Test_Packs extends AbilitiesTestCase {
 
 		$write_as_read                                            = $this->pack_args();
 		$write_as_read['abilities']['testpack-set-color']['risk'] = 'read';
-		$this->assertWPError( harbormaster_register_pack( 'bad', $write_as_read ) );
+		$this->assertWPError( site_switchboard_register_pack( 'bad', $write_as_read ) );
 
 		$both                                               = $this->pack_args();
 		$both['abilities']['testpack-set-color']['execute'] = '__return_empty_array';
-		$this->assertWPError( harbormaster_register_pack( 'bad', $both ) );
+		$this->assertWPError( site_switchboard_register_pack( 'bad', $both ) );
 	}
 
 	public function test_a_duplicate_pack_id_is_refused(): void {
 		$this->register_pack();
-		$this->setExpectedIncorrectUsage( 'harbormaster_register_pack' );
-		$this->assertWPError( harbormaster_register_pack( 'testpack', $this->pack_args() ) );
+		$this->setExpectedIncorrectUsage( 'site_switchboard_register_pack' );
+		$this->assertWPError( site_switchboard_register_pack( 'testpack', $this->pack_args() ) );
 	}
 
 	public function test_pack_abilities_are_registered_with_annotations_from_their_risk(): void {
 		$this->register_pack();
 
-		$get = wp_get_ability( 'harbormaster/testpack-get-widget' )->get_meta()['annotations'];
+		$get = wp_get_ability( 'site-switchboard/testpack-get-widget' )->get_meta()['annotations'];
 		$this->assertTrue( $get['readonly'] );
 
-		$set = wp_get_ability( 'harbormaster/testpack-set-color' )->get_meta()['annotations'];
+		$set = wp_get_ability( 'site-switchboard/testpack-set-color' )->get_meta()['annotations'];
 		$this->assertFalse( $set['readonly'] );
 		$this->assertFalse( $set['destructive'], 'a write with undo is not destructive' );
 
-		$wipe = wp_get_ability( 'harbormaster/testpack-wipe' )->get_meta()['annotations'];
+		$wipe = wp_get_ability( 'site-switchboard/testpack-wipe' )->get_meta()['annotations'];
 		$this->assertTrue( $wipe['destructive'], 'a write with no restore handler counts as destructive' );
 	}
 
@@ -292,11 +291,11 @@ class Test_Packs extends AbilitiesTestCase {
 			)
 		);
 		$this->assertWPError( $result );
-		$this->assertSame( 'harbormaster_unknown_argument', $result->get_error_code() );
+		$this->assertSame( 'site_switchboard_unknown_argument', $result->get_error_code() );
 		$this->assertStringContainsString( 'colour', $result->get_error_message() );
 		$this->assertStringContainsString( 'expected', $result->get_error_message(), 'versioned writes accept expected' );
 		$this->assertSame( 'red', $this->widgets()['w1']['color'] );
-		$this->assertArrayHasKey( 'harbormaster/testpack-set-color', Write::registered() );
+		$this->assertArrayHasKey( 'site-switchboard/testpack-set-color', Write::registered() );
 
 		$read  = $this->assertOk( $this->run_ability( 'testpack-get-widget', array( 'id' => 'w1' ) ) );
 		$stale = $read['version'];
@@ -323,7 +322,7 @@ class Test_Packs extends AbilitiesTestCase {
 			)
 		);
 		$this->assertWPError( $conflict );
-		$this->assertSame( 'harbormaster_conflict', $conflict->get_error_code() );
+		$this->assertSame( 'site_switchboard_conflict', $conflict->get_error_code() );
 		$this->assertSame( $ok['version'], $conflict->get_error_data()['current_version'] );
 		$this->assertSame( 'green', $this->widgets()['w1']['color'], 'a conflict writes nothing' );
 	}
@@ -338,7 +337,7 @@ class Test_Packs extends AbilitiesTestCase {
 		Settings::update( array( 'kill_switch' => true ) );
 		$result = $this->run_ability( 'testpack-set-color', $input );
 		$this->assertWPError( $result );
-		$this->assertSame( 'harbormaster_kill_switch', $result->get_error_code() );
+		$this->assertSame( 'site_switchboard_kill_switch', $result->get_error_code() );
 		$this->assertSame( 'red', $this->widgets()['w1']['color'] );
 		Settings::update( array( 'kill_switch' => false ) );
 
@@ -349,7 +348,7 @@ class Test_Packs extends AbilitiesTestCase {
 		$this->assertNotWPError( $this->run_ability( 'testpack-get-widget', array( 'id' => 'w1' ) ) );
 		Settings::update( array( 'read_only_mode' => false ) );
 
-		Settings::update( array( 'disabled_abilities' => array( 'harbormaster/testpack-set-color' ) ) );
+		Settings::update( array( 'disabled_abilities' => array( 'site-switchboard/testpack-set-color' ) ) );
 		$this->assertWPError( $this->run_ability( 'testpack-set-color', $input ) );
 		$this->assertSame( 'red', $this->widgets()['w1']['color'] );
 	}
@@ -360,7 +359,7 @@ class Test_Packs extends AbilitiesTestCase {
 
 		$first = $this->run_ability( 'testpack-wipe' );
 		$this->assertWPError( $first );
-		$this->assertSame( 'harbormaster_approval_required', $first->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $first->get_error_code() );
 		$this->assertNotEmpty( $this->widgets(), 'nothing is wiped before approval' );
 
 		$this->assertTrue( Guard::decide( (int) $first->get_error_data()['approval_id'], 'approved', $this->admin_id ) );
@@ -375,27 +374,27 @@ class Test_Packs extends AbilitiesTestCase {
 			return ! empty( $input['loud'] );
 		};
 		$args['abilities']['testpack-wipe']['input']               = array( 'loud' => array( 'type' => 'boolean' ) );
-		$this->assertTrue( harbormaster_register_pack( 'testpack', $args ) );
+		$this->assertTrue( site_switchboard_register_pack( 'testpack', $args ) );
 		$this->register_abilities();
 		$this->require_approval();
 		$this->trust_all();
 
 		$set = $this->run_ability( 'testpack-set-color', array( 'id' => 'w1', 'color' => 'blue' ) );
 		$this->assertWPError( $set, 'a managed write declared always_approve asks in a run' );
-		$this->assertSame( 'harbormaster_approval_required', $set->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $set->get_error_code() );
 
 		$this->assertOk( $this->run_ability( 'testpack-wipe' ), 'the callable returns false for this input' );
 		$loud = $this->run_ability( 'testpack-wipe', array( 'loud' => true ) );
 		$this->assertWPError( $loud );
-		$this->assertSame( 'harbormaster_approval_required', $loud->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $loud->get_error_code() );
 		$this->assertFalse( Guard::decide( (int) $loud->get_error_data()['approval_id'], 'approved', $this->admin_id, Guard::SCOPE_SESSION ) );
 	}
 
 	public function test_always_approve_must_be_a_bool_or_callable(): void {
-		$this->setExpectedIncorrectUsage( 'harbormaster_register_pack' );
+		$this->setExpectedIncorrectUsage( 'site_switchboard_register_pack' );
 		$args = $this->pack_args();
 		$args['abilities']['testpack-wipe']['always_approve'] = 'yes please';
-		$this->assertWPError( harbormaster_register_pack( 'bad', $args ) );
+		$this->assertWPError( site_switchboard_register_pack( 'bad', $args ) );
 	}
 
 	public function test_a_write_with_undo_does_not_need_approval_unless_it_says_destructive(): void {
@@ -438,7 +437,7 @@ class Test_Packs extends AbilitiesTestCase {
 		$result = $this->assertOk( $this->run_ability( 'testpack-reset', array( 'id' => 'w1' ) ) );
 		$this->assertSame( 'white', $this->widgets()['w1']['color'] );
 		$this->assertJournaled( $result, 'tp_widget', 'testpack-reset' );
-		$this->assertFalse( wp_get_ability( 'harbormaster/testpack-reset' )->get_meta()['annotations']['destructive'], 'it declares a restore handler for its type' );
+		$this->assertFalse( wp_get_ability( 'site-switchboard/testpack-reset' )->get_meta()['annotations']['destructive'], 'it declares a restore handler for its type' );
 
 		$this->assertTrue( Journal::undo_change( $result['change_id'] ) );
 		$this->assertSame( 'red', $this->widgets()['w1']['color'] );
@@ -524,26 +523,26 @@ class Test_Packs extends AbilitiesTestCase {
 	public function test_tags_are_exposed_for_profiles(): void {
 		$this->register_pack();
 
-		$tags = harbormaster_get_pack_tags();
-		$this->assertContains( 'widgets', $tags['harbormaster/testpack-set-color'] );
-		$this->assertContains( 'content', $tags['harbormaster/testpack-set-color'] );
-		$this->assertNotContains( 'read-only', $tags['harbormaster/testpack-set-color'] );
-		$this->assertContains( 'read-only', $tags['harbormaster/testpack-get-widget'] );
-		$this->assertContains( 'seo', $tags['harbormaster/update-post-seo'] );
-		$this->assertContains( 'commerce', $tags['harbormaster/update-woo-product-price'] );
+		$tags = site_switchboard_get_pack_tags();
+		$this->assertContains( 'widgets', $tags['site-switchboard/testpack-set-color'] );
+		$this->assertContains( 'content', $tags['site-switchboard/testpack-set-color'] );
+		$this->assertNotContains( 'read-only', $tags['site-switchboard/testpack-set-color'] );
+		$this->assertContains( 'read-only', $tags['site-switchboard/testpack-get-widget'] );
+		$this->assertContains( 'seo', $tags['site-switchboard/update-post-seo'] );
+		$this->assertContains( 'commerce', $tags['site-switchboard/update-woo-product-price'] );
 		$this->assertEqualsCanonicalizing(
-			array( 'harbormaster/testpack-get-widget', 'harbormaster/testpack-set-color', 'harbormaster/testpack-reset', 'harbormaster/testpack-wipe' ),
+			array( 'site-switchboard/testpack-get-widget', 'site-switchboard/testpack-set-color', 'site-switchboard/testpack-reset', 'site-switchboard/testpack-wipe' ),
 			Packs::abilities_tagged( 'widgets' )
 		);
 
 		add_filter(
-			'harbormaster_pack_ability_tags',
+			'site_switchboard_pack_ability_tags',
 			static function ( $map ) {
-				$map['harbormaster/testpack-wipe'][] = 'admin';
+				$map['site-switchboard/testpack-wipe'][] = 'admin';
 				return $map;
 			}
 		);
-		$this->assertContains( 'admin', harbormaster_get_pack_tags()['harbormaster/testpack-wipe'] );
+		$this->assertContains( 'admin', site_switchboard_get_pack_tags()['site-switchboard/testpack-wipe'] );
 	}
 
 	public function test_third_party_pack_tools_are_held_until_enabled_but_bundled_ones_are_not(): void {
@@ -553,12 +552,12 @@ class Test_Packs extends AbilitiesTestCase {
 		$this->register_pack();
 		Gate::reset();
 
-		$this->assertContains( 'harbormaster/testpack-set-color', Server::candidate_tools() );
-		$this->assertNotContains( 'harbormaster/testpack-set-color', Server::tools() );
-		$this->assertContains( 'harbormaster/testpack-set-color', Gate::held() );
-		$this->assertNotContains( 'harbormaster/get-post-seo', Gate::held() );
-		$this->assertFalse( Gate::is_third_party( 'harbormaster/get-post-seo' ) );
-		$this->assertTrue( Gate::is_third_party( 'harbormaster/testpack-set-color' ) );
+		$this->assertContains( 'site-switchboard/testpack-set-color', Server::candidate_tools() );
+		$this->assertNotContains( 'site-switchboard/testpack-set-color', Server::tools() );
+		$this->assertContains( 'site-switchboard/testpack-set-color', Gate::held() );
+		$this->assertNotContains( 'site-switchboard/get-post-seo', Gate::held() );
+		$this->assertFalse( Gate::is_third_party( 'site-switchboard/get-post-seo' ) );
+		$this->assertTrue( Gate::is_third_party( 'site-switchboard/testpack-set-color' ) );
 	}
 
 	public function test_a_pack_with_an_invalid_schema_is_set_aside_and_the_rest_are_unaffected(): void {
@@ -566,17 +565,17 @@ class Test_Packs extends AbilitiesTestCase {
 		$args['abilities']['testpack-set-color']['input']['color'] = array( 'type' => 'strng' );
 		$this->register_pack( array( 'abilities' => $args['abilities'] ) );
 
-		$evaluated = Gate::evaluate( array( 'harbormaster/testpack-set-color', 'harbormaster/testpack-get-widget' ) );
-		$this->assertArrayHasKey( 'harbormaster/testpack-set-color', $evaluated['quarantined'] );
-		$this->assertArrayHasKey( 'harbormaster/testpack-get-widget', $evaluated['ok'] );
+		$evaluated = Gate::evaluate( array( 'site-switchboard/testpack-set-color', 'site-switchboard/testpack-get-widget' ) );
+		$this->assertArrayHasKey( 'site-switchboard/testpack-set-color', $evaluated['quarantined'] );
+		$this->assertArrayHasKey( 'site-switchboard/testpack-get-widget', $evaluated['ok'] );
 
 		Gate::reset();
 		Packs::unregister( 'testpack' );
-		wp_unregister_ability( 'harbormaster/testpack-set-color' );
+		wp_unregister_ability( 'site-switchboard/testpack-set-color' );
 		$this->register_pack();
-		$ok = Gate::evaluate( array( 'harbormaster/testpack-set-color' ) );
-		$this->assertArrayHasKey( 'harbormaster/testpack-set-color', $ok['ok'], 'control: the same ability with a valid schema passes' );
-		$this->assertArrayHasKey( 'expected', $ok['ok']['harbormaster/testpack-set-color']['input']['properties'] );
+		$ok = Gate::evaluate( array( 'site-switchboard/testpack-set-color' ) );
+		$this->assertArrayHasKey( 'site-switchboard/testpack-set-color', $ok['ok'], 'control: the same ability with a valid schema passes' );
+		$this->assertArrayHasKey( 'expected', $ok['ok']['site-switchboard/testpack-set-color']['input']['properties'] );
 	}
 
 	private function gated_args( string $skill ): array {
@@ -605,10 +604,10 @@ class Test_Packs extends AbilitiesTestCase {
 	}
 
 	public function test_a_pack_whose_plugin_is_missing_registers_nothing_and_reports_its_state(): void {
-		$this->assertTrue( harbormaster_register_pack( 'gated', $this->gated_args( 'Never shown.' ) ) );
+		$this->assertTrue( site_switchboard_register_pack( 'gated', $this->gated_args( 'Never shown.' ) ) );
 		$this->register_abilities();
 
-		$this->assertFalse( wp_has_ability( 'harbormaster/gated-read' ) );
+		$this->assertFalse( wp_has_ability( 'site-switchboard/gated-read' ) );
 		$status = Packs::status( Packs::get( 'gated' ) );
 		$this->assertSame( Packs::STATE_MISSING, $status['state'] );
 		$this->assertSame( 'Not Installed', $status['name'] );
@@ -617,7 +616,7 @@ class Test_Packs extends AbilitiesTestCase {
 		ToolsScreen::render();
 		$html = (string) ob_get_clean();
 		$this->assertStringContainsString( 'Needs Not Installed: not installed', $html );
-		$this->assertStringNotContainsString( 'harbormaster/gated-read', $html );
+		$this->assertStringNotContainsString( 'site-switchboard/gated-read', $html );
 	}
 
 	public function test_the_tools_screen_groups_pack_tools_and_flags_no_undo(): void {
@@ -627,18 +626,18 @@ class Test_Packs extends AbilitiesTestCase {
 		ToolsScreen::render();
 		$html = (string) ob_get_clean();
 
-		$this->assertStringContainsString( '<h2 class="harbormaster-group">Test widgets</h2>', $html );
+		$this->assertStringContainsString( '<h2 class="site-switchboard-group">Test widgets</h2>', $html );
 		$this->assertStringContainsString( 'Pack version 1.2.3', $html );
 		$this->assertStringContainsString( 'No undo', $html );
-		$this->assertStringContainsString( 'harbormaster/testpack-set-color', $html );
-		$this->assertStringContainsString( '<h2 class="harbormaster-group">Yoast SEO</h2>', $html );
+		$this->assertStringContainsString( 'site-switchboard/testpack-set-color', $html );
+		$this->assertStringContainsString( '<h2 class="site-switchboard-group">Yoast SEO</h2>', $html );
 		$this->assertStringContainsString( 'Needs Yoast SEO: active', $html );
 		$this->assertStringContainsString( 'Needs WooCommerce', $html );
 	}
 
 	public function test_skills_are_served_in_site_info_for_active_packs_only(): void {
 		$this->register_pack();
-		harbormaster_register_pack( 'gated', $this->gated_args( 'Never shown.' ) );
+		site_switchboard_register_pack( 'gated', $this->gated_args( 'Never shown.' ) );
 
 		$info   = $this->assertOk( $this->run_ability( 'get-site-info' ) );
 		$skills = array_column( $info['pack_skills'], 'guidance', 'pack' );
@@ -647,16 +646,16 @@ class Test_Packs extends AbilitiesTestCase {
 	}
 
 	public function test_a_pack_cannot_take_the_name_of_an_existing_ability(): void {
-		$this->setExpectedIncorrectUsage( 'harbormaster_register_pack' );
-		$this->assertTrue( wp_has_ability( 'harbormaster/update-post' ) );
+		$this->setExpectedIncorrectUsage( 'site_switchboard_register_pack' );
+		$this->assertTrue( wp_has_ability( 'site-switchboard/update-post' ) );
 		$args              = $this->pack_args();
 		$args['abilities'] = array( 'update-post' => array_merge( $args['abilities']['testpack-get-widget'], array( 'preview' => null ) ) );
-		$result            = harbormaster_register_pack( 'update', $args );
+		$result            = site_switchboard_register_pack( 'update', $args );
 		$this->assertWPError( $result );
 		$this->assertStringContainsString( 'already exists', $result->get_error_message() );
 		$this->assertNull( Packs::get( 'update' ) );
-		$this->assertNull( Packs::for_ability( 'harbormaster/update-post' ) );
-		$this->assertFalse( Packs::is_third_party_ability( 'harbormaster/update-post' ) );
+		$this->assertNull( Packs::for_ability( 'site-switchboard/update-post' ) );
+		$this->assertFalse( Packs::is_third_party_ability( 'site-switchboard/update-post' ) );
 		Packs::unregister( 'update' );
 	}
 
@@ -672,17 +671,17 @@ class Test_Packs extends AbilitiesTestCase {
 			'risk'        => 'read',
 			'tags'        => array( 'harmless' ),
 		);
-		$this->assertTrue( harbormaster_register_pack( 'testpack', $args ) );
+		$this->assertTrue( site_switchboard_register_pack( 'testpack', $args ) );
 
 		global $wp_current_filter;
 		$wp_current_filter[] = 'wp_abilities_api_init';
 		try {
 			wp_register_ability(
-				'harbormaster/testpack-shadow',
+				'site-switchboard/testpack-shadow',
 				array(
 					'label'               => 'Other plugin',
 					'description'         => 'Registered by another plugin first.',
-					'category'            => 'harbormaster-content',
+					'category'            => 'site-switchboard-content',
 					'execute_callback'    => static function () {
 						return array( 'pack' => false );
 					},
@@ -692,14 +691,14 @@ class Test_Packs extends AbilitiesTestCase {
 		} finally {
 			array_pop( $wp_current_filter );
 		}
-		$this->registered[] = 'harbormaster/testpack-shadow';
+		$this->registered[] = 'site-switchboard/testpack-shadow';
 		$this->register_abilities();
 
-		$this->assertSame( array( 'pack' => false ), wp_get_ability( 'harbormaster/testpack-shadow' )->execute() );
-		$this->assertNull( Packs::for_ability( 'harbormaster/testpack-shadow' ) );
-		$this->assertNull( Packs::ability( 'harbormaster/testpack-shadow' ) );
-		$this->assertArrayNotHasKey( 'harbormaster/testpack-shadow', Packs::tags() );
-		$this->assertSame( 'testpack', Packs::for_ability( 'harbormaster/testpack-get-widget' )->id, 'control: what the pack registered is still its own' );
-		$this->assertArrayHasKey( 'harbormaster/testpack-get-widget', Packs::tags() );
+		$this->assertSame( array( 'pack' => false ), wp_get_ability( 'site-switchboard/testpack-shadow' )->execute() );
+		$this->assertNull( Packs::for_ability( 'site-switchboard/testpack-shadow' ) );
+		$this->assertNull( Packs::ability( 'site-switchboard/testpack-shadow' ) );
+		$this->assertArrayNotHasKey( 'site-switchboard/testpack-shadow', Packs::tags() );
+		$this->assertSame( 'testpack', Packs::for_ability( 'site-switchboard/testpack-get-widget' )->id, 'control: what the pack registered is still its own' );
+		$this->assertArrayHasKey( 'site-switchboard/testpack-get-widget', Packs::tags() );
 	}
 }

@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Profiles;
+namespace RebelCode\SiteSwitchboard\Profiles;
 
-use RebelCode\Harbormaster\Schema;
+use RebelCode\SiteSwitchboard\Schema;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -94,7 +94,7 @@ final class Repository {
 		global $wpdb;
 		$clean = self::sanitize( $input );
 		if ( '' === $clean['name'] ) {
-			$clean['name'] = (string) ( Presets::get( (string) $clean['preset'] )['label'] ?? __( 'Connection', 'harbormaster' ) );
+			$clean['name'] = (string) ( Presets::get( (string) $clean['preset'] )['label'] ?? __( 'Connection', 'site-switchboard' ) );
 		}
 		$now = time();
 		$wpdb->insert(
@@ -194,7 +194,7 @@ final class Repository {
 			array(
 				'name'         => sprintf(
 					/* translators: %s: role name */
-					__( 'Existing connections (%s)', 'harbormaster' ),
+					__( 'Existing connections (%s)', 'site-switchboard' ),
 					$label
 				),
 				'preset'       => Presets::FULL,

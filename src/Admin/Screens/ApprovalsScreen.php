@@ -2,16 +2,16 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Admin\Screens;
+namespace RebelCode\SiteSwitchboard\Admin\Screens;
 
-use RebelCode\Harbormaster\Profiles\Repository;
-use RebelCode\Harbormaster\Safety\ApprovalMode;
-use RebelCode\Harbormaster\Safety\Grants;
-use RebelCode\Harbormaster\Safety\Guard;
-use RebelCode\Harbormaster\Safety\Preview;
-use RebelCode\Harbormaster\Safety\Tier;
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Profiles\Repository;
+use RebelCode\SiteSwitchboard\Safety\ApprovalMode;
+use RebelCode\SiteSwitchboard\Safety\Grants;
+use RebelCode\SiteSwitchboard\Safety\Guard;
+use RebelCode\SiteSwitchboard\Safety\Preview;
+use RebelCode\SiteSwitchboard\Safety\Tier;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -36,21 +36,21 @@ final class ApprovalsScreen {
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		$pending = self::pending_count();
 
-		Screens::header( __( 'Approvals', 'harbormaster' ) );
+		Screens::header( __( 'Approvals', 'site-switchboard' ) );
 
-		echo '<nav class="nav-tab-wrapper harbormaster-tabs">';
+		echo '<nav class="nav-tab-wrapper site-switchboard-tabs">';
 		printf(
 			'<a href="%1$s" class="nav-tab%2$s">%3$s%4$s</a>',
 			esc_url( Screens::url( 'approvals' ) ),
 			'pending' === $tab ? ' nav-tab-active' : '',
-			esc_html__( 'Pending', 'harbormaster' ),
+			esc_html__( 'Pending', 'site-switchboard' ),
 			$pending > 0 ? ' <span class="awaiting-mod">' . (int) $pending . '</span>' : ''
 		);
 		printf(
 			'<a href="%1$s" class="nav-tab%2$s">%3$s</a>',
 			esc_url( Screens::url( 'approvals', array( 'tab' => 'history' ) ) ),
 			'history' === $tab ? ' nav-tab-active' : '',
-			esc_html__( 'History', 'harbormaster' )
+			esc_html__( 'History', 'site-switchboard' )
 		);
 		echo '</nav>';
 
@@ -65,37 +65,37 @@ final class ApprovalsScreen {
 
 	private static function pending(): void {
 		$rows = self::rows( true, 1 );
-		echo '<p class="description">' . esc_html__( 'Changes an AI agent asked to make that need your OK. After you approve, the agent repeats the same call and it goes through once.', 'harbormaster' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Changes an AI agent asked to make that need your OK. After you approve, the agent repeats the same call and it goes through once.', 'site-switchboard' ) . '</p>';
 		if ( ! $rows['items'] ) {
-			echo '<div class="harbormaster-empty"><p>' . esc_html__( 'Nothing is waiting for approval.', 'harbormaster' ) . '</p></div>';
+			echo '<div class="site-switchboard-empty"><p>' . esc_html__( 'Nothing is waiting for approval.', 'site-switchboard' ) . '</p></div>';
 			return;
 		}
 		$ttl       = (int) Settings::get( 'approval_ttl' );
-		$highlight = isset( $_GET['harbormaster_highlight'] ) ? absint( wp_unslash( $_GET['harbormaster_highlight'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only marks a card.
-		echo '<div class="harbormaster-cards">';
+		$highlight = isset( $_GET['site_switchboard_highlight'] ) ? absint( wp_unslash( $_GET['site_switchboard_highlight'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only marks a card.
+		echo '<div class="site-switchboard-cards">';
 		foreach ( $rows['items'] as $row ) {
-			echo '<div class="harbormaster-card' . ( (int) $row['id'] === $highlight ? ' is-highlighted' : '' ) . '" id="harbormaster-approval-' . (int) $row['id'] . '">';
-			echo '<div class="harbormaster-card-head"><strong>' . wp_kses_post( Screens::tool_html( (string) $row['ability'] ) ) . '</strong>';
-			echo '<span class="harbormaster-muted">' . esc_html( Screens::age( (string) $row['created_at'] ) ) . '</span></div>';
-			echo '<p><span class="harbormaster-badge harbormaster-badge-held">' . esc_html( ApprovalMode::label( (string) $row['mode'] ) ) . '</span>';
+			echo '<div class="site-switchboard-card' . ( (int) $row['id'] === $highlight ? ' is-highlighted' : '' ) . '" id="site-switchboard-approval-' . (int) $row['id'] . '">';
+			echo '<div class="site-switchboard-card-head"><strong>' . wp_kses_post( Screens::tool_html( (string) $row['ability'] ) ) . '</strong>';
+			echo '<span class="site-switchboard-muted">' . esc_html( Screens::age( (string) $row['created_at'] ) ) . '</span></div>';
+			echo '<p><span class="site-switchboard-badge site-switchboard-badge-held">' . esc_html( ApprovalMode::label( (string) $row['mode'] ) ) . '</span>';
 			$profile = (int) $row['profile_id'] > 0 ? Repository::get( (int) $row['profile_id'] ) : null;
 			if ( null !== $profile ) {
-				echo ' <span class="harbormaster-muted">' . esc_html( $profile['name'] ) . '</span>';
+				echo ' <span class="site-switchboard-muted">' . esc_html( $profile['name'] ) . '</span>';
 			}
 			$tier = Tier::label( (string) ( $row['tier'] ?? '' ) );
 			if ( ! empty( $row['forced'] ) ) {
-				echo ' <span class="harbormaster-badge harbormaster-badge-destructive">' . esc_html__( 'Always asks', 'harbormaster' ) . '</span>';
+				echo ' <span class="site-switchboard-badge site-switchboard-badge-destructive">' . esc_html__( 'Always asks', 'site-switchboard' ) . '</span>';
 			} elseif ( '' !== $tier ) {
-				echo ' <span class="harbormaster-badge harbormaster-badge-' . esc_attr( Tier::LOW === $row['tier'] ? 'write' : 'destructive' ) . '">' . esc_html( $tier ) . '</span>';
+				echo ' <span class="site-switchboard-badge site-switchboard-badge-' . esc_attr( Tier::LOW === $row['tier'] ? 'write' : 'destructive' ) . '">' . esc_html( $tier ) . '</span>';
 			}
 			echo '</p>';
 			$preview = Preview::decode( (string) ( $row['preview'] ?? '' ) );
 			if ( null !== $preview ) {
 				self::preview( $preview );
 			} else {
-				echo '<p class="harbormaster-summary">' . esc_html( Screens::summarize( (string) $row['input'] ) ) . '</p>';
+				echo '<p class="site-switchboard-summary">' . esc_html( Screens::summarize( (string) $row['input'] ) ) . '</p>';
 			}
-			echo '<p class="harbormaster-muted">' . esc_html( Screens::client_label( (string) $row['client_id'], (int) $row['user_id'] ) );
+			echo '<p class="site-switchboard-muted">' . esc_html( Screens::client_label( (string) $row['client_id'], (int) $row['user_id'] ) );
 			$user = Screens::user_label( (int) $row['user_id'] );
 			if ( '' !== $user ) {
 				echo ' &middot; ' . esc_html( $user );
@@ -103,11 +103,11 @@ final class ApprovalsScreen {
 			if ( $ttl > 0 ) {
 				$left = Screens::timestamp( (string) $row['created_at'] ) + $ttl - time();
 				/* translators: %s: time span such as "3 hours" */
-				echo ' &middot; ' . esc_html( sprintf( __( 'Expires in %s', 'harbormaster' ), human_time_diff( time(), time() + max( 60, $left ) ) ) );
+				echo ' &middot; ' . esc_html( sprintf( __( 'Expires in %s', 'site-switchboard' ), human_time_diff( time(), time() + max( 60, $left ) ) ) );
 			}
 			echo '</p>';
-			echo '<details class="harbormaster-raw"><summary>' . esc_html__( 'Full input', 'harbormaster' ) . '</summary><pre>' . esc_html( Diff::pretty( json_decode( (string) $row['input'], true ) ) ) . '</pre></details>';
-			echo '<div class="harbormaster-card-actions">';
+			echo '<details class="site-switchboard-raw"><summary>' . esc_html__( 'Full input', 'site-switchboard' ) . '</summary><pre>' . esc_html( Diff::pretty( json_decode( (string) $row['input'], true ) ) ) . '</pre></details>';
+			echo '<div class="site-switchboard-card-actions">';
 			self::decide_form( $row );
 			echo '</div></div>';
 		}
@@ -118,29 +118,29 @@ final class ApprovalsScreen {
 	 * @param array{kind:string,title:string,facts:array<int,array{label:string,value:string}>,lists:array<int,array{label:string,items:array<int,string>}>,code:string} $preview
 	 */
 	private static function preview( array $preview ): void {
-		echo '<div class="harbormaster-preview">';
-		echo '<p class="harbormaster-preview-title"><strong>' . esc_html__( 'What it will do:', 'harbormaster' ) . '</strong> ' . esc_html( $preview['title'] ) . '</p>';
+		echo '<div class="site-switchboard-preview">';
+		echo '<p class="site-switchboard-preview-title"><strong>' . esc_html__( 'What it will do:', 'site-switchboard' ) . '</strong> ' . esc_html( $preview['title'] ) . '</p>';
 		if ( $preview['facts'] ) {
-			echo '<dl class="harbormaster-preview-facts">';
+			echo '<dl class="site-switchboard-preview-facts">';
 			foreach ( $preview['facts'] as $fact ) {
 				echo '<dt>' . esc_html( $fact['label'] ) . '</dt><dd>' . esc_html( $fact['value'] ) . '</dd>';
 			}
 			echo '</dl>';
 		}
 		foreach ( $preview['lists'] as $list ) {
-			echo '<p class="harbormaster-preview-list-label">' . esc_html( $list['label'] ) . '</p>';
+			echo '<p class="site-switchboard-preview-list-label">' . esc_html( $list['label'] ) . '</p>';
 			if ( ! $list['items'] ) {
-				echo '<p class="harbormaster-muted">' . esc_html__( 'None', 'harbormaster' ) . '</p>';
+				echo '<p class="site-switchboard-muted">' . esc_html__( 'None', 'site-switchboard' ) . '</p>';
 				continue;
 			}
-			echo '<ul class="harbormaster-preview-list">';
+			echo '<ul class="site-switchboard-preview-list">';
 			foreach ( $list['items'] as $item ) {
 				echo '<li>' . esc_html( $item ) . '</li>';
 			}
 			echo '</ul>';
 		}
 		if ( '' !== $preview['code'] ) {
-			echo '<pre class="harbormaster-preview-code">' . esc_html( $preview['code'] ) . '</pre>';
+			echo '<pre class="site-switchboard-preview-code">' . esc_html( $preview['code'] ) . '</pre>';
 		}
 		echo '</div>';
 	}
@@ -149,65 +149,65 @@ final class ApprovalsScreen {
 	 * @param array<string,mixed> $row
 	 */
 	private static function decide_form( array $row ): void {
-		Screens::form_open( Actions::DECIDE, 'harbormaster-inline' );
+		Screens::form_open( Actions::DECIDE, 'site-switchboard-inline' );
 		echo '<input type="hidden" name="approval_id" value="' . (int) $row['id'] . '">';
 		printf(
-			'<button type="submit" name="decision" value="approve" class="button button-primary" data-harbormaster-confirm="%s">%s</button> ',
-			esc_attr__( 'Approve this change once? The agent can then repeat the call and it will run one time.', 'harbormaster' ),
-			esc_html__( 'Approve this one', 'harbormaster' )
+			'<button type="submit" name="decision" value="approve" class="button button-primary" data-site-switchboard-confirm="%s">%s</button> ',
+			esc_attr__( 'Approve this change once? The agent can then repeat the call and it will run one time.', 'site-switchboard' ),
+			esc_html__( 'Approve this one', 'site-switchboard' )
 		);
 		if ( Guard::session_grantable( $row ) ) {
 			printf(
-				'<button type="submit" name="decision" value="approve_session" class="button" data-harbormaster-confirm="%s">%s</button> ',
+				'<button type="submit" name="decision" value="approve_session" class="button" data-site-switchboard-confirm="%s">%s</button> ',
 				esc_attr(
 					sprintf(
 						/* translators: 1: number of changes, 2: time span such as "2 hours" */
-						__( 'Approve all low-risk edits for the rest of this agent session? Up to %1$d non-destructive changes to drafts, fields, terms, menus and similar, within %2$s, will run without asking. Deleting, publishing, live edits and store changes still ask each time. Everything is recorded and can be undone.', 'harbormaster' ),
+						__( 'Approve all low-risk edits for the rest of this agent session? Up to %1$d non-destructive changes to drafts, fields, terms, menus and similar, within %2$s, will run without asking. Deleting, publishing, live edits and store changes still ask each time. Everything is recorded and can be undone.', 'site-switchboard' ),
 						Grants::session_writes(),
 						human_time_diff( 0, Grants::session_ttl() )
 					)
 				),
-				esc_html__( 'Approve all low-risk edits for this session', 'harbormaster' )
+				esc_html__( 'Approve all low-risk edits for this session', 'site-switchboard' )
 			);
 		}
 		printf(
-			'<button type="submit" name="decision" value="reject" class="button" data-harbormaster-confirm="%s">%s</button></form>',
-			esc_attr__( 'Reject this request?', 'harbormaster' ),
-			esc_html__( 'Reject', 'harbormaster' )
+			'<button type="submit" name="decision" value="reject" class="button" data-site-switchboard-confirm="%s">%s</button></form>',
+			esc_attr__( 'Reject this request?', 'site-switchboard' ),
+			esc_html__( 'Reject', 'site-switchboard' )
 		);
 	}
 
 	private static function history( int $paged ): void {
 		$data = self::rows( false, $paged );
 		if ( ! $data['items'] ) {
-			echo '<div class="harbormaster-empty"><p>' . esc_html__( 'No past requests yet.', 'harbormaster' ) . '</p></div>';
+			echo '<div class="site-switchboard-empty"><p>' . esc_html__( 'No past requests yet.', 'site-switchboard' ) . '</p></div>';
 			return;
 		}
 		$labels = array(
-			Guard::STATUS_APPROVED => __( 'Approved, waiting for the agent', 'harbormaster' ),
-			Guard::STATUS_REJECTED => __( 'Rejected', 'harbormaster' ),
-			Guard::STATUS_EXPIRED  => __( 'Expired', 'harbormaster' ),
-			Guard::STATUS_EXECUTED => __( 'Approved and run', 'harbormaster' ),
+			Guard::STATUS_APPROVED => __( 'Approved, waiting for the agent', 'site-switchboard' ),
+			Guard::STATUS_REJECTED => __( 'Rejected', 'site-switchboard' ),
+			Guard::STATUS_EXPIRED  => __( 'Expired', 'site-switchboard' ),
+			Guard::STATUS_EXECUTED => __( 'Approved and run', 'site-switchboard' ),
 		);
-		echo '<table class="widefat striped harbormaster-table harbormaster-stack"><thead><tr>';
-		foreach ( array( __( 'Requested', 'harbormaster' ), __( 'Tool', 'harbormaster' ), __( 'Input', 'harbormaster' ), __( 'Client', 'harbormaster' ), __( 'Result', 'harbormaster' ), __( 'Decided', 'harbormaster' ) ) as $heading ) {
+		echo '<table class="widefat striped site-switchboard-table site-switchboard-stack"><thead><tr>';
+		foreach ( array( __( 'Requested', 'site-switchboard' ), __( 'Tool', 'site-switchboard' ), __( 'Input', 'site-switchboard' ), __( 'Client', 'site-switchboard' ), __( 'Result', 'site-switchboard' ), __( 'Decided', 'site-switchboard' ) ) as $heading ) {
 			echo '<th scope="col">' . esc_html( $heading ) . '</th>';
 		}
 		echo '</tr></thead><tbody>';
 		foreach ( $data['items'] as $row ) {
 			$status = (string) $row['status'];
 			echo '<tr>';
-			echo '<td data-label="' . esc_attr__( 'Requested', 'harbormaster' ) . '">' . wp_kses_post( Screens::time_html( (string) $row['created_at'] ) ) . '</td>';
-			echo '<td data-label="' . esc_attr__( 'Tool', 'harbormaster' ) . '">' . wp_kses_post( Screens::tool_html( (string) $row['ability'] ) ) . '</td>';
-			echo '<td data-label="' . esc_attr__( 'Input', 'harbormaster' ) . '">' . esc_html( Screens::summarize( (string) $row['input'], 40, 3 ) ) . '</td>';
-			echo '<td data-label="' . esc_attr__( 'Client', 'harbormaster' ) . '">' . esc_html( Screens::client_label( (string) $row['client_id'], (int) $row['user_id'] ) ) . '</td>';
-			echo '<td data-label="' . esc_attr__( 'Result', 'harbormaster' ) . '"><span class="harbormaster-badge harbormaster-badge-' . esc_attr( $status ) . '">' . esc_html( $labels[ $status ] ?? $status ) . '</span>' . ( Guard::SCOPE_SESSION === ( $row['scope'] ?? '' ) && Guard::STATUS_REJECTED !== $status ? ' <span class="harbormaster-muted">' . esc_html__( 'with low-risk edits for the session', 'harbormaster' ) . '</span>' : '' ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Requested', 'site-switchboard' ) . '">' . wp_kses_post( Screens::time_html( (string) $row['created_at'] ) ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Tool', 'site-switchboard' ) . '">' . wp_kses_post( Screens::tool_html( (string) $row['ability'] ) ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Input', 'site-switchboard' ) . '">' . esc_html( Screens::summarize( (string) $row['input'], 40, 3 ) ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Client', 'site-switchboard' ) . '">' . esc_html( Screens::client_label( (string) $row['client_id'], (int) $row['user_id'] ) ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Result', 'site-switchboard' ) . '"><span class="site-switchboard-badge site-switchboard-badge-' . esc_attr( $status ) . '">' . esc_html( $labels[ $status ] ?? $status ) . '</span>' . ( Guard::SCOPE_SESSION === ( $row['scope'] ?? '' ) && Guard::STATUS_REJECTED !== $status ? ' <span class="site-switchboard-muted">' . esc_html__( 'with low-risk edits for the session', 'site-switchboard' ) . '</span>' : '' ) . '</td>';
 			$by = ! empty( $row['decided_by'] ) ? Screens::user_label( (int) $row['decided_by'] ) : '';
 			if ( 'email' === ( $row['decided_via'] ?? '' ) ) {
 				/* translators: %s: approver's email address, or their name */
-				$by = sprintf( __( '%s, by email', 'harbormaster' ), '' !== $by ? $by : (string) $row['decided_email'] );
+				$by = sprintf( __( '%s, by email', 'site-switchboard' ), '' !== $by ? $by : (string) $row['decided_email'] );
 			}
-			echo '<td data-label="' . esc_attr__( 'Decided', 'harbormaster' ) . '">' . wp_kses_post( Screens::time_html( (string) ( $row['decided_at'] ?? '' ) ) ) . ( '' !== $by ? ' ' . esc_html( $by ) : '' ) . '</td>';
+			echo '<td data-label="' . esc_attr__( 'Decided', 'site-switchboard' ) . '">' . wp_kses_post( Screens::time_html( (string) ( $row['decided_at'] ?? '' ) ) ) . ( '' !== $by ? ' ' . esc_html( $by ) : '' ) . '</td>';
 			echo '</tr>';
 		}
 		echo '</tbody></table>';

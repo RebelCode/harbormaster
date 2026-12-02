@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Auth;
+namespace RebelCode\SiteSwitchboard\Auth;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -29,7 +29,7 @@ final class RoleCeiling {
 	public static function activate( int $user_id, string $role ): void {
 		self::$user_id  = $user_id;
 		self::$role     = $role;
-		self::$raw_html = (bool) \RebelCode\Harbormaster\Settings::get( 'ceiling_unfiltered_html' );
+		self::$raw_html = (bool) \RebelCode\SiteSwitchboard\Settings::get( 'ceiling_unfiltered_html' );
 	}
 
 	public static function deactivate(): void {
@@ -88,7 +88,7 @@ final class RoleCeiling {
 
 	public static function default_role( \WP_User $user ): string {
 		$allowed   = self::allowed_roles( $user );
-		$preferred = (string) \RebelCode\Harbormaster\Settings::get( 'role_ceiling_default' );
+		$preferred = (string) \RebelCode\SiteSwitchboard\Settings::get( 'role_ceiling_default' );
 		foreach ( array( $preferred, self::DEFAULT_ROLE ) as $role ) {
 			if ( '' !== $role && isset( $allowed[ $role ] ) ) {
 				return $role;

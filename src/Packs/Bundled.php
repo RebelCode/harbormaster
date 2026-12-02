@@ -2,13 +2,12 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Packs;
+namespace RebelCode\SiteSwitchboard\Packs;
 
-use RebelCode\Harbormaster\Abilities\CustomFieldGroups;
-use RebelCode\Harbormaster\Abilities\Redirects;
-use RebelCode\Harbormaster\Abilities\SearchReplace;
-use RebelCode\Harbormaster\Abilities\Seo;
-use RebelCode\Harbormaster\Packs\Bundled\WooCommerce;
+use RebelCode\SiteSwitchboard\Abilities\CustomFieldGroups;
+use RebelCode\SiteSwitchboard\Abilities\Redirects;
+use RebelCode\SiteSwitchboard\Abilities\Seo;
+use RebelCode\SiteSwitchboard\Packs\Bundled\WooCommerce;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -19,10 +18,9 @@ final class Bundled {
 	 * function a third party uses.
 	 */
 	public static function register(): void {
-		harbormaster_register_pack( 'acf', CustomFieldGroups::pack() );
-		harbormaster_register_pack( 'yoast', Seo::pack() );
-		harbormaster_register_pack( 'yoast-premium', Redirects::pack() );
-		harbormaster_register_pack( 'swapline', SearchReplace::pack() );
-		harbormaster_register_pack( 'woocommerce', WooCommerce::pack() );
+		site_switchboard_register_pack( 'acf', CustomFieldGroups::pack() );
+		site_switchboard_register_pack( 'yoast', Seo::pack() );
+		site_switchboard_register_pack( 'yoast-premium', Redirects::pack() );
+		site_switchboard_register_pack( 'woocommerce', WooCommerce::pack() );
 	}
 }

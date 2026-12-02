@@ -2,11 +2,11 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Migration\Sources;
+namespace RebelCode\SiteSwitchboard\Migration\Sources;
 
-use RebelCode\Harbormaster\Migration\Scrub;
-use RebelCode\Harbormaster\Migration\Source;
-use RebelCode\Harbormaster\Migration\Sources\Support\SourceKit;
+use RebelCode\SiteSwitchboard\Migration\Scrub;
+use RebelCode\SiteSwitchboard\Migration\Source;
+use RebelCode\SiteSwitchboard\Migration\Sources\Support\SourceKit;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -46,7 +46,7 @@ final class MiniorangeSecureMcpServer implements Source {
 		return array(
 			array(
 				'key'   => 'audit_retention_days',
-				'label' => __( 'Audit log retention (days)', 'harbormaster' ),
+				'label' => __( 'Audit log retention (days)', 'site-switchboard' ),
 				'value' => (int) $days,
 			),
 		);
@@ -66,7 +66,7 @@ final class MiniorangeSecureMcpServer implements Source {
 		}
 		if ( $left ) {
 			/* translators: %s: comma-separated list of setting names */
-			$notes[] = sprintf( __( 'Not carried over, set up again here if you still need them: %s.', 'harbormaster' ), implode( ', ', $left ) );
+			$notes[] = sprintf( __( 'Not carried over, set up again here if you still need them: %s.', 'site-switchboard' ), implode( ', ', $left ) );
 		}
 		return $notes;
 	}
@@ -97,7 +97,7 @@ final class MiniorangeSecureMcpServer implements Source {
 
 	protected function tool_notes(): array {
 		return array(
-			__( 'Tool switches are worked out from the abilities its enabled agents were granted, whichever role the grant was for.', 'harbormaster' ),
+			__( 'Tool switches are worked out from the abilities its enabled agents were granted, whichever role the grant was for.', 'site-switchboard' ),
 		);
 	}
 
@@ -156,13 +156,13 @@ final class MiniorangeSecureMcpServer implements Source {
 	protected function plan_notes(): array {
 		global $wpdb;
 		$notes = array(
-			__( 'OAuth clients and tokens are never copied. They were issued by Secure MCP Server, so each client connects again here.', 'harbormaster' ),
+			__( 'OAuth clients and tokens are never copied. They were issued by Secure MCP Server, so each client connects again here.', 'site-switchboard' ),
 		);
 		if ( $this->table_exists( 'oauth_clients' ) ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			$limited = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE allowed_abilities IS NOT NULL AND allowed_abilities NOT IN ('', '[]', 'null')", $this->table( 'oauth_clients' ) ) );
 			if ( $limited > 0 ) {
-				$notes[] = __( 'Not carried over: the ability lists some clients were limited to. Agents and their grants stay in Secure MCP Server.', 'harbormaster' );
+				$notes[] = __( 'Not carried over: the ability lists some clients were limited to. Agents and their grants stay in Secure MCP Server.', 'site-switchboard' );
 			}
 		}
 		return $notes;

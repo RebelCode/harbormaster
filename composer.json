@@ -1,5 +1,5 @@
 {
-    "name": "rebelcode/harbormaster",
+    "name": "rebelcode/site-switchboard",
     "description": "MCP server for WordPress with approvals, limits and undo.",
     "type": "wordpress-plugin",
     "license": "GPL-2.0-or-later",
@@ -20,7 +20,7 @@
     },
     "autoload": {
         "psr-4": {
-            "RebelCode\\Harbormaster\\": "src/"
+            "RebelCode\\SiteSwitchboard\\": "src/"
         }
     },
     "config": {

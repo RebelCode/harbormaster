@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Abilities;
+namespace RebelCode\SiteSwitchboard\Abilities;
 
-use RebelCode\Harbormaster\Safety\ApprovalMode;
+use RebelCode\SiteSwitchboard\Safety\ApprovalMode;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -16,8 +16,8 @@ final class Comments {
 		Support::register(
 			'list-comments',
 			array(
-				'label'       => __( 'List comments', 'harbormaster' ),
-				'description' => __( 'List comments. Returns id, post_id, author, status, date and an excerpt by default; pass fields for content, parent, author_url (author_email needs the list_users capability).', 'harbormaster' ),
+				'label'       => __( 'List comments', 'site-switchboard' ),
+				'description' => __( 'List comments. Returns id, post_id, author, status, date and an excerpt by default; pass fields for content, parent, author_url (author_email needs the list_users capability).', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => Support::with_list_props(
 					array(
@@ -41,8 +41,8 @@ final class Comments {
 		Support::register(
 			'moderate-comment',
 			array(
-				'label'       => __( 'Moderate comment', 'harbormaster' ),
-				'description' => __( 'Approve a comment, put it on hold, or mark it as spam or trash. Spam and trash are destructive and may wait for the site owner\'s approval. Pass expected (the version from list-comments with fields including version) to refuse the action if the comment changed since you read it.', 'harbormaster' ),
+				'label'       => __( 'Moderate comment', 'site-switchboard' ),
+				'description' => __( 'Approve a comment, put it on hold, or mark it as spam or trash. Spam and trash are destructive and may wait for the site owner\'s approval. Pass expected (the version from list-comments with fields including version) to refuse the action if the comment changed since you read it.', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'comment_id' => array(
@@ -66,8 +66,8 @@ final class Comments {
 		Support::register(
 			'update-comment',
 			array(
-				'label'       => __( 'Update comment', 'harbormaster' ),
-				'description' => __( 'Edit a comment\'s text, author name or author URL, and optionally its status (approve, hold, spam, trash). Only the fields you pass change. Spam and trash are destructive and may wait for the site owner\'s approval. Pass expected (the version from list-comments with fields including version) to refuse the edit if the comment changed since you read it.', 'harbormaster' ),
+				'label'       => __( 'Update comment', 'site-switchboard' ),
+				'description' => __( 'Edit a comment\'s text, author name or author URL, and optionally its status (approve, hold, spam, trash). Only the fields you pass change. Spam and trash are destructive and may wait for the site owner\'s approval. Pass expected (the version from list-comments with fields including version) to refuse the edit if the comment changed since you read it.', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'comment_id' => array(
@@ -165,7 +165,7 @@ final class Comments {
 			if ( Redact::shares_contact_details() ) {
 				$args['search'] = (string) $input['search'];
 			} else {
-				$args['cache_domain'] = 'harbormaster_content_' . md5( (string) $input['search'] );
+				$args['cache_domain'] = 'site_switchboard_content_' . md5( (string) $input['search'] );
 				$content_only                 = static function ( array $clauses ) use ( $input ): array {
 					global $wpdb;
 					$like               = $wpdb->prepare( 'comment_content LIKE %s', '%' . $wpdb->esc_like( (string) $input['search'] ) . '%' );
@@ -226,7 +226,7 @@ final class Comments {
 					return self::version( $id );
 				},
 				'mutate'      => static function () use ( $id, $action ) {
-					return wp_set_comment_status( $id, $action ) ? self::row( get_comment( $id ), null ) : Support::error( 'moderate_failed', __( 'The comment status could not be changed.', 'harbormaster' ), 500 );
+					return wp_set_comment_status( $id, $action ) ? self::row( get_comment( $id ), null ) : Support::error( 'moderate_failed', __( 'The comment status could not be changed.', 'site-switchboard' ), 500 );
 				},
 			)
 		);
@@ -259,10 +259,10 @@ final class Comments {
 		}
 		$status = isset( $input['status'] ) ? (string) $input['status'] : '';
 		if ( ! $fields && '' === $status ) {
-			return Support::error( 'nothing_to_change', __( 'Pass at least one of content, author, author_url or status.', 'harbormaster' ) );
+			return Support::error( 'nothing_to_change', __( 'Pass at least one of content, author, author_url or status.', 'site-switchboard' ) );
 		}
 		if ( isset( $fields['comment_content'] ) && '' === trim( $fields['comment_content'] ) ) {
-			return Support::error( 'empty_content', __( 'A comment cannot be empty.', 'harbormaster' ) );
+			return Support::error( 'empty_content', __( 'A comment cannot be empty.', 'site-switchboard' ) );
 		}
 
 		return Write::run(
@@ -286,7 +286,7 @@ final class Comments {
 						}
 					}
 					if ( '' !== $status && self::row( get_comment( $id ), array( 'status' ) )['status'] !== $status && ! wp_set_comment_status( $id, $status ) ) {
-						return Support::error( 'moderate_failed', __( 'The comment status could not be changed.', 'harbormaster' ), 500 );
+						return Support::error( 'moderate_failed', __( 'The comment status could not be changed.', 'site-switchboard' ), 500 );
 					}
 					return self::row( get_comment( $id ), null );
 				},

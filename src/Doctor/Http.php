@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Doctor;
+namespace RebelCode\SiteSwitchboard\Doctor;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -22,7 +22,7 @@ final class Http {
 				'timeout'             => 10,
 				'redirection'         => 0,
 				'headers'             => array(),
-				'user-agent'          => 'Harbormaster-Doctor/' . HARBORMASTER_VERSION,
+				'user-agent'          => 'Site Switchboard-Doctor/' . SITE_SWITCHBOARD_VERSION,
 				'limit_response_size' => 262144,
 			)
 		);

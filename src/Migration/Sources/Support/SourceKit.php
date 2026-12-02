@@ -2,16 +2,16 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Migration\Sources\Support;
+namespace RebelCode\SiteSwitchboard\Migration\Sources\Support;
 
-use RebelCode\Harbormaster\Migration\Importer;
-use RebelCode\Harbormaster\Migration\Plan;
-use RebelCode\Harbormaster\Migration\Release;
-use RebelCode\Harbormaster\Migration\Report;
-use RebelCode\Harbormaster\Migration\Scrub;
-use RebelCode\Harbormaster\Migration\State;
-use RebelCode\Harbormaster\Safety\Audit;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Migration\Importer;
+use RebelCode\SiteSwitchboard\Migration\Plan;
+use RebelCode\SiteSwitchboard\Migration\Release;
+use RebelCode\SiteSwitchboard\Migration\Report;
+use RebelCode\SiteSwitchboard\Migration\Scrub;
+use RebelCode\SiteSwitchboard\Migration\State;
+use RebelCode\SiteSwitchboard\Safety\Audit;
+use RebelCode\SiteSwitchboard\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -132,12 +132,12 @@ trait SourceKit {
 		}
 		/**
 		 * Filters this source's tool to ability map, for abilities added after
-		 * this plugin shipped. The filter name is `harbormaster_migration_` plus the
+		 * this plugin shipped. The filter name is `site_switchboard_migration_` plus the
 		 * source id with dashes as underscores, plus `_tool_map`.
 		 *
 		 * @param array<string,array{ability:string,group:?string,provisional:bool}> $map
 		 */
-		return (array) apply_filters( 'harbormaster_migration_' . str_replace( '-', '_', self::ID ) . '_tool_map', $map );
+		return (array) apply_filters( 'site_switchboard_migration_' . str_replace( '-', '_', self::ID ) . '_tool_map', $map );
 	}
 
 	public function plan(): Plan {
@@ -155,11 +155,11 @@ trait SourceKit {
 			'retention' => $settings['values']['audit_retention_days'] ?? (int) Settings::get( 'audit_retention_days' ),
 		);
 
-		$plan->add_section( Plan::SECTION_SETTINGS, __( 'Settings', 'harbormaster' ), $settings['counts'], $settings['items'], $settings['notes'] );
-		$plan->add_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'harbormaster' ), $tools['counts'], $tools['items'], $tools['notes'] );
+		$plan->add_section( Plan::SECTION_SETTINGS, __( 'Settings', 'site-switchboard' ), $settings['counts'], $settings['items'], $settings['notes'] );
+		$plan->add_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'site-switchboard' ), $tools['counts'], $tools['items'], $tools['notes'] );
 
 		$history = $this->plan_history( (int) $plan->data['retention'] );
-		$plan->add_section( Plan::SECTION_HISTORY, __( 'History', 'harbormaster' ), $history['counts'], array(), $history['notes'] );
+		$plan->add_section( Plan::SECTION_HISTORY, __( 'History', 'site-switchboard' ), $history['counts'], array(), $history['notes'] );
 
 		$plan->unmapped  = $this->unmapped_tools();
 		$plan->reconnect = array(
@@ -307,7 +307,7 @@ trait SourceKit {
 
 	private static function on_off( $value ): string {
 		if ( is_bool( $value ) ) {
-			return $value ? __( 'on', 'harbormaster' ) : __( 'off', 'harbormaster' );
+			return $value ? __( 'on', 'site-switchboard' ) : __( 'off', 'site-switchboard' );
 		}
 		return (string) $value;
 	}
@@ -375,8 +375,8 @@ trait SourceKit {
 			$already  += $was_off ? 1 : 0;
 			$items[]   = array(
 				'label' => $label,
-				'from'  => $was_off ? __( 'off', 'harbormaster' ) : __( 'on', 'harbormaster' ),
-				'to'    => __( 'off', 'harbormaster' ),
+				'from'  => $was_off ? __( 'off', 'site-switchboard' ) : __( 'on', 'site-switchboard' ),
+				'to'    => __( 'off', 'site-switchboard' ),
 				'state' => $was_off ? 'same' : 'change',
 			);
 		};
@@ -385,7 +385,7 @@ trait SourceKit {
 			if ( in_array( false, $info['tools'], true ) ) {
 				continue;
 			}
-			$add( $ability, $ability . ( $info['provisional'] ? ' ' . __( '(name provisional)', 'harbormaster' ) : '' ) );
+			$add( $ability, $ability . ( $info['provisional'] ? ' ' . __( '(name provisional)', 'site-switchboard' ) : '' ) );
 		}
 
 		$notes  = $this->tool_notes();
@@ -400,9 +400,9 @@ trait SourceKit {
 			}
 			$notes   = array_merge( $notes, $other['notes'] );
 			$items[] = array(
-				'label' => __( 'Abilities from other plugins', 'harbormaster' ),
-				'from'  => Settings::get( 'bridge_public_abilities' ) ? __( 'on', 'harbormaster' ) : __( 'off', 'harbormaster' ),
-				'to'    => $bridge ? __( 'on, allowed ones only', 'harbormaster' ) : __( 'off', 'harbormaster' ),
+				'label' => __( 'Abilities from other plugins', 'site-switchboard' ),
+				'from'  => Settings::get( 'bridge_public_abilities' ) ? __( 'on', 'site-switchboard' ) : __( 'off', 'site-switchboard' ),
+				'to'    => $bridge ? __( 'on, allowed ones only', 'site-switchboard' ) : __( 'off', 'site-switchboard' ),
 				'state' => (bool) Settings::get( 'bridge_public_abilities' ) === $bridge ? 'same' : 'change',
 			);
 		}
@@ -469,9 +469,9 @@ trait SourceKit {
 
 		$notes = array();
 		if ( $found ) {
-			$notes[] = __( 'Imported entries keep their original time and show as imported. IP addresses and tool arguments that look like credentials are not copied.', 'harbormaster' );
+			$notes[] = __( 'Imported entries keep their original time and show as imported. IP addresses and tool arguments that look like credentials are not copied.', 'site-switchboard' );
 		} else {
-			$notes[] = __( 'No history tables from this plugin were found.', 'harbormaster' );
+			$notes[] = __( 'No history tables from this plugin were found.', 'site-switchboard' );
 		}
 		return array(
 			'counts' => $counts,
@@ -514,7 +514,7 @@ trait SourceKit {
 		if ( $values && ! $report->dry_run ) {
 			Settings::update( $values );
 		}
-		$report->set_section( Plan::SECTION_SETTINGS, __( 'Settings', 'harbormaster' ), count( $values ), $same, true );
+		$report->set_section( Plan::SECTION_SETTINGS, __( 'Settings', 'site-switchboard' ), count( $values ), $same, true );
 	}
 
 	private function run_tools( Plan $plan, Report $report ): void {
@@ -542,10 +542,10 @@ trait SourceKit {
 			if ( $released ) {
 				$changed += count( $released );
 				/* translators: %s: comma-separated ability names */
-				$notes[] = sprintf( __( 'Released from the Schema Gate hold because they were on the source\'s allowlist: %s.', 'harbormaster' ), implode( ', ', $released ) );
+				$notes[] = sprintf( __( 'Released from the Schema Gate hold because they were on the source\'s allowlist: %s.', 'site-switchboard' ), implode( ', ', $released ) );
 			}
 		}
-		$report->set_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'harbormaster' ), $changed, count( $disable ) - count( $added ), true, $notes );
+		$report->set_section( Plan::SECTION_TOOLS, __( 'Tool switches', 'site-switchboard' ), $changed, count( $disable ) - count( $added ), true, $notes );
 	}
 
 	/**
@@ -557,7 +557,7 @@ trait SourceKit {
 		$notes   = array();
 
 		if ( $report->dry_run ) {
-			$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'harbormaster' ), (int) ( $counts['activity_to_import'] ?? 0 ) + (int) ( $counts['changes_to_import'] ?? 0 ), (int) ( $counts['activity_too_old'] ?? 0 ), false, $notes );
+			$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'site-switchboard' ), (int) ( $counts['activity_to_import'] ?? 0 ) + (int) ( $counts['changes_to_import'] ?? 0 ), (int) ( $counts['activity_too_old'] ?? 0 ), false, $notes );
 			return;
 		}
 
@@ -583,9 +583,9 @@ trait SourceKit {
 		}
 
 		if ( ! $complete ) {
-			$notes[] = __( 'Stopped at the time limit. Run it again to continue where it left off.', 'harbormaster' );
+			$notes[] = __( 'Stopped at the time limit. Run it again to continue where it left off.', 'site-switchboard' );
 		}
-		$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'harbormaster' ), $imported, $skipped, $complete, $notes );
+		$report->set_section( Plan::SECTION_HISTORY, __( 'History', 'site-switchboard' ), $imported, $skipped, $complete, $notes );
 	}
 
 	/**

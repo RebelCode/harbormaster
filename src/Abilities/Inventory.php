@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Abilities;
+namespace RebelCode\SiteSwitchboard\Abilities;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -12,8 +12,8 @@ final class Inventory {
 		Support::register(
 			'list-plugins',
 			array(
-				'label'       => __( 'List plugins', 'harbormaster' ),
-				'description' => __( 'List installed plugins with version, active state and whether an update is available. Read only.', 'harbormaster' ),
+				'label'       => __( 'List plugins', 'site-switchboard' ),
+				'description' => __( 'List installed plugins with version, active state and whether an update is available. Read only.', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_SITE,
 				'properties'  => Support::with_list_props(
 					array(
@@ -35,8 +35,8 @@ final class Inventory {
 		Support::register(
 			'list-themes',
 			array(
-				'label'       => __( 'List themes', 'harbormaster' ),
-				'description' => __( 'List installed themes with version and which one is active. Read only.', 'harbormaster' ),
+				'label'       => __( 'List themes', 'site-switchboard' ),
+				'description' => __( 'List installed themes with version and which one is active. Read only.', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_SITE,
 				'properties'  => Support::list_props(),
 				'exec'        => array( __CLASS__, 'list_themes' ),
@@ -51,8 +51,8 @@ final class Inventory {
 		Support::register(
 			'get-site-health',
 			array(
-				'label'       => __( 'Get site health', 'harbormaster' ),
-				'description' => __( 'Run the WordPress Site Health checks that finish within one request and summarize the result: counts by status and the items that need attention.', 'harbormaster' ),
+				'label'       => __( 'Get site health', 'site-switchboard' ),
+				'description' => __( 'Run the WordPress Site Health checks that finish within one request and summarize the result: counts by status and the items that need attention.', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_SITE,
 				'exec'        => array( __CLASS__, 'site_health' ),
 				'perm'        => static function (): bool {
@@ -66,8 +66,8 @@ final class Inventory {
 		Support::register(
 			'search',
 			array(
-				'label'       => __( 'Search content', 'harbormaster' ),
-				'description' => __( 'Search across all public post types. Returns id, title, type, status and link for each match.', 'harbormaster' ),
+				'label'       => __( 'Search content', 'site-switchboard' ),
+				'description' => __( 'Search across all public post types. Returns id, title, type, status and link for each match.', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'query'      => array(

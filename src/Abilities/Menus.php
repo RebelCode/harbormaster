@@ -2,10 +2,10 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Abilities;
+namespace RebelCode\SiteSwitchboard\Abilities;
 
-use RebelCode\Harbormaster\Safety\ApprovalMode;
-use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\SiteSwitchboard\Safety\ApprovalMode;
+use RebelCode\SiteSwitchboard\Safety\Journal;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -16,11 +16,11 @@ final class Menus {
 			'title'       => array( 'type' => 'string' ),
 			'url'         => array(
 				'type'        => 'string',
-				'description' => __( 'For a custom link. Leave out when linking to a post or term.', 'harbormaster' ),
+				'description' => __( 'For a custom link. Leave out when linking to a post or term.', 'site-switchboard' ),
 			),
 			'parent'      => array(
 				'type'        => 'integer',
-				'description' => __( 'Menu item ID of the parent, 0 for top level.', 'harbormaster' ),
+				'description' => __( 'Menu item ID of the parent, 0 for top level.', 'site-switchboard' ),
 			),
 			'position'    => array( 'type' => 'integer' ),
 			'target'      => array(
@@ -33,13 +33,13 @@ final class Menus {
 		Support::register(
 			'list-menus',
 			array(
-				'label'       => __( 'List menus', 'harbormaster' ),
-				'description' => __( 'List navigation menus with their items (id, title, url, parent, order, type, object, object_id).', 'harbormaster' ),
+				'label'       => __( 'List menus', 'site-switchboard' ),
+				'description' => __( 'List navigation menus with their items (id, title, url, parent, order, type, object, object_id).', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'menu_id' => array(
 						'type'        => 'integer',
-						'description' => __( 'Only this menu.', 'harbormaster' ),
+						'description' => __( 'Only this menu.', 'site-switchboard' ),
 					),
 					'fields'  => Support::list_props()['fields'],
 				),
@@ -53,8 +53,8 @@ final class Menus {
 		Support::register(
 			'add-menu-item',
 			array(
-				'label'       => __( 'Add menu item', 'harbormaster' ),
-				'description' => __( 'Add a link to a navigation menu: a custom URL, or a post, page or term via object and object_id.', 'harbormaster' ),
+				'label'       => __( 'Add menu item', 'site-switchboard' ),
+				'description' => __( 'Add a link to a navigation menu: a custom URL, or a post, page or term via object and object_id.', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array_merge(
 					array(
@@ -64,7 +64,7 @@ final class Menus {
 						),
 						'object'    => array(
 							'type'        => 'string',
-							'description' => __( 'Post type or taxonomy slug when linking to content.', 'harbormaster' ),
+							'description' => __( 'Post type or taxonomy slug when linking to content.', 'site-switchboard' ),
 						),
 						'object_id' => array( 'type' => 'integer' ),
 					),
@@ -79,8 +79,8 @@ final class Menus {
 		Support::register(
 			'update-menu-item',
 			array(
-				'label'       => __( 'Update menu item', 'harbormaster' ),
-				'description' => __( 'Change the title, link, parent, position or target of a menu item; fields you leave out stay as they are. Pass expected (the version from list-menus with fields including version) to refuse the change if the item was edited since you read it.', 'harbormaster' ),
+				'label'       => __( 'Update menu item', 'site-switchboard' ),
+				'description' => __( 'Change the title, link, parent, position or target of a menu item; fields you leave out stay as they are. Pass expected (the version from list-menus with fields including version) to refuse the change if the item was edited since you read it.', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array_merge(
 					array(
@@ -102,8 +102,8 @@ final class Menus {
 		Support::register(
 			'delete-menu-item',
 			array(
-				'label'       => __( 'Delete menu item', 'harbormaster' ),
-				'description' => __( 'Remove an item from a navigation menu. Pass expected (the version from list-menus with fields including version) to refuse the removal if the item changed since you read it. The site owner can undo it.', 'harbormaster' ),
+				'label'       => __( 'Delete menu item', 'site-switchboard' ),
+				'description' => __( 'Remove an item from a navigation menu. Pass expected (the version from list-menus with fields including version) to refuse the removal if the item changed since you read it. The site owner can undo it.', 'site-switchboard' ),
 				'category'    => Registry::CATEGORY_CONTENT,
 				'properties'  => array(
 					'menu_item_id' => array(
@@ -240,7 +240,7 @@ final class Menus {
 			$args['menu-item-type'] = 'custom';
 			$args['menu-item-url']  = esc_url_raw( (string) $input['url'] );
 		} else {
-			return Support::error( 'bad_menu_item', __( 'Pass a url, or an object and object_id.', 'harbormaster' ) );
+			return Support::error( 'bad_menu_item', __( 'Pass a url, or an object and object_id.', 'site-switchboard' ) );
 		}
 		$denied = Write::guard( Registry::PREFIX . 'add-menu-item', $input, self::is_live( $menu_id ) && ApprovalMode::published_edits_need_approval() );
 		if ( $denied ) {
@@ -284,7 +284,7 @@ final class Menus {
 		list( $menu_id, $id ) = $found;
 		$args                 = self::args( $input );
 		if ( count( $args ) < 2 ) {
-			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'harbormaster' ) );
+			return Support::error( 'nothing_to_change', __( 'Pass at least one field to change.', 'site-switchboard' ) );
 		}
 		unset( $args['menu-item-status'] );
 		return Write::run(
@@ -354,7 +354,7 @@ final class Menus {
 					return wp_delete_post( $id, true ) ? array(
 						'deleted' => $id,
 						'menu_id' => $menu_id,
-					) : Support::error( 'delete_failed', __( 'The menu item could not be deleted.', 'harbormaster' ), 500 );
+					) : Support::error( 'delete_failed', __( 'The menu item could not be deleted.', 'site-switchboard' ), 500 );
 				},
 			)
 		);

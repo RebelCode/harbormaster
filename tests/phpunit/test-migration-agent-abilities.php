@@ -1,10 +1,10 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Migration\Sources\AgentAbilitiesForMcp;
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Migration\Sources\AgentAbilitiesForMcp;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Settings;
 
 require_once __DIR__ . '/class-migration-source-testcase.php';
 
@@ -204,25 +204,25 @@ class Test_Migration_Agent_Abilities extends Migration_Source_Testcase {
 		$plan = $this->source->plan();
 		$off  = $plan->data['disable'];
 
-		$this->assertContains( 'harbormaster/trash-post', $off );
-		$this->assertContains( 'harbormaster/create-post', $off );
-		$this->assertNotContains( 'harbormaster/get-post', $off );
-		$this->assertNotContains( 'harbormaster/update-post', $off );
-		$this->assertNotContains( 'harbormaster/list-posts', $off );
+		$this->assertContains( 'site-switchboard/trash-post', $off );
+		$this->assertContains( 'site-switchboard/create-post', $off );
+		$this->assertNotContains( 'site-switchboard/get-post', $off );
+		$this->assertNotContains( 'site-switchboard/update-post', $off );
+		$this->assertNotContains( 'site-switchboard/list-posts', $off );
 
 		$this->source->run( $plan );
-		$this->assertContains( 'harbormaster/trash-post', Settings::get( 'disabled_abilities' ) );
+		$this->assertContains( 'site-switchboard/trash-post', Settings::get( 'disabled_abilities' ) );
 	}
 
 	public function test_an_ability_with_any_enabled_source_behind_it_stays_on(): void {
 		update_option( 'aafm_enabled_abilities', array( 'aafm/delete-page' ) );
-		$this->assertNotContains( 'harbormaster/trash-post', $this->source->plan()->data['disable'] );
+		$this->assertNotContains( 'site-switchboard/trash-post', $this->source->plan()->data['disable'] );
 	}
 
 	public function test_omitted_abilities_are_switched_off_even_when_nothing_else_is_known(): void {
 		update_option( 'aafm_omitted_abilities', array( 'aafm/get-user', 'aafm/get-user-meta' ) );
 		$plan = $this->source->plan();
-		$this->assertSame( array( 'harbormaster/get-user' ), $plan->data['disable'] );
+		$this->assertSame( array( 'site-switchboard/get-user' ), $plan->data['disable'] );
 	}
 
 	public function test_an_empty_enabled_list_switches_nothing_off(): void {
@@ -243,10 +243,10 @@ class Test_Migration_Agent_Abilities extends Migration_Source_Testcase {
 
 	public function test_allowlisted_bridged_abilities_are_released_from_the_schema_gate(): void {
 		Settings::update( array( 'abilities_baselined' => true, 'known_abilities' => array(), 'held_abilities' => array() ) );
-		\RebelCode\Harbormaster\ToolGate\Gate::reset();
+		\RebelCode\SiteSwitchboard\ToolGate\Gate::reset();
 		$this->register_other_plugin_abilities( array( 'other-plugin/allowed-one', 'other-plugin/not-allowed' ) );
-		\RebelCode\Harbormaster\Server::tools();
-		$this->assertContains( 'other-plugin/allowed-one', \RebelCode\Harbormaster\ToolGate\Gate::held() );
+		\RebelCode\SiteSwitchboard\Server::tools();
+		$this->assertContains( 'other-plugin/allowed-one', \RebelCode\SiteSwitchboard\ToolGate\Gate::held() );
 
 		update_option( 'aafm_enabled_bridged_abilities', array( 'other-plugin/allowed-one' ) );
 		$plan = $this->source->plan();
@@ -255,7 +255,7 @@ class Test_Migration_Agent_Abilities extends Migration_Source_Testcase {
 		$this->assertStringContainsString( 'Released from hold: other-plugin/allowed-one.', implode( ' ', $plan->sections['tools']['notes'] ) );
 		$this->source->run( $plan );
 
-		$held = \RebelCode\Harbormaster\ToolGate\Gate::held();
+		$held = \RebelCode\SiteSwitchboard\ToolGate\Gate::held();
 		$this->assertNotContains( 'other-plugin/allowed-one', $held );
 		$this->assertContains( 'other-plugin/not-allowed', $held );
 	}

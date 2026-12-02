@@ -1,12 +1,12 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Migration\Registry;
-use RebelCode\Harbormaster\Migration\Sources\Shared\LegacySource;
-use RebelCode\Harbormaster\Migration\State;
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Migration\Registry;
+use RebelCode\SiteSwitchboard\Migration\Sources\Shared\LegacySource;
+use RebelCode\SiteSwitchboard\Migration\State;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Settings;
 
 abstract class Legacy_Source_TestCase extends TestCase {
 
@@ -155,7 +155,7 @@ abstract class Legacy_Source_TestCase extends TestCase {
 		}
 		$slept = false;
 		$slow  = static function ( $query ) use ( &$slept ) {
-			if ( ! $slept && false !== strpos( $query, 'INSERT INTO' ) && false !== strpos( $query, 'harbormaster_audit' ) ) {
+			if ( ! $slept && false !== strpos( $query, 'INSERT INTO' ) && false !== strpos( $query, 'site_switchboard_audit' ) ) {
 				$slept = true;
 				sleep( 1 );
 			}
@@ -186,7 +186,7 @@ abstract class Legacy_Source_TestCase extends TestCase {
 
 		$this->source->run( $plan );
 		$this->assertSame( 1, $this->imported_audit_rows() );
-		\RebelCode\Harbormaster\Safety\Retention::prune();
+		\RebelCode\SiteSwitchboard\Safety\Retention::prune();
 		$this->assertSame( 1, $this->imported_audit_rows(), 'the next prune does not delete what was just imported' );
 	}
 
@@ -195,7 +195,7 @@ abstract class Legacy_Source_TestCase extends TestCase {
 		$map   = $class::tool_map();
 		$this->assertGreaterThan( 20, count( $map ), 'the map has its tools' );
 		foreach ( $map as $tool => $entry ) {
-			$this->assertStringStartsWith( 'harbormaster/', $entry['ability'] );
+			$this->assertStringStartsWith( 'site-switchboard/', $entry['ability'] );
 			if ( ! $entry['provisional'] ) {
 				$this->assertTrue( wp_has_ability( $entry['ability'] ), $tool . ' -> ' . $entry['ability'] . ' must be registered' );
 			}

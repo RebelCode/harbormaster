@@ -2,14 +2,14 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Auth;
+namespace RebelCode\SiteSwitchboard\Auth;
 
 defined( 'ABSPATH' ) || exit;
 
 final class OAuth {
 
 	public static function boot(): void {
-		add_action( 'harbormaster_schema_install', array( Store::class, 'install_tables' ) );
+		add_action( 'site_switchboard_schema_install', array( Store::class, 'install_tables' ) );
 
 		RoleCeiling::boot();
 		BearerAuth::boot();

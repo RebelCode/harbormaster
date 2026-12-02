@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Migration;
+namespace RebelCode\SiteSwitchboard\Migration;
 
-use RebelCode\Harbormaster\Schema;
+use RebelCode\SiteSwitchboard\Schema;
 
 defined( 'ABSPATH' ) || exit;
 

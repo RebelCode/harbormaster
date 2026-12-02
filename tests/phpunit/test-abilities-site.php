@@ -1,10 +1,10 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Abilities\Registry;
-use RebelCode\Harbormaster\Safety\Journal;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Abilities\Registry;
+use RebelCode\SiteSwitchboard\Safety\Journal;
+use RebelCode\SiteSwitchboard\Settings;
 
 class Test_Abilities_Site extends AbilitiesTestCase {
 
@@ -130,12 +130,12 @@ class Test_Abilities_Site extends AbilitiesTestCase {
 		update_option( 'blogname', 'Same' );
 		$this->require_approval();
 		$blocked = $this->run_ability( 'update-settings', array( 'blogname' => 'Changed' ) );
-		$this->assertSame( 'harbormaster_approval_required', $blocked->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $blocked->get_error_code() );
 		$this->assertSame( 'Same', get_option( 'blogname' ) );
 
 		$this->assertDeniedFor( 'editor', 'get-settings' );
 		$this->assertDeniedFor( 'editor', 'update-settings', array( 'blogname' => 'x' ) );
-		$this->assertTrue( wp_get_ability( 'harbormaster/update-settings' )->get_meta()['annotations']['destructive'] );
+		$this->assertTrue( wp_get_ability( 'site-switchboard/update-settings' )->get_meta()['annotations']['destructive'] );
 	}
 
 	public function test_plugins_and_themes_are_listed_read_only(): void {

@@ -1,10 +1,10 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Migration\Sources\StifliFlexMcp;
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Migration\Sources\StifliFlexMcp;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Settings;
 
 require_once __DIR__ . '/class-migration-source-testcase.php';
 
@@ -213,13 +213,13 @@ class Test_Migration_Flex extends Migration_Source_Testcase {
 		$plan = $this->source->plan();
 		$off  = $plan->data['disable'];
 
-		$this->assertContains( 'harbormaster/trash-post', $off );
-		$this->assertContains( 'harbormaster/create-post', $off, 'create_page has no row, so create_post alone decides' );
-		$this->assertNotContains( 'harbormaster/list-posts', $off, 'get_pages is on' );
-		$this->assertNotContains( 'harbormaster/get-post', $off );
+		$this->assertContains( 'site-switchboard/trash-post', $off );
+		$this->assertContains( 'site-switchboard/create-post', $off, 'create_page has no row, so create_post alone decides' );
+		$this->assertNotContains( 'site-switchboard/list-posts', $off, 'get_pages is on' );
+		$this->assertNotContains( 'site-switchboard/get-post', $off );
 
 		$this->source->run( $plan );
-		$this->assertContains( 'harbormaster/trash-post', Settings::get( 'disabled_abilities' ) );
+		$this->assertContains( 'site-switchboard/trash-post', Settings::get( 'disabled_abilities' ) );
 	}
 
 	public function test_tools_without_a_row_are_no_evidence(): void {

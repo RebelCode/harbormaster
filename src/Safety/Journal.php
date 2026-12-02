@@ -2,12 +2,12 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Safety;
+namespace RebelCode\SiteSwitchboard\Safety;
 
-use RebelCode\Harbormaster\Abilities\Redact;
-use RebelCode\Harbormaster\Migration\Importer;
-use RebelCode\Harbormaster\Profiles\Profiles;
-use RebelCode\Harbormaster\Schema;
+use RebelCode\SiteSwitchboard\Abilities\Redact;
+use RebelCode\SiteSwitchboard\Migration\Importer;
+use RebelCode\SiteSwitchboard\Profiles\Profiles;
+use RebelCode\SiteSwitchboard\Schema;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -80,7 +80,7 @@ final class Journal {
 	 * value under a key that names a secret. It shows that the value changed
 	 * and can't be put back.
 	 */
-	public const HASHED = 'harbormaster-hashed:';
+	public const HASHED = 'site-switchboard-hashed:';
 
 	private static string $last_error = '';
 
@@ -100,7 +100,7 @@ final class Journal {
 		 *
 		 * @param array<int,string> $keys
 		 */
-		return array_values( array_unique( array_map( 'strval', (array) apply_filters( 'harbormaster_journal_ignored_meta', self::SKIP_META ) ) ) );
+		return array_values( array_unique( array_map( 'strval', (array) apply_filters( 'site_switchboard_journal_ignored_meta', self::SKIP_META ) ) ) );
 	}
 
 	/**
@@ -294,7 +294,7 @@ final class Journal {
 				 * @param mixed               $after
 				 * @param array<string,mixed> $change
 				 */
-				$restored = (bool) apply_filters( 'harbormaster_journal_restore_' . sanitize_key( (string) $change['object_type'] ), false, (string) $change['object_id'], $before, $after, $change );
+				$restored = (bool) apply_filters( 'site_switchboard_journal_restore_' . sanitize_key( (string) $change['object_type'] ), false, (string) $change['object_id'], $before, $after, $change );
 		}
 
 		if ( ! $restored ) {
@@ -361,7 +361,7 @@ final class Journal {
 				 * @param string              $object_id
 				 * @param array<string,mixed> $change
 				 */
-				$current = apply_filters( 'harbormaster_journal_snapshot_' . sanitize_key( (string) $change['object_type'] ), false, $id, $change );
+				$current = apply_filters( 'site_switchboard_journal_snapshot_' . sanitize_key( (string) $change['object_type'] ), false, $id, $change );
 				if ( false === $current ) {
 					return false;
 				}
@@ -600,7 +600,7 @@ final class Journal {
 		 * @param array<string,array<int,mixed>> $meta
 		 * @param int                            $post_id
 		 */
-		$meta = (array) apply_filters( 'harbormaster_journal_post_meta_snapshot', $meta, $post_id );
+		$meta = (array) apply_filters( 'site_switchboard_journal_post_meta_snapshot', $meta, $post_id );
 
 		$terms = array();
 		foreach ( get_object_taxonomies( $post->post_type ) as $taxonomy ) {
@@ -715,7 +715,7 @@ final class Journal {
 			 * @param string $key
 			 * @param mixed  $values
 			 */
-			if ( apply_filters( 'harbormaster_journal_restore_post_meta', false, $post_id, $key, $values ) ) {
+			if ( apply_filters( 'site_switchboard_journal_restore_post_meta', false, $post_id, $key, $values ) ) {
 				continue;
 			}
 			delete_post_meta( $post_id, wp_slash( $key ) );

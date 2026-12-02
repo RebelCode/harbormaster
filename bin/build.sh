@@ -2,13 +2,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 src="$(pwd)"
-out="${1:-$src/../harbormaster-build}"
-rm -rf "$out/harbormaster"
-mkdir -p "$out/harbormaster"
-git -C "$src" archive HEAD | tar -x -C "$out/harbormaster"
+out="${1:-$src/../site-switchboard-build}"
+rm -rf "$out/site-switchboard"
+mkdir -p "$out/site-switchboard"
+git -C "$src" archive HEAD | tar -x -C "$out/site-switchboard"
 while IFS= read -r p; do
-  [ -n "$p" ] && rm -rf "$out/harbormaster/$p"
+  [ -n "$p" ] && rm -rf "$out/site-switchboard/$p"
 done < "$src/.distignore"
-composer install --no-dev --optimize-autoloader --no-interaction --quiet --working-dir="$out/harbormaster"
-( cd "$out" && rm -f harbormaster.zip && zip -qr harbormaster.zip harbormaster )
-echo "$out/harbormaster.zip"
+composer install --no-dev --optimize-autoloader --no-interaction --quiet --working-dir="$out/site-switchboard"
+( cd "$out" && rm -f site-switchboard.zip && zip -qr site-switchboard.zip site-switchboard )
+echo "$out/site-switchboard.zip"

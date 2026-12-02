@@ -1,8 +1,8 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\SiteSwitchboard\Safety\Journal;
 
 class Test_Katina_Meta extends AbilitiesTestCase {
 
@@ -68,7 +68,7 @@ class Test_Katina_Meta extends AbilitiesTestCase {
 		foreach ( array( 'javascript:alert(1)', 'not a url', '', array( 'https://example.com' ), 42 ) as $bad ) {
 			$result = $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( '_katina_destination_url' => $bad ) ) );
 			$this->assertWPError( $result );
-			$this->assertSame( 'harbormaster_bad_meta_url', $result->get_error_code() );
+			$this->assertSame( 'site_switchboard_bad_meta_url', $result->get_error_code() );
 		}
 		$this->assertFalse( metadata_exists( 'post', $id, '_katina_destination_url' ) );
 
@@ -100,6 +100,6 @@ class Test_Katina_Meta extends AbilitiesTestCase {
 		$id     = $this->link();
 		$result = $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( '_katina_api_token' => 'x' ) ) );
 		$this->assertWPError( $result );
-		$this->assertSame( 'harbormaster_meta_forbidden', $result->get_error_code() );
+		$this->assertSame( 'site_switchboard_meta_forbidden', $result->get_error_code() );
 	}
 }

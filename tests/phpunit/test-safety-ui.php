@@ -1,26 +1,26 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Admin\Screens\ActivityScreen;
-use RebelCode\Harbormaster\Admin\Screens\Actions;
-use RebelCode\Harbormaster\Admin\Screens\ApprovalsScreen;
-use RebelCode\Harbormaster\Admin\Screens\AuditQuery;
-use RebelCode\Harbormaster\Admin\Screens\AuditScreen;
-use RebelCode\Harbormaster\Admin\Screens\Screens;
-use RebelCode\Harbormaster\Admin\Screens\SettingsScreen;
-use RebelCode\Harbormaster\Admin\Screens\ToolsScreen;
-use RebelCode\Harbormaster\Abilities\UpdatePost;
-use RebelCode\Harbormaster\Safety\Audit;
-use RebelCode\Harbormaster\Safety\CallGuard;
-use RebelCode\Harbormaster\Safety\Context;
-use RebelCode\Harbormaster\Safety\Guard;
-use RebelCode\Harbormaster\Safety\GuardException;
-use RebelCode\Harbormaster\Safety\Journal;
-use RebelCode\Harbormaster\Safety\Retention;
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Server;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Admin\Screens\ActivityScreen;
+use RebelCode\SiteSwitchboard\Admin\Screens\Actions;
+use RebelCode\SiteSwitchboard\Admin\Screens\ApprovalsScreen;
+use RebelCode\SiteSwitchboard\Admin\Screens\AuditQuery;
+use RebelCode\SiteSwitchboard\Admin\Screens\AuditScreen;
+use RebelCode\SiteSwitchboard\Admin\Screens\Screens;
+use RebelCode\SiteSwitchboard\Admin\Screens\SettingsScreen;
+use RebelCode\SiteSwitchboard\Admin\Screens\ToolsScreen;
+use RebelCode\SiteSwitchboard\Abilities\UpdatePost;
+use RebelCode\SiteSwitchboard\Safety\Audit;
+use RebelCode\SiteSwitchboard\Safety\CallGuard;
+use RebelCode\SiteSwitchboard\Safety\Context;
+use RebelCode\SiteSwitchboard\Safety\Guard;
+use RebelCode\SiteSwitchboard\Safety\GuardException;
+use RebelCode\SiteSwitchboard\Safety\Journal;
+use RebelCode\SiteSwitchboard\Safety\Retention;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Server;
+use RebelCode\SiteSwitchboard\Settings;
 
 class Redirected extends \RuntimeException {}
 
@@ -123,7 +123,7 @@ class Test_Safety_Ui extends TestCase {
 
 		$location = $this->run_action( Actions::UNDO_CHANGE, array( 'change_id' => $change_id ) );
 
-		$this->assertStringContainsString( 'harbormaster_notice=undone', $location );
+		$this->assertStringContainsString( 'site_switchboard_notice=undone', $location );
 		$this->assertSame( 'Original title', get_post( $post_id )->post_title );
 		$this->assertNotNull( Journal::get_change( $change_id )['undone_at'] );
 	}
@@ -132,7 +132,7 @@ class Test_Safety_Ui extends TestCase {
 		list( , $change_id ) = $this->make_change();
 		$this->run_action( Actions::UNDO_CHANGE, array( 'change_id' => $change_id ) );
 		$location = $this->run_action( Actions::UNDO_CHANGE, array( 'change_id' => $change_id ) );
-		$this->assertStringContainsString( 'harbormaster_notice=undo_failed', $location );
+		$this->assertStringContainsString( 'site_switchboard_notice=undo_failed', $location );
 	}
 
 	public function test_undo_session_via_ui_handler_restores_everything(): void {
@@ -141,7 +141,7 @@ class Test_Safety_Ui extends TestCase {
 
 		$location = $this->run_action( Actions::UNDO_SESSION, array( 'session_id' => 'test-session' ) );
 
-		$this->assertStringContainsString( 'harbormaster_notice=session_undone', $location );
+		$this->assertStringContainsString( 'site_switchboard_notice=session_undone', $location );
 		$this->assertSame( 'Original title', get_post( $first )->post_title );
 		$this->assertSame( 'Original title', get_post( $second )->post_title );
 		$this->assertSame( 0, $this->count_rows( 'changes', 'undone_at IS NULL' ) );
@@ -161,7 +161,7 @@ class Test_Safety_Ui extends TestCase {
 
 		$location = $this->run_action( Actions::DECIDE, array( 'approval_id' => $id, 'decision' => 'approve' ) );
 
-		$this->assertStringContainsString( 'harbormaster_notice=approved', $location );
+		$this->assertStringContainsString( 'site_switchboard_notice=approved', $location );
 		$row = Guard::get_approval( $id );
 		$this->assertSame( 'approved', $row['status'] );
 		$this->assertSame( $this->admin_id, (int) $row['decided_by'] );
@@ -173,7 +173,7 @@ class Test_Safety_Ui extends TestCase {
 		$id       = $this->pending_approval();
 		$location = $this->run_action( Actions::DECIDE, array( 'approval_id' => $id, 'decision' => 'reject' ) );
 
-		$this->assertStringContainsString( 'harbormaster_notice=rejected', $location );
+		$this->assertStringContainsString( 'site_switchboard_notice=rejected', $location );
 		$this->assertSame( 'rejected', Guard::get_approval( $id )['status'] );
 		$this->expectException( GuardException::class );
 		Guard::check( 'other/delete-thing', array( 'id' => 5 ), true );
@@ -184,25 +184,25 @@ class Test_Safety_Ui extends TestCase {
 		$this->run_action( Actions::DECIDE, array( 'approval_id' => $id, 'decision' => 'reject' ) );
 
 		$again = $this->run_action( Actions::DECIDE, array( 'approval_id' => $id, 'decision' => 'approve' ) );
-		$this->assertStringContainsString( 'harbormaster_notice=decide_failed', $again );
+		$this->assertStringContainsString( 'site_switchboard_notice=decide_failed', $again );
 		$this->assertSame( 'rejected', Guard::get_approval( $id )['status'] );
 
 		$id2 = $this->pending_approval();
 		$bad = $this->run_action( Actions::DECIDE, array( 'approval_id' => $id2, 'decision' => 'maybe' ) );
-		$this->assertStringContainsString( 'harbormaster_notice=decide_failed', $bad );
+		$this->assertStringContainsString( 'site_switchboard_notice=decide_failed', $bad );
 		$this->assertSame( 'pending', Guard::get_approval( $id2 )['status'] );
 	}
 
 	public function test_toggling_a_tool_off_removes_it_from_the_server_tool_list(): void {
 		$this->assertContains( UpdatePost::NAME, Server::tools() );
 
-		$this->run_action( Actions::SAVE_TOOLS, array( 'enabled' => array( 'harbormaster/get-site-info' ) ) );
+		$this->run_action( Actions::SAVE_TOOLS, array( 'enabled' => array( 'site-switchboard/get-site-info' ) ) );
 
 		$this->assertNotContains( UpdatePost::NAME, Server::tools() );
-		$this->assertContains( 'harbormaster/get-site-info', Server::tools() );
+		$this->assertContains( 'site-switchboard/get-site-info', Server::tools() );
 		$this->assertContains( UpdatePost::NAME, Server::candidate_tools() );
 
-		$this->run_action( Actions::SAVE_TOOLS, array( 'enabled' => array( 'harbormaster/get-site-info', UpdatePost::NAME ) ) );
+		$this->run_action( Actions::SAVE_TOOLS, array( 'enabled' => array( 'site-switchboard/get-site-info', UpdatePost::NAME ) ) );
 		$this->assertContains( UpdatePost::NAME, Server::tools() );
 	}
 
@@ -218,14 +218,14 @@ class Test_Safety_Ui extends TestCase {
 		Server::register_server( $spy );
 		$this->assertContains( UpdatePost::NAME, $spy->tools );
 
-		$this->run_action( Actions::SAVE_TOOLS, array( 'enabled' => array( 'harbormaster/get-site-info' ) ) );
+		$this->run_action( Actions::SAVE_TOOLS, array( 'enabled' => array( 'site-switchboard/get-site-info' ) ) );
 		Server::register_server( $spy );
-		$this->assertSame( array( 'harbormaster/get-site-info' ), $spy->tools );
+		$this->assertSame( array( 'site-switchboard/get-site-info' ), $spy->tools );
 	}
 
 	public function test_tools_list_over_rest_serves_the_registered_tools(): void {
 		$names = $this->tools_list_names();
-		$this->assertContains( 'harbormaster-get-site-info', $names );
+		$this->assertContains( 'site-switchboard-get-site-info', $names );
 	}
 
 	/**
@@ -243,7 +243,7 @@ class Test_Safety_Ui extends TestCase {
 		$this->run_action( Actions::READ_ONLY, array( 'read_only' => '1' ) );
 
 		$tools = Server::tools();
-		$this->assertContains( 'harbormaster/get-site-info', $tools );
+		$this->assertContains( 'site-switchboard/get-site-info', $tools );
 		$this->assertNotContains( UpdatePost::NAME, $tools );
 
 		$post_id = self::factory()->post->create( array( 'post_title' => 'Keep' ) );
@@ -374,7 +374,7 @@ class Test_Safety_Ui extends TestCase {
 		Settings::update( array( 'calls_per_minute' => 2 ) );
 		$tool = new class() {
 			public function get_observability_context(): array {
-				return array( 'ability_name' => 'harbormaster/get-site-info' );
+				return array( 'ability_name' => 'site-switchboard/get-site-info' );
 			}
 		};
 
@@ -384,14 +384,14 @@ class Test_Safety_Ui extends TestCase {
 		CallGuard::after_call( null );
 		$third = CallGuard::before_call( array(), 'x', $tool );
 		$this->assertWPError( $third );
-		$this->assertSame( 'harbormaster_rate_limited', $third->get_error_code() );
+		$this->assertSame( 'site_switchboard_rate_limited', $third->get_error_code() );
 	}
 
 	public function test_a_write_counts_once_not_twice(): void {
 		Settings::update( array( 'calls_per_minute' => 2 ) );
 		$tool = new class() {
 			public function get_observability_context(): array {
-				return array( 'ability_name' => 'harbormaster/update-post' );
+				return array( 'ability_name' => 'site-switchboard/update-post' );
 			}
 		};
 		$post_id = self::factory()->post->create( array( 'post_title' => 'T', 'post_status' => 'draft' ) );
@@ -416,12 +416,12 @@ class Test_Safety_Ui extends TestCase {
 
 		$result = CallGuard::before_call( array( 'scope' => 'all' ), 'x', $tool );
 		$this->assertWPError( $result );
-		$this->assertSame( 'harbormaster_approval_required', $result->get_error_code() );
+		$this->assertSame( 'site_switchboard_approval_required', $result->get_error_code() );
 		$this->assertSame( 1, $this->count_rows( 'approvals', "status = 'pending'" ) );
 
 		Settings::update( array( 'kill_switch' => true ) );
 		$killed = CallGuard::before_call( array( 'scope' => 'x' ), 'x', $tool );
-		$this->assertSame( 'harbormaster_kill_switch', $killed->get_error_code() );
+		$this->assertSame( 'site_switchboard_kill_switch', $killed->get_error_code() );
 
 		$read_tool = new class() {
 			public function get_observability_context(): array {
@@ -502,7 +502,7 @@ class Test_Safety_Ui extends TestCase {
 		ActivityScreen::render();
 		$html = (string) ob_get_clean();
 
-		$this->assertSame( 2, preg_match_all( '/<details class="harbormaster-session"/', $html ) );
+		$this->assertSame( 2, preg_match_all( '/<details class="site-switchboard-session"/', $html ) );
 		$this->assertStringContainsString( 'claude-desktop', $html );
 		$this->assertStringContainsString( 'Changed title', $html );
 		$this->assertStringContainsString( 'Original title', $html );
@@ -543,7 +543,7 @@ class Test_Safety_Ui extends TestCase {
 		$this->assertStringContainsString( 'Expires in', $html );
 		$this->assertStringContainsString( 'Approve', $html );
 		$this->assertStringContainsString( 'Reject', $html );
-		$this->assertStringContainsString( 'data-harbormaster-confirm', $html );
+		$this->assertStringContainsString( 'data-site-switchboard-confirm', $html );
 
 		Guard::decide( $id, 'rejected', $this->admin_id );
 		$this->assertSame( 0, ApprovalsScreen::pending_count() );
@@ -561,12 +561,12 @@ class Test_Safety_Ui extends TestCase {
 	public function test_menu_badge_shows_pending_count(): void {
 		$this->pending_approval();
 		global $menu, $submenu;
-		$menu    = array( array( 'Harbormaster', 'manage_options', 'harbormaster' ) );
-		$submenu = array( 'harbormaster' => array( array( 'Approvals', 'manage_options', 'harbormaster-approvals' ), array( 'Tools', 'manage_options', 'harbormaster-tools' ) ) );
+		$menu    = array( array( 'Site Switchboard', 'manage_options', 'site-switchboard' ) );
+		$submenu = array( 'site-switchboard' => array( array( 'Approvals', 'manage_options', 'site-switchboard-approvals' ), array( 'Tools', 'manage_options', 'site-switchboard-tools' ) ) );
 		Screens::add_pending_badge();
 		$this->assertStringContainsString( 'awaiting-mod">1<', $menu[0][0] );
-		$this->assertStringContainsString( 'awaiting-mod">1<', $submenu['harbormaster'][0][0] );
-		$this->assertStringNotContainsString( 'awaiting-mod', $submenu['harbormaster'][1][0] );
+		$this->assertStringContainsString( 'awaiting-mod">1<', $submenu['site-switchboard'][0][0] );
+		$this->assertStringNotContainsString( 'awaiting-mod', $submenu['site-switchboard'][1][0] );
 	}
 
 	public function test_audit_and_settings_screens_render(): void {
@@ -576,7 +576,7 @@ class Test_Safety_Ui extends TestCase {
 		$audit = (string) ob_get_clean();
 		$this->assertStringContainsString( 'sample_event', $audit );
 		$this->assertStringContainsString( 'Export CSV', $audit );
-		$this->assertStringContainsString( 'action=harbormaster_export_audit', $audit );
+		$this->assertStringContainsString( 'action=site_switchboard_export_audit', $audit );
 
 		ob_start();
 		SettingsScreen::render();
@@ -588,9 +588,9 @@ class Test_Safety_Ui extends TestCase {
 
 	public function test_pages_hook_into_the_menu_actions(): void {
 		foreach ( Screens::PAGES as $page ) {
-			$this->assertNotFalse( has_action( 'harbormaster_admin_page_harbormaster-' . $page ), $page );
+			$this->assertNotFalse( has_action( 'site_switchboard_admin_page_site-switchboard-' . $page ), $page );
 		}
-		$this->assertFalse( has_action( 'harbormaster_admin_page_harbormaster' ) );
-		$this->assertFalse( has_action( 'harbormaster_admin_page_harbormaster-connections' ) );
+		$this->assertFalse( has_action( 'site_switchboard_admin_page_site-switchboard' ) );
+		$this->assertFalse( has_action( 'site_switchboard_admin_page_site-switchboard-connections' ) );
 	}
 }

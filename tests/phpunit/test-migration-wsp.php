@@ -1,10 +1,10 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Migration\Sources\WspMcpAiAgentsConnector;
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Migration\Sources\WspMcpAiAgentsConnector;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Settings;
 
 require_once __DIR__ . '/class-migration-source-testcase.php';
 
@@ -155,20 +155,20 @@ class Test_Migration_Wsp extends Migration_Source_Testcase {
 		);
 		$plan = $this->source->plan();
 
-		$this->assertContains( 'harbormaster/trash-post', $plan->data['disable'], 'both tools behind it are off' );
-		$this->assertNotContains( 'harbormaster/list-posts', $plan->data['disable'], 'get-pages is still on' );
-		$this->assertNotContains( 'harbormaster/get-post', $plan->data['disable'] );
+		$this->assertContains( 'site-switchboard/trash-post', $plan->data['disable'], 'both tools behind it are off' );
+		$this->assertNotContains( 'site-switchboard/list-posts', $plan->data['disable'], 'get-pages is still on' );
+		$this->assertNotContains( 'site-switchboard/get-post', $plan->data['disable'] );
 
 		$this->source->run( $plan );
-		$this->assertContains( 'harbormaster/trash-post', Settings::get( 'disabled_abilities' ) );
+		$this->assertContains( 'site-switchboard/trash-post', Settings::get( 'disabled_abilities' ) );
 	}
 
 	public function test_a_tool_the_plugin_never_saved_a_switch_for_is_no_evidence(): void {
 		update_option( 'wsp_mcp_abilities', array( 'wsp/delete-post' => false ) );
 		$plan = $this->source->plan();
 
-		$this->assertSame( array( 'harbormaster/trash-post' ), $plan->data['disable'], 'the only stored switch behind trash-post says off; nothing else has a stored switch' );
-		$this->assertNotContains( 'harbormaster/get-post', $plan->data['disable'] );
+		$this->assertSame( array( 'site-switchboard/trash-post' ), $plan->data['disable'], 'the only stored switch behind trash-post says off; nothing else has a stored switch' );
+		$this->assertNotContains( 'site-switchboard/get-post', $plan->data['disable'] );
 	}
 
 	public function test_a_site_that_never_saved_its_switches_changes_nothing(): void {

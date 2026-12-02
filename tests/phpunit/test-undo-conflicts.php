@@ -1,12 +1,12 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Abilities\UpdatePost;
-use RebelCode\Harbormaster\Admin\Screens\Actions;
-use RebelCode\Harbormaster\Admin\Screens\ActivityScreen;
-use RebelCode\Harbormaster\Admin\Screens\Screens;
-use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\SiteSwitchboard\Abilities\UpdatePost;
+use RebelCode\SiteSwitchboard\Admin\Screens\Actions;
+use RebelCode\SiteSwitchboard\Admin\Screens\ActivityScreen;
+use RebelCode\SiteSwitchboard\Admin\Screens\Screens;
+use RebelCode\SiteSwitchboard\Safety\Journal;
 
 class Test_Undo_Conflicts extends AbilitiesTestCase {
 
@@ -79,22 +79,22 @@ class Test_Undo_Conflicts extends AbilitiesTestCase {
 		wp_update_post( array( 'ID' => $post_id, 'post_title' => 'Owner title' ) );
 
 		$location = $this->run_action( Actions::UNDO_CHANGE, array( 'change_id' => $change ) );
-		$this->assertStringContainsString( 'harbormaster_notice=undo_conflict', $location );
-		$this->assertStringContainsString( 'harbormaster_conflict=' . $change, $location );
+		$this->assertStringContainsString( 'site_switchboard_notice=undo_conflict', $location );
+		$this->assertStringContainsString( 'site_switchboard_conflict=' . $change, $location );
 		$this->assertSame( 'Owner title', get_post( $post_id )->post_title );
 
-		$_GET['harbormaster_conflict'] = (string) $change;
-		$_GET['harbormaster_notice']   = 'undo_conflict';
+		$_GET['site_switchboard_conflict'] = (string) $change;
+		$_GET['site_switchboard_notice']   = 'undo_conflict';
 		ob_start();
 		ActivityScreen::render();
 		$html = (string) ob_get_clean();
-		unset( $_GET['harbormaster_conflict'], $_GET['harbormaster_notice'] );
+		unset( $_GET['site_switchboard_conflict'], $_GET['site_switchboard_notice'] );
 		$this->assertStringContainsString( 'changed again after the agent', $html );
 		$this->assertStringContainsString( 'name="force" value="1"', $html );
-		$this->assertStringContainsString( 'data-harbormaster-confirm=', $html );
+		$this->assertStringContainsString( 'data-site-switchboard-confirm=', $html );
 
 		$location = $this->run_action( Actions::UNDO_CHANGE, array( 'change_id' => $change, 'force' => '1' ) );
-		$this->assertStringContainsString( 'harbormaster_notice=undone', $location );
+		$this->assertStringContainsString( 'site_switchboard_notice=undone', $location );
 		$this->assertSame( 'Original', get_post( $post_id )->post_title );
 	}
 

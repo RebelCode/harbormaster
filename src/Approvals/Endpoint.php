@@ -2,11 +2,11 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Approvals;
+namespace RebelCode\SiteSwitchboard\Approvals;
 
-use RebelCode\Harbormaster\Admin\Screens\Screens;
-use RebelCode\Harbormaster\Safety\Guard;
-use RebelCode\Harbormaster\Safety\Tier;
+use RebelCode\SiteSwitchboard\Admin\Screens\Screens;
+use RebelCode\SiteSwitchboard\Safety\Guard;
+use RebelCode\SiteSwitchboard\Safety\Tier;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -24,11 +24,11 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Endpoint {
 
-	public const ACTION = 'harbormaster_approval_link';
+	public const ACTION = 'site_switchboard_approval_link';
 
 	public const RATE_WINDOW = 10 * MINUTE_IN_SECONDS;
 
-	public const STYLE = 'harbormaster-approval';
+	public const STYLE = 'site-switchboard-approval';
 
 	public static function boot(): void {
 		add_action( 'admin_post_nopriv_' . self::ACTION, array( __CLASS__, 'handle' ) );
@@ -52,7 +52,7 @@ final class Endpoint {
 			exit;
 		}
 		status_header( $page['code'] );
-		echo self::render( $page ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- render() escapes every value.
+		echo '<!DOCTYPE html>', wp_kses( self::render( $page ), self::allowed_html() );
 		exit;
 	}
 
@@ -64,7 +64,7 @@ final class Endpoint {
 		$token = isset( $params['k'] ) && is_string( $params['k'] ) ? sanitize_text_field( $params['k'] ) : '';
 		$rate  = self::rate_key( $token );
 		if ( self::failures( $rate ) >= self::max_failures() ) {
-			return self::page( 429, 'limited', __( 'Too many attempts', 'harbormaster' ), __( 'Wait a few minutes, then open the link from the email again.', 'harbormaster' ) );
+			return self::page( 429, 'limited', __( 'Too many attempts', 'site-switchboard' ), __( 'Wait a few minutes, then open the link from the email again.', 'site-switchboard' ) );
 		}
 		$page = self::decide_page( $method, $params, $token );
 		if ( in_array( $page['state'], array( 'invalid', 'nonce' ), true ) ) {
@@ -87,42 +87,42 @@ final class Endpoint {
 		$user_id = (int) $link['user_id'];
 		if ( $user_id > 0 && get_current_user_id() !== $user_id ) {
 			if ( ! is_user_logged_in() ) {
-				$page             = self::page( 302, 'login', __( 'Sign in to decide this change', 'harbormaster' ), __( 'This link works while you are signed in to WordPress. Sign in, and you are brought back here.', 'harbormaster' ) );
+				$page             = self::page( 302, 'login', __( 'Sign in to decide this change', 'site-switchboard' ), __( 'This link works while you are signed in to WordPress. Sign in, and you are brought back here.', 'site-switchboard' ) );
 				$page['redirect'] = wp_login_url( Mailer::url( $token ) );
 				return $page;
 			}
-			return self::page( 403, 'wrong_user', __( 'This link is for someone else', 'harbormaster' ), __( 'This approval link was sent to another user. Sign in as that user, or decide the change on the Approvals screen.', 'harbormaster' ) );
+			return self::page( 403, 'wrong_user', __( 'This link is for someone else', 'site-switchboard' ), __( 'This approval link was sent to another user. Sign in as that user, or decide the change on the Approvals screen.', 'site-switchboard' ) );
 		}
 		if ( Guard::STATUS_PENDING !== $row['status'] ) {
 			$states = array(
-				Guard::STATUS_APPROVED => __( 'This change was already approved.', 'harbormaster' ),
-				Guard::STATUS_EXECUTED => __( 'This change was already approved and has run.', 'harbormaster' ),
-				Guard::STATUS_REJECTED => __( 'This change was already rejected.', 'harbormaster' ),
-				Guard::STATUS_EXPIRED  => __( 'This request expired before anyone decided it. The agent can ask again.', 'harbormaster' ),
+				Guard::STATUS_APPROVED => __( 'This change was already approved.', 'site-switchboard' ),
+				Guard::STATUS_EXECUTED => __( 'This change was already approved and has run.', 'site-switchboard' ),
+				Guard::STATUS_REJECTED => __( 'This change was already rejected.', 'site-switchboard' ),
+				Guard::STATUS_EXPIRED  => __( 'This request expired before anyone decided it. The agent can ask again.', 'site-switchboard' ),
 			);
-			return self::page( 200, 'decided', __( 'Already decided', 'harbormaster' ), $states[ (string) $row['status'] ] ?? $states[ Guard::STATUS_EXPIRED ], $row );
+			return self::page( 200, 'decided', __( 'Already decided', 'site-switchboard' ), $states[ (string) $row['status'] ] ?? $states[ Guard::STATUS_EXPIRED ], $row );
 		}
 
 		$action  = (string) $link['action'];
 		$allowed = Mailer::enabled() && Mailer::is_approver( (string) $link['recipient'], $user_id ) && in_array( $action, Mailer::actions_for( $row, $user_id ), true );
 		if ( ! $allowed ) {
 			$page         = $user_id > 0
-				? self::page( 403, 'refused', __( 'Decide this change in WordPress', 'harbormaster' ), __( 'Requests sent to site users are decided on the Approvals screen.', 'harbormaster' ), $row )
-				: self::page( 403, 'refused', __( 'Sign in to decide this change', 'harbormaster' ), __( 'This change has to be approved by a site administrator signed in to WordPress.', 'harbormaster' ), $row );
+				? self::page( 403, 'refused', __( 'Decide this change in WordPress', 'site-switchboard' ), __( 'Requests sent to site users are decided on the Approvals screen.', 'site-switchboard' ), $row )
+				: self::page( 403, 'refused', __( 'Sign in to decide this change', 'site-switchboard' ), __( 'This change has to be approved by a site administrator signed in to WordPress.', 'site-switchboard' ), $row );
 			$page['link'] = $user_id > 0 ? Mailer::screen_url( (int) $row['id'] ) : '';
 			return $page;
 		}
 
 		$labels = array(
-			Links::APPROVE => __( 'Approve this change', 'harbormaster' ),
-			Links::REJECT  => __( 'Reject this change', 'harbormaster' ),
+			Links::APPROVE => __( 'Approve this change', 'site-switchboard' ),
+			Links::REJECT  => __( 'Reject this change', 'site-switchboard' ),
 		);
 		if ( 'POST' !== $method ) {
 			$messages = array(
-				Links::APPROVE => __( 'Approve this change once? The agent can then repeat the call and it will run one time, as long as what it changes stays as it is now.', 'harbormaster' ),
-				Links::REJECT  => __( 'Reject this change? The agent is told it was refused.', 'harbormaster' ),
+				Links::APPROVE => __( 'Approve this change once? The agent can then repeat the call and it will run one time, as long as what it changes stays as it is now.', 'site-switchboard' ),
+				Links::REJECT  => __( 'Reject this change? The agent is told it was refused.', 'site-switchboard' ),
 			);
-			$page         = self::page( 200, 'confirm', __( 'Confirm your decision', 'harbormaster' ), $messages[ $action ], $row );
+			$page         = self::page( 200, 'confirm', __( 'Confirm your decision', 'site-switchboard' ), $messages[ $action ], $row );
 			$page['form'] = array(
 				'k'        => $token,
 				'decision' => $action,
@@ -138,7 +138,7 @@ final class Endpoint {
 		}
 		$nonce = isset( $params['_wpnonce'] ) && is_string( $params['_wpnonce'] ) ? sanitize_text_field( $params['_wpnonce'] ) : '';
 		if ( ! wp_verify_nonce( $nonce, self::nonce_action( (int) $link['id'] ) ) ) {
-			return self::page( 403, 'nonce', __( 'Open the link again', 'harbormaster' ), __( 'This page has expired. Open the link from the email again to decide.', 'harbormaster' ) );
+			return self::page( 403, 'nonce', __( 'Open the link again', 'site-switchboard' ), __( 'This page has expired. Open the link from the email again to decide.', 'site-switchboard' ) );
 		}
 		if ( ! Links::consume( (int) $link['id'] ) ) {
 			return self::invalid();
@@ -147,13 +147,13 @@ final class Endpoint {
 		$ok     = Guard::decide_by_link( (int) $row['id'], $status, $user_id, (string) $link['recipient'] );
 		Links::retire( (int) $row['id'] );
 		if ( ! $ok ) {
-			return self::page( 200, 'decided', __( 'Already decided', 'harbormaster' ), __( 'Someone decided this change before you did.', 'harbormaster' ), Guard::get_approval( (int) $row['id'] ) );
+			return self::page( 200, 'decided', __( 'Already decided', 'site-switchboard' ), __( 'Someone decided this change before you did.', 'site-switchboard' ), Guard::get_approval( (int) $row['id'] ) );
 		}
 		$done = array(
-			Links::APPROVE => __( 'Approved. The agent can now repeat the call and it will run once.', 'harbormaster' ),
-			Links::REJECT  => __( 'Rejected. The change will not run.', 'harbormaster' ),
+			Links::APPROVE => __( 'Approved. The agent can now repeat the call and it will run once.', 'site-switchboard' ),
+			Links::REJECT  => __( 'Rejected. The change will not run.', 'site-switchboard' ),
 		);
-		return self::page( 200, 'done', __( 'Done', 'harbormaster' ), $done[ $action ], Guard::get_approval( (int) $row['id'] ) );
+		return self::page( 200, 'done', __( 'Done', 'site-switchboard' ), $done[ $action ], Guard::get_approval( (int) $row['id'] ) );
 	}
 
 	/**
@@ -161,7 +161,7 @@ final class Endpoint {
 	 */
 	public static function render( array $page ): string {
 		$site = (string) get_bloginfo( 'name' );
-		$out  = '<!DOCTYPE html><html ' . get_language_attributes() . '><head><meta charset="utf-8">';
+		$out  = '<html ' . get_language_attributes() . '><head><meta charset="utf-8">';
 		$out .= '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">';
 		$out .= '<title>' . esc_html( $page['title'] . ' | ' . $site ) . '</title>';
 		$out .= self::stylesheet();
@@ -171,9 +171,9 @@ final class Endpoint {
 		$out .= '<p>' . esc_html( $page['message'] ) . '</p>';
 		if ( null !== $page['approval'] ) {
 			$row     = $page['approval'];
-			$out    .= '<dl><dt>' . esc_html__( 'Tool', 'harbormaster' ) . '</dt><dd>' . wp_kses_post( Screens::tool_html( (string) $row['ability'] ) ) . '</dd>';
-			$out    .= '<dt>' . esc_html__( 'Connection', 'harbormaster' ) . '</dt><dd>' . esc_html( Mailer::connection( $row ) ) . '</dd>';
-			$out    .= '<dt>' . esc_html__( 'Risk', 'harbormaster' ) . '</dt><dd>' . esc_html( Tier::label( Mailer::tier( $row ) ) ) . '</dd></dl>';
+			$out    .= '<dl><dt>' . esc_html__( 'Tool', 'site-switchboard' ) . '</dt><dd>' . wp_kses_post( Screens::tool_html( (string) $row['ability'] ) ) . '</dd>';
+			$out    .= '<dt>' . esc_html__( 'Connection', 'site-switchboard' ) . '</dt><dd>' . esc_html( Mailer::connection( $row ) ) . '</dd>';
+			$out    .= '<dt>' . esc_html__( 'Risk', 'site-switchboard' ) . '</dt><dd>' . esc_html( Tier::label( Mailer::tier( $row ) ) ) . '</dd></dl>';
 			$preview = 'confirm' === $page['state'] ? Mailer::preview_text( $row ) : '';
 			if ( '' !== $preview ) {
 				$out .= '<pre>' . esc_html( $preview ) . '</pre>';
@@ -189,15 +189,64 @@ final class Endpoint {
 			$out .= '<button type="submit">' . esc_html( $form['label'] ) . '</button></form>';
 		}
 		if ( '' !== $page['link'] ) {
-			$out .= '<p><a class="button" href="' . esc_url( $page['link'] ) . '">' . esc_html__( 'Review in WordPress', 'harbormaster' ) . '</a></p>';
+			$out .= '<p><a class="button" href="' . esc_url( $page['link'] ) . '">' . esc_html__( 'Review in WordPress', 'site-switchboard' ) . '</a></p>';
 		}
 		$out .= '</main></body></html>';
 		return $out;
 	}
 
+	/**
+	 * @return array<string,array<string,bool>>
+	 */
+	private static function allowed_html(): array {
+		return array(
+			'html'   => array(
+				'lang' => true,
+				'dir'  => true,
+			),
+			'head'   => array(),
+			'meta'   => array(
+				'charset' => true,
+				'name'    => true,
+				'content' => true,
+			),
+			'title'  => array(),
+			'link'   => array(
+				'rel'   => true,
+				'id'    => true,
+				'href'  => true,
+				'media' => true,
+				'type'  => true,
+			),
+			'body'   => array(),
+			'main'   => array(),
+			'h1'     => array(),
+			'p'      => array( 'class' => true ),
+			'dl'     => array(),
+			'dt'     => array(),
+			'dd'     => array(),
+			'code'   => array( 'class' => true ),
+			'pre'    => array(),
+			'form'   => array(
+				'method' => true,
+				'action' => true,
+			),
+			'input'  => array(
+				'type'  => true,
+				'name'  => true,
+				'value' => true,
+			),
+			'button' => array( 'type' => true ),
+			'a'      => array(
+				'class' => true,
+				'href'  => true,
+			),
+		);
+	}
+
 	private static function stylesheet(): string {
 		if ( ! wp_style_is( self::STYLE, 'registered' ) ) {
-			wp_register_style( self::STYLE, HARBORMASTER_URL . 'assets/approval.css', array(), HARBORMASTER_VERSION );
+			wp_register_style( self::STYLE, SITE_SWITCHBOARD_URL . 'assets/approval.css', array(), SITE_SWITCHBOARD_VERSION );
 		}
 		ob_start();
 		wp_styles()->do_item( self::STYLE );
@@ -212,7 +261,7 @@ final class Endpoint {
 	 * @return array{code:int,state:string,title:string,message:string,approval:?array<string,mixed>,form:?array<string,string>,link:string,redirect:string}
 	 */
 	private static function invalid(): array {
-		return self::page( 403, 'invalid', __( 'This link can\'t be used', 'harbormaster' ), __( 'Approval links work once and expire with the request. If the change still needs a decision, use a newer email or the Approvals screen in WordPress.', 'harbormaster' ) );
+		return self::page( 403, 'invalid', __( 'This link can\'t be used', 'site-switchboard' ), __( 'Approval links work once and expire with the request. If the change still needs a decision, use a newer email or the Approvals screen in WordPress.', 'site-switchboard' ) );
 	}
 
 	/**
@@ -233,7 +282,7 @@ final class Endpoint {
 	}
 
 	private static function max_failures(): int {
-		return max( 1, (int) apply_filters( 'harbormaster_approval_link_rate', 30 ) );
+		return max( 1, (int) apply_filters( 'site_switchboard_approval_link_rate', 30 ) );
 	}
 
 	/**
@@ -244,7 +293,7 @@ final class Endpoint {
 	private static function rate_key( string $token ): string {
 		$ip      = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
 		$link_id = 1 === preg_match( '/^([1-9][0-9]{0,18})\./', $token, $match ) ? $match[1] : '0';
-		return 'harbormaster_link_rl_' . md5( $link_id . '|' . $ip ) . '_' . (int) floor( time() / self::RATE_WINDOW );
+		return 'site_switchboard_link_rl_' . md5( $link_id . '|' . $ip ) . '_' . (int) floor( time() / self::RATE_WINDOW );
 	}
 
 	private static function failures( string $key ): int {

@@ -1,26 +1,26 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Auth\AuthorizationServer;
-use RebelCode\Harbormaster\Auth\BearerAuth;
-use RebelCode\Harbormaster\Auth\ConsentScreen;
-use RebelCode\Harbormaster\Auth\DiscoveryProbe;
-use RebelCode\Harbormaster\Auth\Endpoints;
-use RebelCode\Harbormaster\Auth\OAuthError;
-use RebelCode\Harbormaster\Auth\Pkce;
-use RebelCode\Harbormaster\Auth\RedirectableError;
-use RebelCode\Harbormaster\Auth\RoleCeiling;
-use RebelCode\Harbormaster\Auth\Store;
-use RebelCode\Harbormaster\Auth\WellKnown;
-use RebelCode\Harbormaster\Profiles\Presets;
-use RebelCode\Harbormaster\Profiles\Profiles;
-use RebelCode\Harbormaster\Profiles\Repository;
-use RebelCode\Harbormaster\Safety\Context;
-use RebelCode\Harbormaster\Safety\Guard;
-use RebelCode\Harbormaster\Safety\GuardException;
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Server;
+use RebelCode\SiteSwitchboard\Auth\AuthorizationServer;
+use RebelCode\SiteSwitchboard\Auth\BearerAuth;
+use RebelCode\SiteSwitchboard\Auth\ConsentScreen;
+use RebelCode\SiteSwitchboard\Auth\DiscoveryProbe;
+use RebelCode\SiteSwitchboard\Auth\Endpoints;
+use RebelCode\SiteSwitchboard\Auth\OAuthError;
+use RebelCode\SiteSwitchboard\Auth\Pkce;
+use RebelCode\SiteSwitchboard\Auth\RedirectableError;
+use RebelCode\SiteSwitchboard\Auth\RoleCeiling;
+use RebelCode\SiteSwitchboard\Auth\Store;
+use RebelCode\SiteSwitchboard\Auth\WellKnown;
+use RebelCode\SiteSwitchboard\Profiles\Presets;
+use RebelCode\SiteSwitchboard\Profiles\Profiles;
+use RebelCode\SiteSwitchboard\Profiles\Repository;
+use RebelCode\SiteSwitchboard\Safety\Context;
+use RebelCode\SiteSwitchboard\Safety\Guard;
+use RebelCode\SiteSwitchboard\Safety\GuardException;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Server;
 
 class Test_OAuth extends TestCase {
 
@@ -67,7 +67,7 @@ class Test_OAuth extends TestCase {
 	public function test_rest_mode_moves_issuer_and_pointer_off_well_known(): void {
 		Endpoints::set_mode( Endpoints::MODE_REST );
 
-		$this->assertSame( untrailingslashit( rest_url( 'harbormaster/v1/oauth' ) ), Endpoints::issuer() );
+		$this->assertSame( untrailingslashit( rest_url( 'site-switchboard/v1/oauth' ) ), Endpoints::issuer() );
 		$this->assertSame( Endpoints::issuer() . '/.well-known/openid-configuration', Endpoints::authorization_server_metadata_url() );
 		$this->assertStringContainsString( 'resource_metadata="' . Endpoints::fallback_resource_metadata_url() . '"', BearerAuth::challenge() );
 
@@ -77,7 +77,7 @@ class Test_OAuth extends TestCase {
 		$this->assertArrayHasKey( 'subject_types_supported', $oidc );
 		$this->assertSame( array( 'S256' ), $oidc['code_challenge_methods_supported'] );
 
-		$response = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', '/harbormaster/v1/oauth/.well-known/openid-configuration' ) );
+		$response = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', '/site-switchboard/v1/oauth/.well-known/openid-configuration' ) );
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertSame( Endpoints::issuer(), $response->get_data()['issuer'] );
 	}
@@ -88,14 +88,14 @@ class Test_OAuth extends TestCase {
 		$tokens   = $this->exchange( $client, $this->authorize( $client, $verifier ), $verifier );
 
 		$this->assertSame( 'Bearer', $tokens['token_type'] );
-		$this->assertStringStartsWith( 'harbormaster_at_', $tokens['access_token'] );
-		$this->assertStringStartsWith( 'harbormaster_rt_', $tokens['refresh_token'] );
+		$this->assertStringStartsWith( 'site_switchboard_at_', $tokens['access_token'] );
+		$this->assertStringStartsWith( 'site_switchboard_rt_', $tokens['refresh_token'] );
 
-		$this->assertSame( $this->admin_id, $this->bearer_request( $tokens['access_token'], '/wp-json/harbormaster/mcp' ) );
+		$this->assertSame( $this->admin_id, $this->bearer_request( $tokens['access_token'], '/wp-json/site-switchboard/mcp' ) );
 		$this->assertTrue( BearerAuth::is_authenticated() );
 		$this->assertTrue( BearerAuth::authentication_errors( null ) );
-		$this->assertSame( $client['client_id'], apply_filters( 'harbormaster_context_client_id', 'app-password', new \WP_REST_Request() ) );
-		$this->assertSame( $client['client_id'], Context::from_request( new \WP_REST_Request( 'POST', '/harbormaster/mcp' ) )->client_id() );
+		$this->assertSame( $client['client_id'], apply_filters( 'site_switchboard_context_client_id', 'app-password', new \WP_REST_Request() ) );
+		$this->assertSame( $client['client_id'], Context::from_request( new \WP_REST_Request( 'POST', '/site-switchboard/mcp' ) )->client_id() );
 	}
 
 	public function test_tokens_are_stored_hashed(): void {
@@ -198,7 +198,7 @@ class Test_OAuth extends TestCase {
 	public function test_bearer_is_ignored_when_a_posted_rest_route_overrides_the_path(): void {
 		$tokens              = $this->connect();
 		$_POST['rest_route'] = '/wp/v2/users';
-		$user                = $this->bearer_request( $tokens['access_token'], '/wp-json/harbormaster/mcp' );
+		$user                = $this->bearer_request( $tokens['access_token'], '/wp-json/site-switchboard/mcp' );
 		unset( $_POST['rest_route'] );
 		$this->assertFalse( $user );
 		$this->assertFalse( BearerAuth::is_authenticated() );
@@ -206,9 +206,9 @@ class Test_OAuth extends TestCase {
 
 	public function test_bearer_via_rest_route_query_only_works_through_the_front_controller(): void {
 		$tokens             = $this->connect();
-		$_GET['rest_route'] = '/harbormaster/mcp';
-		$outside            = $this->bearer_request( $tokens['access_token'], '/wp-admin/admin-ajax.php?rest_route=/harbormaster/mcp' );
-		$front              = $this->bearer_request( $tokens['access_token'], '/?rest_route=/harbormaster/mcp' );
+		$_GET['rest_route'] = '/site-switchboard/mcp';
+		$outside            = $this->bearer_request( $tokens['access_token'], '/wp-admin/admin-ajax.php?rest_route=/site-switchboard/mcp' );
+		$front              = $this->bearer_request( $tokens['access_token'], '/?rest_route=/site-switchboard/mcp' );
 		unset( $_GET['rest_route'] );
 		$this->assertFalse( $outside );
 		$this->assertGreaterThan( 0, (int) $front );
@@ -216,20 +216,20 @@ class Test_OAuth extends TestCase {
 
 	public function test_a_token_cannot_dispatch_to_any_other_route(): void {
 		$tokens = $this->connect();
-		$this->assertGreaterThan( 0, (int) $this->bearer_request( $tokens['access_token'], '/wp-json/harbormaster/mcp' ) );
+		$this->assertGreaterThan( 0, (int) $this->bearer_request( $tokens['access_token'], '/wp-json/site-switchboard/mcp' ) );
 		$blocked = BearerAuth::restrict_to_mcp_route( null, rest_get_server(), new \WP_REST_Request( 'GET', '/wp/v2/users' ) );
 		$this->assertWPError( $blocked );
-		$this->assertSame( 'harbormaster_wrong_audience', $blocked->get_error_code() );
-		$this->assertNull( BearerAuth::restrict_to_mcp_route( null, rest_get_server(), new \WP_REST_Request( 'POST', '/harbormaster/mcp' ) ) );
+		$this->assertSame( 'site_switchboard_wrong_audience', $blocked->get_error_code() );
+		$this->assertNull( BearerAuth::restrict_to_mcp_route( null, rest_get_server(), new \WP_REST_Request( 'POST', '/site-switchboard/mcp' ) ) );
 	}
 
 	public function test_rest_read_dispatches_internally_under_a_token_but_outside_requests_stay_blocked(): void {
 		$tokens = $this->connect();
-		$this->assertGreaterThan( 0, (int) $this->bearer_request( $tokens['access_token'], '/wp-json/harbormaster/mcp' ) );
-		$result = \RebelCode\Harbormaster\Abilities\RestRead::read( array( 'route' => '/wp/v2/types' ) );
+		$this->assertGreaterThan( 0, (int) $this->bearer_request( $tokens['access_token'], '/wp-json/site-switchboard/mcp' ) );
+		$result = \RebelCode\SiteSwitchboard\Abilities\RestRead::read( array( 'route' => '/wp/v2/types' ) );
 		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_code() : '' );
 		$this->assertSame( 200, $result['status'] );
-		$this->assertSame( 'harbormaster_wrong_audience', BearerAuth::restrict_to_mcp_route( null, rest_get_server(), new \WP_REST_Request( 'GET', '/wp/v2/users' ) )->get_error_code() );
+		$this->assertSame( 'site_switchboard_wrong_audience', BearerAuth::restrict_to_mcp_route( null, rest_get_server(), new \WP_REST_Request( 'GET', '/wp/v2/users' ) )->get_error_code() );
 	}
 
 	public function test_consent_errors_on_a_followed_link_do_not_redirect(): void {
@@ -267,9 +267,9 @@ class Test_OAuth extends TestCase {
 		ConsentScreen::render();
 		$html = (string) ob_get_clean();
 		$_GET = array();
-		$this->assertMatchesRegularExpression( '#harbormaster-consent-destination[^>]*>[^<]*<strong>agent\.example\.org</strong>#', $html );
-		$this->assertStringContainsString( 'harbormaster-unverified', $html );
-		$this->assertLessThan( strpos( $html, 'App</th>' ), strpos( $html, 'harbormaster-consent-destination' ), 'the destination comes before the app name' );
+		$this->assertMatchesRegularExpression( '#site-switchboard-consent-destination[^>]*>[^<]*<strong>agent\.example\.org</strong>#', $html );
+		$this->assertStringContainsString( 'site-switchboard-unverified', $html );
+		$this->assertLessThan( strpos( $html, 'App</th>' ), strpos( $html, 'site-switchboard-consent-destination' ), 'the destination comes before the app name' );
 	}
 
 	public function test_wrong_resource_is_rejected(): void {
@@ -283,7 +283,7 @@ class Test_OAuth extends TestCase {
 		$tokens = $this->connect();
 		$wpdb->update( Schema::table( 'oauth_tokens' ), array( 'expires_at' => time() - 10 ), array( 'token_hash' => hash( 'sha256', $tokens['access_token'] ) ) );
 
-		$this->assertFalse( $this->bearer_request( $tokens['access_token'], '/wp-json/harbormaster/mcp' ) );
+		$this->assertFalse( $this->bearer_request( $tokens['access_token'], '/wp-json/site-switchboard/mcp' ) );
 		$error = BearerAuth::authentication_errors( null );
 		$this->assertWPError( $error );
 		$this->assertSame( 401, $error->get_error_data()['status'] );
@@ -295,7 +295,7 @@ class Test_OAuth extends TestCase {
 		$tokens = $this->connect();
 		AuthorizationServer::revoke( array( 'token' => $tokens['refresh_token'] ) );
 
-		$this->assertFalse( $this->bearer_request( $tokens['access_token'], '/wp-json/harbormaster/mcp' ) );
+		$this->assertFalse( $this->bearer_request( $tokens['access_token'], '/wp-json/site-switchboard/mcp' ) );
 		$this->assertOAuthError( 'invalid_grant', fn() => $this->refresh( $tokens ) );
 		$this->assertSame( array(), Store::list_grants() );
 	}
@@ -318,7 +318,7 @@ class Test_OAuth extends TestCase {
 		$this->assertCount( 1, $grants );
 
 		Store::revoke_family( (string) $grants[0]['family_id'], 'admin_revoked' );
-		$this->assertFalse( $this->bearer_request( $tokens['access_token'], '/wp-json/harbormaster/mcp' ) );
+		$this->assertFalse( $this->bearer_request( $tokens['access_token'], '/wp-json/site-switchboard/mcp' ) );
 		$this->assertSame( array(), Store::list_grants() );
 	}
 
@@ -328,12 +328,12 @@ class Test_OAuth extends TestCase {
 
 		$this->assertNotSame( $first['refresh_token'], $second['refresh_token'] );
 		$this->assertNotSame( $first['access_token'], $second['access_token'] );
-		$this->assertSame( $this->admin_id, $this->bearer_request( $second['access_token'], '/wp-json/harbormaster/mcp' ) );
+		$this->assertSame( $this->admin_id, $this->bearer_request( $second['access_token'], '/wp-json/site-switchboard/mcp' ) );
 
 		$this->age_refresh_token( $first['refresh_token'], AuthorizationServer::REFRESH_GRACE + 1 );
 		$this->assertOAuthError( 'invalid_grant', fn() => $this->refresh( $first ) );
 
-		$this->assertFalse( $this->bearer_request( $second['access_token'], '/wp-json/harbormaster/mcp' ) );
+		$this->assertFalse( $this->bearer_request( $second['access_token'], '/wp-json/site-switchboard/mcp' ) );
 		$this->assertOAuthError( 'invalid_grant', fn() => $this->refresh( $second ) );
 		$this->assertSame( 1, $this->count_rows( 'audit', "event = 'oauth_refresh_replay'" ) );
 	}
@@ -370,14 +370,14 @@ class Test_OAuth extends TestCase {
 	 * @param array<string,mixed> $input
 	 */
 	private function guarded_bearer_call( string $token, array $profile, array $input ): ?GuardException {
-		$this->assertSame( $this->admin_id, $this->bearer_request( $token, '/wp-json/harbormaster/mcp' ) );
+		$this->assertSame( $this->admin_id, $this->bearer_request( $token, '/wp-json/site-switchboard/mcp' ) );
 		Profiles::activate( $profile );
-		$request = new \WP_REST_Request( 'POST', '/harbormaster/mcp' );
+		$request = new \WP_REST_Request( 'POST', '/site-switchboard/mcp' );
 		$request->set_header( 'Authorization', 'Bearer ' . $token );
 		Context::set( Context::from_request( $request ) );
 		Guard::end_call();
 		try {
-			Guard::check( 'harbormaster/update-post', $input, false );
+			Guard::check( 'site-switchboard/update-post', $input, false );
 		} catch ( GuardException $e ) {
 			return $e;
 		} finally {
@@ -400,7 +400,7 @@ class Test_OAuth extends TestCase {
 		$this->assertSame( 1, $this->count_rows( 'audit', "event = 'oauth_refresh_reuse'" ) );
 		$this->assertSame( 0, $this->count_rows( 'audit', "event = 'oauth_refresh_replay'" ) );
 		$this->assertCount( 1, Store::list_grants(), 'the connection stays' );
-		$this->assertSame( $this->admin_id, $this->bearer_request( $second['access_token'], '/wp-json/harbormaster/mcp' ) );
+		$this->assertSame( $this->admin_id, $this->bearer_request( $second['access_token'], '/wp-json/site-switchboard/mcp' ) );
 
 		$third = $this->refresh( $second );
 		$this->assertNotSame( $second['refresh_token'], $third['refresh_token'], 'the newest token still refreshes' );
@@ -413,14 +413,14 @@ class Test_OAuth extends TestCase {
 		$tokens   = $this->exchange( $client, $code, $verifier );
 
 		$this->assertOAuthError( 'invalid_grant', fn() => $this->exchange( $client, $code, $verifier ) );
-		$this->assertFalse( $this->bearer_request( $tokens['access_token'], '/wp-json/harbormaster/mcp' ) );
+		$this->assertFalse( $this->bearer_request( $tokens['access_token'], '/wp-json/site-switchboard/mcp' ) );
 	}
 
 	public function test_role_ceiling_blocks_a_capability_the_user_has(): void {
 		$this->assertTrue( current_user_can( 'manage_options' ) );
 		$tokens = $this->connect( 'editor' );
 
-		$this->assertSame( $this->admin_id, $this->bearer_request( $tokens['access_token'], '/wp-json/harbormaster/mcp' ) );
+		$this->assertSame( $this->admin_id, $this->bearer_request( $tokens['access_token'], '/wp-json/site-switchboard/mcp' ) );
 		wp_set_current_user( $this->admin_id );
 
 		$this->assertFalse( current_user_can( 'manage_options' ) );
@@ -445,25 +445,25 @@ class Test_OAuth extends TestCase {
 	}
 
 	public function test_a_capability_only_non_administrator_roles_hold_does_not_hide_a_role_from_a_site_administrator(): void {
-		add_role( 'harbormaster_seo_editor', 'SEO editor', array( 'read' => true, 'edit_posts' => true, 'edit_others_posts' => true, 'harbormaster_editor_only' => true ) );
-		get_role( 'administrator' )->add_cap( 'harbormaster_admin_only' );
-		add_role( 'harbormaster_admin_extra', 'Admin extra', array( 'read' => true, 'harbormaster_admin_only' => true ) );
+		add_role( 'site_switchboard_seo_editor', 'SEO editor', array( 'read' => true, 'edit_posts' => true, 'edit_others_posts' => true, 'site_switchboard_editor_only' => true ) );
+		get_role( 'administrator' )->add_cap( 'site_switchboard_admin_only' );
+		add_role( 'site_switchboard_admin_extra', 'Admin extra', array( 'read' => true, 'site_switchboard_admin_only' => true ) );
 
 		$editor = get_userdata( self::factory()->user->create( array( 'role' => 'editor' ) ) );
-		$this->assertArrayHasKey( 'harbormaster_seo_editor', RoleCeiling::allowed_roles( $editor ), 'nothing above an administrator in it' );
-		$this->assertArrayNotHasKey( 'harbormaster_admin_extra', RoleCeiling::allowed_roles( $editor ), 'a capability administrators hold that this editor does not' );
+		$this->assertArrayHasKey( 'site_switchboard_seo_editor', RoleCeiling::allowed_roles( $editor ), 'nothing above an administrator in it' );
+		$this->assertArrayNotHasKey( 'site_switchboard_admin_extra', RoleCeiling::allowed_roles( $editor ), 'a capability administrators hold that this editor does not' );
 		$this->assertArrayNotHasKey( 'administrator', RoleCeiling::allowed_roles( $editor ) );
 
-		get_role( 'administrator' )->remove_cap( 'harbormaster_admin_only' );
-		remove_role( 'harbormaster_seo_editor' );
-		remove_role( 'harbormaster_admin_extra' );
+		get_role( 'administrator' )->remove_cap( 'site_switchboard_admin_only' );
+		remove_role( 'site_switchboard_seo_editor' );
+		remove_role( 'site_switchboard_admin_extra' );
 	}
 
 	public function test_token_stops_working_when_user_loses_the_transport_capability(): void {
 		$tokens = $this->connect();
 		get_userdata( $this->admin_id )->set_role( 'editor' );
 
-		$this->assertFalse( $this->bearer_request( $tokens['access_token'], '/wp-json/harbormaster/mcp' ) );
+		$this->assertFalse( $this->bearer_request( $tokens['access_token'], '/wp-json/site-switchboard/mcp' ) );
 	}
 
 	public function test_application_password_still_works(): void {
@@ -474,12 +474,12 @@ class Test_OAuth extends TestCase {
 		$user = get_userdata( $this->admin_id );
 		$_SERVER['PHP_AUTH_USER'] = $user->user_login;
 		$_SERVER['PHP_AUTH_PW']   = $password;
-		$_SERVER['REQUEST_URI']   = '/wp-json/harbormaster/mcp';
+		$_SERVER['REQUEST_URI']   = '/wp-json/site-switchboard/mcp';
 		unset( $_SERVER['HTTP_AUTHORIZATION'] );
 
 		$this->assertSame( $this->admin_id, apply_filters( 'determine_current_user', false ) );
 		$this->assertFalse( BearerAuth::is_authenticated() );
-		$this->assertSame( 'app-password', apply_filters( 'harbormaster_context_client_id', 'app-password', new \WP_REST_Request() ) );
+		$this->assertSame( 'app-password', apply_filters( 'site_switchboard_context_client_id', 'app-password', new \WP_REST_Request() ) );
 
 		wp_set_current_user( $this->admin_id );
 		$this->assertFalse( current_user_can( 'manage_options' ), 'the default role ceiling applies to Application Passwords too' );
@@ -489,26 +489,26 @@ class Test_OAuth extends TestCase {
 
 	public function test_unauthenticated_mcp_request_gets_resource_metadata_challenge(): void {
 		wp_set_current_user( 0 );
-		$request  = new \WP_REST_Request( 'POST', '/harbormaster/mcp' );
+		$request  = new \WP_REST_Request( 'POST', '/site-switchboard/mcp' );
 		$response = rest_get_server()->dispatch( $request );
 		$response = apply_filters( 'rest_post_dispatch', $response, rest_get_server(), $request );
 
 		$this->assertSame( 401, $response->get_status() );
 		$this->assertStringStartsWith( 'Bearer resource_metadata="', $response->get_headers()['WWW-Authenticate'] );
 
-		$other = new \WP_REST_Request( 'GET', '/harbormaster/v1/oauth/protected-resource' );
+		$other = new \WP_REST_Request( 'GET', '/site-switchboard/v1/oauth/protected-resource' );
 		$this->assertArrayNotHasKey( 'WWW-Authenticate', apply_filters( 'rest_post_dispatch', rest_get_server()->dispatch( $other ), rest_get_server(), $other )->get_headers() );
 	}
 
 	public function test_rest_endpoints_speak_oauth_json(): void {
-		$register = new \WP_REST_Request( 'POST', '/harbormaster/v1/oauth/register' );
+		$register = new \WP_REST_Request( 'POST', '/site-switchboard/v1/oauth/register' );
 		$register->set_header( 'Content-Type', 'application/json' );
 		$register->set_body( wp_json_encode( array( 'client_name' => 'REST client', 'redirect_uris' => array( self::REDIRECT ) ) ) );
 		$response = rest_get_server()->dispatch( $register );
 		$this->assertSame( 201, $response->get_status() );
 		$this->assertSame( 'none', $response->get_data()['token_endpoint_auth_method'] );
 
-		$token = new \WP_REST_Request( 'POST', '/harbormaster/v1/oauth/token' );
+		$token = new \WP_REST_Request( 'POST', '/site-switchboard/v1/oauth/token' );
 		$token->set_body_params( array( 'grant_type' => 'authorization_code', 'code' => 'nope', 'client_id' => $response->get_data()['client_id'], 'code_verifier' => $this->verifier(), 'redirect_uri' => self::REDIRECT ) );
 		$response = rest_get_server()->dispatch( $token );
 		$this->assertSame( 400, $response->get_status() );
@@ -519,8 +519,8 @@ class Test_OAuth extends TestCase {
 	public function test_well_known_paths_are_recognised(): void {
 		$wp = new \WP();
 
-		$_SERVER['REQUEST_URI'] = '/.well-known/oauth-protected-resource/wp-json/harbormaster/mcp';
-		$this->assertSame( array( 'prm', '/wp-json/harbormaster/mcp' ), WellKnown::match( $wp ) );
+		$_SERVER['REQUEST_URI'] = '/.well-known/oauth-protected-resource/wp-json/site-switchboard/mcp';
+		$this->assertSame( array( 'prm', '/wp-json/site-switchboard/mcp' ), WellKnown::match( $wp ) );
 
 		$_SERVER['REQUEST_URI'] = '/.well-known/oauth-authorization-server';
 		$this->assertSame( array( 'asm', '' ), WellKnown::match( $wp ) );

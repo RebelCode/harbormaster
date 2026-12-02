@@ -2,11 +2,11 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Safety;
+namespace RebelCode\SiteSwitchboard\Safety;
 
-use RebelCode\Harbormaster\Packs\Packs;
-use RebelCode\Harbormaster\Profiles\Profiles;
-use RebelCode\Harbormaster\Schema;
+use RebelCode\SiteSwitchboard\Packs\Packs;
+use RebelCode\SiteSwitchboard\Profiles\Profiles;
+use RebelCode\SiteSwitchboard\Schema;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -42,6 +42,6 @@ final class Audit {
 		 * @param array<string,mixed> $data
 		 * @param Context|null        $context
 		 */
-		do_action( 'harbormaster_audit_logged', $event, $data, $context );
+		do_action( 'site_switchboard_audit_logged', $event, $data, $context );
 	}
 }

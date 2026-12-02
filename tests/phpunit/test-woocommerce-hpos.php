@@ -1,12 +1,12 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
 use Automattic\WooCommerce\Internal\Features\FeaturesController;
 use Automattic\WooCommerce\Utilities\FeaturesUtil;
 use Automattic\WooCommerce\Utilities\OrderUtil;
-use RebelCode\Harbormaster\Abilities\Posts;
-use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\SiteSwitchboard\Abilities\Posts;
+use RebelCode\SiteSwitchboard\Safety\Journal;
 
 class Test_WooCommerce_Hpos extends AbilitiesTestCase {
 
@@ -22,7 +22,7 @@ class Test_WooCommerce_Hpos extends AbilitiesTestCase {
 	}
 
 	public function test_the_storage_mode_matches_the_requested_one(): void {
-		$mode = getenv( 'HARBORMASTER_WC_STORAGE' );
+		$mode = getenv( 'SITE_SWITCHBOARD_WC_STORAGE' );
 		if ( ! $mode ) {
 			$this->markTestSkipped( 'No storage mode requested.' );
 		}
@@ -32,7 +32,7 @@ class Test_WooCommerce_Hpos extends AbilitiesTestCase {
 	}
 
 	public function test_the_plugin_declares_hpos_and_blocks_compatibility(): void {
-		$file = plugin_basename( HARBORMASTER_FILE );
+		$file = plugin_basename( SITE_SWITCHBOARD_FILE );
 		foreach ( array( 'custom_order_tables', 'cart_checkout_blocks' ) as $feature ) {
 			$this->assertContains( $file, $this->features()->get_compatible_plugins_for_feature( $feature )['compatible'], $feature );
 			$for_plugin = $this->features()->get_compatible_features_for_plugin( $file );
@@ -46,7 +46,7 @@ class Test_WooCommerce_Hpos extends AbilitiesTestCase {
 	}
 
 	public function test_the_plugin_headers_name_the_woocommerce_range(): void {
-		$data = get_plugin_data( HARBORMASTER_FILE, false, false );
+		$data = get_plugin_data( SITE_SWITCHBOARD_FILE, false, false );
 		$this->assertNotSame( '', $data['WC tested up to'] ?? '' );
 		$this->assertNotSame( '', $data['WC requires at least'] ?? '' );
 		$this->assertTrue( version_compare( $data['WC requires at least'], $data['WC tested up to'], '<=' ) );
@@ -64,7 +64,7 @@ class Test_WooCommerce_Hpos extends AbilitiesTestCase {
 		$this->assertNull( Posts::allowed_post( $id ) );
 		$this->assertWPError( $this->run_ability( 'get-post', array( 'post_id' => $id ) ) );
 		$this->assertWPError( $this->run_ability( 'list-posts', array( 'post_type' => 'shop_order' ) ) );
-		$this->assertWPError( $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'harbormaster_probe' => 'x' ) ) ) );
+		$this->assertWPError( $this->run_ability( 'update-post-meta', array( 'post_id' => $id, 'meta' => array( 'site_switchboard_probe' => 'x' ) ) ) );
 		$this->assertSame( 'processing', wc_get_order( $id )->get_status() );
 	}
 

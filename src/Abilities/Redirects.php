@@ -2,7 +2,7 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Abilities;
+namespace RebelCode\SiteSwitchboard\Abilities;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -22,9 +22,9 @@ final class Redirects {
 	public static function pack(): array {
 		return array(
 			'api_version' => 1,
-			'label'       => __( 'Yoast SEO Premium redirects', 'harbormaster' ),
-			'version'     => HARBORMASTER_VERSION,
-			'description' => __( 'List and add the plain 301 and 302 redirects of Yoast SEO Premium.', 'harbormaster' ),
+			'label'       => __( 'Yoast SEO Premium redirects', 'site-switchboard' ),
+			'version'     => SITE_SWITCHBOARD_VERSION,
+			'description' => __( 'List and add the plain 301 and 302 redirects of Yoast SEO Premium.', 'site-switchboard' ),
 			'requires'    => array(
 				'plugin' => array( 'wordpress-seo-premium/wp-seo-premium.php' ),
 				'name'   => 'Yoast SEO Premium',
@@ -32,7 +32,7 @@ final class Redirects {
 			),
 			'tags'        => array( 'seo', 'redirects' ),
 			'skills'      => array(
-				__( 'Check list-redirects before adding one, so the old URL is not already redirected. create-redirect adds a plain 301 (permanent) or 302 (temporary) from an old path to a new URL and waits for approval. Regular expression redirects are not supported.', 'harbormaster' ),
+				__( 'Check list-redirects before adding one, so the old URL is not already redirected. create-redirect adds a plain 301 (permanent) or 302 (temporary) from an old path to a new URL and waits for approval. Regular expression redirects are not supported.', 'site-switchboard' ),
 			),
 			'restore'     => array(
 				self::TYPE => array(
@@ -44,8 +44,8 @@ final class Redirects {
 			),
 			'abilities'   => array(
 				'list-redirects' => array(
-					'label'       => __( 'List redirects', 'harbormaster' ),
-					'description' => __( 'List the redirects set up in Yoast SEO Premium with their old URL, target, type and format. Pass search to filter by old URL or target.', 'harbormaster' ),
+					'label'       => __( 'List redirects', 'site-switchboard' ),
+					'description' => __( 'List the redirects set up in Yoast SEO Premium with their old URL, target, type and format. Pass search to filter by old URL or target.', 'site-switchboard' ),
 					'input'       => array(
 						'search' => array( 'type' => 'string' ),
 						'limit'  => array(
@@ -64,16 +64,16 @@ final class Redirects {
 					'idempotent'  => true,
 				),
 				'create-redirect' => array(
-					'label'       => __( 'Create redirect', 'harbormaster' ),
-					'description' => __( 'Add a plain redirect in Yoast SEO Premium from an old path to a new URL, as 301 (permanent, the default) or 302 (temporary). The old URL must not be redirected already. It waits for approval, is recorded, and the site owner can undo it.', 'harbormaster' ),
+					'label'       => __( 'Create redirect', 'site-switchboard' ),
+					'description' => __( 'Add a plain redirect in Yoast SEO Premium from an old path to a new URL, as 301 (permanent, the default) or 302 (temporary). The old URL must not be redirected already. It waits for approval, is recorded, and the site owner can undo it.', 'site-switchboard' ),
 					'input'       => array(
 						'origin' => array(
 							'type'        => 'string',
-							'description' => __( 'The old URL or path, for example /old-page/.', 'harbormaster' ),
+							'description' => __( 'The old URL or path, for example /old-page/.', 'site-switchboard' ),
 						),
 						'target' => array(
 							'type'        => 'string',
-							'description' => __( 'Where it should go: a full http(s) URL or a path starting with a slash.', 'harbormaster' ),
+							'description' => __( 'Where it should go: a full http(s) URL or a path starting with a slash.', 'site-switchboard' ),
 						),
 						'type'   => array(
 							'type'    => 'integer',
@@ -217,18 +217,18 @@ final class Redirects {
 		$type     = (int) ( $input['type'] ?? 301 );
 		$external = '' !== $target && self::is_external( $target );
 		$facts    = array(
-			array( __( 'Old URL', 'harbormaster' ), '/' . $origin ),
-			array( __( 'Goes to', 'harbormaster' ), $target ),
-			array( __( 'Type', 'harbormaster' ), 302 === $type ? __( '302, temporary', 'harbormaster' ) : __( '301, permanent', 'harbormaster' ) ),
+			array( __( 'Old URL', 'site-switchboard' ), '/' . $origin ),
+			array( __( 'Goes to', 'site-switchboard' ), $target ),
+			array( __( 'Type', 'site-switchboard' ), 302 === $type ? __( '302, temporary', 'site-switchboard' ) : __( '301, permanent', 'site-switchboard' ) ),
 		);
 		if ( $external ) {
 			/* translators: %s: host name of the target */
-			$facts[] = array( __( 'External site', 'harbormaster' ), sprintf( __( 'Visitors are sent away from this site, to %s. Check that you trust it.', 'harbormaster' ), (string) wp_parse_url( $target, PHP_URL_HOST ) ) );
+			$facts[] = array( __( 'External site', 'site-switchboard' ), sprintf( __( 'Visitors are sent away from this site, to %s. Check that you trust it.', 'site-switchboard' ), (string) wp_parse_url( $target, PHP_URL_HOST ) ) );
 		}
 		return array(
 			'kind'  => 'yoast_redirect',
 			/* translators: 1: old path, 2: target */
-			'title' => sprintf( __( 'Redirect /%1$s to %2$s', 'harbormaster' ), $origin, $target ),
+			'title' => sprintf( __( 'Redirect /%1$s to %2$s', 'site-switchboard' ), $origin, $target ),
 			'facts' => $facts,
 		);
 	}
@@ -244,25 +244,25 @@ final class Redirects {
 		$type   = (int) ( $input['type'] ?? 301 );
 
 		if ( '' === $origin || '' === $target ) {
-			return Support::error( 'bad_redirect', __( 'Give an old path and a target that is a full http(s) URL or starts with a slash.', 'harbormaster' ) );
+			return Support::error( 'bad_redirect', __( 'Give an old path and a target that is a full http(s) URL or starts with a slash.', 'site-switchboard' ) );
 		}
 		if ( ! in_array( $type, self::CODES, true ) ) {
-			return Support::error( 'bad_redirect', __( 'type must be 301 or 302.', 'harbormaster' ) );
+			return Support::error( 'bad_redirect', __( 'type must be 301 or 302.', 'site-switchboard' ) );
 		}
 		if ( self::protected_origin( $origin ) ) {
-			return Support::error( 'protected_origin', __( 'Login, admin, XML-RPC and REST API addresses cannot be redirected. Nothing was changed.', 'harbormaster' ), 403 );
+			return Support::error( 'protected_origin', __( 'Login, admin, XML-RPC and REST API addresses cannot be redirected. Nothing was changed.', 'site-switchboard' ), 403 );
 		}
 		$existing = self::all();
 		if ( isset( $existing[ $origin ] ) ) {
 			/* translators: %s: old URL */
-			return Support::error( 'redirect_exists', sprintf( __( '"%s" is already redirected. Nothing was changed.', 'harbormaster' ), $origin ), 409 );
+			return Support::error( 'redirect_exists', sprintf( __( '"%s" is already redirected. Nothing was changed.', 'site-switchboard' ), $origin ), 409 );
 		}
 		$target_path = ltrim( (string) wp_parse_url( $target, PHP_URL_PATH ), '/' );
 		if ( 0 !== strpos( $target, '/' ) && 0 !== stripos( $target, home_url() ) ) {
 			$target_path = null;
 		}
 		if ( null !== $target_path && ( $target_path === $origin || ( isset( $existing[ $target_path ] ) && ltrim( $existing[ $target_path ]['target'], '/' ) === $origin ) ) ) {
-			return Support::error( 'redirect_loop', __( 'That redirect would send visitors in a circle.', 'harbormaster' ), 409 );
+			return Support::error( 'redirect_loop', __( 'That redirect would send visitors in a circle.', 'site-switchboard' ), 409 );
 		}
 
 		return array(
@@ -273,7 +273,7 @@ final class Redirects {
 			'mutate'   => static function () use ( $origin, $target, $type ) {
 				$created = self::manager()->create_redirect( new \WPSEO_Redirect( $origin, $target, $type, \WPSEO_Redirect_Formats::PLAIN ) );
 				if ( ! $created ) {
-					return Support::error( 'redirect_failed', __( 'Yoast SEO Premium did not accept the redirect.', 'harbormaster' ), 500 );
+					return Support::error( 'redirect_failed', __( 'Yoast SEO Premium did not accept the redirect.', 'site-switchboard' ), 500 );
 				}
 				return self::snapshot( $origin );
 			},

@@ -1,8 +1,8 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Compat;
+use RebelCode\SiteSwitchboard\Compat;
 
 class Test_WooCommerce_Adapter extends TestCase {
 
@@ -11,7 +11,7 @@ class Test_WooCommerce_Adapter extends TestCase {
 
 	public function set_up(): void {
 		parent::set_up();
-		if ( getenv( 'HARBORMASTER_LEGACY_ADAPTER' ) ) {
+		if ( getenv( 'SITE_SWITCHBOARD_LEGACY_ADAPTER' ) ) {
 			$this->markTestSkipped( 'These tests cover the case where our adapter copy is the one in use.' );
 		}
 		if ( ! class_exists( 'WooCommerce' ) ) {
@@ -35,7 +35,7 @@ class Test_WooCommerce_Adapter extends TestCase {
 			$wpdb->prefix . 'woocommerce_api_keys',
 			array(
 				'user_id'         => $this->admin_id,
-				'description'     => 'harbormaster test',
+				'description'     => 'site-switchboard test',
 				'permissions'     => 'read_write',
 				'consumer_key'    => wc_api_hash( self::KEY ),
 				'consumer_secret' => self::SECRET,
@@ -46,7 +46,7 @@ class Test_WooCommerce_Adapter extends TestCase {
 
 	public function tear_down(): void {
 		global $wpdb;
-		$wpdb->delete( $wpdb->prefix . 'woocommerce_api_keys', array( 'description' => 'harbormaster test' ) );
+		$wpdb->delete( $wpdb->prefix . 'woocommerce_api_keys', array( 'description' => 'site-switchboard test' ) );
 		delete_option( 'woocommerce_feature_mcp_integration_enabled' );
 		parent::tear_down();
 	}
@@ -89,7 +89,7 @@ class Test_WooCommerce_Adapter extends TestCase {
 
 	public function test_our_adapter_copy_serves_the_site_even_with_woocommerce_active(): void {
 		$info = Compat::info();
-		$this->assertSame( 'harbormaster', $info['source'] );
+		$this->assertSame( 'site-switchboard', $info['source'] );
 		$this->assertTrue( $info['modern'] );
 		$this->assertSame( '0.7.1', $info['version'] );
 	}

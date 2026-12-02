@@ -1,14 +1,14 @@
 <?php
 
-namespace RebelCode\Harbormaster\Tests;
+namespace RebelCode\SiteSwitchboard\Tests;
 
-use RebelCode\Harbormaster\Safety\Context;
-use RebelCode\Harbormaster\Safety\Journal;
+use RebelCode\SiteSwitchboard\Safety\Context;
+use RebelCode\SiteSwitchboard\Safety\Journal;
 
 class Test_Journal extends TestCase {
 
 	public function test_record_stores_context_and_snapshots(): void {
-		$id  = Journal::record( 'harbormaster/update-post', 'post', '5', array( 'a' => 1 ), array( 'a' => 2 ) );
+		$id  = Journal::record( 'site-switchboard/update-post', 'post', '5', array( 'a' => 1 ), array( 'a' => 2 ) );
 		$row = Journal::get_change( $id );
 
 		$this->assertSame( 'test-session', $row['session_id'] );
@@ -51,7 +51,7 @@ class Test_Journal extends TestCase {
 		delete_post_meta( $post_id, 'multi' );
 		add_post_meta( $post_id, 'added', 'new' );
 
-		$change = Journal::record( 'harbormaster/update-post', 'post', (string) $post_id, $before, Journal::snapshot_post( $post_id ) );
+		$change = Journal::record( 'site-switchboard/update-post', 'post', (string) $post_id, $before, Journal::snapshot_post( $post_id ) );
 
 		$this->assertTrue( Journal::undo_change( $change ) );
 
@@ -91,20 +91,20 @@ class Test_Journal extends TestCase {
 	}
 
 	public function test_undo_option_change_and_creation(): void {
-		update_option( 'harbormaster_test_existing', array( 'v' => 1 ) );
-		$before = Journal::snapshot_option( 'harbormaster_test_existing' );
-		update_option( 'harbormaster_test_existing', array( 'v' => 2 ) );
-		$changed = Journal::record( 'x', 'option', 'harbormaster_test_existing', $before, Journal::snapshot_option( 'harbormaster_test_existing' ) );
+		update_option( 'site_switchboard_test_existing', array( 'v' => 1 ) );
+		$before = Journal::snapshot_option( 'site_switchboard_test_existing' );
+		update_option( 'site_switchboard_test_existing', array( 'v' => 2 ) );
+		$changed = Journal::record( 'x', 'option', 'site_switchboard_test_existing', $before, Journal::snapshot_option( 'site_switchboard_test_existing' ) );
 
-		$before_new = Journal::snapshot_option( 'harbormaster_test_new' );
+		$before_new = Journal::snapshot_option( 'site_switchboard_test_new' );
 		$this->assertFalse( $before_new['exists'] );
-		update_option( 'harbormaster_test_new', 'hello' );
-		$created = Journal::record( 'x', 'option', 'harbormaster_test_new', $before_new, Journal::snapshot_option( 'harbormaster_test_new' ) );
+		update_option( 'site_switchboard_test_new', 'hello' );
+		$created = Journal::record( 'x', 'option', 'site_switchboard_test_new', $before_new, Journal::snapshot_option( 'site_switchboard_test_new' ) );
 
 		$this->assertTrue( Journal::undo_change( $changed ) );
 		$this->assertTrue( Journal::undo_change( $created ) );
-		$this->assertSame( array( 'v' => 1 ), get_option( 'harbormaster_test_existing' ) );
-		$this->assertFalse( get_option( 'harbormaster_test_new' ) );
+		$this->assertSame( array( 'v' => 1 ), get_option( 'site_switchboard_test_existing' ) );
+		$this->assertFalse( get_option( 'site_switchboard_test_new' ) );
 	}
 
 	public function test_undo_session_reverts_in_reverse_order_and_only_that_session(): void {
@@ -123,15 +123,15 @@ class Test_Journal extends TestCase {
 		}
 
 		Context::set( new Context( 'other-session', 'app-password', $this->admin_id ) );
-		update_option( 'harbormaster_other', 'a' );
-		$other = Journal::record( 'x', 'option', 'harbormaster_other', array( 'exists' => false, 'value' => null ), Journal::snapshot_option( 'harbormaster_other' ) );
+		update_option( 'site_switchboard_other', 'a' );
+		$other = Journal::record( 'x', 'option', 'site_switchboard_other', array( 'exists' => false, 'value' => null ), Journal::snapshot_option( 'site_switchboard_other' ) );
 
 		$undone = Journal::undo_session( 'test-session' );
 
 		$this->assertSame( array_reverse( $ids ), $undone );
 		$this->assertSame( 'v1', get_post( $post_id )->post_title );
 		$this->assertNull( Journal::get_change( $other )['undone_at'] );
-		$this->assertSame( 'a', get_option( 'harbormaster_other' ) );
+		$this->assertSame( 'a', get_option( 'site_switchboard_other' ) );
 		$this->assertSame( array(), Journal::undo_session( 'test-session' ) );
 	}
 
@@ -140,7 +140,7 @@ class Test_Journal extends TestCase {
 		$this->assertFalse( Journal::undo_change( $change ) );
 
 		add_filter(
-			'harbormaster_journal_restore_widget',
+			'site_switchboard_journal_restore_widget',
 			static function ( $restored, $object_id, $before ) {
 				return '1' === $object_id && array( 'w' => 1 ) === $before;
 			},

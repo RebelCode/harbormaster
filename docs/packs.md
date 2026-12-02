@@ -1,14 +1,14 @@
 # Ability packs
 
-An ability pack adds tools for a plugin to Harbormaster. Abilities in a pack pass through the same safety layer as the built-in ones: Guard (kill switch, read-only mode, rate limits, approvals), the change history with undo, the lossless write rules (unknown arguments refused, `expected` versions, list changes) and the schema check on the tool list.
+An ability pack adds tools for a plugin to Site Switchboard. Abilities in a pack pass through the same safety layer as the built-in ones: Guard (kill switch, read-only mode, rate limits, approvals), the change history with undo, the lossless write rules (unknown arguments refused, `expected` versions, list changes) and the schema check on the tool list.
 
-The ACF, Yoast SEO, Swapline and WooCommerce integrations that ship with the plugin are packs registered through this API.
+The ACF, Yoast SEO and WooCommerce integrations that ship with the plugin are packs registered through this API.
 
 ## Registering a pack
 
 ```php
-add_action( 'harbormaster_packs_init', function () {
-	harbormaster_register_pack( 'acme-forms', array(
+add_action( 'site_switchboard_packs_init', function () {
+	site_switchboard_register_pack( 'acme-forms', array(
 		'api_version' => 1,
 		'label'       => 'Acme Forms',
 		'version'     => '1.0.0',
@@ -25,7 +25,7 @@ add_action( 'harbormaster_packs_init', function () {
 } );
 ```
 
-`harbormaster_packs_init` fires once, on `init` at priority 5 or when abilities are first registered, whichever is first. `harbormaster_register_pack()` returns `true` or a `WP_Error` and also reports a problem through `_doing_it_wrong()`. The abilities of a pack register only while its required plugin is present.
+`site_switchboard_packs_init` fires once, on `init` at priority 5 or when abilities are first registered, whichever is first. `site_switchboard_register_pack()` returns `true` or a `WP_Error` and also reports a problem through `_doing_it_wrong()`. The abilities of a pack register only while its required plugin is present.
 
 | Argument | Meaning |
 | --- | --- |
@@ -39,7 +39,7 @@ add_action( 'harbormaster_packs_init', function () {
 | `restore` | Journal handlers by object type, see Undo. |
 | `abilities` | Map of ability name to definition. |
 
-Pack ids use lowercase letters, numbers and hyphens. Ability names do the same and must start with the pack id and a hyphen (`acme-forms-list-forms`), which keeps packs from colliding. The tool name is `harbormaster/` plus the ability name.
+Pack ids use lowercase letters, numbers and hyphens. Ability names do the same and must start with the pack id and a hyphen (`acme-forms-list-forms`), which keeps packs from colliding. The tool name is `site-switchboard/` plus the ability name.
 
 ## Abilities
 
@@ -110,7 +110,7 @@ When a call waits for approval, the `preview` callable runs once, with the call'
 
 ### Binding an approval to the object: `state_version`
 
-An approval covers the object as the approver saw it. When a call waits for approval, the `state_version` callable runs with the call's input and its result is stored on the approval; when the agent repeats the call, it runs again, and if the result differs the approval lapses and the agent has to ask again. Return whatever would make the approved change mean something else, such as an order's status and refunded total or a product's prices, or an empty string for no binding. It must only read. Other plugins' abilities can do the same through the `harbormaster_approval_state_version` filter, which gets the version, the ability name and the input.
+An approval covers the object as the approver saw it. When a call waits for approval, the `state_version` callable runs with the call's input and its result is stored on the approval; when the agent repeats the call, it runs again, and if the result differs the approval lapses and the agent has to ask again. Return whatever would make the approved change mean something else, such as an order's status and refunded total or a product's prices, or an empty string for no binding. It must only read. Other plugins' abilities can do the same through the `site_switchboard_approval_state_version` filter, which gets the version, the ability name and the input.
 
 A write that has no restore handler for its `object_type` (the types `post` and `option` are built in) is accepted but marked "No undo" on the Tools screen and treated as destructive by Guard.
 
@@ -119,7 +119,7 @@ A write that has no restore handler for its `object_type` (the types `post` and 
 A write given as `execute` still passes Guard before it runs and still refuses unknown arguments. Record the change yourself:
 
 ```php
-$change_id = harbormaster_record_change( 'harbormaster/acme-forms-purge', 'acme_form', (string) $id, $before, null );
+$change_id = site_switchboard_record_change( 'site-switchboard/acme-forms-purge', 'acme_form', (string) $id, $before, null );
 ```
 
 Without a recorded change and a restore handler there is no undo. Prefer `write`.
@@ -147,7 +147,7 @@ Fields named in `pii` are masked wherever they appear, at any depth, in audit en
 
 ## Tags and profiles
 
-`harbormaster_get_pack_tags()` returns the tags of every pack ability, keyed by full ability name. The `harbormaster_pack_ability_tags` filter adjusts the map. Connection profiles use these tags to build presets.
+`site_switchboard_get_pack_tags()` returns the tags of every pack ability, keyed by full ability name. The `site_switchboard_pack_ability_tags` filter adjusts the map. Connection profiles use these tags to build presets.
 
 ## Third-party packs
 
@@ -155,8 +155,8 @@ Tools from a pack that does not ship with the plugin are held until the site own
 
 ## Stability
 
-`api_version` 1 is stable. Within version 1 these will not change: the function names and arguments above, the `harbormaster_packs_init` action, the definition keys and their meaning, and the shape a `write` callable returns. New optional keys and new filters can appear in any release. A change that breaks any of the above ships as a new `api_version`, and the previous version keeps working for at least two releases after that.
+`api_version` 1 is stable. Within version 1 these will not change: the function names and arguments above, the `site_switchboard_packs_init` action, the definition keys and their meaning, and the shape a `write` callable returns. New optional keys and new filters can appear in any release. A change that breaks any of the above ships as a new `api_version`, and the previous version keeps working for at least two releases after that.
 
 ### API changelog
 
-- 1: first release. `harbormaster_register_pack()`, `harbormaster_get_pack_tags()`, `harbormaster_record_change()`, `harbormaster_packs_init`, `harbormaster_pack_ability_tags`.
+- 1: first release. `site_switchboard_register_pack()`, `site_switchboard_get_pack_tags()`, `site_switchboard_record_change()`, `site_switchboard_packs_init`, `site_switchboard_pack_ability_tags`.

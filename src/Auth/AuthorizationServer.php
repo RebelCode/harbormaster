@@ -2,9 +2,9 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Auth;
+namespace RebelCode\SiteSwitchboard\Auth;
 
-use RebelCode\Harbormaster\Safety\Audit;
+use RebelCode\SiteSwitchboard\Safety\Audit;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -27,7 +27,7 @@ final class AuthorizationServer {
 		 *
 		 * @param int $ttl
 		 */
-		return max( 60, (int) apply_filters( 'harbormaster_oauth_access_token_ttl', HOUR_IN_SECONDS ) );
+		return max( 60, (int) apply_filters( 'site_switchboard_oauth_access_token_ttl', HOUR_IN_SECONDS ) );
 	}
 
 	public static function refresh_token_ttl(): int {
@@ -37,7 +37,7 @@ final class AuthorizationServer {
 		 *
 		 * @param int $ttl
 		 */
-		return max( HOUR_IN_SECONDS, (int) apply_filters( 'harbormaster_oauth_refresh_token_ttl', 30 * DAY_IN_SECONDS ) );
+		return max( HOUR_IN_SECONDS, (int) apply_filters( 'site_switchboard_oauth_refresh_token_ttl', 30 * DAY_IN_SECONDS ) );
 	}
 
 	/**
@@ -84,7 +84,7 @@ final class AuthorizationServer {
 		Store::prune_unused_clients();
 		$over = Store::count_clients() - self::MAX_CLIENTS + 1;
 		if ( $over > 0 && Store::evict_unused_clients( $over ) < $over ) {
-			throw new OAuthError( 'invalid_request', 'This site has too many registered clients. Remove unused ones under Harbormaster > Connections.', 429 );
+			throw new OAuthError( 'invalid_request', 'This site has too many registered clients. Remove unused ones under Site Switchboard > Connections.', 429 );
 		}
 
 		$client_id = Store::create_client( $name, $clean, $metadata );
@@ -166,7 +166,7 @@ final class AuthorizationServer {
 	 */
 	public static function approve( array $request, int $user_id, string $ceiling_role, int $profile_id = 0 ): string {
 		if ( $profile_id < 1 ) {
-			$profile_id = \RebelCode\Harbormaster\Profiles\Repository::legacy_for_role( $ceiling_role );
+			$profile_id = \RebelCode\SiteSwitchboard\Profiles\Repository::legacy_for_role( $ceiling_role );
 		}
 		$code = Store::create_code(
 			array(
@@ -394,7 +394,7 @@ final class AuthorizationServer {
 	}
 
 	private static function registration_allowed( string $ip ): bool {
-		$key   = 'harbormaster_oauth_reg_' . md5( $ip );
+		$key   = 'site_switchboard_oauth_reg_' . md5( $ip );
 		$count = (int) get_transient( $key );
 		if ( $count >= self::REGISTER_PER_IP ) {
 			return false;

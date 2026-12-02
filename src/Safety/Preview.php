@@ -2,10 +2,10 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Safety;
+namespace RebelCode\SiteSwitchboard\Safety;
 
-use RebelCode\Harbormaster\Abilities\Catalog;
-use RebelCode\Harbormaster\Packs\Packs;
+use RebelCode\SiteSwitchboard\Abilities\Catalog;
+use RebelCode\SiteSwitchboard\Packs\Packs;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -61,20 +61,20 @@ final class Preview {
 		$truncated = false;
 		$clean     = Journal::scrub( $input, $truncated );
 		$facts     = array(
-			array( __( 'Tool', 'harbormaster' ), $ability ),
-			array( __( 'Plugin', 'harbormaster' ), (string) strtok( $ability, '/' ) ),
-			array( __( 'Description', 'harbormaster' ), (string) $object->get_description() ),
-			array( __( 'Kind', 'harbormaster' ), Catalog::ability_is_destructive( $object ) ? __( 'Destructive, or does not say otherwise', 'harbormaster' ) : __( 'Changes data, not marked destructive', 'harbormaster' ) ),
-			array( __( 'Undo', 'harbormaster' ), __( 'Another plugin makes this change, so it is outside the change history.', 'harbormaster' ) ),
+			array( __( 'Tool', 'site-switchboard' ), $ability ),
+			array( __( 'Plugin', 'site-switchboard' ), (string) strtok( $ability, '/' ) ),
+			array( __( 'Description', 'site-switchboard' ), (string) $object->get_description() ),
+			array( __( 'Kind', 'site-switchboard' ), Catalog::ability_is_destructive( $object ) ? __( 'Destructive, or does not say otherwise', 'site-switchboard' ) : __( 'Changes data, not marked destructive', 'site-switchboard' ) ),
+			array( __( 'Undo', 'site-switchboard' ), __( 'Another plugin makes this change, so it is outside the change history.', 'site-switchboard' ) ),
 		);
 		if ( $truncated ) {
-			$facts[] = array( __( 'Input', 'harbormaster' ), __( 'Long values are shortened below.', 'harbormaster' ) );
+			$facts[] = array( __( 'Input', 'site-switchboard' ), __( 'Long values are shortened below.', 'site-switchboard' ) );
 		}
 		return array(
 			'kind'  => 'bridged',
 			'title' => (string) $object->get_label(),
 			'facts' => $facts,
-			'lists' => array( array( __( 'Annotations', 'harbormaster' ), $flags ? $flags : array( __( 'None', 'harbormaster' ) ) ) ),
+			'lists' => array( array( __( 'Annotations', 'site-switchboard' ), $flags ? $flags : array( __( 'None', 'site-switchboard' ) ) ) ),
 			'code'  => (string) wp_json_encode( $clean, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ),
 		);
 	}
@@ -89,29 +89,29 @@ final class Preview {
 	public static function with_batch( ?array $preview, int $writes, int $left ): array {
 		$preview          = $preview ?? array(
 			'kind'  => 'batch',
-			'title' => __( 'Changes many items in one call', 'harbormaster' ),
+			'title' => __( 'Changes many items in one call', 'site-switchboard' ),
 		);
 		$preview['facts'] = (array) ( $preview['facts'] ?? array() );
 		array_unshift(
 			$preview['facts'],
 			array(
-				__( 'Items', 'harbormaster' ),
+				__( 'Items', 'site-switchboard' ),
 				sprintf(
 					/* translators: %d: number of items the call changes */
-					_n( '%d item', '%d items', max( 1, $writes - 1 ), 'harbormaster' ),
+					_n( '%d item', '%d items', max( 1, $writes - 1 ), 'site-switchboard' ),
 					max( 1, $writes - 1 )
 				),
 			),
 			array(
-				__( 'Allowance', 'harbormaster' ),
+				__( 'Allowance', 'site-switchboard' ),
 				$left < PHP_INT_MAX
 					? sprintf(
 						/* translators: 1: number of changes the call makes, 2: changes the session has left */
-						__( 'Exceeds the remaining allowance: %1$d changes, %2$d left in this session. Needs a one-off approval.', 'harbormaster' ),
+						__( 'Exceeds the remaining allowance: %1$d changes, %2$d left in this session. Needs a one-off approval.', 'site-switchboard' ),
 						$writes,
 						$left
 					)
-					: __( 'Exceeds what is left of the low-risk session approval. Needs a one-off approval.', 'harbormaster' ),
+					: __( 'Exceeds what is left of the low-risk session approval. Needs a one-off approval.', 'site-switchboard' ),
 			)
 		);
 		return self::normalize( $preview ) ?? $preview;
@@ -191,7 +191,7 @@ final class Preview {
 			$lines[] = $fact['label'] . ': ' . $fact['value'];
 		}
 		foreach ( $preview['lists'] as $list ) {
-			$lines[] = $list['label'] . ': ' . ( $list['items'] ? implode( '; ', $list['items'] ) : __( 'none', 'harbormaster' ) );
+			$lines[] = $list['label'] . ': ' . ( $list['items'] ? implode( '; ', $list['items'] ) : __( 'none', 'site-switchboard' ) );
 		}
 		$text = implode( "\n", $lines );
 		return $max > 0 && mb_strlen( $text ) > $max ? mb_substr( $text, 0, $max ) . '…' : $text;

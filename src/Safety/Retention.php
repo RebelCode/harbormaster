@@ -2,21 +2,21 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Safety;
+namespace RebelCode\SiteSwitchboard\Safety;
 
-use RebelCode\Harbormaster\Schema;
-use RebelCode\Harbormaster\Settings;
+use RebelCode\SiteSwitchboard\Schema;
+use RebelCode\SiteSwitchboard\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
 final class Retention {
 
-	public const HOOK = 'harbormaster_prune_audit';
+	public const HOOK = 'site_switchboard_prune_audit';
 
 	public static function boot(): void {
 		add_action( self::HOOK, array( __CLASS__, 'prune' ) );
 		add_action( self::HOOK, array( Guard::class, 'prune_counters' ) );
-		add_action( self::HOOK, array( \RebelCode\Harbormaster\Abilities\Media::class, 'prune_upload_tokens' ) );
+		add_action( self::HOOK, array( \RebelCode\SiteSwitchboard\Abilities\Media::class, 'prune_upload_tokens' ) );
 		add_action( 'init', array( __CLASS__, 'schedule' ) );
 	}
 

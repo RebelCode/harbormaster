@@ -2,21 +2,21 @@
 
 declare( strict_types=1 );
 
-namespace RebelCode\Harbormaster\Abilities;
+namespace RebelCode\SiteSwitchboard\Abilities;
 
-use RebelCode\Harbormaster\Packs\Packs;
+use RebelCode\SiteSwitchboard\Packs\Packs;
 
 defined( 'ABSPATH' ) || exit;
 
 final class Registry {
 
-	public const PREFIX = 'harbormaster/';
+	public const PREFIX = 'site-switchboard/';
 
-	public const CATEGORY_CONTENT = 'harbormaster-content';
-	public const CATEGORY_MEDIA   = 'harbormaster-media';
-	public const CATEGORY_SITE    = 'harbormaster-site';
-	public const CATEGORY_USERS   = 'harbormaster-users';
-	public const CATEGORY_SAFETY  = 'harbormaster-safety';
+	public const CATEGORY_CONTENT = 'site-switchboard-content';
+	public const CATEGORY_MEDIA   = 'site-switchboard-media';
+	public const CATEGORY_SITE    = 'site-switchboard-site';
+	public const CATEGORY_USERS   = 'site-switchboard-users';
+	public const CATEGORY_SAFETY  = 'site-switchboard-safety';
 
 	public static function boot(): void {
 		add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'register_categories' ) );
@@ -28,11 +28,11 @@ final class Registry {
 
 	public static function register_categories(): void {
 		$categories = array(
-			self::CATEGORY_CONTENT => array( __( 'Content', 'harbormaster' ), __( 'Posts, pages, terms, menus and comments.', 'harbormaster' ) ),
-			self::CATEGORY_MEDIA   => array( __( 'Media', 'harbormaster' ), __( 'The media library.', 'harbormaster' ) ),
-			self::CATEGORY_SITE    => array( __( 'Site', 'harbormaster' ), __( 'Site information, settings, plugins and themes.', 'harbormaster' ) ),
-			self::CATEGORY_USERS   => array( __( 'Users', 'harbormaster' ), __( 'Site users.', 'harbormaster' ) ),
-			self::CATEGORY_SAFETY  => array( __( 'Safety', 'harbormaster' ), __( 'Change history, undo and approvals.', 'harbormaster' ) ),
+			self::CATEGORY_CONTENT => array( __( 'Content', 'site-switchboard' ), __( 'Posts, pages, terms, menus and comments.', 'site-switchboard' ) ),
+			self::CATEGORY_MEDIA   => array( __( 'Media', 'site-switchboard' ), __( 'The media library.', 'site-switchboard' ) ),
+			self::CATEGORY_SITE    => array( __( 'Site', 'site-switchboard' ), __( 'Site information, settings, plugins and themes.', 'site-switchboard' ) ),
+			self::CATEGORY_USERS   => array( __( 'Users', 'site-switchboard' ), __( 'Site users.', 'site-switchboard' ) ),
+			self::CATEGORY_SAFETY  => array( __( 'Safety', 'site-switchboard' ), __( 'Change history, undo and approvals.', 'site-switchboard' ) ),
 		);
 
 		foreach ( $categories as $slug => $labels ) {
@@ -57,7 +57,7 @@ final class Registry {
 		 * @param array<int,class-string> $classes
 		 */
 		$classes = (array) apply_filters(
-			'harbormaster_ability_classes',
+			'site_switchboard_ability_classes',
 			array(
 				GetSiteInfo::class,
 				UpdatePost::class,
