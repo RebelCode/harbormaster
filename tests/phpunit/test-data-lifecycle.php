@@ -227,7 +227,7 @@ class Test_Data_Lifecycle extends TestCase {
 
 		$log   = array();
 		$guard = static function ( $query ) use ( &$log, $main_prefix ) {
-			if ( false !== stripos( $query, 'site-switchboard' ) && 1 === preg_match( '/^\s*(DROP|DELETE|UPDATE)\b/i', $query ) ) {
+			if ( false !== stripos( $query, 'switchboard' ) && 1 === preg_match( '/^\s*(DROP|DELETE|UPDATE)\b/i', $query ) ) {
 				$log[] = $query;
 			}
 			// The main site's tables and options stay for the rest of the suite; the other site's go for real.
