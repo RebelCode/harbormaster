@@ -52,7 +52,7 @@ final class Endpoint {
 			exit;
 		}
 		status_header( $page['code'] );
-		echo self::render( $page ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- render() escapes every value.
+		echo '<!DOCTYPE html>', wp_kses( self::render( $page ), self::allowed_html() );
 		exit;
 	}
 
@@ -161,7 +161,7 @@ final class Endpoint {
 	 */
 	public static function render( array $page ): string {
 		$site = (string) get_bloginfo( 'name' );
-		$out  = '<!DOCTYPE html><html ' . get_language_attributes() . '><head><meta charset="utf-8">';
+		$out  = '<html ' . get_language_attributes() . '><head><meta charset="utf-8">';
 		$out .= '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">';
 		$out .= '<title>' . esc_html( $page['title'] . ' | ' . $site ) . '</title>';
 		$out .= self::stylesheet();
@@ -193,6 +193,55 @@ final class Endpoint {
 		}
 		$out .= '</main></body></html>';
 		return $out;
+	}
+
+	/**
+	 * @return array<string,array<string,bool>>
+	 */
+	private static function allowed_html(): array {
+		return array(
+			'html'   => array(
+				'lang' => true,
+				'dir'  => true,
+			),
+			'head'   => array(),
+			'meta'   => array(
+				'charset' => true,
+				'name'    => true,
+				'content' => true,
+			),
+			'title'  => array(),
+			'link'   => array(
+				'rel'   => true,
+				'id'    => true,
+				'href'  => true,
+				'media' => true,
+				'type'  => true,
+			),
+			'body'   => array(),
+			'main'   => array(),
+			'h1'     => array(),
+			'p'      => array( 'class' => true ),
+			'dl'     => array(),
+			'dt'     => array(),
+			'dd'     => array(),
+			'code'   => array( 'class' => true ),
+			'pre'    => array(),
+			'form'   => array(
+				'method' => true,
+				'action' => true,
+			),
+			'input'  => array(
+				'type'  => true,
+				'name'  => true,
+				'value' => true,
+			),
+			'button' => array( 'type' => true ),
+			'a'      => array(
+				'class' => true,
+				'href'  => true,
+			),
+		);
 	}
 
 	private static function stylesheet(): string {

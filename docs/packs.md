@@ -2,7 +2,7 @@
 
 An ability pack adds tools for a plugin to Harbormaster. Abilities in a pack pass through the same safety layer as the built-in ones: Guard (kill switch, read-only mode, rate limits, approvals), the change history with undo, the lossless write rules (unknown arguments refused, `expected` versions, list changes) and the schema check on the tool list.
 
-The ACF, Yoast SEO, Swapline and WooCommerce integrations that ship with the plugin are packs registered through this API.
+The ACF, Yoast SEO and WooCommerce integrations that ship with the plugin are packs registered through this API.
 
 ## Registering a pack
 

@@ -340,8 +340,9 @@ final class Actions {
 		$csv     = AuditQuery::csv( $filters );
 		nocache_headers();
 		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'X-Content-Type-Options: nosniff' );
 		header( 'Content-Disposition: attachment; filename="harbormaster-audit-' . gmdate( 'Y-m-d' ) . '.csv"' );
-		echo $csv; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		echo $csv; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- text/csv download with nosniff, not HTML; AuditQuery::csv() quotes every field and neutralises leading formula characters.
 		exit;
 	}
 }

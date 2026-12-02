@@ -36,7 +36,6 @@ final class Presets {
 			'harbormaster/rest-read',
 			'harbormaster/list-rest-routes',
 			'harbormaster/get-error-log',
-			'harbormaster/search-replace-*',
 		);
 
 		$presets = array(

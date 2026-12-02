@@ -130,7 +130,7 @@ final class ActivityScreen {
 		}
 		echo '</span><span class="harbormaster-muted">' . wp_kses_post( Screens::time_html( (string) $change['created_at'] ) ) . '</span></div>';
 
-		echo '<div class="harbormaster-diff">' . Diff::render( $change ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		echo '<div class="harbormaster-diff">' . wp_kses( Diff::render( $change ), Diff::allowed_html() ) . '</div>';
 
 		echo '<div class="harbormaster-change-foot">';
 		if ( Importer::READ_ONLY === $change['object_type'] ) {

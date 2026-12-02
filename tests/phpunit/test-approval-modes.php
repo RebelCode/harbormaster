@@ -94,7 +94,7 @@ class Test_Approval_Modes extends TestCase {
 		$this->assertSame( 'draft', get_post_status( $draft ) );
 		$this->assertTrue( $this->approval_needed( $this->ability( 'update-post-meta', array( 'post_id' => $live, 'meta' => array( 'gone' => null ) ) ) ), 'deleting meta' );
 		$this->assertTrue( $this->approval_needed( $this->ability( 'moderate-comment', array( 'comment_id' => $comment, 'action' => 'spam' ) ) ), 'spam' );
-		$this->assertNotNull( $this->asks( 'harbormaster/search-replace-run', true, true ), 'forced approvals' );
+		$this->assertNotNull( $this->asks( 'harbormaster/create-woo-refund', true, true ), 'forced approvals' );
 	}
 
 	public function test_menus_visitors_see_and_held_comments_need_approval_by_default(): void {
@@ -323,7 +323,7 @@ class Test_Approval_Modes extends TestCase {
 			if ( 'trusted-session' === $mode ) {
 				$this->assertIsInt( Grants::start_run( $profile['id'], HOUR_IN_SECONDS, array(), $this->admin_id ) );
 			}
-			$e = $this->asks( 'harbormaster/search-replace-run', true, true );
+			$e = $this->asks( 'harbormaster/create-woo-refund', true, true );
 			$this->assertSame( GuardException::APPROVAL_REQUIRED, $e->reason(), $mode );
 			$this->assertFalse( Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id, Guard::SCOPE_SESSION ), $mode );
 			$this->assertTrue( Guard::decide( (int) $e->approval_id(), 'approved', $this->admin_id ), $mode . ' still approvable once' );
@@ -425,7 +425,7 @@ class Test_Approval_Modes extends TestCase {
 		$this->use_profile( $this->profile( 'ask-all-writes' ) );
 		Settings::update( array( 'destructive_requires_approval' => false ) );
 		$this->assertNotNull( $this->asks( 'harbormaster/update-post', false ), 'a profile still asks with the site setting off' );
-		$this->assertNotNull( $this->asks( 'harbormaster/search-replace-run', true, true ), 'forced approvals ignore the setting' );
+		$this->assertNotNull( $this->asks( 'harbormaster/create-woo-refund', true, true ), 'forced approvals ignore the setting' );
 		$this->assertSame( 'default', Profiles::legacy( 'editor' )['approval_mode'] );
 	}
 

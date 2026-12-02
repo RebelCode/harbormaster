@@ -172,7 +172,7 @@ class Test_Risk_Approvals extends TestCase {
 		$this->assertSame( Tier::LOW, Tier::classify( 'harbormaster/update-post', false, false ) );
 		$this->assertSame( Tier::DESTRUCTIVE, Tier::classify( 'harbormaster/delete-post', true, false ) );
 		$this->assertSame( Tier::ALWAYS, Tier::classify( 'harbormaster/create-woo-refund', true, true ) );
-		$this->assertSame( Tier::ALWAYS, Tier::classify( 'harbormaster/search-replace-run', false, true ), 'forced wins over the destructive flag' );
+		$this->assertSame( Tier::ALWAYS, Tier::classify( 'harbormaster/create-woo-refund', false, true ), 'forced wins over the destructive flag' );
 		$this->assertSame( Tier::BRIDGED, Tier::classify( 'other/tag', false, false ) );
 		$this->assertSame( Tier::ALWAYS, Tier::classify( 'other/purge', true, false ) );
 		$this->assertTrue( Tier::session_grantable( Tier::LOW ) );
@@ -329,7 +329,7 @@ class Test_Risk_Approvals extends TestCase {
 		$this->use_profile( 'ask-all-writes' );
 
 		$this->assertFalse( $this->approve_session( $this->asks( 'harbormaster/delete-post', true ) ), 'destructive' );
-		$this->assertFalse( $this->approve_session( $this->asks( 'harbormaster/search-replace-run', true, true ) ), 'forced' );
+		$this->assertFalse( $this->approve_session( $this->asks( 'harbormaster/create-woo-refund', true, true ) ), 'forced' );
 		foreach ( array( self::BRIDGED_DESTRUCTIVE, self::BRIDGED_WRITE ) as $name ) {
 			Guard::end_call();
 			$error = CallGuard::guard_ability( $name, array( 'item' => 'y' ) );

@@ -32,11 +32,46 @@ final class Diff {
 				return self::imported( $before, $after );
 			case Journal::BRIDGED:
 				return self::bridged( $after );
-			case 'search_replace':
-				return self::search_replace( $after );
 			default:
 				return self::field_row( __( 'Data', 'harbormaster' ), self::pretty( $before ), self::pretty( $after ) );
 		}
+	}
+
+	/**
+	 * The markup render() and wp_text_diff() produce, for wp_kses at the point of output.
+	 *
+	 * @return array<string,array<string,bool>>
+	 */
+	public static function allowed_html(): array {
+		$class = array( 'class' => true );
+		return array(
+			'div'      => $class,
+			'p'        => $class,
+			'span'     => array(
+				'class'       => true,
+				'aria-hidden' => true,
+			),
+			'ins'      => $class,
+			'del'      => $class,
+			'table'    => $class,
+			'colgroup' => array(),
+			'col'      => array(
+				'class' => true,
+				'span'  => true,
+			),
+			'thead'    => $class,
+			'tbody'    => $class,
+			'tr'       => $class,
+			'th'       => array(
+				'class'   => true,
+				'colspan' => true,
+				'scope'   => true,
+			),
+			'td'       => array(
+				'class'   => true,
+				'colspan' => true,
+			),
+		);
 	}
 
 	/**
@@ -175,29 +210,13 @@ final class Diff {
 				$old,
 				$new,
 				array(
-					'title_left'  => __( 'Before', 'harbormaster' ),
-					'title_right' => __( 'After', 'harbormaster' ),
+					'title_left'  => esc_html__( 'Before', 'harbormaster' ),
+					'title_right' => esc_html__( 'After', 'harbormaster' ),
 				)
 			);
 			$html .= '<div class="harbormaster-field-value">' . ( '' !== $diff ? $diff : esc_html__( 'No visible difference.', 'harbormaster' ) ) . '</div>';
 		}
 		return $html . '</div>';
-	}
-
-	/**
-	 * @param mixed $after
-	 */
-	private static function search_replace( $after ): string {
-		if ( ! is_array( $after ) ) {
-			return self::field_row( __( 'Data', 'harbormaster' ), '', self::pretty( $after ) );
-		}
-		$tables = implode( ', ', array_map( 'strval', (array) ( $after['tables'] ?? array() ) ) );
-		/* translators: 1: number of rows, 2: table names */
-		$html = self::note( sprintf( __( '%1$d rows changed in %2$s.', 'harbormaster' ), (int) ( $after['rows'] ?? 0 ), $tables ) );
-		if ( isset( $after['cells'] ) ) {
-			return $html . self::note( __( 'Undo puts back exactly the values this run changed.', 'harbormaster' ) );
-		}
-		return $html . self::note( __( 'Undo restores these tables from the backup taken before the run.', 'harbormaster' ) );
 	}
 
 	private static function note( string $text ): string {

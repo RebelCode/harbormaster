@@ -643,7 +643,7 @@ class Test_Approval_Binding extends TestCase {
 		$wpdb->insert(
 			Schema::table( 'approvals' ),
 			array(
-				'ability'    => 'harbormaster/search-replace-run',
+				'ability'    => 'harbormaster/create-woo-refund',
 				'input'      => $input,
 				'status'     => Guard::STATUS_APPROVED,
 				'created_at' => gmdate( 'Y-m-d H:i:s' ),

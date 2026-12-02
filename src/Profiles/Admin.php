@@ -329,7 +329,7 @@ final class Admin {
 		$body .= '<p>' . esc_html__( 'Username', 'harbormaster' ) . ': <code>' . esc_html( $created['username'] ) . '</code></p>';
 		$body .= '<p>' . esc_html__( 'Password', 'harbormaster' ) . ': <code>' . esc_html( $created['password'] ) . '</code></p>';
 		$body .= '<p><a class="button button-primary" href="' . esc_url( self::url() ) . '">' . esc_html__( 'Back to Connections', 'harbormaster' ) . '</a></p>';
-		wp_die( wp_kses_post( $body ), esc_html__( 'Application Password issued', 'harbormaster' ), array( 'response' => 200 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- every value is escaped above.
+		wp_die( wp_kses_post( $body ), esc_html__( 'Application Password issued', 'harbormaster' ), array( 'response' => 200 ) );
 	}
 
 	private static function require_capability(): void {

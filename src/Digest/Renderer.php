@@ -145,7 +145,7 @@ final class Renderer {
 			. '</td></tr>'
 			. '<tr><td style="padding:8px 28px 24px;">' . $body . '</td></tr>'
 			. '<tr><td style="padding:16px 28px 24px;border-top:1px solid #dcdcde;word-break:break-word;overflow-wrap:anywhere;font-size:12px;line-height:1.5;color:#646970;">' . $foot . '</td></tr>'
-			. '</table></td></tr></table></body></html>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			. '</table></td></tr></table></body></html>';
 	}
 
 	/**
@@ -275,8 +275,6 @@ final class Renderer {
 				return _n( 'refund', 'refunds', $count, 'harbormaster' );
 			case 'woo_bulk':
 				return _n( 'bulk update', 'bulk updates', $count, 'harbormaster' );
-			case 'search_replace':
-				return _n( 'search and replace', 'searches and replaces', $count, 'harbormaster' );
 			case 'bridged':
 				return __( 'other plugins\' tools', 'harbormaster' );
 		}

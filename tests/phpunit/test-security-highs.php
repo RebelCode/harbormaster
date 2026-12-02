@@ -410,7 +410,7 @@ class Test_Security_Highs extends TestCase {
 	}
 
 	public function test_h5_control_an_identical_repeat_consumes_its_approval(): void {
-		$ability = 'harbormaster/search-replace-run';
+		$ability = 'harbormaster/create-woo-refund';
 		$input   = array( 'search' => '\d{4}', 'replace' => 'YEAR', 'regex' => true );
 		$first   = $this->approval_reason( $ability, $input );
 		$this->assertSame( GuardException::APPROVAL_REQUIRED, $first->reason() );
@@ -420,7 +420,7 @@ class Test_Security_Highs extends TestCase {
 
 	public function test_h5_an_approval_does_not_cover_a_case_variant_of_its_input(): void {
 		$collation = $this->input_collation();
-		$ability   = 'harbormaster/search-replace-run';
+		$ability   = 'harbormaster/create-woo-refund';
 		$approved  = array( 'search' => '\d{4}', 'replace' => 'YEAR', 'regex' => true );
 		$variant   = array( 'search' => '\D{4}', 'replace' => 'YEAR', 'regex' => true );
 
@@ -435,7 +435,7 @@ class Test_Security_Highs extends TestCase {
 
 	public function test_h5_a_pending_request_is_not_reused_for_a_case_variant(): void {
 		$collation = $this->input_collation();
-		$ability   = 'harbormaster/search-replace-run';
+		$ability   = 'harbormaster/create-woo-refund';
 		$first     = $this->approval_reason( $ability, array( 'search' => 'Draft', 'replace' => 'x' ) );
 		$second    = $this->approval_reason( $ability, array( 'search' => 'DRAFT', 'replace' => 'x' ) );
 		$this->assertNotSame( $first->approval_id(), $second->approval_id(), 'a different input needs its own approval row (collation: ' . $collation . ')' );

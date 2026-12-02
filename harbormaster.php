@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Harbormaster for MCP
  * Description:       Let AI agents work on your site over MCP, with approvals, limits and undo for the content and settings they change.
- * Version:           0.4.0
+ * Version:           0.4.1
  * Requires at least: 6.9
  * Requires PHP:      7.4
  * WC requires at least: 8.2
@@ -16,7 +16,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'HARBORMASTER_VERSION', '0.4.0' );
+define( 'HARBORMASTER_VERSION', '0.4.1' );
 define( 'HARBORMASTER_FILE', __FILE__ );
 define( 'HARBORMASTER_DIR', plugin_dir_path( __FILE__ ) );
 define( 'HARBORMASTER_URL', plugin_dir_url( __FILE__ ) );

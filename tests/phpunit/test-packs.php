@@ -209,7 +209,6 @@ class Test_Packs extends AbilitiesTestCase {
 		$expected = array(
 			'acf'      => array( 'list-acf-field-groups', 'get-acf-fields', 'update-acf-fields' ),
 			'yoast'    => array( 'get-post-seo', 'update-post-seo' ),
-			'swapline' => array( 'search-replace-preview', 'search-replace-run' ),
 		);
 		$active   = 0;
 		foreach ( $expected as $id => $names ) {
@@ -224,7 +223,7 @@ class Test_Packs extends AbilitiesTestCase {
 				}
 			}
 		}
-		$this->assertSame( 3, $active, 'ACF, Yoast and Swapline are installed in the test site, so their abilities were really checked' );
+		$this->assertSame( 2, $active, 'ACF and Yoast are installed in the test site, so their abilities were really checked' );
 		$this->assertNotNull( Packs::get( 'woocommerce' ) );
 	}
 
