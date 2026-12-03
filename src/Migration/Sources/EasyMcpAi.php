@@ -126,6 +126,7 @@ final class EasyMcpAi implements Source {
 		$history = $this->plan_history( (int) $plan->data['retention'] );
 		$plan->add_section( Plan::SECTION_HISTORY, __( 'History', 'site-switchboard' ), $history['counts'], array(), $history['notes'] );
 
+		$carried         = array();
 		$plan->unmapped  = $this->unmapped_tools( $tools['unmapped_off'], $carried );
 		if ( $carried ) {
 			$plan->data['carried'] = $carried;

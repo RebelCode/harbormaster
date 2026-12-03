@@ -94,8 +94,7 @@ final class ReplaceInPost {
 			$body = preg_quote( $find, self::DELIM );
 		}
 		$pattern = self::DELIM . $body . self::DELIM . 'u' . ( $case_sensitive ? '' : 'i' );
-		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-		$empty = @preg_match( $pattern, '' );
+		$empty = \RebelCode\SiteSwitchboard\Quiet::call( 'preg_match', $pattern, '' );
 		if ( false === $empty ) {
 			return Support::error( 'bad_pattern', __( 'That is not a valid pattern.', 'site-switchboard' ) );
 		}

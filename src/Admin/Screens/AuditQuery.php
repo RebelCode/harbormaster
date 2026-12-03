@@ -98,6 +98,7 @@ final class AuditQuery {
 	 */
 	public static function csv( array $filters ): string {
 		$out = fopen( 'php://temp', 'r+' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- in-memory stream for CSV building, no file on disk.
+		// phpcs:disable WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_fputcsv -- writes to the in-memory stream above.
 		fputcsv( $out, array( 'id', 'created_at_utc', 'event', 'client', 'user_id', 'user', 'session', 'data' ), ',', '"', '\\' );
 		foreach ( self::rows( $filters, self::EXPORT_LIMIT ) as $row ) {
 			fputcsv(
@@ -120,6 +121,7 @@ final class AuditQuery {
 				'\\'
 			);
 		}
+		// phpcs:enable
 		rewind( $out );
 		$csv = (string) stream_get_contents( $out );
 		fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- closes the in-memory stream.

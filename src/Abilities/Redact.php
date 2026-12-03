@@ -135,6 +135,7 @@ final class Redact {
 		$limit = static function ( $query ) use ( &$limit ) {
 			remove_action( 'pre_user_query', $limit );
 			global $wpdb;
+			// phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.user_meta__wpdb__users -- narrows the WP_User_Query that is already running on this table.
 			$query->query_where .= " AND {$wpdb->users}.display_name <> {$wpdb->users}.user_login AND {$wpdb->users}.display_name <> {$wpdb->users}.user_email AND LOCATE('@', {$wpdb->users}.display_name) = 0";
 		};
 		add_action( 'pre_user_query', $limit );

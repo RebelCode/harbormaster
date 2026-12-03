@@ -108,7 +108,7 @@ final class BearerAuth {
 		return null === self::$token ? '' : (string) self::$token['client_id'];
 	}
 
-	public static function family_id(): string {
+	public static function grant_id(): string {
 		return null === self::$token ? '' : (string) self::$token['family_id'];
 	}
 

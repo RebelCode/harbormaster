@@ -8,6 +8,7 @@
         "wordpress/mcp-adapter": "^0.7.1"
     },
     "require-dev": {
+        "automattic/vipwpcs": "^3.1",
         "dealerdirect/phpcodesniffer-composer-installer": "^1.2",
         "phpcompatibility/phpcompatibility-wp": "^2.1",
         "phpunit/phpunit": "^9.6",
@@ -38,6 +39,9 @@
     "scripts": {
         "lint": [
             "phpcs"
+        ],
+        "lint:vip": [
+            "phpcs --standard=phpcs-vip.xml.dist"
         ]
     }
 }

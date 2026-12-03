@@ -30,7 +30,7 @@ final class Lifecycle {
 					'number' => 0,
 				)
 			) as $site_id ) {
-				switch_to_blog( (int) $site_id );
+				switch_to_blog( (int) $site_id ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.switch_to_blog_switch_to_blog -- revokes OAuth grants on every site at network deactivation, restored straight after.
 				self::revoke_oauth();
 				restore_current_blog();
 			}

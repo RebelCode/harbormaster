@@ -291,7 +291,7 @@ final class Endpoint {
 	 * every other link, keep working.
 	 */
 	private static function rate_key( string $token ): string {
-		$ip      = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		$ip      = \RebelCode\SiteSwitchboard\ClientIp::get();
 		$link_id = 1 === preg_match( '/^([1-9][0-9]{0,18})\./', $token, $match ) ? $match[1] : '0';
 		return 'site_switchboard_link_rl_' . md5( $link_id . '|' . $ip ) . '_' . (int) floor( time() / self::RATE_WINDOW );
 	}

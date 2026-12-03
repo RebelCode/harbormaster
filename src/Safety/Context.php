@@ -134,7 +134,7 @@ final class Context {
 				return 'app:' . $uuid;
 			}
 		}
-		$family = BearerAuth::family_id();
+		$family = BearerAuth::grant_id();
 		if ( '' !== $family ) {
 			return 'oauth:' . $family;
 		}

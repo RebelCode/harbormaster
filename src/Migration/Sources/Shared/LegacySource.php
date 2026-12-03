@@ -111,7 +111,7 @@ abstract class LegacySource implements Source {
 	 */
 	protected static function load_map( string $file, ?array &$cache ): array {
 		if ( null === $cache ) {
-			$raw   = (array) require $file;
+			$raw   = (array) require $file; // phpcs:ignore WordPressVIPMinimum.Files.IncludingFile.UsingVariable -- bundled map under src/Migration/data/.
 			$cache = array();
 			foreach ( $raw as $tool => $entry ) {
 				$cache[ $tool ] = array(

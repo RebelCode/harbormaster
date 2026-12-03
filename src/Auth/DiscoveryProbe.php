@@ -53,7 +53,7 @@ final class DiscoveryProbe {
 	}
 
 	public static function run(): string {
-		return self::record( Http::request( Endpoints::resource_metadata_url(), array( 'timeout' => 5 ) ) );
+		return self::record( Http::request( Endpoints::resource_metadata_url(), array( 'timeout' => 3 ) ) );
 	}
 
 	/**

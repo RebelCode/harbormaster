@@ -413,7 +413,7 @@ final class Media {
 			require_once ABSPATH . 'wp-admin/includes/file.php';
 		}
 		$tmp = wp_tempnam( (string) $input['filename'] );
-		file_put_contents( $tmp, $bytes ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		file_put_contents( $tmp, $bytes ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_file_put_contents -- wp_tempnam() file in the temp dir.
 		return self::ingest(
 			$name,
 			array(
@@ -450,7 +450,7 @@ final class Media {
 			$res = wp_safe_remote_get(
 				$url,
 				array(
-					'timeout'             => 30,
+					'timeout'             => 30, // phpcs:ignore WordPressVIPMinimum.Performance.RemoteRequestTimeout.timeout_timeout -- streams a whole media file to disk; runs on a tool call, never on a page view.
 					'redirection'         => 0,
 					'stream'              => true,
 					'filename'            => $tmp,
@@ -493,7 +493,7 @@ final class Media {
 			$ips = array( $host );
 		} else {
 			$ips = (array) gethostbynamel( $host );
-			$six = function_exists( 'dns_get_record' ) ? @dns_get_record( $host, DNS_AAAA ) : array(); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			$six = function_exists( 'dns_get_record' ) ? \RebelCode\SiteSwitchboard\Quiet::call( 'dns_get_record', $host, DNS_AAAA ) : array();
 			foreach ( (array) $six as $record ) {
 				if ( ! empty( $record['ipv6'] ) ) {
 					$ips[] = $record['ipv6'];
@@ -570,7 +570,7 @@ final class Media {
 				'session_id'   => $context ? $context->session_id() : '',
 				'client_id'    => $context ? $context->client_id() : 'local',
 				'ceiling_role' => RoleCeiling::active_user_id() === get_current_user_id() ? RoleCeiling::active_role() : '',
-				'grant_id'     => BearerAuth::family_id(),
+				'grant_id'     => BearerAuth::grant_id(),
 				'app_password' => function_exists( 'rest_get_authenticated_app_password' ) ? (string) rest_get_authenticated_app_password() : '',
 				'expires_at'   => time() + self::TOKEN_TTL,
 				'details'      => $input,

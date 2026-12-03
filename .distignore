@@ -10,6 +10,7 @@ docs
 bin
 node_modules
 phpcs.xml.dist
+phpcs-vip.xml.dist
 phpstan.neon.dist
 phpunit.xml.dist
 README.md
