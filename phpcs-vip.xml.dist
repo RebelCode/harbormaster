@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<ruleset name="Site Switchboard (WordPress VIP)">
+	<description>The checks WordPress VIP runs on plugin code.</description>
+
+	<file>.</file>
+	<exclude-pattern>*/vendor/*</exclude-pattern>
+	<exclude-pattern>*/tests/*</exclude-pattern>
+	<exclude-pattern>*/node_modules/*</exclude-pattern>
+	<exclude-pattern>*/site-switchboard-build/*</exclude-pattern>
+
+	<arg name="extensions" value="php"/>
+	<arg name="basepath" value="."/>
+	<arg name="parallel" value="8"/>
+	<arg value="ps"/>
+	<!-- VIP's scan reports every severity, not phpcs's default of 5 and up. -->
+	<arg name="severity" value="1"/>
+
+	<config name="testVersion" value="7.4-"/>
+
+	<rule ref="WordPress-VIP-Go"/>
+	<rule ref="PHPCompatibilityWP"/>
+	<rule ref="Generic.PHP.NoSilencedErrors">
+		<properties>
+			<property name="error" value="true"/>
+		</properties>
+	</rule>
+</ruleset>

@@ -366,7 +366,7 @@ final class Server {
 
 		$autoload = self::autoload_path();
 		if ( is_file( $autoload ) ) {
-			$loader = require $autoload;
+			$loader = require $autoload; // phpcs:ignore WordPressVIPMinimum.Files.IncludingFile.UsingVariable -- the plugin's own vendor/autoload.php.
 			if ( $loader instanceof \Composer\Autoload\ClassLoader ) {
 				$loader->unregister();
 				$loader->register( true );

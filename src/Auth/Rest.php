@@ -144,6 +144,6 @@ final class Rest {
 	}
 
 	private static function ip(): string {
-		return isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		return \RebelCode\SiteSwitchboard\ClientIp::get();
 	}
 }

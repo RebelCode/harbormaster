@@ -74,12 +74,12 @@ final class Htaccess {
 		if ( ! self::can_write() ) {
 			return false;
 		}
-		$content = (string) file_get_contents( $file );
+		$content = (string) file_get_contents( $file ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown -- the local .htaccess.
 		$pattern = '/\R?# BEGIN ' . preg_quote( self::MARKER, '/' ) . '\R.*?# END ' . preg_quote( self::MARKER, '/' ) . '\R?/s';
 		$updated = preg_replace( $pattern, "\n", $content, 1 );
 		if ( null === $updated ) {
 			return false;
 		}
-		return false !== file_put_contents( $file, rtrim( $updated ) . "\n" ) && ! self::is_applied(); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		return false !== file_put_contents( $file, rtrim( $updated ) . "\n" ) && ! self::is_applied(); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_file_put_contents -- Apache .htaccess, only after can_write().
 	}
 }

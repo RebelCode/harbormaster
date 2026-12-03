@@ -79,7 +79,7 @@ final class Fixes {
 				$ok = Htaccess::remove();
 				break;
 			case self::FLUSH:
-				flush_rewrite_rules( true );
+				flush_rewrite_rules( true ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.flush_rewrite_rules_flush_rewrite_rules -- only when an admin clicks the doctor's fix button.
 				$ok = true;
 				break;
 			case self::FALLBACK_ON:

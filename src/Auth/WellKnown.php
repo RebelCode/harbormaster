@@ -30,7 +30,7 @@ final class WellKnown {
 
 		if ( self::REWRITE_VERSION !== get_option( self::REWRITE_OPTION ) ) {
 			update_option( self::REWRITE_OPTION, self::REWRITE_VERSION, false );
-			flush_rewrite_rules( false );
+			flush_rewrite_rules( false ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.flush_rewrite_rules_flush_rewrite_rules -- soft flush, once per change to the plugin's rewrite rules.
 		}
 	}
 

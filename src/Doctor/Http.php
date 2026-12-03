@@ -19,7 +19,7 @@ final class Http {
 			$args,
 			array(
 				'method'              => 'GET',
-				'timeout'             => 10,
+				'timeout'             => 10, // phpcs:ignore WordPressVIPMinimum.Performance.RemoteRequestTimeout.timeout_timeout -- loopback diagnostics an admin runs; a slow host must not read as a failure.
 				'redirection'         => 0,
 				'headers'             => array(),
 				'user-agent'          => 'Site Switchboard-Doctor/' . SITE_SWITCHBOARD_VERSION,

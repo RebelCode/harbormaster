@@ -48,7 +48,7 @@ if ( is_multisite() ) {
 			'number' => 0,
 		)
 	) as $site_switchboard_site_id ) {
-		switch_to_blog( (int) $site_switchboard_site_id );
+		switch_to_blog( (int) $site_switchboard_site_id ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.switch_to_blog_switch_to_blog -- uninstall cleans every site, restored straight after.
 		$site_switchboard_uninstall_site();
 		restore_current_blog();
 	}
@@ -60,7 +60,7 @@ if ( is_multisite() ) {
 $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->usermeta} WHERE meta_key LIKE %s", $wpdb->esc_like( 'site_switchboard_' ) . '%' ) );
 
 $site_switchboard_htaccess = ABSPATH . '.htaccess';
-if ( is_writable( $site_switchboard_htaccess ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable
+if ( is_writable( $site_switchboard_htaccess ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable, WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_is_writable -- removes our block from an Apache .htaccess; false on VIP.
 	require_once ABSPATH . 'wp-admin/includes/misc.php';
 	insert_with_markers( $site_switchboard_htaccess, 'Site Switchboard', array() );
 }

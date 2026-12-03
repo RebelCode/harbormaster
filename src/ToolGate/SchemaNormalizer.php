@@ -159,7 +159,7 @@ final class SchemaNormalizer {
 		}
 
 		if ( isset( $out['pattern'] ) ) {
-			if ( ! is_string( $out['pattern'] ) || false === @preg_match( '/' . str_replace( '/', '\/', $out['pattern'] ) . '/u', '' ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			if ( ! is_string( $out['pattern'] ) || false === \RebelCode\SiteSwitchboard\Quiet::call( 'preg_match', '/' . str_replace( '/', '\/', $out['pattern'] ) . '/u', '' ) ) {
 				$this->error( $path, '"pattern" is not a valid regular expression.' );
 				unset( $out['pattern'] );
 			}

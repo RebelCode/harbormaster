@@ -210,7 +210,7 @@ final class CowboyMcp extends LegacySource {
 	public function map_change( array $row ): array {
 		$before = null;
 		if ( ! empty( $row['before_state'] ) ) {
-			$json   = @gzuncompress( (string) $row['before_state'], 4 * self::MAX_BEFORE ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a damaged blob is treated as no copy.
+			$json   = \RebelCode\SiteSwitchboard\Quiet::call( 'gzuncompress', (string) $row['before_state'], 4 * self::MAX_BEFORE ); // A damaged blob is treated as no copy.
 			$before = false === $json ? null : json_decode( $json, true );
 		} elseif ( (int) $row['before_len'] > 0 ) {
 			$before = array(

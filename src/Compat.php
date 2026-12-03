@@ -78,11 +78,11 @@ final class Compat {
 		if ( '' !== $root ) {
 			$composer = $root . '/composer.json';
 			if ( is_readable( $composer ) ) {
-				$data    = json_decode( (string) file_get_contents( $composer ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+				$data    = json_decode( (string) file_get_contents( $composer ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown -- local file.
 				$version = is_array( $data ) && isset( $data['version'] ) ? (string) $data['version'] : '';
 			}
 			if ( '' === $version && is_readable( $root . '/mcp-adapter.php' ) ) {
-				$head = (string) file_get_contents( $root . '/mcp-adapter.php', false, null, 0, 2048 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+				$head = (string) file_get_contents( $root . '/mcp-adapter.php', false, null, 0, 2048 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown -- local file.
 				if ( 1 === preg_match( '/^\s*\*\s*Version:\s*(\S+)/mi', $head, $m ) ) {
 					$version = $m[1];
 				}
